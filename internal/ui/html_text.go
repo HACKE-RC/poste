@@ -28,18 +28,18 @@ func styledHTML(raw string, width int, folded bool) string {
 	r := htmlTextRenderer{folded: folded}
 	text := compactHTML(wrap(r.node(root, max(1, width), 0), width))
 	if r.hasQuotes {
-		text += "\n\n" + quiet.Render(wrap("Quoted history · v expand", width))
+		text += "\n\n" + themeStyles().quiet.Render(wrap("Quoted history · v expand", width))
 	}
 	if len(r.links) > 0 {
-		text += "\n\n" + readerDivider(width) + "\n" + strong.Render("Links")
+		text += "\n\n" + readerDivider(width) + "\n" + themeStyles().strong.Render("Links")
 		for i, link := range r.links {
 			label := fmt.Sprintf("[%d] %s", i+1, shortLink(link))
-			text += "\n" + terminalLink(link, quiet.Render(wrap(label, width)))
+			text += "\n" + terminalLink(link, themeStyles().link.Render(wrap(label, width)))
 		}
 	}
 	// Nested emphasis resets must restore poste's paper foreground instead of
 	// leaking the terminal's configured default color into the following text.
-	base := strings.SplitN(normal.Render("\x00"), "\x00", 2)[0]
+	base := strings.SplitN(themeStyles().normal.Render("\x00"), "\x00", 2)[0]
 	return strings.ReplaceAll(text, "\x1b[0m", "\x1b[0m"+base)
 }
 
@@ -127,19 +127,19 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 	case "hr":
 		return "\n" + readerDivider(width) + "\n"
 	case "h1", "h2", "h3", "h4", "h5", "h6":
-		return block(accent.Bold(true).Render(strings.TrimSpace(r.children(n, width, depth))))
+		return block(themeStyles().accent.Bold(true).Render(strings.TrimSpace(r.children(n, width, depth))))
 	case "strong", "b":
-		return strong.Render(r.children(n, width, depth))
+		return themeStyles().strong.Render(r.children(n, width, depth))
 	case "em", "i":
-		return normal.Italic(true).Render(r.children(n, width, depth))
+		return themeStyles().normal.Italic(true).Render(r.children(n, width, depth))
 	case "u":
-		return decorateHTML(normal.Render(r.children(n, width, depth)), 4, 24)
+		return decorateHTML(themeStyles().normal.Render(r.children(n, width, depth)), 4, 24)
 	case "s", "del":
-		return decorateHTML(quiet.Render(r.children(n, width, depth)), 9, 29)
+		return decorateHTML(themeStyles().quiet.Render(r.children(n, width, depth)), 9, 29)
 	case "small":
-		return quiet.Render(r.children(n, width, depth))
+		return themeStyles().quiet.Render(r.children(n, width, depth))
 	case "code":
-		return accent.Render(r.children(n, width, depth))
+		return themeStyles().accent.Render(r.children(n, width, depth))
 	case "pre":
 		var b strings.Builder
 		var plain func(*html.Node)
@@ -152,12 +152,12 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 			}
 		}
 		plain(n)
-		return block(normal.Render(strings.ReplaceAll(strings.Trim(b.String(), "\n"), "\t", "    ")))
+		return block(themeStyles().normal.Render(strings.ReplaceAll(strings.Trim(b.String(), "\n"), "\t", "    ")))
 	case "blockquote":
 		text := compactHTML(r.children(n, max(1, width-2), depth))
 		var lines []string
 		for _, line := range strings.Split(wrap(text, max(1, width-2)), "\n") {
-			lines = append(lines, quiet.Render("│ ")+line)
+			lines = append(lines, themeStyles().quiet.Render("│ ")+line)
 		}
 		return "\n\n" + strings.Join(lines, "\n") + "\n\n"
 	case "ul", "ol":
@@ -177,7 +177,7 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 			}
 			indent := ansi.StringWidth(prefix)
 			text := wrap(compactHTML(r.children(c, max(1, width-indent), depth+1)), max(1, width-indent))
-			rows = append(rows, accent.Render(prefix)+strings.ReplaceAll(text, "\n", "\n"+strings.Repeat(" ", indent)))
+			rows = append(rows, themeStyles().accent.Render(prefix)+strings.ReplaceAll(text, "\n", "\n"+strings.Repeat(" ", indent)))
 		}
 		return "\n\n" + strings.Join(rows, "\n") + "\n\n"
 	case "table":
@@ -213,15 +213,15 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 			idx = len(r.links) - 1
 		}
 		if idx < 0 {
-			return terminalLink(href, decorateHTML(accent.Render(label), 4, 24))
+			return terminalLink(href, decorateHTML(themeStyles().link.Render(label), 4, 24))
 		}
-		return terminalLink(href, decorateHTML(accent.Render(label), 4, 24)) + quiet.Render(fmt.Sprintf(" [%d]", idx+1))
+		return terminalLink(href, decorateHTML(themeStyles().link.Render(label), 4, 24)) + themeStyles().quiet.Render(fmt.Sprintf(" [%d]", idx+1))
 	case "img":
 		alt := oneLine(htmlmail.Attr(n, "alt"))
 		if alt == "" {
 			return ""
 		}
-		return quiet.Render("[" + alt + "]")
+		return themeStyles().quiet.Render("[" + alt + "]")
 	case "p", "div", "section", "article", "header", "footer", "main", "center", "tr", "dl", "dt", "dd":
 		return block(r.children(n, width, depth))
 	case "td", "th":
@@ -230,7 +230,7 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 	text := r.children(n, width, depth)
 	style := strings.ReplaceAll(strings.ToLower(htmlmail.Attr(n, "style")), " ", "")
 	if strings.Contains(style, "font-weight:bold") || strings.Contains(style, "font-weight:700") {
-		text = strong.Render(text)
+		text = themeStyles().strong.Render(text)
 	}
 	return text
 }
@@ -315,7 +315,7 @@ func (r *htmlTextRenderer) table(n *html.Node, width, depth int) (string, bool) 
 		for i, cell := range row {
 			text := compactHTML(r.children(cell, cellWidth, depth+1))
 			if cell.Data == "th" {
-				text = strong.Render(text)
+				text = themeStyles().strong.Render(text)
 				header = true
 			}
 			cells[i] = strings.Split(wrap(text, cellWidth), "\n")
@@ -329,7 +329,7 @@ func (r *htmlTextRenderer) table(n *html.Node, width, depth int) (string, bool) 
 				}
 				parts[i] = lipgloss.NewStyle().Width(cellWidth).Render(parts[i])
 			}
-			out = append(out, strings.Join(parts, quiet.Render(" │ ")))
+			out = append(out, strings.Join(parts, themeStyles().quiet.Render(" │ ")))
 		}
 		if header {
 			out = append(out, readerDivider(width))

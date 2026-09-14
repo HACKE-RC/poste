@@ -9,6 +9,7 @@ td,th { text-align:left; padding:12px 8px; border-bottom:1px solid #c9d0c1; }
 .button { display:inline-block; padding:10px 18px; background:#355c43; color:#fff; text-decoration:none; }
 </style></head><body><div class="eyebrow">STUDIO NORTH / FIELD NOTES</div>
 <h1>Make room for the details.</h1>
+<p lang="hi">कृपया अपना अनुभव साझा करें। हमारी सेवाओं को बेहतर बनाने में हमारी सहायता करें।</p>
 <p>Thanks for a thoughtful session. Three things worth keeping:</p>
 <ul><li><strong>Clarity first.</strong> Make the next action obvious.</li><li>Give the content room to breathe.</li><li>Let <em>good typography</em> do the talking.</li></ul>
 <h2>Next week</h2><table><tr><th>Focus</th><th>Owner</th><th>When</th></tr><tr><td>Reading pane</td><td>Design</td><td>Tuesday</td></tr><tr><td>Attachment previews</td><td>Engineering</td><td>Thursday</td></tr></table>

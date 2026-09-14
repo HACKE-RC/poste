@@ -248,5 +248,5 @@ func (m *Model) turnPage(delta int) tea.Cmd {
 func (m Model) syncBar() string {
 	const width = 14
 	position := m.syncFrame % (width - 3)
-	return accent.Render("[" + strings.Repeat("─", position) + "━━━" + strings.Repeat("─", width-position-3) + "]")
+	return themeStyles().accent.Render("[" + strings.Repeat("─", position) + "━━━" + strings.Repeat("─", width-position-3) + "]")
 }

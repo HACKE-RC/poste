@@ -29,7 +29,7 @@ func paintFrame(content string, width, height int) string {
 	profile := lipgloss.ColorProfile()
 	bg := ""
 	if profile != termenv.Ascii {
-		bg = "\x1b[" + profile.Color(string(ink)).Sequence(true) + "m"
+		bg = "\x1b[" + profile.Color(string(themeStyles().ink)).Sequence(true) + "m"
 	}
 	for i, line := range lines {
 		// Anchor changed rows even when the terminal and the text layout disagree
@@ -81,4 +81,17 @@ func resetsBackground(code string) bool {
 		}
 	}
 	return reset
+}
+
+// Keep nested foreground styles from punching holes in a selected row or bar.
+func fillSurface(text string, background lipgloss.Color, width int) string {
+	style := lipgloss.NewStyle().Background(background)
+	prefix := strings.SplitN(style.Render("\x00"), "\x00", 2)[0]
+	text = sgrPattern.ReplaceAllStringFunc(text, func(code string) string {
+		if resetsBackground(code) {
+			return code + prefix
+		}
+		return code
+	})
+	return prefix + text + strings.Repeat(" ", max(0, width-ansi.StringWidth(text))) + "\x1b[0m"
 }

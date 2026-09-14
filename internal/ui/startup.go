@@ -37,13 +37,13 @@ func (m Model) connectingKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m Model) connectingView() string {
 	status := m.spin.View() + "  " + m.status
 	hint := "Your saved account connects automatically."
-	style := quiet
+	style := themeStyles().quiet
 	if m.failure {
 		status = m.status
 		hint = "r retry   q quit"
-		style = warning
+		style = themeStyles().warning
 	}
-	content := accent.Bold(true).Render("poste") + quiet.Render("  /  a quieter inbox") + "\n\n" + normal.Render(oneLine(m.email)) + "\n\n" + style.Render(wrap(status, min(64, m.width-12))) + "\n\n" + quiet.Render(hint)
+	content := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  a quieter inbox") + "\n\n" + themeStyles().normal.Render(oneLine(m.email)) + "\n\n" + style.Render(wrap(status, min(64, m.width-12))) + "\n\n" + themeStyles().quiet.Render(hint)
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, content)
 }
 

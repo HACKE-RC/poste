@@ -37,6 +37,18 @@ type imageResult struct {
 func kittyEnabled() bool {
 	return (os.Getenv("TERM") == "xterm-kitty" || os.Getenv("KITTY_WINDOW_ID") != "") && os.Getenv("TMUX") == "" && os.Getenv("POSTE_NO_IMAGES") == ""
 }
+
+func KittyTextSizingAvailable() bool {
+	if !kittyEnabled() || os.Getenv("POSTE_NO_TEXT_SIZING") != "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	b, err := exec.CommandContext(ctx, "kitty", "--version").Output()
+	var major, minor int
+	_, parseErr := fmt.Sscanf(string(b), "kitty %d.%d", &major, &minor)
+	return err == nil && parseErr == nil && (major > 0 || minor >= 40)
+}
 func ClearImages() string {
 	if !kittyEnabled() {
 		return ""

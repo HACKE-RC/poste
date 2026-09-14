@@ -1,0 +1,136 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
+
+type keyHint struct{ key, action string }
+type hintGroup struct {
+	name string
+	keys []keyHint
+}
+
+// Whole shortcut groups disappear on small terminals; keys are never cut in
+// half. The status, current context, and action row keep their own positions.
+func (m Model) footerView() string {
+	p := themeStyles()
+	mode, status := "INBOX", strings.TrimPrefix(m.status, fmt.Sprintf("Page %d · ", m.pageIndex+1))
+	color := p.sage
+	groups := []hintGroup{
+		{"MOVE", []keyHint{{"j/k", "select"}, {"n/p", "page"}}},
+		{"MAIL", []keyHint{{"r", "reply"}, {"A", "files"}, {"t", "thread"}}},
+		{"FIND", []keyHint{{"/", "search"}, {"b", "folders"}}},
+	}
+	if m.focus == 2 {
+		mode = "READER"
+		groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {"[/]", "message"}}}
+		groups[2] = hintGroup{"TEXT", []keyHint{{"drag", "copy"}, {"click", "link"}, {"y", "copy mail"}}}
+	}
+	if m.thread.open {
+		mode = "THREAD"
+		groups[0] = hintGroup{"READ", []keyHint{{"{/}", "reply"}, {"P", "parent"}}}
+		groups[1] = hintGroup{"MAIL", []keyHint{{"r", "reply"}, {"A", "files"}, {"t", "close"}}}
+		groups[2] = hintGroup{"HISTORY", []keyHint{{"v", "quotes"}, {"o", "older"}}}
+	}
+	if l := m.visibleLetter(); l != nil && l.HTML != "" {
+		groups[1].keys = append(groups[1].keys, keyHint{"H", "HTML"})
+	}
+	if m.html.original {
+		mode = "HTML"
+		groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {"H", "text"}}}
+	}
+	if m.busy {
+		status = m.spin.View() + " " + status
+	}
+	if m.syncing {
+		status = m.syncBar() + fmt.Sprintf(" Refreshing page %d", m.pageIndex+1)
+		if m.restoring {
+			status = m.syncBar() + " Connecting to Gmail"
+		}
+	}
+	if m.thread.loading {
+		status = m.spin.View() + " Loading conversation…"
+	}
+	if m.html.loading && !m.attachments.open {
+		status = m.spin.View() + " Rendering HTML"
+	}
+	if m.failure {
+		color = lipgloss.Color(p.theme.Colors[8])
+	}
+	if m.attachments.open {
+		mode = "FILES"
+		groups = []hintGroup{
+			{"FILE", []keyHint{{"j/k", "select"}, {"[/]", "file"}}},
+			{"VIEW", []keyHint{{"Tab", "scroll"}, {"n/p", "PDF page"}}},
+			{"SAVE", []keyHint{{"D", "save"}, {"Esc", "back"}}},
+		}
+		if m.attachments.previewFocus {
+			groups[0].keys[0].action = "scroll"
+			groups[1].keys[0].action = "select"
+		}
+	}
+	if m.selection.active && m.selection.dragged {
+		status = "Release to copy selected text"
+	}
+	if m.searching {
+		mode, status = "SEARCH", m.search.View()
+		groups = []hintGroup{{"SEARCH", []keyHint{{"Enter", "search"}, {"Esc", "cancel"}}}}
+	}
+	if m.confirm == "trash" {
+		mode, status, color = "TRASH", "Move this message to Trash?", lipgloss.Color(p.theme.Colors[8])
+		groups = []hintGroup{{"CONFIRM", []keyHint{{"y/Enter", "move"}, {"Esc", "cancel"}}}}
+	}
+	if status == "" {
+		status = "Ready"
+	}
+	bar := lipgloss.NewStyle().Background(p.barBG).Foreground(p.secondary)
+	badge := lipgloss.NewStyle().Background(color).Foreground(p.ink).Bold(true).Render(" " + mode + " ")
+	context := fmt.Sprintf("%d/%d", m.pageIndex+1, max(1, (m.total+pageSize-1)/pageSize))
+	if m.width >= 100 {
+		context = p.theme.Name + "  │  Page " + context
+	}
+	right := bar.Foreground(p.labelColor).Render(" " + context + " ")
+	room := max(0, m.width-lipgloss.Width(badge)-lipgloss.Width(right)-2)
+	statusStyle := bar
+	if m.failure || m.confirm == "trash" {
+		statusStyle = bar.Foreground(color)
+	}
+	left := badge + statusStyle.Render(" "+clip(status, room))
+	statusRow := left + strings.Repeat(" ", max(0, m.width-lipgloss.Width(left)-lipgloss.Width(right))) + right
+	settings := m.renderHints(hintGroup{"", []keyHint{{"T", "theme"}, {"?", "help"}}})
+	if m.width >= 100 {
+		settings = m.renderHints(hintGroup{"", []keyHint{{"T", "theme"}, {"?", "help"}, {"q", "quit"}}})
+	}
+	if m.searching || m.confirm != "" || m.attachments.open {
+		settings = ""
+	}
+	var actions string
+	for _, group := range groups {
+		piece := m.renderHints(group)
+		sep := ""
+		if actions != "" {
+			sep = p.quiet.Render("  │  ")
+		}
+		if lipgloss.Width(actions+sep+piece)+lipgloss.Width(settings)+5 > m.width {
+			continue
+		}
+		actions += sep + piece
+	}
+	shortcuts := " " + actions + strings.Repeat(" ", max(1, m.width-lipgloss.Width(actions)-lipgloss.Width(settings)-2)) + settings + " "
+	return readerDivider(m.width) + "\n" + fillSurface(statusRow, p.barBG, m.width) + "\n" + shortcuts
+}
+
+func (m Model) renderHints(group hintGroup) string {
+	p := themeStyles()
+	var parts []string
+	if group.name != "" && m.width >= 100 {
+		parts = append(parts, p.label.Bold(true).Render(group.name))
+	}
+	for _, hint := range group.keys {
+		parts = append(parts, p.accent.Bold(true).Render(hint.key)+" "+p.normal.Render(hint.action))
+	}
+	return strings.Join(parts, "  ")
+}

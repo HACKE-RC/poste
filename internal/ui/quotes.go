@@ -14,11 +14,11 @@ func renderReply(body string, width int, folded bool) string {
 	var b strings.Builder
 	b.WriteString(wrap(linkifyPlain(latest), width))
 	if folded {
-		b.WriteString("\n\n" + quiet.Render("Quoted history · v expand"))
+		b.WriteString("\n\n" + themeStyles().quiet.Render("Quoted history · v expand"))
 		return b.String()
 	}
 	for _, q := range quotes {
-		b.WriteString("\n\n" + readerDivider(width) + "\n" + strong.Render(wrap(q.Header, width)) + "\n\n")
+		b.WriteString("\n\n" + readerDivider(width) + "\n" + themeStyles().strong.Render(wrap(q.Header, width)) + "\n\n")
 		lines := strings.Split(q.Body, "\n")
 		for i, line := range lines {
 			lines[i] = mailbox.Unquote(line)
@@ -27,7 +27,7 @@ func renderReply(body string, width int, folded bool) string {
 			if i > 0 {
 				b.WriteByte('\n')
 			}
-			b.WriteString(quiet.Render("│ ") + normal.Render(line))
+			b.WriteString(themeStyles().quiet.Render("│ ") + themeStyles().normal.Render(line))
 		}
 	}
 	return b.String()

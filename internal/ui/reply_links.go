@@ -15,7 +15,7 @@ func (m Model) threadRows(width int, after bool) []threadRow {
 	t := m.thread
 	var rows []threadRow
 	if !after {
-		for _, line := range strings.Split(accent.Render(wrap(m.threadBanner(), width)), "\n") {
+		for _, line := range strings.Split(themeStyles().accent.Render(wrap(m.threadBanner(), width)), "\n") {
 			rows = append(rows, threadRow{text: line, target: -1})
 		}
 		rows = append(rows, threadRow{target: -1})
@@ -24,11 +24,11 @@ func (m Model) threadRows(width int, after bool) []threadRow {
 		if (!after && i > t.active) || (after && i <= t.active) {
 			continue
 		}
-		marker, style := "▸ ", quiet
+		marker, style := "▸ ", themeStyles().quiet
 		if i == t.active {
-			marker, style = "▾ ", strong
+			marker, style = "▾ ", themeStyles().strong
 		} else if t.links[t.active].Parent == i {
-			style = accent
+			style = themeStyles().accent
 		}
 		heading := fmt.Sprintf("%s#%d %s · %s", marker, i+1, oneLine(e.From), e.Date.Local().Format("Jan 2, 15:04"))
 		rows = append(rows, threadRow{style.Render(clip(heading, width)), i, i == t.active})
@@ -37,9 +37,9 @@ func (m Model) threadRows(width int, after bool) []threadRow {
 		if link.Parent >= 0 {
 			target = link.Parent
 		}
-		relationStyle := quiet
+		relationStyle := themeStyles().quiet
 		if i == t.active && link.Parent >= 0 {
-			relationStyle = accent.Bold(true)
+			relationStyle = themeStyles().accent.Bold(true)
 			label += " · P open"
 		}
 		for _, line := range strings.Split(wrap(label, max(1, width-2)), "\n") {
@@ -49,7 +49,7 @@ func (m Model) threadRows(width int, after bool) []threadRow {
 			for _, child := range m.directReplies(i) {
 				label := fmt.Sprintf("↪ Replied by #%d · %s", child+1, oneLine(t.entries[child].From))
 				for _, line := range strings.Split(wrap(label, max(1, width-2)), "\n") {
-					rows = append(rows, threadRow{accent.Render("  " + line), child, false})
+					rows = append(rows, threadRow{themeStyles().accent.Render("  " + line), child, false})
 				}
 			}
 		}

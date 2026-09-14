@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os/exec"
+	"poste/internal/terminaltext"
 	"regexp"
 	"strings"
 	"time"
@@ -12,7 +13,6 @@ import (
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
 )
 
 type screenPoint struct{ x, y int }
@@ -49,7 +49,20 @@ func cutCells(text string, left, right int) string {
 	if right <= left {
 		return ""
 	}
-	return ansi.TruncateLeftWc(ansi.TruncateWc(text, right, ""), left, "")
+	var b strings.Builder
+	x := 0
+	for len(text) > 0 {
+		seq, w, n, _ := terminaltext.Decode(text)
+		if n == 0 {
+			break
+		}
+		if w == 0 || (x+w > left && x < right) {
+			b.WriteString(seq)
+		}
+		x += w
+		text = text[n:]
+	}
+	return b.String()
 }
 
 func copyText(text string) tea.Cmd {
@@ -79,7 +92,7 @@ func (m *Model) copyMessage() tea.Cmd {
 	}
 	body := l.Body
 	if l.HTML != "" {
-		body = ansi.Strip(styledHTML(l.HTML, 10000, false))
+		body = terminaltext.Plain(styledHTML(l.HTML, 10000, false))
 	}
 	return copyText(fmt.Sprintf("%s\nFrom: %s <%s>\nTo: %s\n\n%s", l.Subject, l.From, l.Address, l.To, body))
 }
@@ -87,14 +100,14 @@ func (m *Model) copyMessage() tea.Cmd {
 // Inspect the rendered cells, including viewport scrolling and wrapped OSC 8
 // labels. Wc widths match Kitty's physical positions for Hindi combining marks.
 func linkAt(content string, point screenPoint) string {
-	x, y, state := 0, 0, byte(0)
+	x, y := 0, 0
 	href := ""
 	for len(content) > 0 {
-		seq, width, n, next := ansi.DecodeSequenceWc(content, state, nil)
+		seq, width, n, _ := terminaltext.Decode(content)
 		if n == 0 {
 			break
 		}
-		content, state = content[n:], next
+		content = content[n:]
 		if strings.HasPrefix(seq, "\x1b]8;") {
 			data := strings.TrimSuffix(strings.TrimSuffix(seq[4:], "\x1b\\"), "\a")
 			if _, value, ok := strings.Cut(data, ";"); ok {
@@ -130,6 +143,25 @@ func (s readerSelection) bounds(y int) (int, int, bool) {
 	if y == b.y {
 		right = b.x + 1
 	}
+	// Snap partial selections to shaped-group boundaries so the highlight never
+	// draws the same word twice on opposite sides of a selection edge.
+	if y >= 0 && y < len(s.rows) {
+		x := 0
+		for rest := s.rows[y]; len(rest) > 0; {
+			_, w, n, _ := terminaltext.Decode(rest)
+			if n == 0 {
+				break
+			}
+			if x < left && left < x+w {
+				left = x
+			}
+			if x < right && right < x+w {
+				right = x + w
+			}
+			x += w
+			rest = rest[n:]
+		}
+	}
 	return left, right, true
 }
 
@@ -137,7 +169,7 @@ func (s readerSelection) text() string {
 	var lines []string
 	for y, row := range s.rows {
 		if left, right, ok := s.bounds(y); ok {
-			lines = append(lines, strings.TrimRight(ansi.Strip(cutCells(row, left, right)), " "))
+			lines = append(lines, strings.TrimRight(terminaltext.Plain(cutCells(row, left, right)), " "))
 		}
 	}
 	return strings.Trim(strings.Join(lines, "\n"), "\n")
@@ -149,11 +181,11 @@ func (m Model) selectionView(content string) string {
 		return content
 	}
 	rows := strings.Split(content, "\n")
-	style := lipgloss.NewStyle().Background(selectedBG).Foreground(paper)
+	style := lipgloss.NewStyle().Background(themeStyles().selectedBG).Foreground(themeStyles().paper)
 	for y, row := range rows {
 		if left, right, ok := s.bounds(y); ok {
-			selected := ansi.Strip(cutCells(row, left, right))
-			rows[y] = cutCells(row, 0, left) + style.Render(selected) + cutCells(row, right, ansi.StringWidthWc(row))
+			selected := terminaltext.Unstyled(cutCells(row, left, right))
+			rows[y] = cutCells(row, 0, left) + style.Render(selected) + cutCells(row, right, terminaltext.Width(row))
 		}
 	}
 	return strings.Join(rows, "\n")

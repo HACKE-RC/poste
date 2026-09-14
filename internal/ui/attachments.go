@@ -210,15 +210,15 @@ func (m *Model) attachmentMouse(v tea.MouseMsg) tea.Cmd {
 func (m Model) attachmentReader(w, h int) string {
 	a := m.attachments
 	width := max(1, w-6)
-	rows := []string{strong.Render(clip(fmt.Sprintf("Attachments  %d/%d", a.selected+1, len(a.parts)), width)), readerDivider(width)}
+	rows := []string{themeStyles().strong.Render(clip(fmt.Sprintf("Attachments  %d/%d", a.selected+1, len(a.parts)), width)), readerDivider(width)}
 	start, end := m.attachmentRange()
 	for i := start; i < end; i++ {
 		part := a.parts[i]
 		label := fmt.Sprintf("  %s  ·  %d KB", oneLine(part.Name), max(1, len(part.Data)/1024))
-		style := quiet
+		style := themeStyles().quiet
 		if i == a.selected {
 			label = "›" + label[1:]
-			style = accent.Bold(true).Background(selectedBG)
+			style = themeStyles().accent.Bold(true).Background(themeStyles().selectedBG)
 		}
 		rows = append(rows, style.Width(width).Render(clip(label, width)))
 	}
@@ -233,11 +233,11 @@ func (m Model) attachmentReader(w, h int) string {
 			label += " · v text/image"
 		}
 	}
-	rows = append(rows, strong.Render(clip(label, width)), "")
+	rows = append(rows, themeStyles().strong.Render(clip(label, width)), "")
 	body := a.viewport.View()
 	if a.reading {
-		body = quiet.Render(m.spin.View() + " Preparing preview…")
+		body = themeStyles().quiet.Render(m.spin.View() + " Preparing preview…")
 	}
-	rows = append(rows, normal.Render(body))
+	rows = append(rows, themeStyles().normal.Render(body))
 	return panel(lipgloss.NewStyle().Padding(0, 3).Render(strings.Join(rows, "\n")), w, h)
 }

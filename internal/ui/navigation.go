@@ -49,15 +49,15 @@ func (m *Model) folderKey(k tea.KeyMsg) tea.Cmd {
 	return nil
 }
 func (m Model) folderView() string {
-	rows := []string{accent.Bold(true).Render("Mailboxes"), ""}
+	rows := []string{themeStyles().accent.Bold(true).Render("Mailboxes"), ""}
 	capacity := max(1, m.height-10)
 	start := max(0, m.folderChoice-capacity+1)
 	for i := start; i < len(m.folders) && i < start+capacity; i++ {
 		text := "  " + m.folders[i].Name
-		style := normal
+		style := themeStyles().normal
 		if i == m.folderChoice {
 			text = "› " + m.folders[i].Name
-			style = accent.Bold(true).Background(selectedBG)
+			style = themeStyles().accent.Bold(true).Background(themeStyles().selectedBG)
 		}
 		rows = append(rows, style.Width(min(48, m.width-12)).Render(clip(text, min(48, m.width-12))))
 	}
@@ -65,8 +65,8 @@ func (m Model) folderView() string {
 	if m.busy {
 		hint = "Loading mailbox… choose now, open when ready"
 	}
-	rows = append(rows, "", quiet.Render(hint))
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(line).Render(strings.Join(rows, "\n")))
+	rows = append(rows, "", themeStyles().quiet.Render(hint))
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(strings.Join(rows, "\n")))
 }
 func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 	left := 0

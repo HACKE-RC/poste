@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
 	"poste/internal/mailbox"
+	"poste/internal/terminaltext"
 	"poste/internal/ui"
 )
 
@@ -16,9 +17,17 @@ func main() {
 	logout := flag.Bool("logout", false, "remove the remembered account and its app password")
 	clearCache := flag.Bool("clear-cache", false, "remove cached mail for the remembered account")
 	version := flag.Bool("version", false, "print version")
+	theme := flag.String("theme", "", "theme for this launch (T opens the saved theme picker)")
+	listThemes := flag.Bool("list-themes", false, "list built-in themes")
 	flag.Parse()
 	if *version {
-		fmt.Println("poste 0.5.2")
+		fmt.Println("poste 0.6.0")
+		return
+	}
+	if *listThemes {
+		for _, t := range ui.Themes() {
+			fmt.Printf("%-24s %s\n", t.ID, t.Name)
+		}
 		return
 	}
 	if *clearCache {
@@ -46,8 +55,21 @@ func main() {
 		fmt.Println("Remembered account removed.")
 		return
 	}
+	prefs, err := account.LoadPreferences()
+	if err == nil {
+		_ = ui.SetTheme(prefs.Theme)
+	}
+	if *theme != "" {
+		if err := ui.SetTheme(*theme); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
 	defer func() { fmt.Print(ui.ClearImages()) }()
-	if _, err := tea.NewProgram(ui.New(*demo), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run(); err != nil {
+	terminaltext.Enable(ui.KittyTextSizingAvailable())
+	output := terminaltext.NewWriter(os.Stdout)
+	defer output.Flush()
+	if _, err := tea.NewProgram(ui.New(*demo), tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

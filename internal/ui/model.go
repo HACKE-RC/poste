@@ -16,6 +16,9 @@ import (
 )
 
 type Model struct {
+	themePicker                             bool
+	themeChoice                             int
+	themeBefore                             string
 	selection                               readerSelection
 	html                                    htmlView
 	htmlRenderer                            *htmlmail.Renderer
@@ -95,7 +98,7 @@ type sent struct{ err error }
 func New(demo bool) Model {
 	s := spinner.New()
 	s.Spinner = spinner.Dot
-	s.Style = accent
+	s.Style = themeStyles().accent
 	search := textinput.New()
 	search.Placeholder = "Search this mailbox…"
 	search.Prompt = "/ "
@@ -140,6 +143,7 @@ func New(demo bool) Model {
 			m.hydrate()
 		}
 	}
+	m.refreshTheme()
 	return m
 }
 func (m Model) Init() tea.Cmd {
@@ -216,9 +220,9 @@ func (m *Model) updateBody() {
 	// corrupt the image. Styled text and thread rows are already width-limited.
 	text += body
 	if len(l.Attachments) > 0 {
-		text += "\n\n" + readerDivider(m.viewport.Width) + "\n" + strong.Render("Attachments") + "\n"
+		text += "\n\n" + readerDivider(m.viewport.Width) + "\n" + themeStyles().strong.Render("Attachments") + "\n"
 		for _, a := range l.Attachments {
-			text += wrap("  ↳ "+strong.Render(oneLine(a.Name))+quiet.Render(fmt.Sprintf("  ·  %d KB", max(1, len(a.Data)/1024))), m.viewport.Width) + "\n"
+			text += wrap("  ↳ "+themeStyles().strong.Render(oneLine(a.Name))+themeStyles().quiet.Render(fmt.Sprintf("  ·  %d KB", max(1, len(a.Data)/1024))), m.viewport.Width) + "\n"
 		}
 		text += "\n" + wrap("A select & preview attachments · D save all to Downloads/poste.", m.viewport.Width)
 	}
@@ -368,6 +372,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyMsg:
 		m.selection = readerSelection{}
+		if m.themePicker {
+			return m.with(m.themeKey(v))
+		}
 		if m.mode == "connecting" {
 			return m.connectingKey(v)
 		}
@@ -414,6 +421,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.String() == "A" {
 			return m.with(m.openAttachments())
 		}
+		if v.String() == "T" {
+			m.openThemes()
+			return m, nil
+		}
 		if v.String() == "y" {
 			return m.with(m.copyMessage())
 		}
@@ -428,6 +439,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.with(m.mailKey(v))
 	case tea.MouseMsg:
+		if m.themePicker {
+			return m.with(m.themeMouse(v))
+		}
 		if m.attachments.open {
 			return m.with(m.attachmentMouse(v))
 		}

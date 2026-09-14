@@ -110,7 +110,7 @@ func (m *Model) renderHTML() tea.Cmd {
 		height := (width*snap.Height + 2*snap.Width - 1) / (2 * snap.Width)
 		img := renderImagePartsSized(ctx, []mailbox.Attachment{{Data: snap.PNG}}, token, width, max(1, height))
 		if snap.Truncated {
-			img.content += "\n\n" + quiet.Render("Long HTML preview shortened · H returns to text")
+			img.content += "\n\n" + themeStyles().quiet.Render("Long HTML preview shortened · H returns to text")
 		}
 		return htmlResult{token: token, content: img.content, protocol: img.protocol, err: img.err}
 	}

@@ -52,6 +52,7 @@ IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, a
 | y | Copy the opened message to the clipboard |
 | d | Resume this account's saved local draft |
 | PgUp / PgDn | Change pages in the message list; scroll in the reader |
+| T | Preview and save a theme |
 | ? / q | Help / quit |
 
 Compose: Tab switches fields, **Ctrl+X** reviews and confirms sending, **Ctrl+S** saves and closes, and Esc offers save/discard/continue. One saved draft per account; saving replaces its previous draft. Drafts are local, not synced to Gmail Drafts. Opening another message's reply does not delete an existing saved draft.
@@ -77,6 +78,24 @@ Press **H** in a direct Kitty terminal to show the sender's HTML/CSS design as a
 Original-design mode uses a local Chromium/Chrome installation and `kitten`, both available on this machine. Other terminals retain the styled reader. No browser window opens. A fresh, temporary browser profile isolates each render from your normal browsing session and is removed afterward. Scripts, frames, forms, remote images, external fonts/stylesheets, and network requests are disabled; embedded PNG/JPEG/GIF images can display. The image itself has no clickable links or selectable text: toggle back to use the text version. Very large HTML falls back to text, and exceptionally long/wide original previews are shortened with a notice.
 
 Try **Studio North** in `poste --demo` for headings, emphasis, a table, and a styled button; the first Mira message also demonstrates an embedded image.
+
+## Themes
+
+Press **T**, use **↑/↓** to preview, then **Enter** to save or **Esc** to cancel. The choice survives restarts in `~/.config/poste/preferences.json`, separately from account credentials. `poste --list-themes` lists IDs; `poste --theme dracula` overrides the theme for one launch.
+
+Sixteen palettes include Poste, Tokyo Night (Night, Storm, Moon, Day), Dracula, Catppuccin (Mocha, Macchiato, Frappé, Latte), Gruvbox (Dark, Light), Nord, One Dark, and Solarized (Dark, Light). Sender names, unread markers, links, stars, focus, and status each have distinct palette roles. The bottom bar separates pane/status information from grouped shortcuts, adapting to the terminal width.
+
+Colors derive from the official [Tokyo Night](https://github.com/folke/tokyonight.nvim/tree/main/extras/kitty), [Dracula](https://github.com/dracula/kitty), [Catppuccin](https://github.com/catppuccin/kitty/tree/main/themes), [Gruvbox](https://github.com/morhetz/gruvbox), [Nord](https://github.com/nordtheme/nord), [One Dark](https://github.com/joshdick/onedark.vim), and [Solarized](https://github.com/altercation/solarized) palettes, with supporting shades adjusted for mail readability.
+
+## Hindi in Kitty
+
+Direct Kitty 0.40+ uses its [text sizing protocol](https://sw.kovidgoyal.net/kitty/text-sizing-protocol/) to shape Devanagari groups with extra horizontal room. Use Noto Sans Devanagari in Kitty's configuration (already configured on this machine):
+
+```conf
+symbol_map U+0900-U+097F Noto Sans Devanagari
+```
+
+The extra cells only affect display: selecting Hindi copies the original Unicode, and link positions account for the shaped text. Other terminals and tmux retain normal text rendering. `POSTE_NO_TEXT_SIZING=1 poste` disables this path. The synthetic Studio North demo contains Hindi for checking it.
 
 ## Attachment previews
 
@@ -144,3 +163,5 @@ Version 0.3.2 recognizes a fully loaded conversation's starting message even whe
 Version 0.5.1 fixes escaped color codes in nested HTML link labels, anchors redraws to their screen rows, and fills the background even when Kitty and the layout engine count Hindi characters differently.
 
 Version 0.5.2 adds mouse selection with automatic clipboard copying, click-to-open HTML and plain-text links, and **y** to copy the opened message. Dragging across a link selects text without opening it. Clipboard integration uses the desktop clipboard tools (`wl-copy` on Wayland, `xclip`/`xsel` on X11).
+
+Version 0.6.0 adds saved themes with semantic colors, a structured status/shortcut bar, and extra-room Devanagari shaping in Kitty.
