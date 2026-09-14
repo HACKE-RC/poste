@@ -1,0 +1,13 @@
+/poste
+*.test
+coverage.out
+
+# Local configuration and runtime data
+.env
+.env.*
+!.env.example
+/account.json
+/cache/
+/downloads/
+/drafts/
+*.log

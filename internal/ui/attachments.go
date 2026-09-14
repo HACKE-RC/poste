@@ -1,0 +1,231 @@
+package ui
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/viewport"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"poste/internal/mailbox"
+)
+
+type attachmentView struct {
+	open, reading, previewFocus  bool
+	textOnly                     bool
+	token, selected, page, pages int
+	parts                        []mailbox.Attachment
+	viewport                     viewport.Model
+	cancel                       context.CancelFunc
+}
+
+func (m *Model) resetAttachments() {
+	if m.attachments.cancel != nil {
+		m.attachments.cancel()
+	}
+	m.attachments = attachmentView{token: m.attachments.token + 1}
+}
+
+func (m *Model) openAttachments() tea.Cmd {
+	l := m.visibleLetter()
+	if l == nil || m.reading || m.thread.reading {
+		return nil
+	}
+	if len(l.Attachments) == 0 {
+		m.setStatus("No attachments in this message", false)
+		return nil
+	}
+	m.resetAttachments()
+	m.imageToken++ // Discard an inline image still rendering behind the picker.
+	m.attachments.open = true
+	m.attachments.parts = append([]mailbox.Attachment(nil), l.Attachments...)
+	m.attachments.page = 1
+	m.attachments.viewport = viewport.New(1, 1)
+	return m.loadAttachment()
+}
+
+func (m Model) attachmentRange() (int, int) {
+	count := min(len(m.attachments.parts), max(1, min(5, m.height-20)))
+	start := max(0, min(m.attachments.selected-count/2, len(m.attachments.parts)-count))
+	return start, start + count
+}
+
+func (m *Model) loadAttachment() tea.Cmd {
+	a := &m.attachments
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.token++
+	a.reading = true
+	a.viewport.Width = max(1, m.readerWidth()-6)
+	start, end := m.attachmentRange()
+	a.viewport.Height = max(3, m.height-12-(end-start))
+	a.viewport.SetContent("")
+	a.viewport.GotoTop()
+	m.imageProtocol = ClearImages()
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	a.cancel = cancel
+	part, token, page, width, height, kitty := a.parts[a.selected], a.token, a.page, a.viewport.Width, a.viewport.Height, kittyEnabled()
+	if a.textOnly && attachmentIsPDF(part) {
+		kitty = false
+	}
+	return func() tea.Msg {
+		defer cancel()
+		return previewAttachment(ctx, part, token, page, width, height, kitty)
+	}
+}
+
+func (m *Model) acceptAttachment(r attachmentResult) {
+	a := &m.attachments
+	if !a.open || r.token != a.token {
+		return
+	}
+	a.reading = false
+	a.pages = max(1, r.pages)
+	a.page = min(a.page, a.pages)
+	m.imageProtocol = r.protocol
+	body := r.body
+	if r.err != nil {
+		body = mailbox.Clean(r.err.Error())
+	}
+	// Image placeholders carry their own positioning and must not be word-wrapped.
+	if !strings.Contains(body, "\x1b[") {
+		body = wrap(body, a.viewport.Width)
+	}
+	a.viewport.SetContent(body)
+}
+
+func (m *Model) attachmentKey(k tea.KeyMsg) tea.Cmd {
+	a := &m.attachments
+	switch k.String() {
+	case "ctrl+c":
+		m.resetAttachments()
+		return tea.Quit
+	case "esc", "q", "A":
+		m.resetAttachments()
+		return m.renderImages()
+	case "tab", "shift+tab", "enter":
+		a.previewFocus = !a.previewFocus
+	case "[", "]":
+		delta := 1
+		if k.String() == "[" {
+			delta = -1
+		}
+		return m.selectAttachment(a.selected + delta)
+	case "j", "down", "k", "up":
+		delta := 1
+		if k.String() == "k" || k.String() == "up" {
+			delta = -1
+		}
+		if !a.previewFocus {
+			return m.selectAttachment(a.selected + delta)
+		}
+		if delta > 0 {
+			a.viewport.LineDown(1)
+		} else {
+			a.viewport.LineUp(1)
+		}
+	case "pgdown", "ctrl+d", " ":
+		a.viewport.HalfViewDown()
+	case "pgup", "ctrl+u":
+		a.viewport.HalfViewUp()
+	case "g", "home":
+		a.viewport.GotoTop()
+	case "G", "end":
+		a.viewport.GotoBottom()
+	case "n", "right", "p", "left":
+		if a.reading || !attachmentIsPDF(a.parts[a.selected]) {
+			return nil
+		}
+		delta := 1
+		if k.String() == "p" || k.String() == "left" {
+			delta = -1
+		}
+		page := max(1, min(a.pages, a.page+delta))
+		if page != a.page {
+			a.page = page
+			return m.loadAttachment()
+		}
+	case "D":
+		part := a.parts[a.selected]
+		return func() tea.Msg { return saveAttachments([]mailbox.Attachment{part}) }
+	case "v":
+		if attachmentIsPDF(a.parts[a.selected]) && kittyEnabled() {
+			a.textOnly = !a.textOnly
+			return m.loadAttachment()
+		}
+	}
+	return nil
+}
+
+func (m *Model) selectAttachment(index int) tea.Cmd {
+	a := &m.attachments
+	index = max(0, min(index, len(a.parts)-1))
+	if index == a.selected {
+		return nil
+	}
+	a.selected, a.page, a.pages = index, 1, 0
+	return m.loadAttachment()
+}
+
+func (m *Model) attachmentMouse(v tea.MouseMsg) tea.Cmd {
+	if v.X < m.width-m.readerWidth() {
+		return nil
+	}
+	a := &m.attachments
+	if v.Button == tea.MouseButtonWheelDown {
+		a.viewport.LineDown(3)
+	}
+	if v.Button == tea.MouseButtonWheelUp {
+		a.viewport.LineUp(3)
+	}
+	if v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
+		start, end := m.attachmentRange()
+		row := v.Y - 4 // App header, attachment heading, divider.
+		if row >= 0 && row < end-start {
+			a.previewFocus = false
+			return m.selectAttachment(start + row)
+		}
+		if row >= end-start {
+			a.previewFocus = true
+		}
+	}
+	return nil
+}
+
+func (m Model) attachmentReader(w, h int) string {
+	a := m.attachments
+	width := max(1, w-6)
+	rows := []string{strong.Render(clip(fmt.Sprintf("Attachments  %d/%d", a.selected+1, len(a.parts)), width)), readerDivider(width)}
+	start, end := m.attachmentRange()
+	for i := start; i < end; i++ {
+		part := a.parts[i]
+		label := fmt.Sprintf("  %s  ·  %d KB", oneLine(part.Name), max(1, len(part.Data)/1024))
+		style := quiet
+		if i == a.selected {
+			label = "›" + label[1:]
+			style = accent.Bold(true).Background(selectedBG)
+		}
+		rows = append(rows, style.Width(width).Render(clip(label, width)))
+	}
+	rows = append(rows, readerDivider(width))
+	label := "Preview"
+	if a.previewFocus {
+		label += " · scrolling"
+	}
+	if attachmentIsPDF(a.parts[a.selected]) && a.pages > 0 {
+		label += fmt.Sprintf(" · page %d/%d", a.page, a.pages)
+		if kittyEnabled() {
+			label += " · v text/image"
+		}
+	}
+	rows = append(rows, strong.Render(clip(label, width)), "")
+	body := a.viewport.View()
+	if a.reading {
+		body = quiet.Render(m.spin.View() + " Preparing preview…")
+	}
+	rows = append(rows, normal.Render(body))
+	return panel(lipgloss.NewStyle().Padding(0, 3).Render(strings.Join(rows, "\n")), w, h)
+}

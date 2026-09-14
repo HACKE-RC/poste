@@ -1,0 +1,656 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/bubbles/textarea"
+	"github.com/charmbracelet/bubbles/textinput"
+	"github.com/charmbracelet/bubbles/viewport"
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
+	"poste/internal/mailbox"
+)
+
+type Model struct {
+	attachments                             attachmentView
+	thread                                  conversationView
+	showQuotes                              bool
+	preloaded                               map[string]mailbox.Page
+	store                                   *mailbox.Store
+	online, restoring, syncing, hasSnapshot bool
+	syncFrame, loadToken, pageIndex         int
+	anchors                                 []pageAnchor
+	nextBefore, pageValidity                uint32
+	displayedKey, pendingKey                string
+	restoreUID                              uint32
+	folderPicker                            bool
+	folderChoice                            int
+	resumedDraft                            bool
+	imageToken                              int
+	imageContent, imageProtocol             string
+	connectionNotice                        string
+	service                                 mailbox.Service
+	demo                                    bool
+	email                                   string
+	width, height                           int
+	mode                                    string
+	status                                  string
+	failure                                 bool
+	busy, reading                           bool
+	spin                                    spinner.Model
+	folders                                 []mailbox.Folder
+	folder, cursor, offset, focus           int
+	messages                                []mailbox.Message
+	total                                   int
+	query                                   string
+	search                                  textinput.Model
+	searching                               bool
+	letter                                  *mailbox.Letter
+	viewport                                viewport.Model
+	previewToken                            int
+	inputs                                  []textinput.Model
+	field                                   int
+	remember                                bool
+	compose                                 []textinput.Model
+	body                                    textarea.Model
+	composeField                            int
+	replyID                                 string
+	confirm                                 string
+	help                                    bool
+}
+type connected struct {
+	signInRequired bool
+	service        mailbox.Service
+	email          string
+	folders        []mailbox.Folder
+	notice         string
+	err            error
+}
+type loaded struct {
+	token int
+	page  mailbox.Page
+	err   error
+}
+type previewTick int
+type readResult struct {
+	token  int
+	letter mailbox.Letter
+	err    error
+}
+type actionResult struct {
+	uid        uint32
+	kind, flag string
+	value      bool
+	err        error
+}
+type sent struct{ err error }
+
+func New(demo bool) Model {
+	s := spinner.New()
+	s.Spinner = spinner.Dot
+	s.Style = accent
+	search := textinput.New()
+	search.Placeholder = "Search this mailbox…"
+	search.Prompt = "/ "
+	search.CharLimit = 250
+	inputs := []textinput.Model{textinput.New(), textinput.New()}
+	inputs[0].Placeholder = "you@gmail.com"
+	inputs[1].Placeholder = "16-letter Google app password"
+	inputs[1].EchoMode = textinput.EchoPassword
+	inputs[1].EchoCharacter = '•'
+	inputs[0].Focus()
+	inputs[0].CharLimit = 254
+	inputs[1].CharLimit = 64
+	fields := []textinput.Model{textinput.New(), textinput.New()}
+	fields[0].Placeholder = "name@example.com"
+	fields[1].Placeholder = "Subject"
+	fields[0].CharLimit = 1000
+	fields[1].CharLimit = 500
+	body := textarea.New()
+	body.Placeholder = "Write something worth sending."
+	body.CharLimit = 100000
+	body.ShowLineNumbers = false
+	m := Model{demo: demo, width: 120, height: 36, mode: "setup", spin: s, search: search, inputs: inputs, remember: true, compose: fields, body: body, viewport: viewport.New(60, 20), focus: 1, anchors: []pageAnchor{{}}}
+	if demo {
+		m.service = mailbox.NewDemo()
+		m.online = true
+		m.email = "you@gmail.com"
+		m.mode = "mail"
+		m.busy = true
+		m.status = "Opening sample inbox…"
+	}
+	if !demo {
+		if c, err := account.Load(); err == nil && c.Email != "" {
+			m.mode = "connecting"
+			m.email = c.Email
+			m.inputs[0].Blur()
+			m.busy = true
+			m.inputs[0].SetValue(c.Email)
+			m.restoring = true
+			m.syncing = true
+			m.store, _ = mailbox.OpenStore(c.Email)
+			m.setStatus("Opening your inbox…", false)
+			m.hydrate()
+		}
+	}
+	return m
+}
+func (m Model) Init() tea.Cmd {
+	if m.demo {
+		s := m.service
+		return tea.Batch(m.spin.Tick, func() tea.Msg { f, e := s.Folders(); return connected{service: s, email: m.email, folders: f, err: e} })
+	}
+	if m.restoring {
+		return tea.Batch(m.spin.Tick, restoreAccount(m.email))
+	}
+	return tea.Batch(textinput.Blink, m.spin.Tick)
+}
+func (m *Model) setStatus(s string, fail bool) { m.status = mailbox.Clean(s); m.failure = fail }
+func (m Model) folderPath() string {
+	if m.folder >= len(m.folders) {
+		return ""
+	}
+	return m.folders[m.folder].Path
+}
+func (m Model) selected() (mailbox.Message, bool) {
+	if m.cursor < 0 || m.cursor >= len(m.messages) {
+		return mailbox.Message{}, false
+	}
+	return m.messages[m.cursor], true
+}
+
+func (m *Model) preview() tea.Cmd {
+	m.resetThread()
+	selected, ok := m.selected()
+	same := ok && m.letter != nil && m.letter.UID == selected.UID && m.letter.Validity == selected.Validity
+	if !same {
+		m.viewport.GotoTop()
+	}
+	m.previewToken++
+	m.letter = nil
+	m.imageToken++
+	m.imageContent = ""
+	m.imageProtocol = ClearImages()
+	m.reading = false
+	if _, ok := m.selected(); !ok {
+		return nil
+	}
+	m.reading = true
+	t := m.previewToken
+	return tea.Tick(140*time.Millisecond, func(time.Time) tea.Msg { return previewTick(t) })
+}
+func (m *Model) updateBody() {
+	l := m.visibleLetter()
+	if l == nil {
+		return
+	}
+	m.viewport.Width = m.readerWidth() - 6
+	m.viewport.Height = m.readerBodyHeight()
+	text := renderReply(l.Body, m.viewport.Width, m.thread.open && !m.showQuotes)
+	if m.thread.open {
+		rows := m.threadRows(m.viewport.Width, false)
+		text = threadRowsText(rows) + "\n\n" + text
+		m.thread.hitRows = make(map[int]int)
+		for i, row := range rows {
+			if row.target >= 0 {
+				m.thread.hitRows[i] = row.target
+			}
+			if row.active {
+				m.thread.activeRow = i
+			}
+		}
+	}
+	if len(l.Attachments) > 0 {
+		text += "\n\n" + readerDivider(m.viewport.Width) + "\n" + strong.Render("Attachments") + "\n"
+		for _, a := range l.Attachments {
+			text += "  ↳ " + strong.Render(a.Name) + quiet.Render(fmt.Sprintf("  ·  %d KB", max(1, len(a.Data)/1024))) + "\n"
+		}
+		text += "\nA select & preview attachments · D save all to Downloads/poste."
+	}
+	offset := m.viewport.YOffset
+	text = wrap(text, m.viewport.Width) + m.imageContent
+	if m.thread.open {
+		start := strings.Count(text, "\n") + 2
+		rows := m.threadRows(m.viewport.Width, true)
+		for i, row := range rows {
+			if row.target >= 0 {
+				m.thread.hitRows[start+i] = row.target
+			}
+		}
+		text += "\n\n" + threadRowsText(rows)
+	}
+	m.viewport.SetContent(text)
+	m.viewport.SetYOffset(offset)
+}
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmd tea.Cmd
+	switch v := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = v.Width
+		m.height = v.Height
+		m.search.Width = max(10, m.width-8)
+		m.ensureVisible()
+		m.updateBody()
+		m.resizeCompose()
+		if m.attachments.open {
+			return m.with(m.loadAttachment())
+		}
+		return m.with(m.renderImages())
+	case spinner.TickMsg:
+		m.syncFrame++
+		m.spin, cmd = m.spin.Update(msg)
+		return m, cmd
+	case connected:
+		return m.with(m.acceptConnection(v))
+	case loaded:
+		return m.with(m.acceptPage(v))
+	case threadResult:
+		return m.with(m.acceptThread(v))
+	case threadReadResult:
+		return m.with(m.acceptThreadRead(v))
+	case previewTick:
+		if int(v) != m.previewToken {
+			return m, nil
+		}
+		selected, ok := m.selected()
+		if !ok {
+			return m, nil
+		}
+		s, f, t := m.service, m.folderPath(), m.previewToken
+		return m, func() tea.Msg { l, e := s.Read(f, selected); return readResult{t, l, e} }
+	case readResult:
+		if v.token != m.previewToken {
+			return m, nil
+		}
+		m.reading = false
+		if v.err != nil {
+			m.setStatus(v.err.Error(), true)
+			return m, nil
+		}
+		m.letter = &v.letter
+		m.updateBody()
+		return m.with(m.renderImages())
+	case imageResult:
+		if v.token != m.imageToken {
+			return m, nil
+		}
+		m.imageContent = v.content
+		m.imageProtocol = v.protocol
+		m.updateBody()
+		if v.err != nil {
+			m.setStatus(v.err.Error(), true)
+		}
+		return m, nil
+	case attachmentResult:
+		m.acceptAttachment(v)
+		return m, nil
+	case actionResult:
+		m.busy = false
+		if v.err != nil {
+			m.setStatus(v.err.Error(), true)
+			return m, nil
+		}
+		for i, item := range m.messages {
+			if item.UID == v.uid {
+				if v.kind == "move" {
+					m.messages = append(m.messages[:i], m.messages[i+1:]...)
+					m.total--
+					m.cursor = min(m.cursor, max(0, len(m.messages)-1))
+					m.saveVisiblePage()
+					m.setStatus("Message moved", false)
+					return m.with(m.preview())
+				}
+				if v.flag == `\Seen` {
+					m.messages[i].Unread = !v.value
+				} else {
+					m.messages[i].Starred = v.value
+				}
+				if m.letter != nil && m.letter.UID == v.uid {
+					m.letter.Message = m.messages[i]
+				}
+				break
+			}
+		}
+		m.saveVisiblePage()
+		m.setStatus("Saved to Gmail", false)
+		if m.demo {
+			m.setStatus("Updated sample inbox", false)
+		}
+		return m, nil
+	case sent:
+		m.busy = false
+		if v.err != nil {
+			m.confirm = ""
+			m.setStatus(v.err.Error(), true)
+			return m, nil
+		}
+		m.mode = "mail"
+		m.confirm = ""
+		m.setStatus("Message sent", false)
+		if m.demo {
+			m.setStatus("Demo message saved to sample Sent — nothing was sent", false)
+		} else if m.resumedDraft {
+			if err := account.ClearDraft(m.email); err != nil {
+				m.setStatus("Sent, but could not clear local draft: "+err.Error(), true)
+			}
+		}
+		return m, nil
+	case savedAttachments:
+		if v.err != nil {
+			m.setStatus(v.err.Error(), true)
+		} else {
+			m.setStatus(fmt.Sprintf("Saved %d attachments to %s", v.count, v.path), false)
+		}
+		return m, nil
+	case tea.KeyMsg:
+		if m.mode == "connecting" {
+			return m.connectingKey(v)
+		}
+		if m.mode == "setup" {
+			return m.setupKey(v)
+		}
+		if m.mode == "compose" {
+			return m.composeKey(v)
+		}
+		if m.attachments.open {
+			return m.with(m.attachmentKey(v))
+		}
+		if m.confirm != "" {
+			return m.confirmKey(v)
+		}
+		if m.folderPicker {
+			return m.with(m.folderKey(v))
+		}
+		if m.help {
+			if v.String() == "?" || v.String() == "esc" || v.String() == "q" {
+				m.help = false
+			}
+			return m, nil
+		}
+		if m.searching {
+			switch v.String() {
+			case "esc":
+				m.searching = false
+				m.search.Blur()
+				return m, nil
+			case "enter":
+				m.searching = false
+				m.search.Blur()
+				m.query = strings.TrimSpace(m.search.Value())
+				m.cursor = 0
+				m.resetPages()
+				return m.with(m.load())
+			case "ctrl+c":
+				return m, tea.Quit
+			}
+			m.search, cmd = m.search.Update(v)
+			return m, cmd
+		}
+		if v.String() == "A" {
+			return m.with(m.openAttachments())
+		}
+		if m.thread.open {
+			return m.with(m.threadKey(v))
+		}
+		return m.with(m.mailKey(v))
+	case tea.MouseMsg:
+		if m.attachments.open {
+			return m.with(m.attachmentMouse(v))
+		}
+		if m.mode == "mail" && !m.help && !m.folderPicker && !m.searching && m.confirm == "" {
+			return m.with(m.mouse(v))
+		}
+
+	}
+	if m.mode == "setup" {
+		m.inputs[m.field], cmd = m.inputs[m.field].Update(msg)
+	}
+	if m.mode == "compose" {
+		if m.composeField == 2 {
+			m.body, cmd = m.body.Update(msg)
+		} else {
+			m.compose[m.composeField], cmd = m.compose[m.composeField].Update(msg)
+		}
+	}
+	return m, cmd
+}
+func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
+	key := v.String()
+	if key == "q" || key == "ctrl+c" {
+		return tea.Quit
+	}
+	if key == "b" {
+		m.folderPicker = true
+		m.folderChoice = m.folder
+		return nil
+	}
+	if key == "?" {
+		m.help = true
+		return nil
+	}
+	if key == "tab" {
+		m.focus = (m.focus + 1) % 3
+		return nil
+	}
+	if key == "shift+tab" {
+		m.focus = (m.focus + 2) % 3
+		return nil
+	}
+	if key == "esc" {
+		if m.query != "" && !m.busy {
+			m.query = ""
+			m.search.SetValue("")
+			m.resetPages()
+			return m.load()
+		}
+		m.focus = 1
+		return nil
+	}
+	if key == "j" || key == "down" || key == "k" || key == "up" {
+		delta := 1
+		if key == "k" || key == "up" {
+			delta = -1
+		}
+		if m.focus == 0 && !m.busy {
+			next := max(0, min(len(m.folders)-1, m.folder+delta))
+			if next != m.folder {
+				m.folder = next
+				m.cursor = 0
+				m.resetPages()
+				m.query = ""
+				m.search.SetValue("")
+				return m.load()
+			}
+		}
+		if m.focus == 1 {
+			next := max(0, min(len(m.messages)-1, m.cursor+delta))
+			if next != m.cursor {
+				m.cursor = next
+				m.ensureVisible()
+				return m.preview()
+			}
+		}
+		if m.focus == 2 {
+			if delta > 0 {
+				m.viewport.LineDown(1)
+			} else {
+				m.viewport.LineUp(1)
+			}
+		}
+		return nil
+	}
+	if key == "pgdown" || key == "ctrl+f" {
+		if key == "pgdown" && m.focus == 1 {
+			return m.turnPage(1)
+		}
+		m.viewport.HalfViewDown()
+		return nil
+	}
+	if key == "pgup" || key == "ctrl+b" {
+		if key == "pgup" && m.focus == 1 {
+			return m.turnPage(-1)
+		}
+		m.viewport.HalfViewUp()
+		return nil
+	}
+	if m.busy {
+		return nil
+	}
+	if key == "[" || key == "]" {
+		delta := 1
+		if key == "[" {
+			delta = -1
+		}
+		next := max(0, min(len(m.messages)-1, m.cursor+delta))
+		if next != m.cursor {
+			m.cursor = next
+			m.ensureVisible()
+			return m.preview()
+		}
+		return nil
+	}
+	switch key {
+	case "t":
+		return m.openThread()
+	case "/":
+		m.searching = true
+		m.search.Focus()
+		return textinput.Blink
+	case "g":
+		m.cursor = 0
+		m.ensureVisible()
+		return m.preview()
+	case "G":
+		m.cursor = max(0, len(m.messages)-1)
+		m.ensureVisible()
+		return m.preview()
+	case "R":
+		return m.load()
+	case "n", "right":
+		return m.turnPage(1)
+	case "p", "left":
+		return m.turnPage(-1)
+	case "L":
+		return m.turnPage(1)
+	case "a":
+		if !m.online {
+			m.mode = "setup"
+			m.busy = false
+			m.inputs[0].SetValue(m.email)
+			m.field = 1
+			m.inputs[0].Blur()
+			m.inputs[1].Focus()
+			return textinput.Blink
+		}
+	case "c":
+		return m.startCompose(false)
+	case "r":
+		return m.startCompose(true)
+	case "d":
+		if m.demo {
+			m.setStatus("Local drafts are available after connecting Gmail", false)
+			return nil
+		}
+		d, e := account.LoadDraft(m.email)
+		if e != nil {
+			m.setStatus("No local draft for this account", false)
+			return nil
+		}
+		m.openDraft(d)
+		m.resumedDraft = true
+		return textarea.Blink
+	case "enter":
+		m.focus = 2
+		if !m.online || m.syncing {
+			return nil
+		}
+		if item, ok := m.selected(); ok && item.Unread {
+			return m.flag(`\Seen`, true)
+		}
+	case "s":
+		if item, ok := m.selected(); ok {
+			return m.flag(`\Flagged`, !item.Starred)
+		}
+	case "u":
+		if item, ok := m.selected(); ok {
+			return m.flag(`\Seen`, item.Unread)
+		}
+	case "e":
+		if m.folder < len(m.folders) && m.folders[m.folder].Role != "inbox" {
+			m.setStatus("Archive is available in Inbox", false)
+			return nil
+		}
+		return m.move("all")
+	case "#", "delete":
+		if _, ok := m.selected(); ok {
+			m.confirm = "trash"
+		}
+	case "D":
+		if m.letter != nil && len(m.letter.Attachments) > 0 {
+			a := append([]mailbox.Attachment(nil), m.letter.Attachments...)
+			return func() tea.Msg { return saveAttachments(a) }
+		}
+	}
+	return nil
+}
+func (m *Model) flag(flag string, value bool) tea.Cmd {
+	if !m.online || m.syncing {
+		m.setStatus("Wait for Gmail to reconnect before changing mail", false)
+		return nil
+	}
+	item, ok := m.selected()
+	if !ok {
+		return nil
+	}
+	m.busy = true
+	m.setStatus("Saving…", false)
+	s, f := m.service, m.folderPath()
+	return func() tea.Msg {
+		return actionResult{uid: item.UID, kind: "flag", flag: flag, value: value, err: s.Flag(f, item, flag, value)}
+	}
+}
+func (m *Model) move(role string) tea.Cmd {
+	if !m.online || m.syncing {
+		m.setStatus("Wait for Gmail to reconnect before moving mail", false)
+		return nil
+	}
+	item, ok := m.selected()
+	if !ok {
+		return nil
+	}
+	dest := ""
+	for _, f := range m.folders {
+		if f.Role == role {
+			dest = f.Path
+			break
+		}
+	}
+	if dest == "" {
+		m.setStatus("Gmail did not expose that mailbox through IMAP", true)
+		return nil
+	}
+	if dest == m.folderPath() {
+		m.setStatus("Already in that mailbox", false)
+		return nil
+	}
+	m.busy = true
+	m.setStatus("Moving message…", false)
+	s, f := m.service, m.folderPath()
+	return func() tea.Msg { return actionResult{uid: item.UID, kind: "move", err: s.Move(f, item, dest)} }
+}
+func (m Model) confirmKey(v tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch v.String() {
+	case "esc", "n":
+		m.confirm = ""
+	case "y", "enter":
+		m.confirm = ""
+		return m.with(m.move("trash"))
+	}
+	return m, nil
+}
+func oneLine(s string) string { return strings.Join(strings.Fields(mailbox.Clean(s)), " ") }
+
+func (m *Model) with(cmd tea.Cmd) (tea.Model, tea.Cmd) { return *m, cmd }

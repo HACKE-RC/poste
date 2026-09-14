@@ -1,0 +1,114 @@
+package ui
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/mailbox"
+)
+
+var graphicsID = func() uint32 {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	return (binary.LittleEndian.Uint32(b[:]) & 0x7fffff) + 1000
+}()
+var graphicsEscape = regexp.MustCompile("\x1b_G[^\x1b]*\x1b\\\\")
+var sgrEscape = regexp.MustCompile("\x1b\\[[0-9;:]*m")
+
+type imageResult struct {
+	token             int
+	protocol, content string
+	err               error
+}
+
+func kittyEnabled() bool {
+	return (os.Getenv("TERM") == "xterm-kitty" || os.Getenv("KITTY_WINDOW_ID") != "") && os.Getenv("TMUX") == "" && os.Getenv("POSTE_NO_IMAGES") == ""
+}
+func ClearImages() string {
+	if !kittyEnabled() {
+		return ""
+	}
+	var b strings.Builder
+	for i := uint32(0); i < 3; i++ {
+		fmt.Fprintf(&b, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", graphicsID+i)
+	}
+	return b.String()
+}
+func (m *Model) renderImages() tea.Cmd {
+	if m.attachments.open {
+		return nil
+	}
+	m.imageToken++
+	m.imageContent = ""
+	m.imageProtocol = ClearImages()
+	l := m.visibleLetter()
+	if !kittyEnabled() || l == nil {
+		return nil
+	}
+	attachments := l.Attachments
+	token := m.imageToken
+	w := max(10, m.readerWidth()-6)
+	return func() tea.Msg { return renderImageParts(attachments, token, w) }
+}
+func renderImageParts(parts []mailbox.Attachment, token, width int) imageResult {
+	return renderImagePartsSized(context.Background(), parts, token, width, 12)
+}
+func renderImagePartsSized(parent context.Context, parts []mailbox.Attachment, token, width, height int) imageResult {
+	result := imageResult{token: token, protocol: ClearImages()}
+	count := 0
+	for _, a := range parts {
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(a.Data))
+		if err != nil {
+			continue
+		}
+		if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 16_000_000 {
+			result.err = fmt.Errorf("image too large to preview; use D to download")
+			continue
+		}
+		if count == 3 {
+			break
+		}
+		ctx, cancel := context.WithTimeout(parent, 8*time.Second)
+		id := graphicsID + uint32(count)
+		cmd := exec.CommandContext(ctx, "kitten", "icat", "--engine=builtin", "--unicode-placeholder", "--transfer-mode=stream", "--passthrough=none", "--stdin=yes", "--align=left", "--fit=both", "--loop=0", fmt.Sprintf("--image-id=%d", id), fmt.Sprintf("--use-window-size=%d,%d,%d,%d", width, height, width*10, height*20))
+		cmd.Stdin = bytes.NewReader(a.Data)
+		out, err := cmd.Output()
+		cancel()
+		if err != nil {
+			result.err = fmt.Errorf("Kitty preview unavailable; install kitten or use D to download")
+			continue
+		}
+		data := string(out)
+		for _, p := range graphicsEscape.FindAllString(data, -1) {
+			result.protocol += p
+		}
+		placeholders := graphicsEscape.ReplaceAllString(data, "")
+		placeholders = strings.ReplaceAll(placeholders, "\r", "")
+		placeholders = sgrEscape.ReplaceAllString(placeholders, "")
+		placeholders = strings.Trim(placeholders, "\n")
+		// Each row carries its own color so viewport scrolling preserves the image ID.
+		var rows []string
+		for _, row := range strings.Split(placeholders, "\n") {
+			rows = append(rows, fmt.Sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[39m", (id>>16)&255, (id>>8)&255, id&255, row))
+		}
+		if a.Name != "" {
+			result.content += "\n\n" + oneLine(a.Name) + "\n"
+		}
+		result.content += strings.Join(rows, "\n")
+		count++
+	}
+	return result
+}

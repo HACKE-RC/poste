@@ -1,0 +1,152 @@
+package ui
+
+import (
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"strings"
+)
+
+// Two text lines and a gap between messages.
+const messageRowHeight = 3
+
+func (m Model) listCapacity() int { return max(1, (m.height-10)/messageRowHeight) }
+func (m *Model) ensureVisible() {
+	capacity := m.listCapacity()
+	if m.cursor < m.offset {
+		m.offset = m.cursor
+	}
+	if m.cursor >= m.offset+capacity {
+		m.offset = m.cursor - capacity + 1
+	}
+	m.offset = max(0, min(m.offset, max(0, len(m.messages)-capacity)))
+}
+func (m *Model) folderKey(k tea.KeyMsg) tea.Cmd {
+	switch k.String() {
+	case "esc", "b":
+		m.folderPicker = false
+	case "j", "down":
+		m.folderChoice = min(len(m.folders)-1, m.folderChoice+1)
+	case "k", "up":
+		m.folderChoice = max(0, m.folderChoice-1)
+	case "ctrl+c":
+		return tea.Quit
+	case "enter":
+		if m.busy {
+			m.setStatus("Mailbox is still loading; choose again when it finishes", false)
+			return nil
+		}
+		m.folderPicker = false
+		if m.folderChoice != m.folder && !m.busy {
+			m.folder = m.folderChoice
+			m.cursor = 0
+			m.resetPages()
+			m.query = ""
+			m.search.SetValue("")
+			m.focus = 1
+			return m.load()
+		}
+	}
+	return nil
+}
+func (m Model) folderView() string {
+	rows := []string{accent.Bold(true).Render("Mailboxes"), ""}
+	capacity := max(1, m.height-10)
+	start := max(0, m.folderChoice-capacity+1)
+	for i := start; i < len(m.folders) && i < start+capacity; i++ {
+		text := "  " + m.folders[i].Name
+		style := normal
+		if i == m.folderChoice {
+			text = "› " + m.folders[i].Name
+			style = accent.Bold(true).Background(selectedBG)
+		}
+		rows = append(rows, style.Width(min(48, m.width-12)).Render(clip(text, min(48, m.width-12))))
+	}
+	hint := "↑/↓ choose   Enter open   Esc cancel"
+	if m.busy {
+		hint = "Loading mailbox… choose now, open when ready"
+	}
+	rows = append(rows, "", quiet.Render(hint))
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(line).Render(strings.Join(rows, "\n")))
+}
+func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
+	left := 0
+	if m.width >= 110 {
+		left = 22
+	}
+	reader := left + m.listWidth()
+	if m.thread.open && !m.thread.reading && v.X >= reader && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
+		top := m.readerBodyTop()
+		if v.Y == top-3 && m.thread.links[m.thread.active].Parent >= 0 {
+			return m.threadMessage(m.thread.links[m.thread.active].Parent)
+		}
+		if v.Y >= top && v.Y < top+m.viewport.Height {
+			if index, ok := m.thread.hitRows[v.Y-top+m.viewport.YOffset]; ok {
+				return m.threadMessage(index)
+			}
+		}
+	}
+	if v.Button == tea.MouseButtonWheelUp || v.Button == tea.MouseButtonWheelDown {
+		delta := 1
+		if v.Button == tea.MouseButtonWheelUp {
+			delta = -1
+		}
+		if v.X >= reader {
+			m.focus = 2
+			if delta > 0 {
+				m.viewport.LineDown(3)
+			} else {
+				m.viewport.LineUp(3)
+			}
+			return nil
+		}
+		if v.X >= left && !m.busy {
+			next := max(0, min(len(m.messages)-1, m.cursor+delta))
+			if next != m.cursor {
+				m.focus = 1
+				m.cursor = next
+				m.ensureVisible()
+				return m.preview()
+			}
+		}
+	}
+	if v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress || v.Y < 4 || v.Y >= m.height-7 {
+		return nil
+	}
+	if v.X >= reader {
+		m.focus = 2
+		return nil
+	}
+	if v.X >= left {
+		row := v.Y - 4
+		if row >= m.listCapacity()*messageRowHeight || row%messageRowHeight == messageRowHeight-1 {
+			return nil
+		}
+		index := min(m.offset, max(0, len(m.messages)-m.listCapacity())) + row/messageRowHeight
+		if index < len(m.messages) {
+			m.focus = 1
+			if m.thread.open && index == m.cursor {
+				return m.closeThread()
+			}
+			if index != m.cursor {
+				m.cursor = index
+				m.ensureVisible()
+				return m.preview()
+			}
+		}
+		return nil
+	}
+	if !m.busy {
+		count := max(1, m.height-14)
+		start := max(0, m.folder-count+1)
+		index := start + v.Y - 4
+		if index < len(m.folders) && v.Y-4 < count && index != m.folder {
+			m.folder = index
+			m.cursor = 0
+			m.query = ""
+			m.resetPages()
+			m.search.SetValue("")
+			return m.load()
+		}
+	}
+	return nil
+}

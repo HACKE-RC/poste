@@ -1,0 +1,160 @@
+package mailbox
+
+import (
+	_ "embed"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed testdata/weekend-guide.pdf
+var weekendGuide []byte
+
+type Demo struct {
+	mu      sync.Mutex
+	letters map[uint32]Letter
+	folders map[uint32]string
+	threads map[string][]Letter
+}
+
+func NewDemo() *Demo {
+	d := &Demo{letters: map[uint32]Letter{}, folders: map[uint32]string{}, threads: map[string][]Letter{}}
+	seeds := [][4]string{
+		{"Mira Chen", "A small idea for Friday", "mira@example.com", "Hey,\n\nWhat if we closed the laptops a little earlier this Friday? There’s a tiny bookshop near the station that makes excellent coffee.\n\nNo agenda. Just a walk, a good book, and some time to catch up.\n\nDoes 4:30 work for you?\n\nMira"},
+		{"GitHub", "Your pull request is ready to merge", "notifications@github.example", "All checks have passed.\n\nThe review is complete and your changes are ready. Thanks for taking the time to get the details right.\n\nOpen the repository to review the final diff."},
+		{"Studio North", "Notes from our design session", "hello@studio.example", "A few things worth keeping from today:\n\n• Give the content room to breathe.\n• Make the next action obvious.\n• Let the details do the talking.\n\nI’ve attached the notes. Let’s pick this up next week."},
+		{"Arjun Patel", "Dinner on Saturday?", "arjun@example.com", "Found a place I think you’ll like. Small menu, open kitchen, no loud music.\n\nSaturday at 8? Bring whoever you like.\n\nArjun"},
+		{"The Creative Independent", "On making things slowly", "letters@example.com", "This week: a conversation about patience, attention, and finding a rhythm that belongs to you.\n\nGood work takes the time it takes.\n\nRead more at https://example.com/interview"},
+		{"Linear", "Your weekly project digest", "updates@linear.example", "A little progress, every day.\n\nCompleted this week\n  — Inbox interaction design\n  — Gmail connection flow\n  — Keyboard navigation\n\nNext up: ship something people enjoy using."},
+		{"Leah Wilson", "Re: Weekend photos", "leah@example.com", "These turned out so well! The light in the last one is lovely.\n\nThanks for sending them over.\n\nLeah"},
+		{"Cloud Railway", "Your September receipt", "billing@example.com", "Your payment has been received.\n\nWorkspace: Personal\nPeriod: September\nAmount: $12.00\n\nThank you."},
+		{"Noah", "A playlist for the train", "noah@example.com", "For the next long journey. Mostly instrumental, a little jazz, one or two surprises.\n\nHope you like it."},
+	}
+	for i, s := range seeds {
+		uid := uint32(len(seeds) - i)
+		m := Message{UID: uid, Validity: 1, From: s[0], Subject: s[1], Address: s[2], ReplyTo: s[2], To: "you@gmail.com", Date: time.Now().Add(-time.Duration(i*97+12) * time.Minute), Unread: i < 3, Starred: i == 0 || i == 2, MessageID: fmt.Sprintf("demo-%d@example.com", uid)}
+		d.letters[uid] = Letter{Message: m, Body: s[3]}
+		d.folders[uid] = "INBOX"
+	}
+	a := d.letters[7]
+	a.Attachments = []Attachment{{Name: "session-notes.txt", Data: []byte("Give the content room to breathe.\nMake the next action obvious.\n")}}
+	d.letters[7] = a
+	l := d.letters[9]
+	l.ThreadID = "900"
+	l.GmailID = "9003"
+	l.InReplyTo = "reply@example.com"
+	l.References = "<first@example.com> <reply@example.com>"
+	l.ReplyHeadersKnown = true
+	l.Body = "Hey,\n\nFound our next weekend escape. What do you think?\n\nMira"
+	l.Attachments = []Attachment{
+		{Name: "weekend-postcard.png", Data: postcard()},
+		{Name: "weekend-guide.pdf", Data: weekendGuide},
+		{Name: "packing-list.txt", Data: []byte("A weekend by the lake\n\nBring a warm layer, walking shoes, and one good book.\n\nFriday: arrive before sunset.\nSaturday: take the trail beside the lake.\nSunday: coffee, then the train home.\n")},
+	}
+	d.letters[9] = l
+	first := Letter{Message: Message{UID: 1001, Validity: 1, ThreadID: "900", GmailID: "9001", MessageID: "first@example.com", From: "Mira Chen", Address: "mira@example.com", ReplyTo: "mira@example.com", To: "you@gmail.com", Subject: l.Subject, Date: l.Date.Add(-2 * time.Hour)}, Body: "Found a quiet cabin by the lake.\n\nWould you be up for a weekend away? There are trails nearby and a little cafe in the village.\n\nMira"}
+	second := Letter{Message: Message{UID: 1002, Validity: 1, ThreadID: "900", GmailID: "9002", MessageID: "reply@example.com", From: "You", Address: "you@gmail.com", ReplyTo: "you@gmail.com", To: "mira@example.com", Subject: "Re: " + l.Subject, Date: l.Date.Add(-time.Hour)}, Body: "That sounds lovely. Send me a photo when you get a chance!\n\nOn Monday, Mira Chen wrote:\n> Found a quiet cabin by the lake.\n> Would you be up for a weekend away?"}
+	latest := l
+	first.ReplyHeadersKnown = true
+	second.InReplyTo = "first@example.com"
+	second.References = "<first@example.com>"
+	second.ReplyHeadersKnown = true
+	latest.UID = 1003
+	d.threads["900"] = []Letter{first, second, latest}
+	return d
+}
+func (d *Demo) Folders() ([]Folder, error) {
+	return []Folder{{"Inbox", "INBOX", "inbox"}, {"Starred", "Starred", "starred"}, {"Sent", "Sent", "sent"}, {"All mail", "All", "all"}, {"Trash", "Trash", "trash"}}, nil
+}
+func (d *Demo) List(folder, query string, limit int) (Page, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	p := Page{}
+	for uid := uint32(len(d.letters)); uid > 0; uid-- {
+		l, ok := d.letters[uid]
+		if !ok {
+			continue
+		}
+		f := d.folders[uid]
+		match := f == folder || (folder == "All" && f != "Trash") || (folder == "Starred" && l.Starred && f != "Trash")
+		if !match {
+			continue
+		}
+		if !strings.Contains(strings.ToLower(l.Subject+" "+l.From+" "+l.Body), strings.ToLower(query)) {
+			continue
+		}
+		p.Total++
+		if len(p.Messages) < limit {
+			p.Messages = append(p.Messages, l.Message)
+		}
+	}
+	return p, nil
+}
+func (d *Demo) Read(folder string, msg Message) (Letter, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if msg.ThreadID != "" && msg.GmailID != "" {
+		for _, l := range d.threads[msg.ThreadID] {
+			if l.GmailID == msg.GmailID {
+				l.Message = msg
+				return l, nil
+			}
+		}
+	}
+	l, ok := d.letters[msg.UID]
+	if !ok {
+		return Letter{}, fmt.Errorf("message not found")
+	}
+	return l, nil
+}
+func (d *Demo) Flag(folder string, msg Message, flag string, value bool) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	l := d.letters[msg.UID]
+	if flag == `\Seen` {
+		l.Unread = !value
+	} else {
+		l.Starred = value
+	}
+	d.letters[msg.UID] = l
+	return nil
+}
+func (d *Demo) Move(folder string, msg Message, destination string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.folders[msg.UID] = destination
+	return nil
+}
+func (d *Demo) Send(draft Draft) error {
+	if _, _, err := Encode("you@gmail.com", draft); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	uid := uint32(len(d.letters) + 1)
+	d.letters[uid] = Letter{Message: Message{UID: uid, Validity: 1, From: "You", Address: "you@gmail.com", To: draft.To, Subject: draft.Subject, Date: time.Now()}, Body: draft.Body}
+	d.folders[uid] = "Sent"
+	return nil
+}
+
+func (d *Demo) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
+	if before != 0 && validity != 1 {
+		return Page{}, ErrMailboxChanged
+	}
+	all, err := d.List(folder, query, int(^uint(0)>>1))
+	if err != nil {
+		return Page{}, err
+	}
+	result := Page{Total: all.Total, Validity: 1}
+	for _, m := range all.Messages {
+		if before == 0 || m.UID < before {
+			result.Messages = append(result.Messages, m)
+		}
+	}
+	if len(result.Messages) > limit {
+		result.Messages = result.Messages[:limit]
+		result.NextBefore = result.Messages[len(result.Messages)-1].UID
+	}
+	return result, nil
+}

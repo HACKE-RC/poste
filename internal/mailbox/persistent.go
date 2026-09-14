@@ -1,0 +1,58 @@
+package mailbox
+
+import "errors"
+
+var ErrOffline = errors.New("message is not cached yet; reconnect with R")
+
+type Persistent struct {
+	Service
+	Store *Store
+}
+
+func WithStore(service Service, store *Store) Service {
+	if store == nil {
+		return service
+	}
+	return &Persistent{service, store}
+}
+func (p *Persistent) Folders() ([]Folder, error) {
+	f, e := p.Service.Folders()
+	if e == nil {
+		p.Store.SaveFolders(f)
+	}
+	return f, e
+}
+func (p *Persistent) List(folder, query string, limit int) (Page, error) {
+	return p.ListPage(folder, query, 0, 0, limit)
+}
+func (p *Persistent) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
+	result, e := p.Service.ListPage(folder, query, before, validity, limit)
+	if e == nil {
+		for _, page := range SplitPages(result) {
+			p.Store.SavePage(folder, query, before, page)
+			before = page.NextBefore
+		}
+	}
+	return result, e
+}
+func (p *Persistent) Read(folder string, m Message) (Letter, error) {
+	if l, e := p.Store.Letter(folder, m); e == nil {
+		return l, nil
+	}
+	l, e := p.Service.Read(folder, m)
+	if e == nil {
+		p.Store.SaveLetter(folder, l)
+	}
+	return l, e
+}
+
+// Offline permits reading cached messages before the keyring or network is ready.
+type Offline struct{}
+
+func (Offline) Folders() ([]Folder, error)                                 { return nil, ErrOffline }
+func (Offline) List(string, string, int) (Page, error)                     { return Page{}, ErrOffline }
+func (Offline) ListPage(string, string, uint32, uint32, int) (Page, error) { return Page{}, ErrOffline }
+func (Offline) Read(string, Message) (Letter, error)                       { return Letter{}, ErrOffline }
+func (Offline) Flag(string, Message, string, bool) error                   { return ErrOffline }
+func (Offline) Move(string, Message, string) error                         { return ErrOffline }
+func (Offline) Send(Draft) error                                           { return ErrOffline }

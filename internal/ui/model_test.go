@@ -1,0 +1,196 @@
+package ui
+
+import (
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"poste/internal/mailbox"
+)
+
+func fixture(t *testing.T) Model {
+	t.Helper()
+	m := New(true)
+	f, e := m.service.Folders()
+	if e != nil {
+		t.Fatal(e)
+	}
+	m.folders = f
+	p, e := m.service.List("INBOX", "", 50)
+	if e != nil {
+		t.Fatal(e)
+	}
+	m.messages = p.Messages
+	m.total = p.Total
+	m.busy = false
+	m.focus = 1
+	l, e := m.service.Read("INBOX", m.messages[0])
+	if e != nil {
+		t.Fatal(e)
+	}
+	m.letter = &l
+	m.updateBody()
+	return m
+}
+func key(m Model, k string) (Model, tea.Cmd) {
+	var v tea.KeyMsg
+	switch k {
+	case "enter":
+		v.Type = tea.KeyEnter
+	case "tab":
+		v.Type = tea.KeyTab
+	case "esc":
+		v.Type = tea.KeyEsc
+	case "ctrl+x":
+		v.Type = tea.KeyCtrlX
+	case "ctrl+s":
+		v.Type = tea.KeyCtrlS
+	default:
+		v = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+	}
+	next, c := m.Update(v)
+	return next.(Model), c
+}
+func TestNavigationAndStalePreview(t *testing.T) {
+	m := fixture(t)
+	old := m.previewToken
+	m, cmd := key(m, "j")
+	if m.cursor != 1 || cmd == nil || !m.reading {
+		t.Fatalf("navigation did not persist: cursor=%d reading=%v", m.cursor, m.reading)
+	}
+	next, _ := m.Update(readResult{token: old, letter: mailbox.Letter{Body: "stale"}})
+	m = next.(Model)
+	if m.letter != nil {
+		t.Fatal("stale preview replaced current selection")
+	}
+}
+func TestReadFlagAndTrashConfirmation(t *testing.T) {
+	m := fixture(t)
+	uid := m.messages[0].UID
+	m, cmd := key(m, "enter")
+	if !m.busy || m.focus != 2 || cmd == nil {
+		t.Fatal("read action state lost")
+	}
+	next, _ := m.Update(cmd())
+	m = next.(Model)
+	if m.messages[0].Unread {
+		t.Fatal("read flag not updated")
+	}
+	m, cmd = key(m, "#")
+	if m.confirm != "trash" || cmd != nil {
+		t.Fatal("trash must wait for confirmation")
+	}
+	m, _ = key(m, "esc")
+	if m.confirm != "" {
+		t.Fatal("cancel failed")
+	}
+	m, _ = key(m, "#")
+	m, cmd = key(m, "y")
+	if cmd == nil || !m.busy {
+		t.Fatal("confirmed move not queued")
+	}
+	next, _ = m.Update(cmd())
+	m = next.(Model)
+	for _, item := range m.messages {
+		if item.UID == uid {
+			t.Fatal("moved mail still in inbox")
+		}
+	}
+}
+func TestComposeRetainsDraftAndRequiresSendConfirmation(t *testing.T) {
+	m := fixture(t)
+	m, _ = key(m, "r")
+	if m.mode != "compose" || m.composeField != 2 || !strings.HasPrefix(m.compose[1].Value(), "Re:") {
+		t.Fatal("reply not initialized")
+	}
+	m.body.SetValue("Coffee sounds great.")
+	m, cmd := key(m, "ctrl+x")
+	if m.confirm != "send" || cmd != nil {
+		t.Fatal("send must wait for confirmation")
+	}
+	m, _ = key(m, "esc")
+	if m.body.Value() == "" {
+		t.Fatal("cancel discarded draft")
+	}
+	m, _ = key(m, "ctrl+x")
+	m, cmd = key(m, "y")
+	if !m.busy || cmd == nil {
+		t.Fatal("send not queued")
+	}
+	next, _ := m.Update(cmd())
+	m = next.(Model)
+	if m.mode != "mail" {
+		t.Fatal("send did not close composer")
+	}
+	p, _ := m.service.List("Sent", "", 50)
+	if p.Total != 1 {
+		t.Fatalf("expected one demo message, got %d", p.Total)
+	}
+}
+func TestSplitViewFitsTerminal(t *testing.T) {
+	for _, w := range []int{60, 80, 100, 110, 140, 200} {
+		t.Run(string(rune(w)), func(t *testing.T) {
+			m := fixture(t)
+			m.width = w
+			m.height = 30
+			m.updateBody()
+			for _, focus := range []int{0, 1, 2} {
+				m.focus = focus
+				view := m.View()
+				if !strings.Contains(view, "Mira Chen") || !strings.Contains(view, "Found our next") {
+					t.Fatalf("missing list or reader at width %d", w)
+				}
+				for _, line := range strings.Split(view, "\n") {
+					if ansi.StringWidth(line) > w {
+						t.Fatalf("line width %d exceeds %d: %q", ansi.StringWidth(line), w, line)
+					}
+				}
+				if len(strings.Split(view, "\n")) > m.height {
+					t.Fatalf("height exceeds terminal")
+				}
+			}
+		})
+	}
+}
+func TestAttachmentPathsCannotEscape(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	r := saveAttachments([]mailbox.Attachment{{Name: "../../outside.txt", Data: []byte("test")}, {Name: "../../outside.txt", Data: []byte("other")}})
+	if r.err != nil || r.count != 2 {
+		t.Fatal(r)
+	}
+	entries, e := os.ReadDir(r.path)
+	if e != nil || len(entries) != 2 {
+		t.Fatal(e)
+	}
+	if _, e = os.Stat(home + "/outside.txt"); !os.IsNotExist(e) {
+		t.Fatal("attachment escaped destination")
+	}
+}
+func TestKittyImageProtocol(t *testing.T) {
+	if _, err := exec.LookPath("kitten"); err != nil {
+		t.Skip("kitten unavailable")
+	}
+	t.Setenv("TERM", "xterm-kitty")
+	t.Setenv("TMUX", "")
+	t.Setenv("POSTE_NO_IMAGES", "")
+	m := fixture(t)
+	r := renderImageParts(m.letter.Attachments, 7, 45)
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	if !strings.Contains(r.protocol, "a=T") || !strings.Contains(r.content, "\U0010eeee") {
+		t.Fatal("missing Kitty upload or placeholders")
+	}
+	if r.token != 7 {
+		t.Fatal("wrong image generation")
+	}
+	for _, line := range strings.Split(r.content, "\n") {
+		if ansi.StringWidth(line) > 45 {
+			t.Fatal("image exceeds pane")
+		}
+	}
+}

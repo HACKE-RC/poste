@@ -1,0 +1,144 @@
+package mailbox
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+const diskBudget = 128 << 20
+
+// Store is an account-scoped, bounded cache. Credentials never enter this store.
+// Files are private to the OS user, but mail content is plaintext on disk.
+type Store struct {
+	dir     string
+	mu      sync.Mutex
+	lastErr error
+}
+type pageSnapshot struct {
+	Page  Page
+	Saved time.Time
+}
+
+func OpenStore(email string) (*Store, error) {
+	root, err := os.UserCacheDir()
+	if err != nil {
+		return nil, err
+	}
+	return &Store{dir: filepath.Join(root, "poste", cacheHash(strings.ToLower(email)))}, nil
+}
+func cacheHash(key string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(key))) }
+func pageFile(folder, query string, before uint32) string {
+	return "page-" + cacheHash(fmt.Sprintf("%s\x00%s\x00%d", folder, query, before)) + ".json"
+}
+func letterFile(folder string, msg Message) string {
+	return "letter-" + cacheHash(fmt.Sprintf("%s\x00%d\x00%d", folder, msg.Validity, msg.UID)) + ".json"
+}
+func (s *Store) read(name string, value any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, e := os.ReadFile(filepath.Join(s.dir, name))
+	if e != nil {
+		return e
+	}
+	return json.Unmarshal(b, value)
+}
+func (s *Store) write(name string, value any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastErr = s.writeLocked(name, value)
+}
+func (s *Store) writeLocked(name string, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	if len(data) > 40<<20 {
+		return fmt.Errorf("message too large for local cache")
+	}
+	if err = os.MkdirAll(s.dir, 0700); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(s.dir, ".write-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	if _, err = file.Write(data); err != nil {
+		file.Close()
+		return err
+	}
+	if err = file.Close(); err != nil {
+		return err
+	}
+	if err = os.Rename(file.Name(), filepath.Join(s.dir, name)); err != nil {
+		return err
+	}
+	return s.pruneLocked()
+}
+func (s *Store) pruneLocked() error {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return err
+	}
+	var files []os.FileInfo
+	var size int64
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		files = append(files, info)
+		size += info.Size()
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].ModTime().Before(files[j].ModTime()) })
+	count := len(files)
+	for _, f := range files {
+		if size <= diskBudget && count <= 512 {
+			break
+		}
+		if f.Name() == "folders.json" || f.Name() == pageFile("INBOX", "", 0) {
+			continue
+		}
+		if err = os.Remove(filepath.Join(s.dir, f.Name())); err != nil {
+			return err
+		}
+		size -= f.Size()
+		count--
+	}
+	return nil
+}
+func (s *Store) Folders() ([]Folder, error) {
+	var f []Folder
+	err := s.read("folders.json", &f)
+	return f, err
+}
+func (s *Store) SaveFolders(f []Folder) { s.write("folders.json", f) }
+func (s *Store) Page(folder, query string, before uint32) (Page, time.Time, error) {
+	var snap pageSnapshot
+	err := s.read(pageFile(folder, query, before), &snap)
+	return snap.Page, snap.Saved, err
+}
+func (s *Store) SavePage(folder, query string, before uint32, p Page) {
+	s.write(pageFile(folder, query, before), pageSnapshot{p, time.Now()})
+}
+func (s *Store) Letter(folder string, m Message) (Letter, error) {
+	var l Letter
+	err := s.read(letterFile(folder, m), &l)
+	if err == nil {
+		l.Message = m
+	}
+	return l, err
+}
+func (s *Store) SaveLetter(folder string, l Letter) { s.write(letterFile(folder, l.Message), l) }
+func (s *Store) Warning() error                     { s.mu.Lock(); defer s.mu.Unlock(); return s.lastErr }
+func (s *Store) Clear() error                       { s.mu.Lock(); defer s.mu.Unlock(); return os.RemoveAll(s.dir) }

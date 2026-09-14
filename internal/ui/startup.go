@@ -1,0 +1,120 @@
+package ui
+
+import (
+	"errors"
+	"fmt"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"poste/internal/account"
+	"poste/internal/mailbox"
+	"strings"
+)
+
+func restoreAccount(email string) tea.Cmd {
+	return func() tea.Msg {
+		password, err := account.Password(email)
+		if err != nil {
+			return connected{email: email, signInRequired: true, err: fmt.Errorf("unlock your system keyring or enter your app password again")}
+		}
+		g := &mailbox.Gmail{Email: email, Password: password}
+		folders, err := g.Folders()
+		return connected{email: email, service: g, folders: folders, err: err, signInRequired: errors.Is(err, mailbox.ErrAuthentication)}
+	}
+}
+func (m Model) connectingKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch k.String() {
+	case "q", "esc", "ctrl+c":
+		return m, tea.Quit
+	case "r", "R", "enter":
+		if !m.busy {
+			m.busy = true
+			m.setStatus("Opening your inbox…", false)
+			return m, restoreAccount(m.email)
+		}
+	}
+	return m, nil
+}
+func (m Model) connectingView() string {
+	status := m.spin.View() + "  " + m.status
+	hint := "Your saved account connects automatically."
+	style := quiet
+	if m.failure {
+		status = m.status
+		hint = "r retry   q quit"
+		style = warning
+	}
+	content := accent.Bold(true).Render("poste") + quiet.Render("  /  a quieter inbox") + "\n\n" + normal.Render(oneLine(m.email)) + "\n\n" + style.Render(wrap(status, min(64, m.width-12))) + "\n\n" + quiet.Render(hint)
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, content)
+}
+
+func (m *Model) acceptConnection(v connected) tea.Cmd {
+	m.restoring = false
+	m.busy = false
+	m.syncing = false
+	if v.err != nil {
+		m.online = false
+		if m.hasSnapshot {
+			m.setStatus("Cached mail · "+v.err.Error()+" · R retry · a sign in", true)
+			return nil
+		}
+		if m.mode != "connecting" || v.signInRequired {
+			m.mode = "setup"
+			m.inputs[0].SetValue(v.email)
+			m.inputs[0].Blur()
+			m.field = 1
+			m.inputs[1].Focus()
+		}
+		m.setStatus(v.err.Error(), true)
+		return nil
+	}
+	if len(v.folders) == 0 {
+		m.setStatus("No accessible mailboxes found", true)
+		return nil
+	}
+	oldFolder := m.folderPath()
+	if !strings.EqualFold(m.email, v.email) {
+		m.store = nil
+		m.preloaded = nil
+		m.hasSnapshot = false
+		m.messages = nil
+		m.letter = nil
+		m.displayedKey = ""
+		m.query = ""
+		m.search.SetValue("")
+		m.resetPages()
+	}
+	if !m.demo && m.store == nil {
+		m.store, _ = mailbox.OpenStore(v.email)
+	}
+	if m.store != nil {
+		m.store.SaveFolders(v.folders)
+	}
+	m.service = mailbox.NewCache(mailbox.WithStore(v.service, m.store))
+	m.online = true
+	m.email = v.email
+	m.folders = v.folders
+	if m.mode != "compose" {
+		m.mode = "mail"
+	}
+	m.folder = 0
+	found := false
+	for i, f := range m.folders {
+		if f.Path == oldFolder {
+			m.folder = i
+			found = true
+			break
+		}
+	}
+	if !found {
+		m.resetPages()
+	}
+	m.inputs[1].Reset()
+	m.connectionNotice = v.notice
+	return m.load()
+}
+func (m *Model) saveVisiblePage() {
+	m.preloaded = nil
+	if m.store != nil && m.online {
+		m.store.SavePage(m.folderPath(), m.query, m.anchor().before, mailbox.Page{Messages: m.messages, Total: m.total, Validity: m.pageValidity, NextBefore: m.nextBefore})
+	}
+}
