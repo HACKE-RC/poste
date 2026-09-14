@@ -58,7 +58,7 @@ func (m Model) viewContent() string {
 	if m.demo {
 		label = "DEMO · no mail is sent"
 	}
-	top := themeStyles().accent.Bold(true).Render("  poste") + themeStyles().quiet.Render("  /  a quieter inbox")
+	top := themeStyles().accent.Bold(true).Render("  poste")
 	right := themeStyles().quiet.Render(label + "  ")
 	top += strings.Repeat(" ", max(1, m.width-lipgloss.Width(top)-lipgloss.Width(right))) + right
 	var content string
@@ -99,13 +99,16 @@ func (m Model) messageList(w, h int) string {
 	if m.folder < len(m.folders) {
 		title = m.folders[m.folder].Name
 	}
+	if m.width >= 110 {
+		title = fmt.Sprintf("%d messages", m.total)
+	}
 	if m.query != "" {
 		title = "Search: " + m.query
 	}
-	if m.focus == 0 {
+	if m.focus == 0 && m.width < 110 {
 		title = "‹ " + title + " ›"
 	}
-	rows := []string{themeStyles().accent.Bold(true).Render("  "+clip(title, w-12)) + themeStyles().quiet.Render(fmt.Sprintf("  %d/%d", m.pageIndex+1, max(1, (m.total+pageSize-1)/pageSize))), ""}
+	rows := []string{themeStyles().accent.Bold(true).Render("  " + clip(title, w-4)), ""}
 	capacity := m.listCapacity()
 	start := min(m.offset, max(0, len(m.messages)-capacity))
 	if len(m.messages) == 0 {

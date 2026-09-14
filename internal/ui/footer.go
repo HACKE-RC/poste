@@ -17,7 +17,7 @@ type hintGroup struct {
 // half. The status, current context, and action row keep their own positions.
 func (m Model) footerView() string {
 	p := themeStyles()
-	mode, status := "INBOX", strings.TrimPrefix(m.status, fmt.Sprintf("Page %d · ", m.pageIndex+1))
+	mode, status := "", strings.TrimPrefix(m.status, fmt.Sprintf("Page %d · ", m.pageIndex+1))
 	color := p.sage
 	groups := []hintGroup{
 		{"MOVE", []keyHint{{"j/k", "select"}, {"n/p", "page"}}},
@@ -25,7 +25,6 @@ func (m Model) footerView() string {
 		{"FIND", []keyHint{{"/", "search"}, {"b", "folders"}}},
 	}
 	if m.focus == 2 {
-		mode = "READER"
 		groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {"[/]", "message"}}}
 		groups[2] = hintGroup{"TEXT", []keyHint{{"drag", "copy"}, {"click", "link"}, {"y", "copy mail"}}}
 	}
@@ -87,7 +86,10 @@ func (m Model) footerView() string {
 		status = "Ready"
 	}
 	bar := lipgloss.NewStyle().Background(p.barBG).Foreground(p.secondary)
-	badge := lipgloss.NewStyle().Background(color).Foreground(p.ink).Bold(true).Render(" " + mode + " ")
+	badge := ""
+	if mode != "" {
+		badge = lipgloss.NewStyle().Background(color).Foreground(p.ink).Bold(true).Render(" " + mode + " ")
+	}
 	context := fmt.Sprintf("%d/%d", m.pageIndex+1, max(1, (m.total+pageSize-1)/pageSize))
 	if m.width >= 100 {
 		context = p.theme.Name + "  │  Page " + context
