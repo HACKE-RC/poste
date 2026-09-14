@@ -32,10 +32,14 @@ func paintFrame(content string, width, height int) string {
 		bg = "\x1b[" + profile.Color(string(ink)).Sequence(true) + "m"
 	}
 	for i, line := range lines {
+		// Anchor changed rows even when the terminal and the text layout disagree
+		// about character widths. Erasing with the canvas background covers the
+		// physical cells that grapheme-based padding can miss (notably in Hindi).
+		position := "\x1b[" + strconv.Itoa(i+1) + ";1H\x1b[2K"
 		line = ansi.Truncate(line, width, "")
 		padding := strings.Repeat(" ", max(0, width-ansi.StringWidth(line)))
 		if bg == "" {
-			lines[i] = line + padding
+			lines[i] = position + line + padding
 			continue
 		}
 		line = sgrPattern.ReplaceAllStringFunc(line, func(code string) string {
@@ -44,7 +48,7 @@ func paintFrame(content string, width, height int) string {
 			}
 			return code
 		})
-		lines[i] = bg + line + bg + padding + "\x1b[0m"
+		lines[i] = bg + position + line + bg + padding + "\x1b[0m"
 	}
 	return strings.Join(lines, "\n")
 }

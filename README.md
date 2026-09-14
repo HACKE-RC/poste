@@ -106,6 +106,8 @@ The inline renderer previews up to three images per message; the attachment brow
 go test -race ./...
 go vet ./...
 go build -trimpath -o poste .
+# Optional terminal replay (requires uv; downloads pyte into uv's cache):
+POSTE_TERMINAL_TEST=1 go test ./internal/ui -run TestFrameRepaintWithIndicText
 ```
 
 Tests cover MIME alternatives and embedded images, terminal escape sanitization, recipient/header validation, local TLS IMAP reads/search/flags/UID validity, SMTP delivery acknowledgement, stale UI response handling, trash/send confirmation, draft isolation, attachment path containment, split layouts, and Kitty rendering. The Kitty test skips when `kitten` is unavailable. No test contacts Gmail or sends external email. Live account authentication requires your own app password.
@@ -135,3 +137,5 @@ Version 0.3.0 adds full Gmail conversations, progressive reply loading, cached t
 Version 0.3.1 numbers messages and shows explicit reply targets from In-Reply-To / References headers. The opened message's reply target stays visible above the body. Click that link or press **P** to open its parent. Missing or ambiguous links are labeled instead of guessed from chronology.
 
 Version 0.3.2 recognizes a fully loaded conversation's starting message even when its headers point to itself, and adds clickable **Replied by** links to messages that directly answer the opened email.
+
+Version 0.5.1 fixes escaped color codes in nested HTML link labels, anchors redraws to their screen rows, and fills the background even when Kitty and the layout engine count Hindi characters differently.

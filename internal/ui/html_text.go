@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 	"golang.org/x/net/html"
 	"poste/internal/htmlmail"
 	"poste/internal/mailbox"
@@ -40,6 +41,18 @@ func styledHTML(raw string, width int, folded bool) string {
 	// leaking the terminal's configured default color into the following text.
 	base := strings.SplitN(normal.Render("\x00"), "\x00", 2)[0]
 	return strings.ReplaceAll(text, "\x1b[0m", "\x1b[0m"+base)
+}
+
+// Lip Gloss v1 decorates individual runes for underline/strikethrough, which
+// splits escape sequences in already-styled children. Wrap the complete label
+// instead, restoring the decoration after nested styles close or reset.
+func decorateHTML(text string, on, off int) string {
+	if lipgloss.ColorProfile() == termenv.Ascii || text == "" {
+		return text
+	}
+	start, end := fmt.Sprintf("\x1b[%dm", on), fmt.Sprintf("\x1b[%dm", off)
+	text = strings.NewReplacer("\x1b[0m", "\x1b[0m"+start, end, end+start).Replace(text)
+	return start + text + end
 }
 
 func compactHTML(s string) string {
@@ -120,9 +133,9 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 	case "em", "i":
 		return normal.Italic(true).Render(r.children(n, width, depth))
 	case "u":
-		return normal.Underline(true).Render(r.children(n, width, depth))
+		return decorateHTML(normal.Render(r.children(n, width, depth)), 4, 24)
 	case "s", "del":
-		return quiet.Strikethrough(true).Render(r.children(n, width, depth))
+		return decorateHTML(quiet.Render(r.children(n, width, depth)), 9, 29)
 	case "small":
 		return quiet.Render(r.children(n, width, depth))
 	case "code":
@@ -200,9 +213,9 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 			idx = len(r.links) - 1
 		}
 		if idx < 0 {
-			return terminalLink(href, accent.Underline(true).Render(label))
+			return terminalLink(href, decorateHTML(accent.Render(label), 4, 24))
 		}
-		return terminalLink(href, accent.Underline(true).Render(label)) + quiet.Render(fmt.Sprintf(" [%d]", idx+1))
+		return terminalLink(href, decorateHTML(accent.Render(label), 4, 24)) + quiet.Render(fmt.Sprintf(" [%d]", idx+1))
 	case "img":
 		alt := oneLine(htmlmail.Attr(n, "alt"))
 		if alt == "" {
