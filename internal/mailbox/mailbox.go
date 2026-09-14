@@ -4,15 +4,15 @@ import "time"
 
 type Folder struct{ Name, Path, Role string }
 type Message struct {
-	InReplyTo                                      string
-	References                                     string
-	ReplyHeadersKnown                              bool
-	GmailID, ThreadID                              string
-	UID, Validity                                  uint32
-	Subject, From, Address, To, ReplyTo, MessageID string
-	Date                                           time.Time
-	Unread, Starred                                bool
-	Size                                           uint32
+	InReplyTo                                          string
+	References                                         string
+	ReplyHeadersKnown                                  bool
+	GmailID, ThreadID                                  string
+	UID, Validity                                      uint32
+	Subject, From, Address, To, CC, ReplyTo, MessageID string
+	Date                                               time.Time
+	Unread, Starred                                    bool
+	Size                                               uint32
 }
 type Attachment struct {
 	Name                   string
@@ -26,7 +26,10 @@ type Letter struct {
 	HTMLKnown   bool
 	Attachments []Attachment
 }
-type Draft struct{ To, Subject, Body, InReplyTo string }
+type Draft struct {
+	To, CC, BCC, Subject, Body, InReplyTo string
+	Attachments                           []Attachment
+}
 type Page struct {
 	Messages             []Message
 	Total                int

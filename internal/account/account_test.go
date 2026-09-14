@@ -3,6 +3,7 @@ package account
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"poste/internal/mailbox"
@@ -20,7 +21,7 @@ func TestPrivateAccountScopedDrafts(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := LoadDraft("a@gmail.com")
-	if err != nil || got != a {
+	if err != nil || !reflect.DeepEqual(got, a) {
 		t.Fatalf("load: %#v %v", got, err)
 	}
 	st, err := os.Stat(filepath.Join(root, "poste", draftName("a@gmail.com")))

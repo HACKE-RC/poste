@@ -3,6 +3,7 @@ package mailbox
 import (
 	_ "embed"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -12,14 +13,16 @@ import (
 var weekendGuide []byte
 
 type Demo struct {
-	mu      sync.Mutex
-	letters map[uint32]Letter
-	folders map[uint32]string
-	threads map[string][]Letter
+	extraFolders []Folder
+	labels       map[uint32][]string
+	mu           sync.Mutex
+	letters      map[uint32]Letter
+	folders      map[uint32]string
+	threads      map[string][]Letter
 }
 
 func NewDemo() *Demo {
-	d := &Demo{letters: map[uint32]Letter{}, folders: map[uint32]string{}, threads: map[string][]Letter{}}
+	d := &Demo{labels: map[uint32][]string{}, letters: map[uint32]Letter{}, folders: map[uint32]string{}, threads: map[string][]Letter{}}
 	seeds := [][4]string{
 		{"Mira Chen", "A small idea for Friday", "mira@example.com", "Hey,\n\nWhat if we closed the laptops a little earlier this Friday? There’s a tiny bookshop near the station that makes excellent coffee.\n\nNo agenda. Just a walk, a good book, and some time to catch up.\n\nDoes 4:30 work for you?\n\nMira"},
 		{"GitHub", "Your pull request is ready to merge", "notifications@github.example", "All checks have passed.\n\nThe review is complete and your changes are ready. Thanks for taking the time to get the details right.\n\nOpen the repository to review the final diff."},
@@ -69,8 +72,11 @@ func NewDemo() *Demo {
 	return d
 }
 func (d *Demo) Folders() ([]Folder, error) {
-	return []Folder{{"Inbox", "INBOX", "inbox"}, {"Starred", "Starred", "starred"}, {"Sent", "Sent", "sent"}, {"All mail", "All", "all"}, {"Trash", "Trash", "trash"}}, nil
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]Folder{{"Inbox", "INBOX", "inbox"}, {"Starred", "Starred", "starred"}, {"Sent", "Sent", "sent"}, {"All mail", "All", "all"}, {"Trash", "Trash", "trash"}}, d.extraFolders...), nil
 }
+
 func (d *Demo) List(folder, query string, limit int) (Page, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -81,11 +87,15 @@ func (d *Demo) List(folder, query string, limit int) (Page, error) {
 			continue
 		}
 		f := d.folders[uid]
-		match := f == folder || (folder == "All" && f != "Trash") || (folder == "Starred" && l.Starred && f != "Trash")
+		match := f == folder || slices.Contains(d.labels[uid], folder) || (folder == "All" && f != "Trash") || (folder == "Starred" && l.Starred && f != "Trash")
 		if !match {
 			continue
 		}
-		if !strings.Contains(strings.ToLower(l.Subject+" "+l.From+" "+l.Body), strings.ToLower(query)) {
+		if strings.Contains(query, "is:unread") && !l.Unread {
+			continue
+		}
+		textQuery := strings.TrimSpace(strings.ReplaceAll(query, "is:unread", ""))
+		if !strings.Contains(strings.ToLower(l.Subject+" "+l.From+" "+l.Body), strings.ToLower(textQuery)) {
 			continue
 		}
 		p.Total++

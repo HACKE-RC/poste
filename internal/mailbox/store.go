@@ -17,6 +17,7 @@ const diskBudget = 128 << 20
 // Store is an account-scoped, bounded cache. Credentials never enter this store.
 // Files are private to the OS user, but mail content is plaintext on disk.
 type Store struct {
+	budget  int64
 	dir     string
 	mu      sync.Mutex
 	lastErr error
@@ -103,7 +104,11 @@ func (s *Store) pruneLocked() error {
 	sort.Slice(files, func(i, j int) bool { return files[i].ModTime().Before(files[j].ModTime()) })
 	count := len(files)
 	for _, f := range files {
-		if size <= diskBudget && count <= 512 {
+		budget := s.budget
+		if budget == 0 {
+			budget = diskBudget
+		}
+		if size <= budget && count <= 512 {
 			break
 		}
 		if f.Name() == "folders.json" || f.Name() == pageFile("INBOX", "", 0) {
@@ -142,3 +147,11 @@ func (s *Store) Letter(folder string, m Message) (Letter, error) {
 func (s *Store) SaveLetter(folder string, l Letter) { s.write(letterFile(folder, l.Message), l) }
 func (s *Store) Warning() error                     { s.mu.Lock(); defer s.mu.Unlock(); return s.lastErr }
 func (s *Store) Clear() error                       { s.mu.Lock(); defer s.mu.Unlock(); return os.RemoveAll(s.dir) }
+
+func (s *Store) SetBudget(megabytes int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if megabytes >= 32 && megabytes <= 1024 {
+		s.budget = int64(megabytes) << 20
+	}
+}

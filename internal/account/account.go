@@ -19,27 +19,40 @@ type Config struct {
 
 func dir() (string, error) { d, err := os.UserConfigDir(); return filepath.Join(d, "poste"), err }
 func Load() (Config, error) {
-	d, err := dir()
+	r, err := Accounts()
 	if err != nil {
 		return Config{}, err
 	}
-	b, err := os.ReadFile(filepath.Join(d, "account.json"))
-	if err != nil {
-		return Config{}, err
+	if len(r.Accounts) == 0 {
+		return Config{}, os.ErrNotExist
 	}
-	var c Config
-	err = json.Unmarshal(b, &c)
-	return c, err
+	for _, a := range r.Accounts {
+		if strings.EqualFold(a.Email, r.Active) {
+			return Config{Email: a.Email}, nil
+		}
+	}
+	return Config{Email: r.Accounts[0].Email}, nil
 }
 func Save(c Config, password string) error {
-	if err := keyring.Set("poste", c.Email, password); err != nil {
-		return errors.New("system keyring unavailable; connected for this session only")
-	}
-	data, err := json.Marshal(c)
+	r, err := Accounts()
 	if err != nil {
 		return err
 	}
-	return write("account.json", data)
+	found := false
+	for _, a := range r.Accounts {
+		if strings.EqualFold(a.Email, c.Email) {
+			c.Email = a.Email
+			found = true
+		}
+	}
+	if err := keyring.Set("poste", c.Email, password); err != nil {
+		return errors.New("system keyring unavailable; connected for this session only")
+	}
+	if !found {
+		r.Accounts = append(r.Accounts, Identity{Email: c.Email})
+	}
+	r.Active = c.Email
+	return SaveAccounts(r)
 }
 func Password(email string) (string, error) { return keyring.Get("poste", email) }
 func Forget() error {
@@ -50,14 +63,23 @@ func Forget() error {
 	if err != nil {
 		return err
 	}
-	if err = keyring.Delete("poste", c.Email); err != nil && !errors.Is(err, keyring.ErrNotFound) {
-		return err
-	}
-	d, err := dir()
+	return Remove(c.Email)
+}
+func Remove(email string) error {
+	r, err := Accounts()
 	if err != nil {
 		return err
 	}
-	return os.Remove(filepath.Join(d, "account.json"))
+	for i, a := range r.Accounts {
+		if strings.EqualFold(a.Email, email) {
+			if err = keyring.Delete("poste", a.Email); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+				return err
+			}
+			r.Accounts = append(r.Accounts[:i], r.Accounts[i+1:]...)
+			return SaveAccounts(r)
+		}
+	}
+	return nil
 }
 func NormalizePassword(s string) string { return strings.Join(strings.Fields(s), "") }
 func write(name string, data []byte) error {

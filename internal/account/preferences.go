@@ -7,7 +7,20 @@ import (
 )
 
 type Preferences struct {
-	Theme string `json:"theme"`
+	Theme          string `json:"theme"`
+	ListWidth      int    `json:"list_width"`
+	Compact        bool   `json:"compact"`
+	MarkRead       bool   `json:"mark_read_on_preview"`
+	ExpandQuotes   bool   `json:"expand_quotes"`
+	OriginalHTML   bool   `json:"original_html"`
+	RefreshSeconds int    `json:"refresh_seconds"`
+	CacheMB        int    `json:"cache_mb"`
+	Startup        string `json:"startup"`
+	SendDelay      int    `json:"send_delay_seconds"`
+}
+
+func DefaultPreferences() Preferences {
+	return Preferences{Theme: "poste", RefreshSeconds: 120, CacheMB: 128, Startup: "last", SendDelay: 10}
 }
 
 func LoadPreferences() (Preferences, error) {
@@ -17,15 +30,30 @@ func LoadPreferences() (Preferences, error) {
 	}
 	b, err := os.ReadFile(filepath.Join(d, "preferences.json"))
 	if os.IsNotExist(err) {
-		return Preferences{Theme: "poste"}, nil
+		return DefaultPreferences(), nil
 	}
 	if err != nil {
 		return Preferences{}, err
 	}
-	var p Preferences
+	p := DefaultPreferences()
 	err = json.Unmarshal(b, &p)
 	if p.Theme == "" {
 		p.Theme = "poste"
+	}
+	if p.ListWidth != 0 && (p.ListWidth < 25 || p.ListWidth > 50) {
+		p.ListWidth = 0
+	}
+	if p.RefreshSeconds < 0 || p.RefreshSeconds > 3600 {
+		p.RefreshSeconds = 120
+	}
+	if p.CacheMB < 32 || p.CacheMB > 1024 {
+		p.CacheMB = 128
+	}
+	if p.SendDelay < 0 || p.SendDelay > 30 {
+		p.SendDelay = 10
+	}
+	if p.Startup != "default" {
+		p.Startup = "last"
 	}
 	return p, err
 }

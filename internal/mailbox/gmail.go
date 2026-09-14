@@ -170,6 +170,11 @@ func envelope(raw *imap.Message, validity uint32) Message {
 	m.ThreadID = extensionID(raw.Items["X-GM-THRID"])
 	m.GmailID = extensionID(raw.Items["X-GM-MSGID"])
 	m.InReplyTo = Clean(e.InReplyTo)
+	var cc []string
+	for _, a := range e.Cc {
+		cc = append(cc, a.Address())
+	}
+	m.CC = strings.Join(cc, ", ")
 	if m.Subject == "" {
 		m.Subject = "(no subject)"
 	}
