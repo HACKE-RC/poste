@@ -85,6 +85,9 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 			}
 		}
 	}
+	if cmd, handled := m.readerMouse(v); handled {
+		return cmd
+	}
 	if v.Button == tea.MouseButtonWheelUp || v.Button == tea.MouseButtonWheelDown {
 		delta := 1
 		if v.Button == tea.MouseButtonWheelUp {

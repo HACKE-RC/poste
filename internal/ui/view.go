@@ -42,7 +42,9 @@ func panel(s string, w, h int) string {
 func readerDivider(width int) string {
 	return lipgloss.NewStyle().Foreground(line).Render(strings.Repeat("─", max(0, width)))
 }
-func (m Model) View() string { return paintFrame(m.viewContent(), m.width, m.height) }
+func (m Model) View() string {
+	return paintFrame(m.selectionView(m.viewContent()), m.width, m.height)
+}
 func (m Model) viewContent() string {
 	if m.width < 60 || m.height < 18 {
 		return normal.Render("\n  poste\n\n  A little more room, please.\n  Resize to at least 60 × 18.\n\n  Ctrl+C to exit.")
@@ -108,7 +110,7 @@ func (m Model) viewContent() string {
 	if l := m.visibleLetter(); l != nil && l.HTML != "" {
 		footer = "j/k move   H original HTML   A files   t thread   ? help   q quit"
 		if m.focus == 2 {
-			footer = "j/k scroll   H original HTML   A files   t thread   ? help   q quit"
+			footer = "Drag to copy · click links · y copy mail · H HTML · ? help"
 		}
 		if m.thread.open {
 			footer = "{/} replies   P parent   H HTML   A files   v quotes   t close"
@@ -136,6 +138,9 @@ func (m Model) viewContent() string {
 				footer = "j/k scroll · Tab files · n/p page · D save · Esc back"
 			}
 		}
+	}
+	if m.selection.active && m.selection.dragged {
+		status = "Release to copy selected text"
 	}
 	divider := quiet.Render(strings.Repeat("─", m.width))
 	return m.imageProtocol + lipgloss.NewStyle().Background(ink).Foreground(paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(top+"\n"+divider+"\n"+content+"\n"+divider+"\n"+style.Render("  "+clip(status, m.width-4))+"\n"+quiet.Render("  "+clip(footer, m.width-4)))
@@ -317,6 +322,9 @@ r / D           Reply to opened message / save its attachments
 
 HTML MAIL
 Styled headings, emphasis, lists, tables, and numbered links by default
+Drag text       Select and copy on release (no modifier key)
+Click a link    Open its full destination in your browser
+y               Copy the opened message
 H               Original HTML/CSS in Kitty / return to styled reader
                 j/k scroll; embedded images work; remote content blocked
 

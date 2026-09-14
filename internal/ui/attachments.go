@@ -57,6 +57,7 @@ func (m Model) attachmentRange() (int, int) {
 }
 
 func (m *Model) loadAttachment() tea.Cmd {
+	m.selection = readerSelection{}
 	a := &m.attachments
 	if a.cancel != nil {
 		a.cancel()
@@ -176,6 +177,12 @@ func (m *Model) selectAttachment(index int) tea.Cmd {
 }
 
 func (m *Model) attachmentMouse(v tea.MouseMsg) tea.Cmd {
+	start, end := m.attachmentRange()
+	if m.selection.active || v.Y >= 7+end-start {
+		if cmd, handled := m.readerMouse(v); handled {
+			return cmd
+		}
+	}
 	if v.X < m.width-m.readerWidth() {
 		return nil
 	}

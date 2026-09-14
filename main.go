@@ -18,7 +18,7 @@ func main() {
 	version := flag.Bool("version", false, "print version")
 	flag.Parse()
 	if *version {
-		fmt.Println("poste 0.5.1")
+		fmt.Println("poste 0.5.2")
 		return
 	}
 	if *clearCache {

@@ -49,6 +49,7 @@ IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, a
 | D | Download all attachments |
 | A | Select and preview attachments in the opened message |
 | H | Toggle styled reader / original HTML design in Kitty |
+| y | Copy the opened message to the clipboard |
 | d | Resume this account's saved local draft |
 | PgUp / PgDn | Change pages in the message list; scroll in the reader |
 | ? / q | Help / quit |
@@ -58,6 +59,8 @@ Compose: Tab switches fields, **Ctrl+X** reviews and confirms sending, **Ctrl+S*
 Click a message to preview it; clicking never marks it read. The mouse wheel scrolls the pane under the pointer. Refresh preserves the selected message, and a failed refresh keeps the existing inbox visible. Each fetch loads three pages (up to 60 message summaries), displayed 20 at a time. Moving within those three pages needs no further summary fetch; moving beyond them loads the next three. Message bodies and attachments load when you preview a message, then remain cached for revisits.
 
 Dates use your local timezone. Long subjects wrap in the reader, and repeated spacer lines in mail are collapsed while retaining paragraph breaks and code indentation.
+
+Drag across text in the reading pane to select it; releasing the mouse copies it to your clipboard automatically. No modifier or copy shortcut is needed. Click a link to open its full destination in your default browser; dragging over a link copies its label instead. Press **y** to copy the whole opened message, including text outside the visible area. Native terminal selection shortcuts still work. In original HTML image mode, use **H** to return to selectable text.
 
 Press **t** to open the selected email's Gmail conversation. It includes sent and received replies from All mail, with chronological sender/date headers. Click a reply header or use **{ / }** to open the previous/next reply; **g / G** jumps to the first/last loaded reply. Only the opened message's body is fetched. Longer conversations load 20 headers at a time; **o** loads older replies. **v** expands or folds repeated quoted history. **r** replies to the opened message and **D** saves its attachments. Return with **t** or **Esc** to star, mark read, archive, or trash messages in the list. Trash and Spam conversations stay scoped to their respective mailbox.
 
@@ -139,3 +142,5 @@ Version 0.3.1 numbers messages and shows explicit reply targets from In-Reply-To
 Version 0.3.2 recognizes a fully loaded conversation's starting message even when its headers point to itself, and adds clickable **Replied by** links to messages that directly answer the opened email.
 
 Version 0.5.1 fixes escaped color codes in nested HTML link labels, anchors redraws to their screen rows, and fills the background even when Kitty and the layout engine count Hindi characters differently.
+
+Version 0.5.2 adds mouse selection with automatic clipboard copying, click-to-open HTML and plain-text links, and **y** to copy the opened message. Dragging across a link selects text without opening it. Clipboard integration uses the desktop clipboard tools (`wl-copy` on Wayland, `xclip`/`xsel` on X11).

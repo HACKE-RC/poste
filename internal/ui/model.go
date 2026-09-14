@@ -16,6 +16,7 @@ import (
 )
 
 type Model struct {
+	selection                               readerSelection
 	html                                    htmlView
 	htmlRenderer                            *htmlmail.Renderer
 	attachments                             attachmentView
@@ -186,6 +187,7 @@ func (m *Model) preview() tea.Cmd {
 	return tea.Tick(140*time.Millisecond, func(time.Time) tea.Msg { return previewTick(t) })
 }
 func (m *Model) updateBody() {
+	m.selection = readerSelection{}
 	l := m.visibleLetter()
 	if l == nil {
 		return
@@ -238,6 +240,13 @@ func (m *Model) updateBody() {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch v := msg.(type) {
+	case readingActionResult:
+		if v.err != nil {
+			m.setStatus("Could not complete action: "+v.err.Error(), true)
+		} else {
+			m.setStatus(v.action, false)
+		}
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width = v.Width
 		m.height = v.Height
@@ -358,6 +367,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
+		m.selection = readerSelection{}
 		if m.mode == "connecting" {
 			return m.connectingKey(v)
 		}
@@ -403,6 +413,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if v.String() == "A" {
 			return m.with(m.openAttachments())
+		}
+		if v.String() == "y" {
+			return m.with(m.copyMessage())
 		}
 		if v.String() == "H" {
 			return m.with(m.toggleHTML())
