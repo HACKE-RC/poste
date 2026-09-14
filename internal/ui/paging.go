@@ -213,6 +213,11 @@ func (m *Model) acceptPage(v loaded) tea.Cmd {
 	}
 	if item, ok := m.selected(); ok && m.letter != nil && m.letter.UID == item.UID && m.letter.Validity == item.Validity {
 		m.letter.Message = item
+		if !m.letter.HTMLKnown && !m.thread.open && !m.attachments.open {
+			m.previewToken++
+			s, folder, token := m.service, m.folderPath(), m.previewToken
+			return func() tea.Msg { l, e := s.Read(folder, item); return readResult{token: token, letter: l, err: e} }
+		}
 		return nil
 	}
 	return m.preview()

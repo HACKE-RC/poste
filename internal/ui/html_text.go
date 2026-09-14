@@ -1,0 +1,326 @@
+package ui
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/net/html"
+	"poste/internal/htmlmail"
+	"poste/internal/mailbox"
+)
+
+type htmlTextRenderer struct {
+	links             []string
+	folded, hasQuotes bool
+	nodes             int
+}
+
+func styledHTML(raw string, width int, folded bool) string {
+	root, err := htmlmail.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	r := htmlTextRenderer{folded: folded}
+	text := compactHTML(wrap(r.node(root, max(1, width), 0), width))
+	if r.hasQuotes {
+		text += "\n\n" + quiet.Render(wrap("Quoted history · v expand", width))
+	}
+	if len(r.links) > 0 {
+		text += "\n\n" + readerDivider(width) + "\n" + strong.Render("Links")
+		for i, link := range r.links {
+			label := fmt.Sprintf("[%d] %s", i+1, shortLink(link))
+			text += "\n" + terminalLink(link, quiet.Render(wrap(label, width)))
+		}
+	}
+	// Nested emphasis resets must restore poste's paper foreground instead of
+	// leaking the terminal's configured default color into the following text.
+	base := strings.SplitN(normal.Render("\x00"), "\x00", 2)[0]
+	return strings.ReplaceAll(text, "\x1b[0m", "\x1b[0m"+base)
+}
+
+func compactHTML(s string) string {
+	var out []string
+	blank := true
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimRight(line, " \t")
+		if strings.TrimSpace(ansi.Strip(line)) == "" {
+			if !blank {
+				out = append(out, "")
+			}
+			blank = true
+			continue
+		}
+		out = append(out, line)
+		blank = false
+	}
+	return strings.Trim(strings.Join(out, "\n"), "\n ")
+}
+
+func (r *htmlTextRenderer) children(n *html.Node, width, depth int) string {
+	var b strings.Builder
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		b.WriteString(r.node(c, width, depth+1))
+	}
+	return b.String()
+}
+
+func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
+	r.nodes++
+	if depth > 100 || r.nodes > 25000 {
+		return ""
+	}
+	if n.Type == html.TextNode {
+		text := mailbox.Clean(n.Data)
+		fields := strings.Fields(text)
+		if len(fields) == 0 {
+			if text != "" {
+				return " "
+			}
+			return ""
+		}
+		prefix, suffix := "", ""
+		if strings.ContainsRune(" \n\t\r", rune(text[0])) {
+			prefix = " "
+		}
+		if strings.ContainsRune(" \n\t\r", rune(text[len(text)-1])) {
+			suffix = " "
+		}
+		return prefix + strings.Join(fields, " ") + suffix
+	}
+	if n.Type != html.ElementNode && n.Type != html.DocumentNode {
+		return ""
+	}
+	if n.Type == html.ElementNode {
+		if htmlmail.Hidden(n) {
+			return ""
+		}
+		switch n.Data {
+		case "head", "script", "style", "svg", "iframe", "object", "template", "noscript":
+			return ""
+		}
+		if r.folded && htmlmail.Quoted(n) {
+			r.hasQuotes = true
+			return ""
+		}
+	}
+	block := func(text string) string { return "\n\n" + wrap(compactHTML(text), width) + "\n\n" }
+	switch n.Data {
+	case "br":
+		return "\n"
+	case "hr":
+		return "\n" + readerDivider(width) + "\n"
+	case "h1", "h2", "h3", "h4", "h5", "h6":
+		return block(accent.Bold(true).Render(strings.TrimSpace(r.children(n, width, depth))))
+	case "strong", "b":
+		return strong.Render(r.children(n, width, depth))
+	case "em", "i":
+		return normal.Italic(true).Render(r.children(n, width, depth))
+	case "u":
+		return normal.Underline(true).Render(r.children(n, width, depth))
+	case "s", "del":
+		return quiet.Strikethrough(true).Render(r.children(n, width, depth))
+	case "small":
+		return quiet.Render(r.children(n, width, depth))
+	case "code":
+		return accent.Render(r.children(n, width, depth))
+	case "pre":
+		var b strings.Builder
+		var plain func(*html.Node)
+		plain = func(n *html.Node) {
+			if n.Type == html.TextNode {
+				b.WriteString(mailbox.Clean(n.Data))
+			}
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				plain(c)
+			}
+		}
+		plain(n)
+		return block(normal.Render(strings.ReplaceAll(strings.Trim(b.String(), "\n"), "\t", "    ")))
+	case "blockquote":
+		text := compactHTML(r.children(n, max(1, width-2), depth))
+		var lines []string
+		for _, line := range strings.Split(wrap(text, max(1, width-2)), "\n") {
+			lines = append(lines, quiet.Render("│ ")+line)
+		}
+		return "\n\n" + strings.Join(lines, "\n") + "\n\n"
+	case "ul", "ol":
+		var rows []string
+		index := 1
+		if start, err := strconv.Atoi(htmlmail.Attr(n, "start")); err == nil && start > 0 {
+			index = start
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != html.ElementNode || c.Data != "li" {
+				continue
+			}
+			prefix := "• "
+			if n.Data == "ol" {
+				prefix = fmt.Sprintf("%d. ", index)
+				index++
+			}
+			indent := ansi.StringWidth(prefix)
+			text := wrap(compactHTML(r.children(c, max(1, width-indent), depth+1)), max(1, width-indent))
+			rows = append(rows, accent.Render(prefix)+strings.ReplaceAll(text, "\n", "\n"+strings.Repeat(" ", indent)))
+		}
+		return "\n\n" + strings.Join(rows, "\n") + "\n\n"
+	case "table":
+		if text, ok := r.table(n, width, depth); ok {
+			return "\n\n" + text + "\n\n"
+		}
+		return block(r.children(n, width, depth))
+	case "a":
+		label := strings.TrimSpace(r.children(n, width, depth))
+		href := mailbox.Clean(strings.TrimSpace(htmlmail.Attr(n, "href")))
+		u, err := url.Parse(href)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "mailto") || len(href) > 2048 {
+			return label
+		}
+		if label == "" {
+			label = u.Host
+			if label == "" {
+				label = u.Opaque
+			}
+		}
+		if strings.HasPrefix(label, "http://") || strings.HasPrefix(label, "https://") {
+			label = shortLink(href)
+		}
+		idx := -1
+		for i, link := range r.links {
+			if link == href {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 && len(r.links) < 50 {
+			r.links = append(r.links, href)
+			idx = len(r.links) - 1
+		}
+		if idx < 0 {
+			return terminalLink(href, accent.Underline(true).Render(label))
+		}
+		return terminalLink(href, accent.Underline(true).Render(label)) + quiet.Render(fmt.Sprintf(" [%d]", idx+1))
+	case "img":
+		alt := oneLine(htmlmail.Attr(n, "alt"))
+		if alt == "" {
+			return ""
+		}
+		return quiet.Render("[" + alt + "]")
+	case "p", "div", "section", "article", "header", "footer", "main", "center", "tr", "dl", "dt", "dd":
+		return block(r.children(n, width, depth))
+	case "td", "th":
+		return r.children(n, width, depth) + " "
+	}
+	text := r.children(n, width, depth)
+	style := strings.ReplaceAll(strings.ToLower(htmlmail.Attr(n, "style")), " ", "")
+	if strings.Contains(style, "font-weight:bold") || strings.Contains(style, "font-weight:700") {
+		text = strong.Render(text)
+	}
+	return text
+}
+
+// OSC 8 keeps the full destination available without printing tracking tokens.
+// This receives only validated http(s)/mailto URLs with terminal controls removed.
+func terminalLink(href, label string) string {
+	return "\x1b]8;;" + href + "\x1b\\" + label + "\x1b]8;;\x1b\\"
+}
+
+func shortLink(href string) string {
+	u, err := url.Parse(href)
+	if err != nil {
+		return "link"
+	}
+	if u.Scheme == "mailto" {
+		return clip(u.Opaque, 60)
+	}
+	path := u.EscapedPath()
+	parts := strings.Split(path, "/")
+	for i, part := range parts {
+		if len(part) > 32 {
+			parts = append(parts[:i], "…")
+			break
+		}
+	}
+	return u.Host + clip(strings.Join(parts, "/"), 48)
+}
+
+func (r *htmlTextRenderer) table(n *html.Node, width, depth int) (string, bool) {
+	if htmlmail.Attr(n, "role") == "presentation" {
+		return "", false
+	}
+	var rows [][]*html.Node
+	nested := false
+	var collect func(*html.Node)
+	collect = func(parent *html.Node) {
+		for c := parent.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != html.ElementNode {
+				continue
+			}
+			if c.Data == "table" {
+				nested = true
+				return
+			}
+			if c.Data == "tr" {
+				var cells []*html.Node
+				for cell := c.FirstChild; cell != nil; cell = cell.NextSibling {
+					if cell.Data == "td" || cell.Data == "th" {
+						cells = append(cells, cell)
+					}
+				}
+				rows = append(rows, cells)
+			}
+			collect(c)
+		}
+	}
+	collect(n)
+	if nested || len(rows) < 2 || len(rows) > 100 || len(rows[0]) < 2 || len(rows[0]) > 4 {
+		return "", false
+	}
+	cols := len(rows[0])
+	cellWidth := (width - (cols-1)*3) / cols
+	if cellWidth < 8 {
+		return "", false
+	}
+	for _, row := range rows {
+		if len(row) != cols {
+			return "", false
+		}
+		for _, cell := range row {
+			if htmlmail.Attr(cell, "colspan") != "" || htmlmail.Attr(cell, "rowspan") != "" {
+				return "", false
+			}
+		}
+	}
+	var out []string
+	for _, row := range rows {
+		cells := make([][]string, cols)
+		height := 0
+		header := false
+		for i, cell := range row {
+			text := compactHTML(r.children(cell, cellWidth, depth+1))
+			if cell.Data == "th" {
+				text = strong.Render(text)
+				header = true
+			}
+			cells[i] = strings.Split(wrap(text, cellWidth), "\n")
+			height = max(height, len(cells[i]))
+		}
+		for line := 0; line < height; line++ {
+			parts := make([]string, cols)
+			for i := range cells {
+				if line < len(cells[i]) {
+					parts[i] = cells[i][line]
+				}
+				parts[i] = lipgloss.NewStyle().Width(cellWidth).Render(parts[i])
+			}
+			out = append(out, strings.Join(parts, quiet.Render(" │ ")))
+		}
+		if header {
+			out = append(out, readerDivider(width))
+		}
+	}
+	return strings.Join(out, "\n"), true
+}

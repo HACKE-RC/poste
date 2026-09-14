@@ -19,6 +19,7 @@ func TestAttachmentSelectionIsolationAndReturn(t *testing.T) {
 	t.Setenv("POSTE_NO_IMAGES", "1")
 	m := fixture(t)
 	m.letter.Body = strings.Repeat("A line of mail\n", 80)
+	m.letter.HTML = ""
 	m.updateBody()
 	m.viewport.SetYOffset(12)
 	m.thread.open = true

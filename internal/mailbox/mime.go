@@ -38,7 +38,7 @@ func Parse(r io.Reader, msg Message) (Letter, error) {
 		return Letter{}, fmt.Errorf("decode mail: %w", err)
 	}
 	defer mr.Close()
-	out := Letter{Message: msg}
+	out := Letter{Message: msg, HTMLKnown: true}
 	var plain, htmlBody []string
 	for {
 		p, err := mr.NextPart()
@@ -58,14 +58,14 @@ func Parse(r io.Reader, msg Message) (Letter, error) {
 			if kind == "text/plain" {
 				plain = append(plain, Clean(string(b)))
 			} else if kind == "text/html" {
-				htmlBody = append(htmlBody, htmlText(string(b)))
+				htmlBody = append(htmlBody, string(b))
 			} else if strings.HasPrefix(kind, "image/") {
 				_, params, _ := h.ContentType()
 				name := params["name"]
 				if name == "" {
 					name = "embedded-image." + strings.TrimPrefix(kind, "image/")
 				}
-				out.Attachments = append(out.Attachments, Attachment{Name: Clean(name), Data: b})
+				out.Attachments = append(out.Attachments, Attachment{Name: Clean(name), Data: b, ContentID: strings.Trim(h.Get("Content-ID"), "<> "), ContentType: kind})
 			}
 		case *mail.AttachmentHeader:
 			name, _ := h.Filename()
@@ -76,12 +76,14 @@ func Parse(r io.Reader, msg Message) (Letter, error) {
 			if err != nil {
 				return Letter{}, err
 			}
-			out.Attachments = append(out.Attachments, Attachment{Name: Clean(name), Data: b})
+			kind, _, _ := h.ContentType()
+			out.Attachments = append(out.Attachments, Attachment{Name: Clean(name), Data: b, ContentID: strings.Trim(h.Get("Content-ID"), "<> "), ContentType: kind})
 		}
 	}
 	out.Body = strings.TrimSpace(strings.Join(plain, "\n\n"))
+	out.HTML = strings.TrimSpace(strings.Join(htmlBody, "\n"))
 	if out.Body == "" {
-		out.Body = strings.TrimSpace(strings.Join(htmlBody, "\n\n"))
+		out.Body = strings.TrimSpace(htmlText(out.HTML))
 	}
 	if out.Body == "" {
 		out.Body = "This message has no readable text body."

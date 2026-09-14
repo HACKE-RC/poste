@@ -39,6 +39,7 @@ func (m Model) visibleLetter() *mailbox.Letter {
 	return m.letter
 }
 func (m *Model) resetThread() {
+	m.resetHTML()
 	m.resetAttachments()
 	t := m.thread
 	m.thread = conversationView{token: t.token + 1, readToken: t.readToken + 1}
@@ -188,6 +189,7 @@ func (m *Model) threadMessage(index int) tea.Cmd {
 	if t.reading || (index == t.active && t.letter != nil) {
 		return nil
 	}
+	m.resetHTML()
 	t.active = index
 	t.readToken++
 	t.reading = true
@@ -246,6 +248,9 @@ func (m *Model) threadKey(k tea.KeyMsg) tea.Cmd {
 	case "v":
 		m.showQuotes = !m.showQuotes
 		m.updateBody()
+		if m.html.original {
+			return m.renderHTML()
+		}
 		return nil
 	case "r":
 		return m.startCompose(true)

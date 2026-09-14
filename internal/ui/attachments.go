@@ -38,6 +38,10 @@ func (m *Model) openAttachments() tea.Cmd {
 		return nil
 	}
 	m.resetAttachments()
+	if m.html.cancel != nil {
+		m.html.cancel()
+	}
+	m.html.token++
 	m.imageToken++ // Discard an inline image still rendering behind the picker.
 	m.attachments.open = true
 	m.attachments.parts = append([]mailbox.Attachment(nil), l.Attachments...)
@@ -102,6 +106,7 @@ func (m *Model) attachmentKey(k tea.KeyMsg) tea.Cmd {
 	switch k.String() {
 	case "ctrl+c":
 		m.resetAttachments()
+		m.resetHTML()
 		return tea.Quit
 	case "esc", "q", "A":
 		m.resetAttachments()

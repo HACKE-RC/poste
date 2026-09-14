@@ -60,8 +60,8 @@ func (c *Cached) Read(folder string, msg Message) (Letter, error) {
 	p.letter, p.err = letter, err
 	delete(c.pending, key)
 	close(p.done)
-	if err == nil {
-		size := len(letter.Body)
+	if err == nil && letter.HTMLKnown {
+		size := len(letter.Body) + len(letter.HTML)
 		for _, a := range letter.Attachments {
 			size += len(a.Data)
 		}

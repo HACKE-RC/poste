@@ -11,10 +11,13 @@ import (
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
+	"poste/internal/htmlmail"
 	"poste/internal/mailbox"
 )
 
 type Model struct {
+	html                                    htmlView
+	htmlRenderer                            *htmlmail.Renderer
 	attachments                             attachmentView
 	thread                                  conversationView
 	showQuotes                              bool
@@ -189,10 +192,14 @@ func (m *Model) updateBody() {
 	}
 	m.viewport.Width = m.readerWidth() - 6
 	m.viewport.Height = m.readerBodyHeight()
-	text := renderReply(l.Body, m.viewport.Width, m.thread.open && !m.showQuotes)
+	body := m.styledBody(l)
+	if m.html.original && m.html.content != "" {
+		body = m.html.content
+	}
+	text := ""
 	if m.thread.open {
 		rows := m.threadRows(m.viewport.Width, false)
-		text = threadRowsText(rows) + "\n\n" + text
+		text = threadRowsText(rows) + "\n\n"
 		m.thread.hitRows = make(map[int]int)
 		for i, row := range rows {
 			if row.target >= 0 {
@@ -203,15 +210,18 @@ func (m *Model) updateBody() {
 			}
 		}
 	}
+	// Browser image placeholders have exact cell positions; wrapping them would
+	// corrupt the image. Styled text and thread rows are already width-limited.
+	text += body
 	if len(l.Attachments) > 0 {
 		text += "\n\n" + readerDivider(m.viewport.Width) + "\n" + strong.Render("Attachments") + "\n"
 		for _, a := range l.Attachments {
-			text += "  ↳ " + strong.Render(a.Name) + quiet.Render(fmt.Sprintf("  ·  %d KB", max(1, len(a.Data)/1024))) + "\n"
+			text += wrap("  ↳ "+strong.Render(oneLine(a.Name))+quiet.Render(fmt.Sprintf("  ·  %d KB", max(1, len(a.Data)/1024))), m.viewport.Width) + "\n"
 		}
-		text += "\nA select & preview attachments · D save all to Downloads/poste."
+		text += "\n" + wrap("A select & preview attachments · D save all to Downloads/poste.", m.viewport.Width)
 	}
 	offset := m.viewport.YOffset
-	text = wrap(text, m.viewport.Width) + m.imageContent
+	text += m.imageContent
 	if m.thread.open {
 		start := strings.Count(text, "\n") + 2
 		rows := m.threadRows(m.viewport.Width, true)
@@ -287,6 +297,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case attachmentResult:
 		m.acceptAttachment(v)
 		return m, nil
+	case htmlResult:
+		return m.with(m.acceptHTML(v))
 	case actionResult:
 		m.busy = false
 		if v.err != nil {
@@ -391,6 +403,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if v.String() == "A" {
 			return m.with(m.openAttachments())
+		}
+		if v.String() == "H" {
+			return m.with(m.toggleHTML())
+		}
+		if v.String() == "q" || v.String() == "ctrl+c" {
+			m.resetHTML()
 		}
 		if m.thread.open {
 			return m.with(m.threadKey(v))

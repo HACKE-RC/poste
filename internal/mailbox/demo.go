@@ -34,11 +34,12 @@ func NewDemo() *Demo {
 	for i, s := range seeds {
 		uid := uint32(len(seeds) - i)
 		m := Message{UID: uid, Validity: 1, From: s[0], Subject: s[1], Address: s[2], ReplyTo: s[2], To: "you@gmail.com", Date: time.Now().Add(-time.Duration(i*97+12) * time.Minute), Unread: i < 3, Starred: i == 0 || i == 2, MessageID: fmt.Sprintf("demo-%d@example.com", uid)}
-		d.letters[uid] = Letter{Message: m, Body: s[3]}
+		d.letters[uid] = Letter{Message: m, Body: s[3], HTMLKnown: true}
 		d.folders[uid] = "INBOX"
 	}
 	a := d.letters[7]
 	a.Attachments = []Attachment{{Name: "session-notes.txt", Data: []byte("Give the content room to breathe.\nMake the next action obvious.\n")}}
+	a.HTML = demoHTML
 	d.letters[7] = a
 	l := d.letters[9]
 	l.ThreadID = "900"
@@ -48,15 +49,18 @@ func NewDemo() *Demo {
 	l.ReplyHeadersKnown = true
 	l.Body = "Hey,\n\nFound our next weekend escape. What do you think?\n\nMira"
 	l.Attachments = []Attachment{
-		{Name: "weekend-postcard.png", Data: postcard()},
+		{Name: "weekend-postcard.png", Data: postcard(), ContentID: "postcard", ContentType: "image/png"},
 		{Name: "weekend-guide.pdf", Data: weekendGuide},
 		{Name: "packing-list.txt", Data: []byte("A weekend by the lake\n\nBring a warm layer, walking shoes, and one good book.\n\nFriday: arrive before sunset.\nSaturday: take the trail beside the lake.\nSunday: coffee, then the train home.\n")},
 	}
+	l.HTML = `<html><body style="background:#f2efe7;color:#263a30;font:18px/1.6 sans-serif;padding:24px"><h1>A little time outside.</h1><p>Hey,</p><p>Found our next <strong>weekend escape</strong>. What do you think?</p><img src="cid:postcard" alt="A quiet lake at sunset" style="width:100%"><p>No agenda. Just <em>a walk, a good book</em>, and time to catch up.</p><p>Mira</p><blockquote><p>That sounds lovely. Send me a photo when you get a chance!</p></blockquote></body></html>`
 	d.letters[9] = l
 	first := Letter{Message: Message{UID: 1001, Validity: 1, ThreadID: "900", GmailID: "9001", MessageID: "first@example.com", From: "Mira Chen", Address: "mira@example.com", ReplyTo: "mira@example.com", To: "you@gmail.com", Subject: l.Subject, Date: l.Date.Add(-2 * time.Hour)}, Body: "Found a quiet cabin by the lake.\n\nWould you be up for a weekend away? There are trails nearby and a little cafe in the village.\n\nMira"}
 	second := Letter{Message: Message{UID: 1002, Validity: 1, ThreadID: "900", GmailID: "9002", MessageID: "reply@example.com", From: "You", Address: "you@gmail.com", ReplyTo: "you@gmail.com", To: "mira@example.com", Subject: "Re: " + l.Subject, Date: l.Date.Add(-time.Hour)}, Body: "That sounds lovely. Send me a photo when you get a chance!\n\nOn Monday, Mira Chen wrote:\n> Found a quiet cabin by the lake.\n> Would you be up for a weekend away?"}
 	latest := l
 	first.ReplyHeadersKnown = true
+	first.HTMLKnown = true
+	second.HTMLKnown = true
 	second.InReplyTo = "first@example.com"
 	second.References = "<first@example.com>"
 	second.ReplyHeadersKnown = true

@@ -48,6 +48,7 @@ IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, a
 | # / Delete | Move to Trash, with confirmation |
 | D | Download all attachments |
 | A | Select and preview attachments in the opened message |
+| H | Toggle styled reader / original HTML design in Kitty |
 | d | Resume this account's saved local draft |
 | PgUp / PgDn | Change pages in the message list; scroll in the reader |
 | ? / q | Help / quit |
@@ -64,6 +65,16 @@ Conversation headers and opened replies are cached locally for offline revisits.
 
 At widths below 110 columns, the mailbox rail hides to preserve the left/right reading layout. Use `b` to pick a folder, or focus folders with Shift+Tab from the message list and use arrows; the list title shows the selected folder. The app needs at least 60 × 18 cells; 110 × 32 or larger is more comfortable.
 
+## HTML mail
+
+HTML messages open in a styled terminal reader: headings, bold and italic text, lists, simple data tables, quote rails, and numbered links. Link labels and the compact link list retain full destinations as terminal hyperlinks (OSC 8), without printing long tracking tokens; use your terminal's link-opening gesture. It follows poste's colors and keeps text selectable. Plain-text messages continue to use the normal reader. The raw HTML alternative and embedded-image references are retained in the private mail cache; older cached messages stay readable and upgrade on their next successful read. Startup refresh also upgrades the currently selected cached message.
+
+Press **H** in a direct Kitty terminal to show the sender's HTML/CSS design as a scrollable image in the right pane. **j/k** scrolls; **H** returns to the styled reader at its previous position. In a conversation this renders the opened reply, and **v** also controls quoted history in the original-design view. Attachments remain available with **A**. Text stays visible while the browser renders; recent original previews are cached in memory.
+
+Original-design mode uses a local Chromium/Chrome installation and `kitten`, both available on this machine. Other terminals retain the styled reader. No browser window opens. A fresh, temporary browser profile isolates each render from your normal browsing session and is removed afterward. Scripts, frames, forms, remote images, external fonts/stylesheets, and network requests are disabled; embedded PNG/JPEG/GIF images can display. The image itself has no clickable links or selectable text: toggle back to use the text version. Very large HTML falls back to text, and exceptionally long/wide original previews are shortened with a notice.
+
+Try **Studio North** in `poste --demo` for headings, emphasis, a table, and a styled button; the first Mira message also demonstrates an embedded image.
+
 ## Attachment previews
 
 Press **A** to browse the opened message's files in the right pane. **j/k** or clicking a filename selects it and loads its preview. **Tab** switches between selecting files and scrolling the preview; **[ / ]** switches files from either focus. **D** saves only the selected file, and **Esc** returns to the message at the same scroll position. Opening previews does not mark mail read.
@@ -76,7 +87,7 @@ The demo's first message includes an image, a two-page PDF, and a text file to t
 
 In a **direct Kitty terminal**, attached and MIME-embedded PNG, JPEG and GIF images render inside the right pane. This uses Kitty's `kitten icat` and Unicode graphics placeholders. The `kitten` executable must be on PATH. No image viewer window is opened. Images move with the reading pane when scrolled.
 
-The inline renderer previews up to three images per message; the attachment browser lets you select any image. It uses the first GIF frame and rejects images larger than 16 million pixels. Graphics are disabled under tmux and in other terminals; text and PDF text previews still work. `POSTE_NO_IMAGES=1 poste` disables graphics explicitly. Remote web images and tracking pixels are never fetched. This is a text reader with inline image previews, not a web browser.
+The inline renderer previews up to three images per message; the attachment browser lets you select any image. It uses the first GIF frame and rejects images larger than 16 million pixels. Graphics are disabled under tmux and in other terminals; text and PDF text previews still work. `POSTE_NO_IMAGES=1 poste` disables graphics explicitly. Remote web images and tracking pixels are never fetched. Original HTML previews also remain entirely inside the terminal.
 
 ## Local data and boundaries
 

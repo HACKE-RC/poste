@@ -27,7 +27,7 @@ func (c *countedReader) Read(folder string, m Message) (Letter, error) {
 	if fail {
 		return Letter{}, fmt.Errorf("offline")
 	}
-	return Letter{Message: m, Body: "body"}, nil
+	return Letter{Message: m, Body: "body", HTMLKnown: true}, nil
 }
 func TestCacheCoalescesAndUsesFreshMetadata(t *testing.T) {
 	raw := &countedReader{delay: 10 * time.Millisecond}

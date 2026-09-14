@@ -36,12 +36,17 @@ func (p *Persistent) ListPage(folder, query string, before, validity uint32, lim
 	return result, e
 }
 func (p *Persistent) Read(folder string, m Message) (Letter, error) {
-	if l, e := p.Store.Letter(folder, m); e == nil {
-		return l, nil
+	cached, cacheErr := p.Store.Letter(folder, m)
+	if cacheErr == nil && cached.HTMLKnown {
+		return cached, nil
 	}
 	l, e := p.Service.Read(folder, m)
 	if e == nil {
 		p.Store.SaveLetter(folder, l)
+	} else if cacheErr == nil {
+		// Old caches remain readable offline. Upgrade their MIME content on
+		// the next successful read without discarding the existing body.
+		return cached, nil
 	}
 	return l, e
 }

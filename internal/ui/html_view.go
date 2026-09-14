@@ -1,0 +1,137 @@
+package ui
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/htmlmail"
+	"poste/internal/mailbox"
+)
+
+type htmlView struct {
+	original, loading           bool
+	token, textOffset           int
+	content                     string
+	cancel                      context.CancelFunc
+	styledSource, styledContent string
+	styledWidth                 int
+	styledFolded                bool
+}
+
+type htmlResult struct {
+	token             int
+	content, protocol string
+	err               error
+}
+
+func (m *Model) resetHTML() {
+	if m.html.cancel != nil {
+		m.html.cancel()
+	}
+	m.html = htmlView{token: m.html.token + 1}
+}
+
+func (m *Model) styledBody(l *mailbox.Letter) string {
+	width, folded := m.viewport.Width, m.thread.open && !m.showQuotes
+	if l.HTML != "" {
+		if m.html.styledSource != l.HTML || m.html.styledWidth != width || m.html.styledFolded != folded {
+			m.html.styledSource, m.html.styledWidth, m.html.styledFolded = l.HTML, width, folded
+			m.html.styledContent = styledHTML(l.HTML, width, folded)
+		}
+		if strings.TrimSpace(m.html.styledContent) != "" {
+			return m.html.styledContent
+		}
+	}
+	return renderReply(l.Body, width, folded)
+}
+
+func (m *Model) toggleHTML() tea.Cmd {
+	if m.html.original {
+		offset := m.html.textOffset
+		m.resetHTML()
+		m.updateBody()
+		m.viewport.SetYOffset(offset)
+		m.setStatus("Styled reader · H original design", false)
+		return m.renderImages()
+	}
+	l := m.visibleLetter()
+	if l == nil || m.reading || m.thread.reading {
+		return nil
+	}
+	if l.HTML == "" {
+		status := "This message has no HTML version"
+		if !l.HTMLKnown {
+			status = "Cached text only · R reconnects and loads the HTML version"
+		}
+		m.setStatus(status, false)
+		return nil
+	}
+	if !kittyEnabled() {
+		m.setStatus("Original HTML needs a direct Kitty terminal · the styled reader works here", false)
+		return nil
+	}
+	m.html.original = true
+	m.html.textOffset = m.viewport.YOffset
+	m.focus = 2
+	return m.renderHTML()
+}
+
+func (m *Model) renderHTML() tea.Cmd {
+	l := m.visibleLetter()
+	if l == nil || !m.html.original || m.attachments.open {
+		return nil
+	}
+	if m.html.cancel != nil {
+		m.html.cancel()
+	}
+	m.html.token++
+	m.html.loading = true
+	m.html.content = ""
+	m.imageToken++
+	m.imageContent = ""
+	m.imageProtocol = ClearImages()
+	m.updateBody() // Keep styled text on screen while Chromium renders.
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	m.html.cancel = cancel
+	if m.htmlRenderer == nil {
+		m.htmlRenderer = &htmlmail.Renderer{}
+	}
+	renderer, letter, token, width, folded := m.htmlRenderer, *l, m.html.token, max(10, m.readerWidth()-6), m.thread.open && !m.showQuotes
+	m.setStatus("Rendering original HTML locally · remote images blocked", false)
+	return func() tea.Msg {
+		defer cancel()
+		snap, err := renderer.Render(ctx, letter, width*10, folded)
+		if err != nil {
+			return htmlResult{token: token, err: err}
+		}
+		height := (width*snap.Height + 2*snap.Width - 1) / (2 * snap.Width)
+		img := renderImagePartsSized(ctx, []mailbox.Attachment{{Data: snap.PNG}}, token, width, max(1, height))
+		if snap.Truncated {
+			img.content += "\n\n" + quiet.Render("Long HTML preview shortened · H returns to text")
+		}
+		return htmlResult{token: token, content: img.content, protocol: img.protocol, err: img.err}
+	}
+}
+
+func (m *Model) acceptHTML(v htmlResult) tea.Cmd {
+	if !m.html.original || v.token != m.html.token || m.attachments.open {
+		return nil
+	}
+	m.html.loading = false
+	if v.err != nil {
+		m.html.original = false
+		m.html.content = ""
+		m.setStatus(fmt.Sprintf("%s · showing styled text", v.err), true)
+		m.updateBody()
+		return m.renderImages()
+	}
+	m.html.content = v.content
+	m.imageProtocol = v.protocol
+	m.updateBody()
+	m.viewport.SetYOffset(max(0, m.thread.activeRow-4))
+	m.setStatus("Original HTML · remote images blocked · j/k scroll · H styled reader", false)
+	return nil
+}

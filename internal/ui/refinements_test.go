@@ -46,6 +46,7 @@ func TestFolderChangeCannotUseOldUIDs(t *testing.T) {
 func TestResizeAndImagesPreserveReadingPosition(t *testing.T) {
 	m := fixture(t)
 	m.letter.Body = strings.Repeat("Some text on a line.\n", 150)
+	m.letter.HTML = "" // Exercise a long plain-text message.
 	m.updateBody()
 	m.viewport.SetYOffset(20)
 	m.updateBody()

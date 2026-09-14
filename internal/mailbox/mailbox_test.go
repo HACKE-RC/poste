@@ -23,6 +23,9 @@ func TestParseAlternativeAttachmentAndTerminalControls(t *testing.T) {
 	if l.Body != "Hello ✓" {
 		t.Fatalf("body: %q", l.Body)
 	}
+	if !l.HTMLKnown || !strings.Contains(l.HTML, "Wrong alternative") {
+		t.Fatal("HTML alternative was discarded")
+	}
 	if len(l.Attachments) != 1 || string(l.Attachments[0].Data) != "hello" {
 		t.Fatalf("attachments: %#v", l.Attachments)
 	}
@@ -38,6 +41,9 @@ func TestHTMLFallbackAndEmbeddedImage(t *testing.T) {
 	}
 	if len(l.Attachments) != 1 {
 		t.Fatalf("embedded image lost: %#v", l)
+	}
+	if l.Attachments[0].ContentID != "pic" || l.Attachments[0].ContentType != "image/png" || !strings.Contains(l.HTML, "cid:pic") {
+		t.Fatal("embedded image reference was lost")
 	}
 }
 func TestEncodeRoundTripAndHeaderInjection(t *testing.T) {

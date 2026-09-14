@@ -51,6 +51,9 @@ func (m *Model) renderImages() tea.Cmd {
 	if m.attachments.open {
 		return nil
 	}
+	if m.html.original {
+		return m.renderHTML()
+	}
 	m.imageToken++
 	m.imageContent = ""
 	m.imageProtocol = ClearImages()

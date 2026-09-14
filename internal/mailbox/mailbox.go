@@ -15,12 +15,15 @@ type Message struct {
 	Size                                           uint32
 }
 type Attachment struct {
-	Name string
-	Data []byte
+	Name                   string
+	Data                   []byte
+	ContentID, ContentType string
 }
 type Letter struct {
 	Message
 	Body        string
+	HTML        string
+	HTMLKnown   bool
 	Attachments []Attachment
 }
 type Draft struct{ To, Subject, Body, InReplyTo string }

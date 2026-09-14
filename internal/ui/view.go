@@ -105,6 +105,21 @@ func (m Model) viewContent() string {
 			status = m.spin.View() + " Loading conversation…"
 		}
 	}
+	if l := m.visibleLetter(); l != nil && l.HTML != "" {
+		footer = "j/k move   H original HTML   A files   t thread   ? help   q quit"
+		if m.focus == 2 {
+			footer = "j/k scroll   H original HTML   A files   t thread   ? help   q quit"
+		}
+		if m.thread.open {
+			footer = "{/} replies   P parent   H HTML   A files   v quotes   t close"
+		}
+		if m.html.original {
+			footer = "j/k scroll   H styled reader   A files   t thread   q quit"
+		}
+	}
+	if m.html.loading && !m.attachments.open {
+		status = m.spin.View() + " Rendering HTML · styled text stays readable"
+	}
 	if m.searching {
 		status = m.search.View()
 		footer = "Gmail search: from:name@example.com  is:unread  subject:hello · Enter search · Esc cancel"
@@ -300,6 +315,11 @@ o               Load older replies (20 at a time)
 v               Expand / fold quoted history
 r / D           Reply to opened message / save its attachments
 
+HTML MAIL
+Styled headings, emphasis, lists, tables, and numbered links by default
+H               Original HTML/CSS in Kitty / return to styled reader
+                j/k scroll; embedded images work; remote content blocked
+
 ATTACHMENTS
 A               Select and preview files in the opened message
 j / k           Select file (Tab switches to preview scrolling)
@@ -314,7 +334,7 @@ Gmail search supports from:, subject:, is:unread, has:attachment.
 b opens the mailbox picker. Search stays in the chosen mailbox.
 Previewing does not mark mail read; Enter does.
 Archive removes mail from Inbox. Trash never permanently deletes.
-HTML is rendered as text; no remote images or trackers are loaded.
+HTML has styled text and a Kitty original view; remote content stays blocked.
 One local draft per account session; saving replaces the previous draft.
 
 Press ? or Esc to return.`)
