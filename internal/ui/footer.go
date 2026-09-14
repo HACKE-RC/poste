@@ -17,7 +17,7 @@ type hintGroup struct {
 // half. The status, current context, and action row keep their own positions.
 func (m Model) footerView() string {
 	p := themeStyles()
-	mode, status := "", strings.TrimPrefix(m.status, fmt.Sprintf("Page %d · ", m.pageIndex+1))
+	mode, status := "", m.status
 	color := p.sage
 	groups := []hintGroup{
 		{"MOVE", []keyHint{{"j/k", "select"}, {"n/p", "page"}}},

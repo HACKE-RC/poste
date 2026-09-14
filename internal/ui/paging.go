@@ -135,7 +135,7 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 	}
 	if prefetched && !refresh && m.online {
 		m.syncing = false
-		m.setStatus(fmt.Sprintf("Page %d · %d shown · %d messages", m.pageIndex+1, len(m.messages), m.total), false)
+		m.setStatus("Ready", false)
 		return preview
 	}
 	if !m.online {
@@ -201,7 +201,7 @@ func (m *Model) acceptPage(v loaded) tea.Cmd {
 		m.anchors = m.anchors[:m.pageIndex+1]
 	}
 	m.ensureVisible()
-	m.setStatus(fmt.Sprintf("Page %d · %d shown · %d messages · refreshed %s", m.pageIndex+1, len(m.messages), m.total, time.Now().Format("15:04")), false)
+	m.setStatus("Refreshed "+time.Now().Format("15:04"), false)
 	if m.connectionNotice != "" {
 		m.setStatus(m.connectionNotice, false)
 		m.connectionNotice = ""
