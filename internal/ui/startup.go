@@ -48,6 +48,25 @@ func (m Model) connectingView() string {
 }
 
 func (m *Model) acceptConnection(v connected) tea.Cmd {
+	if v.err == nil && len(v.folders) > 0 && !strings.EqualFold(m.email, v.email) {
+		// A different login gets fresh mail, draft, thread, and outbox state.
+		// Pending deliveries belong to the saved account view in App.
+		fresh := blankModel(m.demo)
+		fresh.accountViews, fresh.identities = m.accountViews, m.identities
+		fresh.width, fresh.height, fresh.prefs = m.width, m.height, m.prefs
+		fresh.generation = m.generation
+		*m = fresh
+	}
+	if v.err == nil {
+		if !m.demo {
+			m.refreshIdentities(v.email)
+		}
+		m.returnAccount = ""
+		if m.email != v.email {
+			m.history, _ = account.LoadHistory(v.email)
+			m.batchSelection = nil
+		}
+	}
 	m.restoring = false
 	m.busy = false
 	m.syncing = false
@@ -89,6 +108,9 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 	if m.store != nil {
 		m.store.SaveFolders(v.folders)
 	}
+	if m.store != nil {
+		m.store.SetBudget(m.prefs.CacheMB)
+	}
 	m.service = mailbox.NewCache(mailbox.WithStore(v.service, m.store))
 	m.online = true
 	m.email = v.email
@@ -115,6 +137,6 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 func (m *Model) saveVisiblePage() {
 	m.preloaded = nil
 	if m.store != nil && m.online {
-		m.store.SavePage(m.folderPath(), m.query, m.anchor().before, mailbox.Page{Messages: m.messages, Total: m.total, Validity: m.pageValidity, NextBefore: m.nextBefore})
+		m.store.SavePage(m.folderPath(), m.effectiveQuery(), m.anchor().before, mailbox.Page{Messages: m.messages, Total: m.total, Validity: m.pageValidity, NextBefore: m.nextBefore})
 	}
 }

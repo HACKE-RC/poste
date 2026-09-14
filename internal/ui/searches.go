@@ -1,0 +1,74 @@
+package ui
+
+import (
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
+	"strconv"
+	"strings"
+)
+
+func (m Model) effectiveQuery() string {
+	if m.unreadFilter {
+		return strings.TrimSpace(m.query + " is:unread")
+	}
+	return m.query
+}
+func (m *Model) applySearch(query string) tea.Cmd {
+	m.query = query
+	m.unreadFilter = false
+	m.search.SetValue(query)
+	m.resetPages()
+	m.menu = overlay{}
+	return m.load()
+}
+func (m *Model) saveSearchPrompt() {
+	query := m.effectiveQuery()
+	if query == "" {
+		m.setStatus("Search or filter first, then S saves it", false)
+		return
+	}
+	m.openMenu("edit-search")
+	m.menu.target = query
+	m.menu.filter.SetValue(query)
+	m.menu.filter.Focus()
+}
+func (m *Model) saveSearch() tea.Cmd {
+	name := strings.TrimSpace(m.menu.filter.Value())
+	if name == "" {
+		m.setStatus("Give this search a name", true)
+		return nil
+	}
+	values := account.Searches(m.email)
+	found := false
+	for i, v := range values {
+		if v.Name == name {
+			values[i].Query = m.menu.target
+			found = true
+		}
+	}
+	if !found {
+		values = append(values, account.SavedSearch{Name: name, Query: m.menu.target})
+	}
+	if err := account.SaveSearches(m.email, values); err != nil {
+		m.setStatus(err.Error(), true)
+		return nil
+	}
+	m.openMenu("searches")
+	m.setStatus("Search saved", false)
+	return nil
+}
+func (m Model) searchItems() []menuItem {
+	var items []menuItem
+	for i, s := range account.Searches(m.email) {
+		items = append(items, menuItem{strconv.Itoa(i), "SEARCH", s.Name, s.Query, ""})
+	}
+	return items
+}
+func (m *Model) chooseSearch(id string) tea.Cmd {
+	index, err := strconv.Atoi(id)
+	values := account.Searches(m.email)
+	if err != nil || index < 0 || index >= len(values) {
+		return nil
+	}
+	return m.applySearch(values[index].Query)
+}

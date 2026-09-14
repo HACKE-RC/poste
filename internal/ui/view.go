@@ -32,6 +32,9 @@ func (m Model) View() string {
 	return paintFrame(m.selectionView(m.viewContent()), m.width, m.height)
 }
 func (m Model) viewContent() string {
+	if m.menu.kind != "" && m.width >= 60 && m.height >= 18 {
+		return m.menuView()
+	}
 	if m.width < 60 || m.height < 18 {
 		return themeStyles().normal.Render("\n  poste\n\n  A little more room, please.\n  Resize to at least 60 × 18.\n\n  Ctrl+C to exit.")
 	}
@@ -53,12 +56,12 @@ func (m Model) viewContent() string {
 	if m.folderPicker {
 		return m.folderView()
 	}
-	h := m.height - 7
+	h := m.contentHeight()
 	label := "GMAIL"
 	if m.demo {
 		label = "DEMO · no mail is sent"
 	}
-	top := themeStyles().accent.Bold(true).Render("  poste")
+	top := themeStyles().accent.Bold(true).Render("  poste") + themeStyles().quiet.Render("  /  ") + themeStyles().label.Render(clip(m.accountLabel(), max(10, m.width-42))) + themeStyles().quiet.Render(" ▾")
 	right := themeStyles().quiet.Render(label + "  ")
 	top += strings.Repeat(" ", max(1, m.width-lipgloss.Width(top)-lipgloss.Width(right))) + right
 	var content string
@@ -68,7 +71,7 @@ func (m Model) viewContent() string {
 		content = lipgloss.JoinHorizontal(lipgloss.Top, m.messageList(m.listWidth(), h), m.reader(m.readerWidth(), h))
 	}
 	divider := readerDivider(m.width)
-	return m.imageProtocol + lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(top+"\n"+divider+"\n"+content+"\n\n\n"+m.footerView())
+	return m.imageProtocol + lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(top+"\n"+divider+"\n"+content+"\n"+m.footerView())
 }
 func (m Model) sidebar(w, h int) string {
 	rows := []string{themeStyles().label.Bold(true).Render("  MAILBOXES"), ""}
@@ -91,7 +94,7 @@ func (m Model) sidebar(w, h int) string {
 	for len(rows) < h-4 {
 		rows = append(rows, "")
 	}
-	rows = append(rows, themeStyles().quiet.Render("  c  New message"), themeStyles().quiet.Render("  d  Local draft"), "", themeStyles().quiet.Render("  "+clip(m.email, w-4)))
+	rows = append(rows, themeStyles().quiet.Render("  c  New message"), themeStyles().quiet.Render("  d  Local draft"), "", themeStyles().quiet.Render("  ,  Settings"))
 	return lipgloss.NewStyle().BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(themeStyles().line).Render(panel(strings.Join(rows, "\n"), w-1, h))
 }
 func (m Model) messageList(w, h int) string {
@@ -104,6 +107,9 @@ func (m Model) messageList(w, h int) string {
 	}
 	if m.query != "" {
 		title = "Search: " + m.query
+	}
+	if m.unreadFilter {
+		title += " · unread"
 	}
 	if m.focus == 0 && m.width < 110 {
 		title = "‹ " + title + " ›"
@@ -125,6 +131,9 @@ func (m Model) messageList(w, h int) string {
 		dot := " "
 		if msg.Unread {
 			dot = "●"
+		}
+		if m.batchSelection[msg.UID] {
+			dot = "✓"
 		}
 		star := ""
 		if msg.Starred {
@@ -151,7 +160,10 @@ func (m Model) messageList(w, h int) string {
 		if msg.Starred {
 			second += base.Foreground(p.brass).Render(" ★")
 		}
-		rows = append(rows, fillSurface(clip(first, w-2), bg, w-1), fillSurface(second, bg, w-1), "")
+		rows = append(rows, fillSurface(clip(first, w-2), bg, w-1), fillSurface(second, bg, w-1))
+		if !m.prefs.Compact {
+			rows = append(rows, "")
+		}
 	}
 	return lipgloss.NewStyle().BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(themeStyles().line).Render(panel(strings.Join(rows, "\n"), w-1, h))
 }
@@ -224,69 +236,27 @@ func (m Model) composeView() string {
 		status = m.spin.View() + " " + status
 	}
 	if m.confirm == "send" {
-		status = "Send to " + oneLine(m.compose[0].Value()) + "?   y / Enter send · Esc cancel"
+		status = "Send this message?   y / Enter send · Esc cancel"
 		style = themeStyles().accent
 	}
 	if m.confirm == "draft" {
 		status = "Keep this draft?   s / Enter save · d discard · Esc keep writing"
 		style = themeStyles().accent
 	}
-	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.email) + "\n" + themeStyles().quiet.Render("To      ") + m.compose[0].View() + "\n" + themeStyles().quiet.Render("Subject ") + m.compose[1].View() + "\n\n" + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.body.View() + "\n" + style.Render(wrap(status, w-4)) + "\n\n" + themeStyles().quiet.Render("ctrl+x send   ctrl+s save & close   tab next field   esc close")
+	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.email) + "\n" + themeStyles().quiet.Render("To      ") + m.compose[0].View() + "\n" + themeStyles().quiet.Render("Cc      ") + m.compose[2].View() + "\n" + themeStyles().quiet.Render("Bcc     ") + m.compose[3].View() + "\n" + themeStyles().quiet.Render("Subject ") + m.compose[1].View() + "\n\n" + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.body.View() + "\n" + themeStyles().link.Render(fmt.Sprintf("%d attachments · Ctrl+N recipients · Ctrl+A account", len(m.draftFiles))) + "\n" + style.Render(wrap(status, w-4)) + "\n\n" + themeStyles().quiet.Render("Ctrl+X send · Ctrl+S save · Ctrl+O attach · Ctrl+D files · Esc close")
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Width(w).Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(text))
 }
-func (m Model) helpView() string {
-	text := themeStyles().accent.Bold(true).Render("poste  /  at your fingertips") + "\n\n" + themeStyles().normal.Render(`NAVIGATE                         MANAGE
-Tab / Shift+Tab  Switch pane      c       Compose
-j k / ↑ ↓       Move / scroll    r       Reply
-Enter           Read, mark seen  s       Toggle star
-/               Search mailbox   u       Toggle read / unread
-Esc             Clear search     e       Archive from Inbox
-R               Refresh          # / Del Move to Trash (confirm)
-n / p           Next / previous  D       Download attachments
-g / G           First / last     d       Resume local draft
-PgUp / PgDn     Page / scroll    q       Quit
-T               Choose theme (live preview; Enter saves)
-[ / ]           Previous / next message (keeps reader focus)
+func (m Model) helpView() string { m.openMenu("help"); return m.menuView() }
 
-CONVERSATIONS
-t               Open / close full Gmail conversation
-{ / }           Previous / next reply
-P               Open the message this reply answers
-g / G           First / last loaded reply
-o               Load older replies (20 at a time)
-v               Expand / fold quoted history
-r / D           Reply to opened message / save its attachments
-
-HTML MAIL
-Styled headings, emphasis, lists, tables, and numbered links by default
-Drag text       Select and copy on release (no modifier key)
-Click a link    Open its full destination in your browser
-y               Copy the opened message
-H               Original HTML/CSS in Kitty / return to styled reader
-                j/k scroll; embedded images work; remote content blocked
-
-ATTACHMENTS
-A               Select and preview files in the opened message
-j / k           Select file (Tab switches to preview scrolling)
-[ / ]           Previous / next file; n / p changes PDF page
-D               Save only the selected file; Esc returns to mail
-
-COMPOSE
-Tab             Next field       Ctrl+X  Review & send
-Ctrl+S          Save locally     Esc     Save / discard / continue
-
-Gmail search supports from:, subject:, is:unread, has:attachment.
-b opens the mailbox picker. Search stays in the chosen mailbox.
-Previewing does not mark mail read; Enter does.
-Archive removes mail from Inbox. Trash never permanently deletes.
-HTML has styled text and a Kitty original view; remote content stays blocked.
-One local draft per account session; saving replaces the previous draft.
-
-Press ? or Esc to return.`)
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Padding(1, 3).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(text))
-}
-
+func (m Model) contentHeight() int { return m.height - 5 }
 func (m Model) listWidth() int {
+	if m.prefs.ListWidth >= 25 && m.prefs.ListWidth <= 50 {
+		available := m.width
+		if m.width >= 110 {
+			available -= 22
+		}
+		return max(25, available*m.prefs.ListWidth/100)
+	}
 	if m.width >= 110 {
 		return max(36, min(52, (m.width-22)/3))
 	}
@@ -310,7 +280,7 @@ func (m Model) readerBodyHeight() int {
 	if m.thread.open {
 		extra = 1
 	}
-	return max(3, m.height-15-(headingLines-1)-extra)
+	return max(3, m.contentHeight()-8-(headingLines-1)-extra)
 }
 func (m Model) readerBodyTop() int {
 	extra := 0

@@ -1,0 +1,220 @@
+package ui
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
+	"poste/internal/mailbox"
+)
+
+func TestAddingAccountDoesNotInheritOutboxOrDrafts(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	m := fixture(t)
+	m.openDraft(mailbox.Draft{To: "test@example.com", Body: "Keep with original account"})
+	m.queueSend()
+	oldEmail, id := m.email, m.draftID
+	m.unreadFilter = true
+	m.addAccount()
+	if m.email != "" || len(m.outbox) != 0 || len(m.demoDrafts) != 0 || m.unreadFilter {
+		t.Fatal("new login inherited account state")
+	}
+	s := mailbox.NewDemo()
+	f, _ := s.Folders()
+	m.acceptConnection(connected{email: "new@example.com", service: s, folders: f})
+	if len(m.outbox) != 0 || len(m.demoDrafts) != 0 || m.draftID != "" {
+		t.Fatal("new account inherited composing state")
+	}
+	old := m.accountViews[oldEmail]
+	if old == nil || old.outbox[id].Email != oldEmail {
+		t.Fatal("original pending send was lost")
+	}
+	if m.cancelPendingSend() {
+		t.Fatal("new account canceled the previous account's send")
+	}
+}
+
+func TestSessionOnlyAccountRemainsInPicker(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.demo = false
+	m.email = "session@example.com"
+	m.identities = []account.Identity{{Email: m.email, Name: "Session"}}
+	m.rememberView()
+	m.refreshIdentities("second@example.com")
+	m.openMenu("accounts")
+	items := m.menuItems()
+	if len(items) != 3 || items[0].title != "Session" {
+		t.Fatal("session connection became unreachable", items)
+	}
+}
+
+type partialService struct {
+	mailbox.Service
+	failApply, failUndo uint32
+	undoCalls           map[uint32]int
+}
+
+func (s *partialService) Apply(v mailbox.Mutation) (mailbox.Receipt, error) {
+	if v.Message.UID == s.failApply {
+		return mailbox.Receipt{}, errors.New("synthetic apply failure")
+	}
+	return mailbox.Apply(s.Service, v)
+}
+func (s *partialService) Undo(r mailbox.Receipt) error {
+	s.undoCalls[r.After.Message.UID]++
+	if r.After.Message.UID == s.failUndo {
+		return errors.New("synthetic undo conflict")
+	}
+	return mailbox.Undo(s.Service, r)
+}
+
+func TestPartialBatchAndUndoKeepOnlyUnresolvedWork(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	uids := []uint32{m.messages[0].UID, m.messages[1].UID, m.messages[2].UID}
+	s := &partialService{Service: m.service, failApply: uids[2], failUndo: uids[1], undoCalls: map[uint32]int{}}
+	m.service = s
+	m.batchSelection = map[uint32]bool{uids[0]: true, uids[1]: true, uids[2]: true}
+	r := m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: `\Flagged`, Value: true})().(batchResult)
+	m.acceptBatch(r)
+	if len(r.results) != 2 || len(r.failures) != 1 || len(m.batchSelection) != 1 || !m.batchSelection[uids[2]] {
+		t.Fatal("partial batch lost failed selection")
+	}
+	m.demo = false // Persist synthetic history only, using isolated config.
+	m.persistHistory()
+	loaded, err := account.LoadHistory(m.email)
+	if err != nil || len(loaded) != 1 || len(loaded[0].Receipts) != 2 {
+		t.Fatal("history did not survive reload", err)
+	}
+	u := m.undoAction(-1)().(undoResult)
+	m.acceptUndo(u)
+	if m.history[0].Undone || len(m.history[0].Receipts) != 1 {
+		t.Fatal("partial undo discarded unresolved receipt")
+	}
+	m.syncing = false
+	s.failUndo = 0
+	u = m.undoAction(-1)().(undoResult)
+	m.acceptUndo(u)
+	if !m.history[0].Undone || s.undoCalls[uids[0]] != 1 || s.undoCalls[uids[1]] != 2 {
+		t.Fatal("retry repeated successful undo")
+	}
+}
+
+func TestTypingAutosavesWithoutClosingEditor(t *testing.T) {
+	m := fixture(t)
+	m.openDraft(mailbox.Draft{To: "one@example.com", Body: "Draft"})
+	m.focusCompose(2)
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(" written")})
+	m = next.(Model)
+	var dispatch func(tea.Cmd)
+	dispatch = func(cmd tea.Cmd) {
+		if cmd == nil {
+			return
+		}
+		switch msg := cmd().(type) {
+		case tea.BatchMsg:
+			for _, c := range msg {
+				dispatch(c)
+			}
+		case autosaveDue:
+			next, _ := m.Update(msg)
+			m = next.(Model)
+		}
+	}
+	dispatch(cmd)
+	if m.mode != "compose" || !strings.Contains(m.demoDrafts[m.draftID].Draft.Body, "written") {
+		t.Fatal("typing did not autosave the current draft")
+	}
+}
+
+func TestSavedSearchAndUnreadCacheIsolation(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	all := m.pageKey()
+	m.unreadFilter = true
+	if m.pageKey() == all || m.effectiveQuery() != "is:unread" {
+		t.Fatal("unread filter reuses unfiltered cache")
+	}
+	m.saveSearchPrompt()
+	m.menu.filter.SetValue("Unread mail")
+	m.saveSearch()
+	if len(account.Searches(m.email)) != 1 || len(account.Searches("other@example.com")) != 0 {
+		t.Fatal("saved searches crossed accounts")
+	}
+	m.unreadFilter = false
+	m.chooseSearch("0")
+	if m.query != "is:unread" || m.unreadFilter {
+		t.Fatal("saved query was not restored")
+	}
+}
+
+func TestHelpUsesSingleHeadingsAndSharedMouseRows(t *testing.T) {
+	m := fixture(t)
+	m.width, m.height = 100, 34
+	m.openMenu("help")
+	if strings.Count(m.menuView(), "NAVIGATE") != 1 {
+		t.Fatal("help repeats section names")
+	}
+	for _, line := range strings.Split(m.menuView(), "\n") {
+		if strings.Contains(line, "Keyboard guide") && !strings.Contains(line, fmt.Sprintf("1 / %d", len(m.menuItems()))) {
+			t.Fatal("help header wrapped inside its padding")
+		}
+	}
+	m.menu.filter.SetValue("bcc")
+	if len(m.menuItems()) == 0 {
+		t.Fatal("composer fields missing from help")
+	}
+	m.openMenu("settings")
+	x, y, _, _ := m.menuGeometry()
+	m.menuMouse(tea.MouseMsg{X: x + 5, Y: y + 6, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if m.menu.kind != "appearance" {
+		t.Fatal("settings mouse hit does not match its visible row", m.menu.kind)
+	}
+}
+
+func TestRefreshPreferenceInvalidatesPreviousTimer(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.prefs.RefreshSeconds = 600
+	old := m.refreshEpoch
+	m.changeSetting("refresh") // cycle to manual
+	if m.prefs.RefreshSeconds != 0 {
+		t.Fatal("manual refresh not selected")
+	}
+	_, cmd := m.Update(refreshDue(old))
+	if cmd != nil {
+		t.Fatal("old automatic refresh timer remained active")
+	}
+	if m.refreshTimer() != nil {
+		t.Fatal("manual refresh scheduled a timer")
+	}
+}
+
+func TestReplyAllForwardAndContactsStayWithAccount(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.identities[0].Signature = "My signature"
+	m.letter.To = m.email + ", teammate@example.com"
+	m.letter.CC = "teammate@example.com, cc@example.com"
+	m.replyAll()
+	if strings.Count(m.draft().CC, "teammate@example.com") != 1 || strings.Contains(m.draft().CC, m.email) || !strings.Contains(m.draft().Body, "My signature") {
+		t.Fatal("reply-all recipients/signature incorrect", m.draft().CC)
+	}
+	m.mode = "mail"
+	m.startForward()
+	if !strings.Contains(m.draft().Body, "Forwarded message") || !strings.Contains(m.draft().Body, "My signature") || len(m.draft().Attachments) != len(m.letter.Attachments) {
+		t.Fatal("forward lost content")
+	}
+	if err := account.SaveContacts("other@example.com", []string{"private@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	m.demo = false
+	if strings.Contains(strings.Join(m.recipientCandidates(), " "), "private@example.com") {
+		t.Fatal("contact suggestion crossed accounts")
+	}
+}

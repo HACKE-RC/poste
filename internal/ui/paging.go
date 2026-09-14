@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
 	"poste/internal/mailbox"
 )
 
@@ -16,6 +17,7 @@ const pagesPerLoad = 3
 type pageAnchor struct{ before, validity uint32 }
 
 func (m *Model) resetPages() {
+	m.batchSelection = nil
 	m.pageIndex = 0
 	m.anchors = []pageAnchor{{}}
 	m.nextBefore = 0
@@ -31,7 +33,7 @@ func (m Model) anchor() pageAnchor {
 }
 func (m Model) pageKey() string {
 	a := m.anchor()
-	return pageKey(m.folderPath(), m.query, a)
+	return pageKey(m.folderPath(), m.effectiveQuery(), a)
 }
 func pageKey(folder, query string, a pageAnchor) string {
 	key := folder + "\x00" + query
@@ -119,7 +121,7 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 			m.displayedKey = m.pendingKey
 		} else if m.store != nil {
 			a := m.anchor()
-			p, at, err := m.store.Page(m.folderPath(), m.query, a.before)
+			p, at, err := m.store.Page(m.folderPath(), m.effectiveQuery(), a.before)
 			if err == nil && (a.before == 0 || p.Validity == a.validity) {
 				m.applyPage(p)
 				m.displayedKey = m.pendingKey
@@ -152,7 +154,7 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 	}
 	m.syncing = true
 	m.setStatus(fmt.Sprintf("Refreshing page %d…", m.pageIndex+1), false)
-	s, f, q, a := m.service, m.folderPath(), m.query, m.anchor()
+	s, f, q, a := m.service, m.folderPath(), m.effectiveQuery(), m.anchor()
 	fetch := func() tea.Msg {
 		p, e := s.ListPage(f, q, a.before, a.validity, pageSize*pagesPerLoad)
 		return loaded{page: p, err: e, token: token}
@@ -181,7 +183,7 @@ func (m *Model) acceptPage(v loaded) tea.Cmd {
 	m.preloaded = make(map[string]mailbox.Page, len(pages))
 	a := m.anchor()
 	for _, p := range pages {
-		m.preloaded[pageKey(m.folderPath(), m.query, a)] = p
+		m.preloaded[pageKey(m.folderPath(), m.effectiveQuery(), a)] = p
 		a = pageAnchor{p.NextBefore, p.Validity}
 	}
 	m.applyPage(pages[0])
@@ -201,6 +203,9 @@ func (m *Model) acceptPage(v loaded) tea.Cmd {
 		m.anchors = m.anchors[:m.pageIndex+1]
 	}
 	m.ensureVisible()
+	if !m.demo {
+		_ = account.SaveContacts(m.email, m.recipientCandidates())
+	}
 	m.setStatus("Refreshed "+time.Now().Format("15:04"), false)
 	if m.connectionNotice != "" {
 		m.setStatus(m.connectionNotice, false)
@@ -223,6 +228,7 @@ func (m *Model) acceptPage(v loaded) tea.Cmd {
 	return m.preview()
 }
 func (m *Model) turnPage(delta int) tea.Cmd {
+	m.batchSelection = nil
 	if m.busy {
 		return nil
 	}

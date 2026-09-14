@@ -43,7 +43,7 @@ func (m *Model) resetThread() {
 	m.resetAttachments()
 	t := m.thread
 	m.thread = conversationView{token: t.token + 1, readToken: t.readToken + 1}
-	m.showQuotes = false
+	m.showQuotes = m.prefs.ExpandQuotes
 }
 func sameMessage(a, b mailbox.Message) bool {
 	if a.GmailID != "" && b.GmailID != "" {

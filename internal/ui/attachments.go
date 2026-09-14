@@ -66,7 +66,7 @@ func (m *Model) loadAttachment() tea.Cmd {
 	a.reading = true
 	a.viewport.Width = max(1, m.readerWidth()-6)
 	start, end := m.attachmentRange()
-	a.viewport.Height = max(3, m.height-12-(end-start))
+	a.viewport.Height = max(3, m.contentHeight()-5-(end-start))
 	a.viewport.SetContent("")
 	a.viewport.GotoTop()
 	m.imageProtocol = ClearImages()

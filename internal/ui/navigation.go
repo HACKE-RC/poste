@@ -9,7 +9,13 @@ import (
 // Two text lines and a gap between messages.
 const messageRowHeight = 3
 
-func (m Model) listCapacity() int { return max(1, (m.height-10)/messageRowHeight) }
+func (m Model) rowHeight() int {
+	if m.prefs.Compact {
+		return 2
+	}
+	return messageRowHeight
+}
+func (m Model) listCapacity() int { return max(1, (m.contentHeight()-2)/m.rowHeight()) }
 func (m *Model) ensureVisible() {
 	capacity := m.listCapacity()
 	if m.cursor < m.offset {
@@ -69,6 +75,10 @@ func (m Model) folderView() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(strings.Join(rows, "\n")))
 }
 func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
+	if v.Y == 0 && v.X >= 10 && v.X < m.width-25 && v.Action == tea.MouseActionPress && v.Button == tea.MouseButtonLeft {
+		m.openMenu("accounts")
+		return nil
+	}
 	left := 0
 	if m.width >= 110 {
 		left = 22
@@ -112,7 +122,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 			}
 		}
 	}
-	if v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress || v.Y < 4 || v.Y >= m.height-7 {
+	if v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress || v.Y < 4 || v.Y >= m.height-3 {
 		return nil
 	}
 	if v.X >= reader {
@@ -121,10 +131,10 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 	}
 	if v.X >= left {
 		row := v.Y - 4
-		if row >= m.listCapacity()*messageRowHeight || row%messageRowHeight == messageRowHeight-1 {
+		if row >= m.listCapacity()*m.rowHeight() || (m.rowHeight() == 3 && row%m.rowHeight() == 2) {
 			return nil
 		}
-		index := min(m.offset, max(0, len(m.messages)-m.listCapacity())) + row/messageRowHeight
+		index := min(m.offset, max(0, len(m.messages)-m.listCapacity())) + row/m.rowHeight()
 		if index < len(m.messages) {
 			m.focus = 1
 			if m.thread.open && index == m.cursor {
@@ -139,7 +149,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if !m.busy {
-		count := max(1, m.height-14)
+		count := max(1, m.contentHeight()-7)
 		start := max(0, m.folder-count+1)
 		index := start + v.Y - 4
 		if index < len(m.folders) && v.Y-4 < count && index != m.folder {

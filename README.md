@@ -7,8 +7,8 @@ A quieter Gmail client, written in Go. Messages on the left, reading room on the
 ```sh
 poste          # connect Gmail, or open your remembered account
 poste --demo   # explore sample mail, including a Kitty image preview
-poste --logout # remove the remembered account and app password
-poste --clear-cache # remove cached mail for the remembered account
+poste --logout # remove the last active account and its app password
+poste --clear-cache # remove disk cache for the last active account
 ```
 
 The local executable is installed at `~/.local/bin/poste`. Build another copy with `go build -o poste .`. Requires Go 1.26 or newer to build; Go is not needed to run the binary.
@@ -27,6 +27,20 @@ The password is masked and remembered in your **system keyring**, never in the a
 
 IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, analytics, or hosted backend. No outgoing mail is sent until you explicitly confirm it in the composer.
 
+## Accounts and settings
+
+**Ctrl+A** opens the account picker; click the account name in the header for the same menu. Enter switches, **+** adds an account, **r** renames it, **R** reconnects, **s** edits its signature, **d** sets the default sender, and **x** removes it after confirmation. Adding a second account preserves your existing login. Each account has independent mail caches, searches, drafts, history, and in-session reading position. Removing an account keeps its local mail and drafts and leaves other accounts connected. Cancel its pending sends first.
+
+Press **,** for settings. Changes save automatically:
+
+- **Accounts:** identities, credentials, signatures, and default sender.
+- **Appearance:** theme preview, list width, and compact rows.
+- **Reading:** mark read on preview (off by default), quoted history, and original HTML preference.
+- **Sync & storage:** background refresh (every two minutes by default; manual is available), last/default startup account, per-account disk-cache budget, and disk-cache clearing.
+- **Composing:** undo-send delay (10 seconds by default) and sending identities.
+
+New messages use the default sender if configured; replies and forwards stay with the account containing the original email. The composer always displays **From**. Ctrl+A in the composer saves its draft before switching accounts; returning resumes that account's editor. Startup can reopen the last active account or your default account. The old single-account file and local draft migrate automatically.
+
 ## Keys
 
 | Key | Action |
@@ -36,28 +50,43 @@ IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, a
 | [ / ] | Previous / next message while keeping reader focus |
 | t | Open / close the full Gmail conversation |
 | b | Open mailbox picker |
+| Ctrl+A | Switch / manage accounts |
+| , | Settings |
+| Ctrl+P | Searchable command palette |
 | Enter | Focus reader and mark message read |
 | / | Gmail search in the current mailbox (`from:`, `subject:`, `is:unread`, etc.) |
+| U | Toggle unread-only filter |
+| S / B | Save current search / open saved searches |
 | Esc | Clear search / return to message list |
 | R | Refresh |
 | n / p, Right / Left | Next / previous 20-message page |
 | g / G | First / last loaded message |
-| c / r | Compose / reply |
+| c / r / Alt+R / f | Compose / reply / reply all / forward |
 | s / u | Toggle star / read state |
 | e | Archive from Inbox |
 | # / Delete | Move to Trash, with confirmation |
+| Space / * | Select one message / select the current page |
+| m / l | Move selected messages / apply or manage labels |
+| z / Z | Cancel queued send or undo last action / recent actions |
+| O | Review pending and failed sends |
 | D | Download all attachments |
 | A | Select and preview attachments in the opened message |
 | H | Toggle styled reader / original HTML design in Kitty |
 | y | Copy the opened message to the clipboard |
-| d | Resume this account's saved local draft |
+| d | Browse this account's local drafts |
 | PgUp / PgDn | Change pages in the message list; scroll in the reader |
 | T | Preview and save a theme |
 | ? / q | Help / quit |
 
-Compose: Tab switches fields, **Ctrl+X** reviews and confirms sending, **Ctrl+S** saves and closes, and Esc offers save/discard/continue. One saved draft per account; saving replaces its previous draft. Drafts are local, not synced to Gmail Drafts. Opening another message's reply does not delete an existing saved draft.
+**?** opens grouped, searchable help with aligned shortcuts and a description of the selected action. **Ctrl+P** opens the executable command palette. In either menu, press **/** to filter, Enter to finish typing, then choose an item. Esc closes the menu.
 
-Click a message to preview it; clicking never marks it read. The mouse wheel scrolls the pane under the pointer. Refresh preserves the selected message, and a failed refresh keeps the existing inbox visible. Each fetch loads three pages (up to 60 message summaries), displayed 20 at a time. Moving within those three pages needs no further summary fetch; moving beyond them loads the next three. Message bodies and attachments load when you preview a message, then remain cached for revisits.
+Compose: Tab switches To, CC, BCC, subject, and body; Shift+Tab goes back. **Ctrl+X** reviews and confirms sending, **Ctrl+S** saves and closes, and Esc offers save/discard/continue. Drafts autosave after a pause in typing, with separate files for each message. **Ctrl+O** attaches a local file, **Ctrl+D** removes an attachment, and **Ctrl+N** suggests recipients from this account's cached mail. Combined attachments are limited to 18 MiB; the encoded message must fit within 25 MiB. BCC recipients are included only in the SMTP envelope. Drafts are local, not synced to Gmail Drafts; **b → Drafts** reads Gmail's folder, while **d** opens poste drafts. In the draft picker, **x** deletes after confirmation.
+
+After confirming send, the footer shows a countdown. **z** cancels during that delay and keeps the message as a draft; it cannot recall a message after transmission starts. **O** opens the outbox. Switching accounts preserves the original sending identity and countdown. Quitting never schedules automatic sends on the next launch: persisted queued messages require review. A connection failure after SMTP submission can leave delivery uncertain; poste says to check Sent before sending again and never automatically retries it.
+
+Select messages with **Space**, then use archive, read/star, trash, move, or labels on the whole selection. **\*** selects the current page; Esc clears selection. In **l**, Enter applies a label, **-** removes it from the selection, **+** creates a label, **r** renames it, and **x** deletes the label after confirmation without deleting messages. **z** undoes the last mail action; **Z** shows up to 30 account-specific actions. Partial batches report failures and keep failed selections. Undo preserves successful results when a retry is needed, and refuses to overwrite conflicting newer changes. Label creation/renaming/deletion and deleting local drafts have no undo.
+
+Click a message to preview it; by default previewing leaves it unread. The mouse wheel scrolls the pane under the pointer. Refresh preserves the selected message, and a failed refresh keeps the existing inbox visible. Each fetch loads three pages (up to 60 message summaries), displayed 20 at a time. Moving within those three pages needs no further summary fetch; moving beyond them loads the next three. Message bodies and attachments load when you preview a message, then remain cached for revisits.
 
 Dates use your local timezone. Long subjects wrap in the reader, and repeated spacer lines in mail are collapsed while retaining paragraph breaks and code indentation.
 
@@ -113,13 +142,14 @@ The inline renderer previews up to three images per message; the attachment brow
 
 ## Local data and boundaries
 
-- Account address: `$XDG_CONFIG_HOME/poste/account.json` (normally `~/.config/poste/`). Password: OS keyring, service `poste`.
+- Account identities: `$XDG_CONFIG_HOME/poste/accounts.json` (normally `~/.config/poste/`), including active/default account and signatures. Passwords: separate OS keyring entries under service `poste`. A legacy `account.json` is read only until the first registry write.
 - Local drafts: account-specific files in that same folder, with mode `0600`. These contain plaintext mail and are not removed by logout.
 - Downloads: `~/Downloads/poste/mail-*/`, unique directories and filenames, files with mode `0600`. Files never open automatically.
-- Mailbox pages and opened messages are cached as plaintext under `$XDG_CACHE_HOME/poste/<account-hash>/` (normally `~/.cache/poste/`), with private `0700` directories and `0600` files. The disk cache is capped at 128 MiB / 512 files. Previously cached pages and opened messages remain readable offline. `poste --clear-cache` removes this account's cached mail without signing out; logout leaves the cache intact. A smaller in-memory cache coalesces concurrent reads. Refresh with R; each operation uses a bounded TLS connection.
-- Preview fetches use PEEK and do not mark mail read. Enter does.
+- Mailbox pages and opened messages are cached as plaintext under `$XDG_CACHE_HOME/poste/<account-hash>/` (normally `~/.cache/poste/`), with private `0700` directories and `0600` files. The disk cache defaults to 128 MiB / 512 files; the shared byte-budget setting is enforced independently for each account. Previously cached pages and opened messages remain readable offline. `poste --clear-cache` removes the last active account's disk cache without signing out; logout leaves it intact. Clearing disk cache in settings keeps the current in-memory view. A smaller in-memory cache coalesces concurrent reads. Refresh with R or the configurable timer; each operation uses a bounded TLS connection.
+- Drafts, pending sends, action receipts, saved searches, and cached recipient suggestions are private account-specific JSON files in the config directory. They contain plaintext mail data and remain after logout. No drafts or queued operations are sent automatically after restart.
+- Preview fetches use PEEK; the optional mark-read preference sends a separate flag update. Enter marks read explicitly.
 - Archive is available from Inbox. Trash is a reversible move, not permanent deletion. Mailbox names come from IMAP special-use flags, so translated Gmail folders work.
-- This version supports a single remembered account, Gmail conversation reading, plain-text composing/replies, and attachment reading/download. Sending attachments, CC/BCC fields, periodic background polling, and OAuth are not implemented. Startup and page navigation refresh in the background; offline mutations are not queued.
+- Accounts are separate views; a unified inbox and browser OAuth are not implemented. Composing uses plain text with MIME attachments. Startup and page navigation refresh in the background; offline mail mutations are not queued.
 - Messages over 25 MB are left for Gmail. Email control sequences are stripped before terminal rendering.
 
 ## Verification
@@ -133,6 +163,8 @@ POSTE_TERMINAL_TEST=1 go test ./internal/ui -run TestFrameRepaintWithIndicText
 ```
 
 Tests cover MIME alternatives and embedded images, terminal escape sanitization, recipient/header validation, local TLS IMAP reads/search/flags/UID validity, SMTP delivery acknowledgement, stale UI response handling, trash/send confirmation, draft isolation, attachment path containment, split layouts, and Kitty rendering. The Kitty test skips when `kitten` is unavailable. No test contacts Gmail or sends external email. Live account authentication requires your own app password.
+
+Version 0.7.0 adds multiple accounts, settings, reversible mail actions, bulk selection and labels, delayed send with persistent review, autosaved drafts, CC/BCC and outgoing attachments, reply-all/forward, cached recipient suggestions, saved searches, and background refresh. The header provides one account switcher; the footer keeps navigation and status separate. Help uses section headings once with aligned shortcuts and a searchable action list. Regression tests cover account generation boundaries, account removal, pending-send routing/cancellation, restart review, partial batch undo, live composer autosave, MIME attachment roundtrips, and Gmail message-ID lookup across changed folder UIDs using a local TLS server.
 
 ## Inbox-tested refinements (0.1.1)
 

@@ -1,0 +1,128 @@
+package ui
+
+import (
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
+	"strings"
+)
+
+func (m Model) accountLabel() string {
+	for _, a := range m.identities {
+		if strings.EqualFold(a.Email, m.email) {
+			return a.Label()
+		}
+	}
+	return m.email
+}
+func (m *Model) rememberView() {
+	if m.email == "" || m.returnAccount != "" || m.mode == "setup" {
+		return
+	}
+	if m.accountViews == nil {
+		m.accountViews = map[string]*Model{}
+	}
+	snapshot := *m
+	snapshot.accountViews = nil
+	snapshot.menu = overlay{}
+	snapshot.returnAccount = ""
+	m.accountViews[strings.ToLower(m.email)] = &snapshot
+}
+func (m *Model) switchAccount(email string) tea.Cmd {
+	if m.busy && !m.restoring {
+		m.setStatus("Wait for the current operation to finish", true)
+		return nil
+	}
+	savedDemo := m.accountViews[strings.ToLower(email)] != nil && m.accountViews[strings.ToLower(email)].demo
+	if !m.demo && !savedDemo {
+		if err := account.Activate(email); err != nil && m.accountViews[strings.ToLower(email)] == nil {
+			m.setStatus(err.Error(), true)
+			return nil
+		}
+	}
+	m.rememberView()
+	views, w, h, prefs, demo := m.accountViews, m.width, m.height, m.prefs, m.demo
+	var cmd tea.Cmd
+	if saved := views[strings.ToLower(email)]; saved != nil {
+		*m = *saved
+		m.generation = generation.Add(1)
+		m.busy, m.reading, m.syncing = false, false, false
+		m.attachments.reading = false
+		m.html.loading = false
+		m.thread.loading, m.thread.reading = false, false
+		m.imageContent = ""
+		m.imageProtocol = ClearImages()
+		m.previewToken++
+		m.imageToken++
+		m.loadToken++
+		if m.online {
+			cmd = m.load()
+		} else {
+			m.restoring = true
+			m.syncing = true
+			cmd = restoreAccount(m.email)
+		}
+	} else {
+		*m = newModel(demo, email)
+		cmd = m.initialCommands()
+	}
+	m.accountViews, m.width, m.height, m.prefs = views, w, h, prefs
+	if m.store != nil {
+		m.store.SetBudget(prefs.CacheMB)
+	}
+	m.menu = overlay{}
+	m.returnAccount = ""
+	if !m.demo {
+		m.refreshIdentities(email)
+	}
+	m.refreshTheme()
+	return tea.Batch(m.spin.Tick, cmd, m.refreshTimer())
+}
+
+// Saved identities are authoritative; live session-only connections remain
+// reachable even when the system keyring cannot remember their password.
+func (m *Model) refreshIdentities(current string) {
+	r, err := account.Accounts()
+	if err != nil {
+		return
+	}
+	identities := append([]account.Identity(nil), r.Accounts...)
+	add := func(email string, source []account.Identity) {
+		if email == "" {
+			return
+		}
+		for _, a := range identities {
+			if strings.EqualFold(a.Email, email) {
+				return
+			}
+		}
+		identity := account.Identity{Email: email}
+		for _, a := range source {
+			if strings.EqualFold(a.Email, email) {
+				identity = a
+				break
+			}
+		}
+		identities = append(identities, identity)
+	}
+	for _, view := range m.accountViews {
+		if !view.demo {
+			add(view.email, view.identities)
+		}
+	}
+	add(current, m.identities)
+	m.identities = identities
+}
+func (m *Model) addAccount() tea.Cmd {
+	if m.busy && !m.restoring {
+		m.setStatus("Wait for the current operation to finish", true)
+		return nil
+	}
+	m.rememberView()
+	fresh := blankModel(false)
+	fresh.returnAccount = m.email
+	fresh.accountViews, fresh.identities = m.accountViews, m.identities
+	fresh.width, fresh.height, fresh.prefs = m.width, m.height, m.prefs
+	*m = fresh
+	m.setStatus("Add another Gmail account · Esc returns to mail", false)
+	return m.Init()
+}

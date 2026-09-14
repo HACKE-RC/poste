@@ -1,0 +1,177 @@
+package ui
+
+import (
+	"fmt"
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
+	"poste/internal/mailbox"
+	"strings"
+	"time"
+)
+
+type autosaveDue struct {
+	token int
+	id    string
+}
+
+func (m *Model) autosaveTimer() tea.Cmd {
+	if m.mode != "compose" || m.draftID == "" || m.confirm != "" {
+		return nil
+	}
+	m.composeToken++
+	token, id := m.composeToken, m.draftID
+	return tea.Tick(time.Second, func(time.Time) tea.Msg { return autosaveDue{token, id} })
+}
+func (m *Model) persistDraft(state string) error {
+	if m.draftID == "" {
+		m.draftID = account.NewDraftID()
+	}
+	r := account.DraftRecord{ID: m.draftID, Email: m.email, Draft: m.draft(), State: state, Updated: time.Now()}
+	if m.demo {
+		if m.demoDrafts == nil {
+			m.demoDrafts = map[string]account.DraftRecord{}
+		}
+		m.demoDrafts[r.ID] = r
+		return nil
+	}
+	return account.SaveDraftRecord(r)
+}
+func (m *Model) savedDrafts() ([]account.DraftRecord, error) {
+	if m.demo {
+		var out []account.DraftRecord
+		for _, r := range m.demoDrafts {
+			out = append(out, r)
+		}
+		return out, nil
+	}
+	records, err := account.DraftRecords(m.email)
+	if err != nil {
+		return nil, err
+	}
+	if old, err := account.LoadDraft(m.email); err == nil {
+		r := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, Draft: old, State: "draft", Updated: time.Now()}
+		if err := account.SaveDraftRecord(r); err != nil {
+			return nil, err
+		}
+		if err := account.ClearDraft(m.email); err != nil {
+			return nil, err
+		}
+		records = append(records, r)
+	}
+	return records, nil
+}
+func (m *Model) openDraftList(outbox bool) {
+	records, err := m.savedDrafts()
+	if err != nil {
+		m.setStatus("Could not load drafts: "+err.Error(), true)
+		return
+	}
+	m.draftRecords = records
+	kind := "drafts"
+	if outbox {
+		kind = "outbox"
+	}
+	m.openMenu(kind)
+}
+func (m Model) draftItems() []menuItem {
+	var items []menuItem
+	for _, r := range m.draftRecords {
+		if m.menu.kind == "outbox" && r.State == "draft" {
+			continue
+		}
+		title := r.Draft.Subject
+		if title == "" {
+			title = "Untitled draft"
+		}
+		state := r.State
+		if r.State == "queued" || r.State == "sending" {
+			if _, ok := m.outbox[r.ID]; !ok {
+				state = "Needs review · not sending"
+				if r.State == "sending" {
+					state = "Delivery uncertain · check Sent"
+				}
+			}
+		}
+		items = append(items, menuItem{r.ID, r.Updated.Format("Jan 02"), title, r.Draft.To + " · " + state, ""})
+	}
+	return items
+}
+func (m *Model) resumeDraft(id string) tea.Cmd {
+	if pending, ok := m.outbox[id]; ok && pending.State == "sending" {
+		m.setStatus("Transmission has started; wait for the result", true)
+		return nil
+	}
+	delete(m.outbox, id)
+	for _, r := range m.draftRecords {
+		if r.ID == id {
+			if r.State == "sent" {
+				m.setStatus("Already sent; remove this local receipt with x", false)
+				return nil
+			}
+			m.menu = overlay{}
+			m.openDraft(r.Draft)
+			m.draftID = id
+			m.setStatus("Draft restored · autosaves as you write", false)
+			if r.State == "sending" || r.State == "uncertain" {
+				m.setStatus("Delivery may have succeeded. Check Sent before sending again.", true)
+			}
+			return m.autosaveTimer()
+		}
+	}
+	return nil
+}
+func (m *Model) discardDraft() error {
+	if m.demo {
+		delete(m.demoDrafts, m.draftID)
+		return nil
+	}
+	if m.draftID != "" {
+		return account.DeleteDraftRecord(m.email, m.draftID)
+	}
+	return nil
+}
+func (m *Model) startForward() tea.Cmd {
+	l := m.visibleLetter()
+	if l == nil {
+		return nil
+	}
+	body := l.Body
+	if l.HTML != "" {
+		body = plainHTMLBody(l.HTML)
+	}
+	d := mailbox.Draft{Subject: l.Subject, Body: fmt.Sprintf("\n\n---------- Forwarded message ----------\nFrom: %s <%s>\nDate: %s\nSubject: %s\nTo: %s\n\n%s", l.From, l.Address, l.Date.Local().Format(time.RFC1123), l.Subject, l.To, body), Attachments: append([]mailbox.Attachment(nil), l.Attachments...)}
+	if !strings.HasPrefix(strings.ToLower(d.Subject), "fwd:") {
+		d.Subject = "Fwd: " + d.Subject
+	}
+	d.Body = m.signature() + d.Body
+	m.openDraft(d)
+	return m.autosaveTimer()
+}
+
+func (m Model) signature() string {
+	for _, a := range m.identities {
+		if strings.EqualFold(a.Email, m.email) && a.Signature != "" {
+			return "\n\n-- \n" + a.Signature
+		}
+	}
+	return ""
+}
+
+func (m *Model) deleteSavedDraft(id string) tea.Cmd {
+	if r, ok := m.outbox[id]; ok && r.State == "sending" {
+		m.setStatus("Transmission has started; wait for the result", true)
+		return nil
+	}
+	if !m.demo {
+		if err := account.DeleteDraftRecord(m.email, id); err != nil {
+			m.setStatus(err.Error(), true)
+			return nil
+		}
+	} else {
+		delete(m.demoDrafts, id)
+	}
+	delete(m.outbox, id)
+	m.openDraftList(false)
+	m.setStatus("Draft deleted", false)
+	return nil
+}

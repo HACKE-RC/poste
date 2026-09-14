@@ -1,0 +1,64 @@
+package ui
+
+import (
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/mailbox"
+	"strings"
+)
+
+type labelsResult struct {
+	folders []mailbox.Folder
+	err     error
+}
+
+func (m *Model) manageLabel(op, name, destination string) tea.Cmd {
+	if m.busy || !m.online || m.syncing {
+		m.setStatus("Wait for Gmail before changing labels", true)
+		return nil
+	}
+	m.busy = true
+	s := m.service
+	return func() tea.Msg {
+		err := mailbox.ManageLabel(s, op, name, destination)
+		if err != nil {
+			return labelsResult{err: err}
+		}
+		folders, err := s.Folders()
+		return labelsResult{folders, err}
+	}
+}
+func (m *Model) labelKey(key string) tea.Cmd {
+	if key == "+" {
+		m.openMenu("edit-label")
+		m.menu.filter.Focus()
+		return nil
+	}
+	items := m.menuItems()
+	if len(items) == 0 {
+		return nil
+	}
+	name := items[min(m.menu.cursor, len(items)-1)].id
+	switch key {
+	case "-":
+		m.menu = overlay{}
+		return m.applyBatch(mailbox.Mutation{Kind: "label", Label: name, Value: false})
+	case "r":
+		m.openMenu("edit-label")
+		m.menu.target = name
+		m.menu.filter.SetValue(name)
+		m.menu.filter.Focus()
+	case "x":
+		m.openMenu("delete-label")
+		m.menu.target = name
+	}
+	return nil
+}
+func (m *Model) saveLabel() tea.Cmd {
+	name := strings.TrimSpace(m.menu.filter.Value())
+	old := m.menu.target
+	m.openMenu("labels")
+	if old != "" {
+		return m.manageLabel("rename", old, name)
+	}
+	return m.manageLabel("create", name, "")
+}

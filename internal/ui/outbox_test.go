@@ -1,0 +1,125 @@
+package ui
+
+import (
+	"github.com/charmbracelet/bubbles/textinput"
+	"poste/internal/account"
+	"poste/internal/mailbox"
+	"testing"
+	"time"
+)
+
+func TestComposerBlinkSupportsEveryRecipientField(t *testing.T) {
+	m := fixture(t)
+	m.openDraft(mailbox.Draft{})
+	for _, field := range []int{0, 3, 4, 1, 2} {
+		m.focusCompose(field)
+		next, _ := m.Update(textinput.Blink())
+		m = next.(Model)
+	}
+}
+
+func TestCancelSendPreventsDeliveryAndKeepsDraft(t *testing.T) {
+	m := fixture(t)
+	m.openDraft(mailbox.Draft{To: "test@example.com", Body: "Saved, not sent"})
+	m.prefs.SendDelay = 30
+	m.queueSend()
+	id := m.draftID
+	if !m.cancelPendingSend() {
+		t.Fatal("no pending send to cancel")
+	}
+	if cmd := m.beginDelivery(sendDue{m.email, id}); cmd != nil {
+		t.Fatal("canceled message dispatched")
+	}
+	p, _ := m.service.List("Sent", "", 20)
+	if p.Total != 0 {
+		t.Fatal("cancel sent mail")
+	}
+	if m.demoDrafts[id].State != "draft" {
+		t.Fatal("cancellation lost draft")
+	}
+}
+
+func TestRequeuedDraftKeepsItsNewUndoWindow(t *testing.T) {
+	m := fixture(t)
+	m.openDraft(mailbox.Draft{To: "test@example.com", Body: "Rescheduled"})
+	m.prefs.SendDelay = 0
+	m.queueSend()
+	stale := sendDue{m.email, m.draftID}
+	m.cancelPendingSend()
+	m.mode = "compose"
+	m.prefs.SendDelay = 30
+	m.queueSend()
+	cmd := m.beginDelivery(stale)
+	if cmd == nil || m.outbox[m.draftID].State != "queued" {
+		t.Fatal("old timer shortened new undo window")
+	}
+	p, _ := m.service.List("Sent", "", 20)
+	if p.Total != 0 {
+		t.Fatal("rescheduled draft sent prematurely")
+	}
+}
+func TestPendingSendStaysWithOriginatingAccount(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	origin := m.service
+	m.openDraft(mailbox.Draft{To: "test@example.com", Body: "Account isolated send"})
+	m.prefs.SendDelay = 0
+	m.queueSend()
+	id, email := m.draftID, m.email
+	m.switchAccount("work@gmail.com")
+	a := App{m}
+	next, cmd := a.Update(sendDue{email, id})
+	a = next.(App)
+	if cmd == nil {
+		t.Fatal("origin send lost on account switch")
+	}
+	next, _ = a.Update(cmd())
+	a = next.(App)
+	if a.email != "work@gmail.com" {
+		t.Fatal("delivery changed active account")
+	}
+	p, _ := origin.List("Sent", "", 20)
+	if p.Total != 1 {
+		t.Fatal("message did not send through original service")
+	}
+	p, _ = a.service.List("Sent", "", 20)
+	if p.Total != 0 {
+		t.Fatal("message sent through wrong account")
+	}
+}
+func TestRestartRequiresOutboxReview(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	r := account.DraftRecord{ID: account.NewDraftID(), Email: "first@gmail.com", State: "queued", SendAt: time.Now().Add(-time.Minute), Draft: mailbox.Draft{To: "test@example.com", Body: "Do not automatically send"}}
+	if err := account.SaveDraftRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	m := fixture(t)
+	m.demo = false
+	m.email = r.Email
+	m.openDraftList(true)
+	if len(m.outbox) != 0 || len(m.draftRecords) != 1 {
+		t.Fatal("restart auto-armed pending send")
+	}
+	if cmd := m.beginDelivery(sendDue{r.Email, r.ID}); cmd != nil {
+		t.Fatal("persisted queue was automatically dispatched")
+	}
+}
+func TestAutosaveAndSwitchPreserveComposeFields(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.openDraft(mailbox.Draft{To: "first@example.com", CC: "cc@example.com", BCC: "bcc@example.com", Subject: "Keep me", Body: "Content", Attachments: []mailbox.Attachment{{Name: "notes.txt", Data: []byte("notes")}}})
+	m.persistDraft("draft")
+	m.openMenu("accounts")
+	m.switchAccount("work@gmail.com")
+	m.busy = false
+	m.switchAccount("you@gmail.com")
+	if m.mode != "compose" || m.draft().BCC != "bcc@example.com" || len(m.draft().Attachments) != 1 {
+		t.Fatal("switch discarded unfinished draft")
+	}
+	// A delayed autosave for another editor must not replace this draft.
+	before := m.draftID
+	next, _ := m.Update(autosaveDue{999, "old"})
+	if next.(Model).draftID != before {
+		t.Fatal("stale autosave replaced active draft")
+	}
+}

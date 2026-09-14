@@ -1,0 +1,76 @@
+package ui
+
+import (
+	tea "github.com/charmbracelet/bubbletea"
+	"strings"
+	"sync/atomic"
+)
+
+var generation atomic.Uint64
+
+type scopedMessage struct {
+	generation uint64
+	value      tea.Msg
+}
+
+// App scopes every async response, including nested batches. Model stays easy
+// to exercise without a running terminal; the runtime boundary enforces account
+// isolation before any response reaches it.
+type App struct{ Model }
+
+func NewApp(demo bool) App  { return App{New(demo)} }
+func (a App) Init() tea.Cmd { return scopeCommand(a.generation, a.Model.Init()) }
+func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	email := ""
+	switch v := msg.(type) {
+	case sendDue:
+		email = v.email
+	case deliveryResult:
+		email = v.email
+	}
+	if email != "" {
+		target := &a.Model
+		if !strings.EqualFold(email, a.email) {
+			target = a.accountViews[strings.ToLower(email)]
+		}
+		if target == nil {
+			return a, nil
+		}
+		next, cmd := target.Update(msg)
+		*target = next.(Model)
+		return a, scopeCommand(target.generation, cmd)
+	}
+	if scoped, ok := msg.(scopedMessage); ok {
+		if scoped.generation != a.generation {
+			return a, nil
+		}
+		msg = scoped.value
+	}
+	next, cmd := a.Model.Update(msg)
+	a.Model = next.(Model)
+	return a, scopeCommand(a.generation, cmd)
+}
+func scopeCommand(id uint64, cmd tea.Cmd) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		msg := cmd()
+		switch value := msg.(type) {
+		case nil:
+			return nil
+		case sendDue, deliveryResult:
+			return value
+		case tea.QuitMsg:
+			return value
+		case tea.BatchMsg:
+			batch := make(tea.BatchMsg, len(value))
+			for i, c := range value {
+				batch[i] = scopeCommand(id, c)
+			}
+			return batch
+		default:
+			return scopedMessage{id, msg}
+		}
+	}
+}

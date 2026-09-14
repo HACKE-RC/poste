@@ -16,6 +16,23 @@ import (
 )
 
 type Model struct {
+	unreadFilter   bool
+	draftID        string
+	composeToken   int
+	draftFiles     []mailbox.Attachment
+	draftRecords   []account.DraftRecord
+	demoDrafts     map[string]account.DraftRecord
+	outbox         map[string]account.DraftRecord
+	history        []account.ActionRecord
+	batchSelection map[uint32]bool
+	generation     uint64
+	accountViews   map[string]*Model
+	identities     []account.Identity
+	returnAccount  string
+	menu           overlay
+	prefs          account.Preferences
+	refreshEpoch   int
+
 	themePicker                             bool
 	themeChoice                             int
 	themeBefore                             string
@@ -88,6 +105,7 @@ type readResult struct {
 	err    error
 }
 type actionResult struct {
+	receipt    *mailbox.Receipt
 	uid        uint32
 	kind, flag string
 	value      bool
@@ -95,7 +113,8 @@ type actionResult struct {
 }
 type sent struct{ err error }
 
-func New(demo bool) Model {
+func New(demo bool) Model { return newModel(demo, "") }
+func blankModel(demo bool) Model {
 	s := spinner.New()
 	s.Spinner = spinner.Dot
 	s.Style = themeStyles().accent
@@ -111,7 +130,9 @@ func New(demo bool) Model {
 	inputs[0].Focus()
 	inputs[0].CharLimit = 254
 	inputs[1].CharLimit = 64
-	fields := []textinput.Model{textinput.New(), textinput.New()}
+	fields := []textinput.Model{textinput.New(), textinput.New(), textinput.New(), textinput.New()}
+	fields[2].Placeholder = "Cc (optional)"
+	fields[3].Placeholder = "Bcc (optional)"
 	fields[0].Placeholder = "name@example.com"
 	fields[1].Placeholder = "Subject"
 	fields[0].CharLimit = 1000
@@ -120,17 +141,40 @@ func New(demo bool) Model {
 	body.Placeholder = "Write something worth sending."
 	body.CharLimit = 100000
 	body.ShowLineNumbers = false
-	m := Model{demo: demo, width: 120, height: 36, mode: "setup", spin: s, search: search, inputs: inputs, remember: true, compose: fields, body: body, viewport: viewport.New(60, 20), focus: 1, anchors: []pageAnchor{{}}}
+	m := Model{generation: generation.Add(1), demo: demo, width: 120, height: 36, mode: "setup", spin: s, search: search, inputs: inputs, remember: true, compose: fields, body: body, viewport: viewport.New(60, 20), focus: 1, anchors: []pageAnchor{{}}}
+	var prefsErr error
+	m.prefs, prefsErr = account.LoadPreferences()
+	if prefsErr != nil {
+		m.prefs = account.DefaultPreferences()
+	}
+	m.showQuotes = m.prefs.ExpandQuotes
+	m.refreshTheme()
+	return m
+}
+func newModel(demo bool, accountOverride string) Model {
+	m := blankModel(demo)
+	r, _ := account.Accounts()
+	m.identities = r.Accounts
 	if demo {
 		m.service = mailbox.NewDemo()
 		m.online = true
 		m.email = "you@gmail.com"
+		if accountOverride != "" {
+			m.email = accountOverride
+		}
+		m.identities = []account.Identity{{Email: "you@gmail.com", Name: "Personal · demo"}, {Email: "work@gmail.com", Name: "Work · demo"}}
 		m.mode = "mail"
 		m.busy = true
 		m.status = "Opening sample inbox…"
 	}
 	if !demo {
 		if c, err := account.Load(); err == nil && c.Email != "" {
+			if m.prefs.Startup == "default" && r.Default != "" && accountOverride == "" {
+				c.Email = r.Default
+			}
+			if accountOverride != "" {
+				c.Email = accountOverride
+			}
 			m.mode = "connecting"
 			m.email = c.Email
 			m.inputs[0].Blur()
@@ -143,10 +187,18 @@ func New(demo bool) Model {
 			m.hydrate()
 		}
 	}
+	if !m.demo && m.email != "" {
+		m.history, _ = account.LoadHistory(m.email)
+	}
+	m.showQuotes = m.prefs.ExpandQuotes
+	if m.store != nil {
+		m.store.SetBudget(m.prefs.CacheMB)
+	}
 	m.refreshTheme()
 	return m
 }
-func (m Model) Init() tea.Cmd {
+func (m Model) Init() tea.Cmd { return tea.Batch(m.initialCommands(), m.refreshTimer()) }
+func (m Model) initialCommands() tea.Cmd {
 	if m.demo {
 		s := m.service
 		return tea.Batch(m.spin.Tick, func() tea.Msg { f, e := s.Folders(); return connected{service: s, email: m.email, folders: f, err: e} })
@@ -244,6 +296,38 @@ func (m *Model) updateBody() {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch v := msg.(type) {
+	case labelsResult:
+		m.busy = false
+		if v.err != nil {
+			m.setStatus(v.err.Error(), true)
+		} else {
+			m.folders = v.folders
+			m.folder = min(m.folder, max(0, len(m.folders)-1))
+			m.setStatus("Labels updated", false)
+		}
+		return m, nil
+	case autosaveDue:
+		if m.mode == "compose" && m.confirm == "" && v.token == m.composeToken && v.id == m.draftID {
+			if err := m.persistDraft("draft"); err != nil {
+				m.setStatus("Autosave failed: "+err.Error(), true)
+			} else {
+				m.setStatus("Draft saved", false)
+			}
+		}
+		return m, nil
+	case sendDue:
+		return m.with(m.beginDelivery(v))
+	case deliveryResult:
+		m.finishDelivery(v)
+		return m, nil
+	case refreshDue:
+		if int(v) != m.refreshEpoch {
+			return m, nil
+		}
+		if m.mode == "mail" && !m.busy && !m.syncing && !m.reading && m.online {
+			return m, tea.Batch(m.load(), m.refreshTimer())
+		}
+		return m, m.refreshTimer()
 	case readingActionResult:
 		if v.err != nil {
 			m.setStatus("Could not complete action: "+v.err.Error(), true)
@@ -295,7 +379,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.letter = &v.letter
 		m.updateBody()
-		return m.with(m.renderImages())
+		render := m.renderImages()
+		if m.prefs.OriginalHTML && m.letter.HTML != "" && kittyEnabled() {
+			render = m.toggleHTML()
+		}
+		if m.prefs.MarkRead && m.letter.Unread && m.online && !m.syncing {
+			return m.with(tea.Batch(render, m.flag(`\Seen`, true)))
+		}
+		return m.with(render)
 	case imageResult:
 		if v.token != m.imageToken {
 			return m, nil
@@ -312,11 +403,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case htmlResult:
 		return m.with(m.acceptHTML(v))
+	case batchResult:
+		return m.with(m.acceptBatch(v))
+	case undoResult:
+		return m.with(m.acceptUndo(v))
 	case actionResult:
 		m.busy = false
 		if v.err != nil {
 			m.setStatus(v.err.Error(), true)
 			return m, nil
+		}
+		var historyErr error
+		if v.receipt != nil {
+			historyErr = m.recordAction(mutationTitle(v.receipt.Mutation), []mailbox.Receipt{*v.receipt})
+		}
+		notice := func(title string) {
+			status := actionNotice(title, v.receipt)
+			if historyErr != nil {
+				status += " · history not saved: " + historyErr.Error()
+			}
+			m.setStatus(status, historyErr != nil)
 		}
 		for i, item := range m.messages {
 			if item.UID == v.uid {
@@ -325,7 +431,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.total--
 					m.cursor = min(m.cursor, max(0, len(m.messages)-1))
 					m.saveVisiblePage()
-					m.setStatus("Message moved", false)
+					notice("Message moved")
 					return m.with(m.preview())
 				}
 				if v.flag == `\Seen` {
@@ -340,9 +446,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		m.saveVisiblePage()
-		m.setStatus("Saved to Gmail", false)
+		notice("Saved")
 		if m.demo {
-			m.setStatus("Updated sample inbox", false)
+			notice("Updated sample inbox")
 		}
 		return m, nil
 	case sent:
@@ -371,9 +477,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
+		if m.menu.kind != "" {
+			return m.with(m.menuKey(v))
+		}
 		m.selection = readerSelection{}
 		if m.themePicker {
 			return m.with(m.themeKey(v))
+		}
+		if v.String() == "ctrl+a" && m.mode != "compose" && len(m.identities) > 0 {
+			m.openMenu("accounts")
+			return m, nil
 		}
 		if m.mode == "connecting" {
 			return m.connectingKey(v)
@@ -382,7 +495,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.setupKey(v)
 		}
 		if m.mode == "compose" {
-			return m.composeKey(v)
+			next, cmd := m.composeKey(v)
+			n := next.(Model)
+			return n, tea.Batch(cmd, n.autosaveTimer())
 		}
 		if m.attachments.open {
 			return m.with(m.attachmentKey(v))
@@ -418,6 +533,76 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.search, cmd = m.search.Update(v)
 			return m, cmd
 		}
+		if v.String() == "z" {
+			if m.cancelPendingSend() {
+				return m, nil
+			}
+			return m.with(m.undoAction(-1))
+		}
+		if v.String() == "U" {
+			m.unreadFilter = !m.unreadFilter
+			m.resetPages()
+			return m.with(m.load())
+		}
+		if v.String() == "S" {
+			m.saveSearchPrompt()
+			return m, nil
+		}
+		if v.String() == "B" {
+			m.openMenu("searches")
+			return m, nil
+		}
+		if v.String() == "O" {
+			m.openDraftList(true)
+			return m, nil
+		}
+		if v.String() == "d" {
+			m.openDraftList(false)
+			return m, nil
+		}
+		if v.String() == "f" {
+			return m.with(m.startForward())
+		}
+		if v.String() == "alt+r" {
+			return m.with(m.replyAll())
+		}
+		if v.String() == "Z" {
+			m.openMenu("history")
+			return m, nil
+		}
+		if v.String() == " " || v.String() == "*" {
+			m.toggleSelection(v.String() == "*")
+			return m, nil
+		}
+		if v.String() == "esc" && len(m.batchSelection) > 0 {
+			m.batchSelection = nil
+			m.setStatus("Selection cleared", false)
+			return m, nil
+		}
+		if v.String() == "m" {
+			m.openMenu("move")
+			return m, nil
+		}
+		if v.String() == "l" {
+			m.openMenu("labels")
+			return m, nil
+		}
+		if v.String() == "," {
+			m.openMenu("settings")
+			return m, nil
+		}
+		if v.String() == "ctrl+a" {
+			m.openMenu("accounts")
+			return m, nil
+		}
+		if v.String() == "ctrl+p" {
+			m.openMenu("commands")
+			return m, nil
+		}
+		if v.String() == "?" {
+			m.openMenu("help")
+			return m, nil
+		}
 		if v.String() == "A" {
 			return m.with(m.openAttachments())
 		}
@@ -439,6 +624,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.with(m.mailKey(v))
 	case tea.MouseMsg:
+		if m.menu.kind != "" {
+			return m.with(m.menuMouse(v))
+		}
 		if m.themePicker {
 			return m.with(m.themeMouse(v))
 		}
@@ -450,6 +638,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	}
+	if m.menu.kind != "" {
+		m.menu.filter, cmd = m.menu.filter.Update(msg)
+		return m, cmd
+	}
 	if m.mode == "setup" {
 		m.inputs[m.field], cmd = m.inputs[m.field].Update(msg)
 	}
@@ -457,7 +649,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.composeField == 2 {
 			m.body, cmd = m.body.Update(msg)
 		} else {
-			m.compose[m.composeField], cmd = m.compose[m.composeField].Update(msg)
+			index := m.composeInputIndex()
+			m.compose[index], cmd = m.compose[index].Update(msg)
 		}
 	}
 	return m, cmd
@@ -473,7 +666,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	if key == "?" {
-		m.help = true
+		m.openMenu("help")
 		return nil
 	}
 	if key == "tab" {
@@ -642,6 +835,12 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 	return nil
 }
 func (m *Model) flag(flag string, value bool) tea.Cmd {
+	if m.busy {
+		return nil
+	}
+	if len(m.batchSelection) > 0 {
+		return m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: flag, Value: value})
+	}
 	if !m.online || m.syncing {
 		m.setStatus("Wait for Gmail to reconnect before changing mail", false)
 		return nil
@@ -654,10 +853,14 @@ func (m *Model) flag(flag string, value bool) tea.Cmd {
 	m.setStatus("Saving…", false)
 	s, f := m.service, m.folderPath()
 	return func() tea.Msg {
-		return actionResult{uid: item.UID, kind: "flag", flag: flag, value: value, err: s.Flag(f, item, flag, value)}
+		r, err := mailbox.Apply(s, mailbox.Mutation{Kind: "flag", Folder: f, Message: item, Flag: flag, Value: value})
+		return actionResult{uid: item.UID, kind: "flag", flag: flag, value: value, receipt: &r, err: err}
 	}
 }
 func (m *Model) move(role string) tea.Cmd {
+	if m.busy {
+		return nil
+	}
 	if !m.online || m.syncing {
 		m.setStatus("Wait for Gmail to reconnect before moving mail", false)
 		return nil
@@ -681,10 +884,16 @@ func (m *Model) move(role string) tea.Cmd {
 		m.setStatus("Already in that mailbox", false)
 		return nil
 	}
+	if len(m.batchSelection) > 0 {
+		return m.applyBatch(mailbox.Mutation{Kind: "move", Destination: dest})
+	}
 	m.busy = true
 	m.setStatus("Moving message…", false)
 	s, f := m.service, m.folderPath()
-	return func() tea.Msg { return actionResult{uid: item.UID, kind: "move", err: s.Move(f, item, dest)} }
+	return func() tea.Msg {
+		r, err := mailbox.Apply(s, mailbox.Mutation{Kind: "move", Folder: f, Message: item, Destination: dest})
+		return actionResult{uid: item.UID, kind: "move", receipt: &r, err: err}
+	}
 }
 func (m Model) confirmKey(v tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch v.String() {

@@ -1,0 +1,80 @@
+package ui
+
+import (
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"poste/internal/account"
+	"poste/internal/mailbox"
+	"strings"
+	"testing"
+)
+
+func TestAccountSwitchPreservesViewAndRejectsOldResponses(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.cursor = 2
+	m.query = "subject:design"
+	m.viewport.SetYOffset(3)
+	old := m.generation
+	m.switchAccount("work@gmail.com")
+	if m.email != "work@gmail.com" || m.generation == old {
+		t.Fatal("account did not switch")
+	}
+	a := App{m}
+	for _, msg := range []tea.Msg{loaded{page: mailbox.Page{Total: 999}}, readResult{letter: mailbox.Letter{Body: "wrong account"}}, connected{email: "first@gmail.com"}, actionResult{kind: "move"}, sent{}} {
+		next, _ := a.Update(scopedMessage{old, msg})
+		a = next.(App)
+		if a.email != "work@gmail.com" || a.total == 999 || (a.letter != nil && a.letter.Body == "wrong account") {
+			t.Fatal("stale response crossed account boundary")
+		}
+	}
+	m = a.Model
+	m.busy = false
+	m.switchAccount("you@gmail.com")
+	if m.cursor != 2 || m.query != "subject:design" || m.email != "you@gmail.com" {
+		t.Fatalf("lost account view: %d %s %s", m.cursor, m.query, m.email)
+	}
+}
+func TestCancelAddAccountRestoresInbox(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.cursor = 3
+	m.addAccount()
+	m, _ = key(m, "esc")
+	if m.mode != "mail" || m.cursor != 3 || !m.demo {
+		t.Fatal("cancel lost previous account")
+	}
+}
+func TestSettingsAndFilteredHelpFitSmallTerminal(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.openMenu("appearance")
+	m.changeSetting("density")
+	m.changeSetting("width")
+	p, err := account.LoadPreferences()
+	if err != nil || !p.Compact || p.ListWidth != 25 || p.SendDelay != 10 {
+		t.Fatal("preferences did not persist independently")
+	}
+	for _, size := range [][2]int{{60, 18}, {100, 30}, {160, 50}} {
+		m.width, m.height = size[0], size[1]
+		for _, kind := range []string{"help", "commands", "settings", "accounts", "appearance", "reading", "sync", "composing"} {
+			m.openMenu(kind)
+			frame := m.View()
+			rows := strings.Split(frame, "\n")
+			if len(rows) != m.height {
+				t.Fatal("modal exceeds height")
+			}
+			for _, row := range rows {
+				if ansi.StringWidth(row) != m.width {
+					t.Fatal("modal exceeds width")
+				}
+			}
+		}
+	}
+	m.openMenu("help")
+	m.menu.filter.SetValue("attachment")
+	items := m.menuItems()
+	if len(items) == 0 || len(items) == len(m.commandItems()) {
+		t.Fatal("help filter does not narrow commands")
+	}
+}

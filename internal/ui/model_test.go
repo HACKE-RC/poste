@@ -116,15 +116,18 @@ func TestComposeRetainsDraftAndRequiresSendConfirmation(t *testing.T) {
 		t.Fatal("cancel discarded draft")
 	}
 	m, _ = key(m, "ctrl+x")
+	m.prefs.SendDelay = 0
 	m, cmd = key(m, "y")
-	if !m.busy || cmd == nil {
+	if m.mode != "mail" || cmd == nil || len(m.outbox) != 1 {
 		t.Fatal("send not queued")
 	}
-	next, _ := m.Update(cmd())
+	next, sendCmd := m.Update(cmd())
 	m = next.(Model)
-	if m.mode != "mail" {
-		t.Fatal("send did not close composer")
+	if sendCmd == nil {
+		t.Fatal("send countdown did not dispatch")
 	}
+	next, _ = m.Update(sendCmd())
+	m = next.(Model)
 	p, _ := m.service.List("Sent", "", 50)
 	if p.Total != 1 {
 		t.Fatalf("expected one demo message, got %d", p.Total)

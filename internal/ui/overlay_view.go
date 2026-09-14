@@ -1,0 +1,155 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+)
+
+func (m Model) menuGeometry() (int, int, int, int) {
+	w, h := min(88, m.width-8), min(30, m.height-4)
+	return (m.width - w - 4) / 2, (m.height - h - 2) / 2, w, h
+}
+
+type menuRow struct {
+	item    int
+	heading string
+}
+
+// View and mouse hit testing share the same visible row map.
+func (m Model) menuRows(items []menuItem, capacity int) []menuRow {
+	cursor := min(m.menu.cursor, max(0, len(items)-1))
+	grouped := m.menu.kind == "help" || m.menu.kind == "commands"
+	for start := 0; start <= cursor; start++ {
+		var rows []menuRow
+		group := ""
+		visible := false
+		for i := start; i < len(items); i++ {
+			cost := 1
+			if grouped && group != items[i].group {
+				cost++
+			}
+			if len(rows)+cost > capacity {
+				break
+			}
+			if cost == 2 {
+				group = items[i].group
+				rows = append(rows, menuRow{item: -1, heading: group})
+			}
+			rows = append(rows, menuRow{item: i})
+			visible = visible || i == cursor
+		}
+		if visible || len(items) == 0 {
+			return rows
+		}
+	}
+	return nil
+}
+
+func (m Model) menuHints() []string {
+	switch m.menu.kind {
+	case "accounts":
+		return []string{"Enter switch · + add · r rename · x remove", "s signature · d default sender · R reconnect"}
+	case "drafts", "outbox":
+		return []string{"Enter review · x delete · / filter · Esc back"}
+	case "labels":
+		return []string{"Enter apply · - remove · + create", "r rename · x delete · / filter · Esc back"}
+	case "help":
+		return []string{"↑/↓ browse · / search · Esc close"}
+	}
+	if strings.HasPrefix(m.menu.kind, "edit-") {
+		return []string{"Enter saves · Esc cancels"}
+	}
+	return []string{"↑/↓ choose · / filter · Enter select · Esc back"}
+}
+
+func (m Model) menuCapacity(h int) int { return max(2, h-8-len(m.menuHints())) }
+
+func (m Model) menuView() string {
+	p := themeStyles()
+	_, _, w, h := m.menuGeometry()
+	title := map[string]string{"accounts": "Accounts", "settings": "Settings", "appearance": "Appearance", "reading": "Reading", "sync": "Sync & storage", "composing": "Composing", "help": "Keyboard guide", "commands": "Commands", "remove": "Remove account", "delete-draft": "Delete draft", "edit-search": "Save search", "searches": "Saved searches", "edit-label": "Label name", "delete-label": "Delete label", "drafts": "Drafts", "outbox": "Outbox", "files": "Attach a file", "composefiles": "Attachments · Enter removes", "recipients": "Recipients", "history": "Recent actions", "move": "Move to mailbox", "labels": "Labels", "edit-name": "Account name", "edit-signature": "Signature"}[m.menu.kind]
+	items := m.menuItems()
+	cursor := min(m.menu.cursor, max(0, len(items)-1))
+	count := fmt.Sprintf("%d / %d", min(cursor+1, len(items)), len(items))
+	header := p.accent.Bold(true).Render(clip(title, w-12))
+	header += strings.Repeat(" ", max(1, w-lipgloss.Width(header)-len(count))) + p.quiet.Render(count)
+	input := m.menu.filter
+	input.Width = w - 2
+	rows := []string{header, "", input.View(), ""}
+	visible := m.menuRows(items, m.menuCapacity(h))
+	for _, r := range visible {
+		if r.item < 0 {
+			rows = append(rows, p.label.Bold(true).Render(r.heading))
+			continue
+		}
+		item := items[r.item]
+		prefix := "  "
+		if r.item == cursor {
+			prefix = "› "
+		}
+		keyWidth := max(10, lipgloss.Width(item.key))
+		label := p.normal.Render(clip(item.title, w-keyWidth-4))
+		if r.item == cursor {
+			label = p.strong.Render(clip(item.title, w-keyWidth-4))
+		}
+		line := prefix + label + strings.Repeat(" ", max(1, w-keyWidth-lipgloss.Width(prefix+label))) + p.accent.Render(item.key)
+		if r.item == cursor {
+			line = fillSurface(line, p.selectedBG, w)
+		}
+		rows = append(rows, line)
+	}
+	if len(items) == 0 && !strings.HasPrefix(m.menu.kind, "edit-") {
+		rows = append(rows, p.quiet.Render("No matching items"))
+	}
+	for len(rows) < 4+m.menuCapacity(h) {
+		rows = append(rows, "")
+	}
+	rows = append(rows, p.quiet.Render(strings.Repeat("─", w)))
+	detail := ""
+	if len(items) > 0 {
+		detail = items[cursor].detail
+	}
+	// Selected descriptions have a dedicated two-line area instead of repeating
+	// boilerplate beneath every action. Keep both hints and values on small screens.
+	details := strings.Split(wrap(detail, w), "\n")
+	for i := 0; i < 2; i++ {
+		line := ""
+		if i < len(details) {
+			line = clip(details[i], w)
+		}
+		rows = append(rows, p.normal.Render(line))
+	}
+	for _, hint := range m.menuHints() {
+		rows = append(rows, p.quiet.Render(clip(hint, w)))
+	}
+	status := ""
+	if m.menu.kind != "help" && m.menu.kind != "commands" {
+		status = m.status
+	}
+	rows = append(rows, p.quiet.Render(clip(status, w)))
+	card := lipgloss.NewStyle().Width(w+2).Height(h).Padding(0, 1).Border(lipgloss.RoundedBorder()).BorderForeground(p.line).Render(strings.Join(rows, "\n"))
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
+}
+
+func (m *Model) menuMouse(v tea.MouseMsg) tea.Cmd {
+	if v.Button == tea.MouseButtonWheelDown {
+		return m.menuKey(tea.KeyMsg{Type: tea.KeyDown})
+	}
+	if v.Button == tea.MouseButtonWheelUp {
+		return m.menuKey(tea.KeyMsg{Type: tea.KeyUp})
+	}
+	if v.Action != tea.MouseActionPress || v.Button != tea.MouseButtonLeft {
+		return nil
+	}
+	x, y, w, h := m.menuGeometry()
+	rows := m.menuRows(m.menuItems(), m.menuCapacity(h))
+	row := v.Y - y - 5
+	if v.X > x && v.X < x+w+3 && row >= 0 && row < len(rows) && rows[row].item >= 0 {
+		m.menu.cursor = rows[row].item
+		return m.chooseMenu()
+	}
+	return nil
+}

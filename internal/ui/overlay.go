@@ -1,0 +1,276 @@
+package ui
+
+import (
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
+	"poste/internal/mailbox"
+	"strconv"
+	"strings"
+)
+
+type overlay struct {
+	kind    string
+	cursor  int
+	filter  textinput.Model
+	editing bool
+	target  string
+}
+type menuItem struct{ id, group, title, detail, key string }
+
+func (m *Model) openMenu(kind string) {
+	input := textinput.New()
+	input.Prompt = "/ "
+	input.Placeholder = "Filter…"
+	input.CharLimit = 200
+	m.menu = overlay{kind: kind, filter: input}
+	m.help = false
+	m.imageProtocol = ClearImages()
+}
+func (m Model) menuItems() []menuItem {
+	var items []menuItem
+	switch m.menu.kind {
+	case "searches":
+		items = m.searchItems()
+	case "delete-draft":
+		items = []menuItem{{"cancel", "DRAFT", "Keep draft", "Return without deleting", ""}, {"delete", "DRAFT", "Delete draft", "Remove this local draft permanently", ""}}
+	case "delete-label":
+		items = []menuItem{{"cancel", "LABEL", "Keep label", "Return without changing the label", ""}, {"delete", "LABEL", "Delete label", m.menu.target + " · messages remain in Gmail", ""}}
+	case "drafts", "outbox":
+		items = m.draftItems()
+	case "files", "composefiles", "recipients":
+		items = m.composeMenuItems()
+	case "history":
+		items = m.historyItems()
+	case "move", "labels":
+		for _, f := range m.folders {
+			if m.menu.kind == "move" || f.Role == "label" {
+				items = append(items, menuItem{f.Path, "MAILBOX", f.Name, "Enter applies to selected messages", ""})
+			}
+		}
+	case "accounts":
+		registry, _ := account.Accounts()
+		for _, a := range m.identities {
+			detail := a.Email
+			if strings.EqualFold(a.Email, m.email) {
+				detail += " · active"
+			}
+			if strings.EqualFold(a.Email, registry.Default) {
+				detail += " · default sender"
+			}
+			items = append(items, menuItem{a.Email, "ACCOUNTS", a.Label(), detail, ""})
+		}
+		items = append(items, menuItem{"add", "ACCOUNTS", "Add account", "Gmail app password", "+"})
+	case "settings":
+		for _, s := range []struct{ id, title, detail string }{
+			{"accounts", "Accounts", "Switch, add, rename, reconnect, signatures"},
+			{"appearance", "Appearance", "Theme, pane width, density"},
+			{"reading", "Reading", "Read state, quoted history, HTML"},
+			{"sync", "Sync & storage", "Refresh, startup, cache"},
+			{"composing", "Composing", "Send delay and sending identity"},
+		} {
+			items = append(items, menuItem{s.id, "SETTINGS", s.title, s.detail, ""})
+		}
+	case "appearance", "reading", "sync", "composing":
+		items = m.settingItems()
+	case "remove":
+		items = []menuItem{{"cancel", "ACCOUNT", "Keep account", "Return without changes", "Esc"}, {"remove", "ACCOUNT", "Remove this account", "Credentials removed; local mail and drafts remain", ""}}
+	case "help", "commands":
+		items = m.commandItems()
+		if m.menu.kind == "help" {
+			items = append(items, helpOnlyItems()...)
+			sortCommands(items)
+		}
+	}
+	query := strings.ToLower(m.menu.filter.Value())
+	if query == "" {
+		return items
+	}
+	var found []menuItem
+	for _, item := range items {
+		if strings.Contains(strings.ToLower(item.title+" "+item.group+" "+item.detail+" "+item.key), query) {
+			found = append(found, item)
+		}
+	}
+	return found
+}
+func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
+	key := k.String()
+	if key == "ctrl+c" {
+		return tea.Quit
+	}
+	if strings.HasPrefix(m.menu.kind, "edit-") {
+		if key == "esc" {
+			parent := "accounts"
+			if m.menu.kind == "edit-search" {
+				parent = "searches"
+			}
+			if m.menu.kind == "edit-label" {
+				parent = "labels"
+			}
+			m.openMenu(parent)
+			return nil
+		}
+		if key == "enter" {
+			if m.menu.kind == "edit-search" {
+				return m.saveSearch()
+			}
+			if m.menu.kind == "edit-label" {
+				return m.saveLabel()
+			}
+			return m.saveIdentityEdit()
+		}
+		var cmd tea.Cmd
+		m.menu.filter, cmd = m.menu.filter.Update(k)
+		return cmd
+	}
+	if m.menu.editing {
+		if key == "esc" || key == "enter" {
+			m.menu.editing = false
+			m.menu.filter.Blur()
+			return nil
+		}
+		var cmd tea.Cmd
+		m.menu.filter, cmd = m.menu.filter.Update(k)
+		m.menu.cursor = 0
+		return cmd
+	}
+	switch key {
+	case "esc":
+		if m.menu.kind == "appearance" || m.menu.kind == "reading" || m.menu.kind == "sync" || m.menu.kind == "composing" {
+			m.openMenu("settings")
+		} else {
+			m.menu = overlay{}
+			return m.renderImages()
+		}
+		return nil
+	case "/":
+		m.menu.editing = true
+		m.menu.filter.Focus()
+		return textinput.Blink
+	case "j", "down":
+		m.menu.cursor = min(max(0, len(m.menuItems())-1), m.menu.cursor+1)
+		return nil
+	case "k", "up":
+		m.menu.cursor = max(0, m.menu.cursor-1)
+		return nil
+	case "g", "home":
+		m.menu.cursor = 0
+		return nil
+	case "G", "end":
+		m.menu.cursor = max(0, len(m.menuItems())-1)
+		return nil
+	case "enter":
+		return m.chooseMenu()
+	}
+	if (m.menu.kind == "drafts" || m.menu.kind == "outbox") && key == "x" {
+		items := m.menuItems()
+		if len(items) > 0 {
+			id := items[min(m.menu.cursor, len(items)-1)].id
+			m.openMenu("delete-draft")
+			m.menu.target = id
+		}
+		return nil
+	}
+	if m.menu.kind == "labels" {
+		return m.labelKey(key)
+	}
+	if m.menu.kind == "accounts" {
+		return m.accountMenuKey(key)
+	}
+	return nil
+}
+func (m *Model) chooseMenu() tea.Cmd {
+	items := m.menuItems()
+	if len(items) == 0 {
+		return nil
+	}
+	item := items[min(m.menu.cursor, len(items)-1)]
+	switch m.menu.kind {
+	case "delete-draft":
+		id := m.menu.target
+		if item.id == "delete" {
+			return m.deleteSavedDraft(id)
+		}
+		m.openDraftList(false)
+		return nil
+	case "searches":
+		return m.chooseSearch(item.id)
+	case "delete-label":
+		name := m.menu.target
+		m.openMenu("labels")
+		if item.id == "delete" {
+			return m.manageLabel("delete", name, "")
+		}
+		return nil
+	case "drafts", "outbox":
+		return m.resumeDraft(item.id)
+	case "files", "composefiles", "recipients":
+		return m.chooseComposeItem(item.id)
+	case "history":
+		index, _ := strconv.Atoi(item.id)
+		m.menu = overlay{}
+		return m.undoAction(index)
+	case "move":
+		m.menu = overlay{}
+		return m.applyBatch(mailbox.Mutation{Kind: "move", Destination: item.id})
+	case "labels":
+		m.menu = overlay{}
+		return m.applyBatch(mailbox.Mutation{Kind: "label", Label: item.id, Value: true})
+	case "settings":
+		m.openMenu(item.id)
+	case "accounts":
+		if item.id == "add" {
+			return m.addAccount()
+		}
+		return m.switchAccount(item.id)
+	case "remove":
+		if item.id == "cancel" {
+			m.openMenu("accounts")
+			return nil
+		}
+		email := m.menu.target
+		target := m.accountViews[strings.ToLower(email)]
+		pending := 0
+		if strings.EqualFold(email, m.email) {
+			pending = len(m.outbox)
+		} else if target != nil {
+			pending = len(target.outbox)
+		}
+		if pending > 0 {
+			m.setStatus("Cancel pending sends in this account before removing it", true)
+			return nil
+		}
+		if m.busy {
+			m.setStatus("Wait for the current operation to finish", true)
+			return nil
+		}
+		if err := account.Remove(email); err != nil {
+			m.setStatus(err.Error(), true)
+			return nil
+		}
+		delete(m.accountViews, strings.ToLower(email))
+		r, _ := account.Accounts()
+		m.identities = r.Accounts
+		if strings.EqualFold(email, m.email) {
+			m.email = ""
+			m.busy = false
+			if len(r.Accounts) > 0 {
+				return m.switchAccount(r.Active)
+			}
+			w, h := m.width, m.height
+			*m = New(false)
+			m.width, m.height = w, h
+			return m.Init()
+		}
+		m.openMenu("accounts")
+	case "appearance", "reading", "sync", "composing":
+		return m.changeSetting(item.id)
+	case "help":
+		return nil
+	case "commands":
+		m.menu = overlay{}
+		return m.executeCommand(item.id)
+	}
+	return nil
+}

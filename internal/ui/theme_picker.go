@@ -46,7 +46,8 @@ func (m *Model) themeKey(k tea.KeyMsg) tea.Cmd {
 	case "G", "end":
 		m.themeChoice = len(themes) - 1
 	case "enter":
-		if err := account.SavePreferences(account.Preferences{Theme: themes[m.themeChoice].ID}); err != nil {
+		m.prefs.Theme = themes[m.themeChoice].ID
+		if err := account.SavePreferences(m.prefs); err != nil {
 			m.setStatus("Could not save theme: "+err.Error(), true)
 			m.themePicker = false
 			return nil

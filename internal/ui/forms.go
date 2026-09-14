@@ -16,6 +16,10 @@ import (
 )
 
 func (m Model) setupKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if k.String() == "esc" && m.returnAccount != "" {
+		m.busy = false
+		return m.with(m.switchAccount(m.returnAccount))
+	}
 	if k.String() == "ctrl+c" || k.String() == "esc" {
 		return m, tea.Quit
 	}
@@ -82,24 +86,33 @@ func (m *Model) resizeCompose() {
 		m.compose[i].Width = w - 12
 	}
 	m.body.SetWidth(w - 4)
-	m.body.SetHeight(max(5, m.height-18))
+	m.body.SetHeight(max(3, m.height-22))
 }
 func (m *Model) openDraft(d mailbox.Draft) {
 	m.mode = "compose"
+	m.draftID = account.NewDraftID()
+	m.draftFiles = append([]mailbox.Attachment(nil), d.Attachments...)
+	m.compose[2].SetValue(d.CC)
+	m.compose[3].SetValue(d.BCC)
 	m.resumedDraft = false
 	m.compose[0].SetValue(d.To)
 	m.compose[1].SetValue(d.Subject)
 	m.body.SetValue(d.Body)
 	m.replyID = d.InReplyTo
-	m.composeField = 0
-	m.compose[0].Focus()
-	m.compose[1].Blur()
-	m.body.Blur()
+	m.focusCompose(0)
 	m.resizeCompose()
-	m.setStatus("Draft stays on this device when saved", false)
+	m.setStatus("Autosaves locally", false)
 }
 func (m *Model) startCompose(reply bool) tea.Cmd {
+	var switchCmd tea.Cmd
+	if !reply && !m.demo {
+		r, _ := account.Accounts()
+		if r.Default != "" && !strings.EqualFold(r.Default, m.email) {
+			switchCmd = m.switchAccount(r.Default)
+		}
+	}
 	d := mailbox.Draft{}
+	d.Body = m.signature()
 	if reply {
 		item, ok := m.selected()
 		if m.thread.open {
@@ -131,10 +144,10 @@ func (m *Model) startCompose(reply bool) tea.Cmd {
 		m.composeField = 2
 		m.body.Focus()
 	}
-	return textarea.Blink
+	return tea.Batch(switchCmd, textarea.Blink, m.autosaveTimer())
 }
 func (m Model) draft() mailbox.Draft {
-	return mailbox.Draft{To: m.compose[0].Value(), Subject: m.compose[1].Value(), Body: m.body.Value(), InReplyTo: m.replyID}
+	return mailbox.Draft{To: m.compose[0].Value(), Subject: m.compose[1].Value(), Body: m.body.Value(), InReplyTo: m.replyID, CC: m.compose[2].Value(), BCC: m.compose[3].Value(), Attachments: append([]mailbox.Attachment(nil), m.draftFiles...)}
 }
 func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.busy {
@@ -152,11 +165,7 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if key == "y" || key == "enter" {
-			d := m.draft()
-			s := m.service
-			m.busy = true
-			m.setStatus("Sending…", false)
-			return m, func() tea.Msg { return sent{s.Send(d)} }
+			return m.with(m.queueSend())
 		}
 		return m, nil
 	}
@@ -166,6 +175,10 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.confirm = ""
 			return m, nil
 		case "d":
+			if err := m.discardDraft(); err != nil {
+				m.setStatus(err.Error(), true)
+				return m, nil
+			}
 			m.confirm = ""
 			m.mode = "mail"
 			m.setStatus("Unsaved changes discarded", false)
@@ -188,42 +201,73 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.confirm = "send"
 		return m, nil
+	case "ctrl+a":
+		if err := m.persistDraft("draft"); err != nil {
+			m.setStatus(err.Error(), true)
+			return m, nil
+		}
+		m.openMenu("accounts")
+		return m, nil
+	case "ctrl+o":
+		m.openFilePicker()
+		return m, nil
+	case "ctrl+d":
+		m.openMenu("composefiles")
+		return m, nil
+	case "ctrl+n":
+		m.openMenu("recipients")
+		return m, nil
 	case "tab", "shift+tab":
-		m.compose[0].Blur()
-		m.compose[1].Blur()
-		m.body.Blur()
+		order := []int{0, 3, 4, 1, 2}
+		at := 0
+		for i, f := range order {
+			if f == m.composeField {
+				at = i
+			}
+		}
 		delta := 1
 		if key == "shift+tab" {
-			delta = 2
+			delta = 4
 		}
-		m.composeField = (m.composeField + delta) % 3
-		if m.composeField == 2 {
-			m.body.Focus()
-			return m, textarea.Blink
-		}
-		m.compose[m.composeField].Focus()
+		m.focusCompose(order[(at+delta)%5])
 		return m, textinput.Blink
 	}
 	var cmd tea.Cmd
 	if m.composeField == 2 {
 		m.body, cmd = m.body.Update(k)
 	} else {
-		m.compose[m.composeField], cmd = m.compose[m.composeField].Update(k)
+		index := m.composeInputIndex()
+		m.compose[index], cmd = m.compose[index].Update(k)
 	}
 	return m, cmd
 }
 func (m *Model) saveDraft() tea.Cmd {
-	if m.demo {
-		m.setStatus("Demo draft closed; connect Gmail to keep local drafts", false)
-	} else if err := account.SaveDraft(m.email, m.draft()); err != nil {
+	if err := m.persistDraft("draft"); err != nil {
 		m.setStatus("Could not save draft: "+err.Error(), true)
 		return nil
-	} else {
-		m.setStatus("Draft saved locally · d to resume", false)
 	}
+	m.setStatus("Draft saved · d to resume", false)
 	m.confirm = ""
 	m.mode = "mail"
 	return nil
+}
+func (m Model) composeInputIndex() int {
+	if m.composeField >= 3 {
+		return m.composeField - 1
+	}
+	return m.composeField
+}
+func (m *Model) focusCompose(field int) {
+	for i := range m.compose {
+		m.compose[i].Blur()
+	}
+	m.body.Blur()
+	m.composeField = field
+	if field == 2 {
+		m.body.Focus()
+	} else {
+		m.compose[m.composeInputIndex()].Focus()
+	}
 }
 
 type savedAttachments struct {

@@ -41,6 +41,17 @@ func (m Model) footerView() string {
 		mode = "HTML"
 		groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {"H", "text"}}}
 	}
+	if n := len(m.batchSelection); n > 0 {
+		mode, status = "SELECT", fmt.Sprintf("%d messages selected", n)
+		groups = []hintGroup{
+			{"SELECT", []keyHint{{"Space", "toggle"}, {"*", "page"}, {"Esc", "clear"}}},
+			{"MAIL", []keyHint{{"e", "archive"}, {"u", "read"}, {"#", "trash"}}},
+			{"ORGANIZE", []keyHint{{"m", "move"}, {"l", "label"}, {"z", "undo"}}},
+		}
+		if m.failure {
+			status = m.status
+		}
+	}
 	if m.busy {
 		status = m.spin.View() + " " + status
 	}
@@ -80,7 +91,13 @@ func (m Model) footerView() string {
 	}
 	if m.confirm == "trash" {
 		mode, status, color = "TRASH", "Move this message to Trash?", lipgloss.Color(p.theme.Colors[8])
+		if len(m.batchSelection) > 0 {
+			status = fmt.Sprintf("Move %d selected messages to Trash?", len(m.batchSelection))
+		}
 		groups = []hintGroup{{"CONFIRM", []keyHint{{"y/Enter", "move"}, {"Esc", "cancel"}}}}
+	}
+	if pending := m.pendingNotice(); pending != "" && m.confirm == "" {
+		status = pending
 	}
 	if status == "" {
 		status = "Ready"
@@ -102,9 +119,9 @@ func (m Model) footerView() string {
 	}
 	left := badge + statusStyle.Render(" "+clip(status, room))
 	statusRow := left + strings.Repeat(" ", max(0, m.width-lipgloss.Width(left)-lipgloss.Width(right))) + right
-	settings := m.renderHints(hintGroup{"", []keyHint{{"T", "theme"}, {"?", "help"}}})
+	settings := m.renderHints(hintGroup{"", []keyHint{{",", "settings"}, {"?", "help"}}})
 	if m.width >= 100 {
-		settings = m.renderHints(hintGroup{"", []keyHint{{"T", "theme"}, {"?", "help"}, {"q", "quit"}}})
+		settings = m.renderHints(hintGroup{"", []keyHint{{",", "settings"}, {"?", "help"}, {"q", "quit"}}})
 	}
 	if m.searching || m.confirm != "" || m.attachments.open {
 		settings = ""

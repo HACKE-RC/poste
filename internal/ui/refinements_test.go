@@ -98,12 +98,14 @@ func TestFolderPickerAndLongSubjects(t *testing.T) {
 		t.Fatal("cancel changed folder")
 	}
 	m.width = 80
+	m.updateBody()
+	shortHeight := m.viewport.Height
 	m.letter.Subject = "This is a long subject that should wrap across multiple lines in the reading pane"
 	m.updateBody()
 	if !strings.Contains(m.subjectHeading(), "\n") {
 		t.Fatal("subject still clipped to one line")
 	}
-	if m.viewport.Height >= m.height-15 {
+	if m.viewport.Height >= shortHeight {
 		t.Fatal("subject overlap with body")
 	}
 	for _, line := range strings.Split(m.View(), "\n") {

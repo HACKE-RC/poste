@@ -157,7 +157,7 @@ func TestFooterRetainsContextAndWholeShortcuts(t *testing.T) {
 					t.Fatalf("%s footer overflow at %d: %s", mode, width, row)
 				}
 			}
-			if mode != "search" && mode != "trash" && mode != "files" && (!strings.Contains(footer, "T theme") || !strings.Contains(footer, "? help") || strings.Contains(footer, "… help")) {
+			if mode != "search" && mode != "trash" && mode != "files" && (!strings.Contains(footer, ", settings") || !strings.Contains(footer, "? help") || strings.Contains(footer, "… help")) {
 				t.Fatal("lost complete settings shortcuts")
 			}
 			if mode == "trash" && (!strings.Contains(footer, "y/Enter move") || !strings.Contains(footer, "Esc cancel")) {

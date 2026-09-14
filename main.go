@@ -14,14 +14,14 @@ import (
 
 func main() {
 	demo := flag.Bool("demo", false, "explore a sample inbox without connecting to Gmail")
-	logout := flag.Bool("logout", false, "remove the remembered account and its app password")
-	clearCache := flag.Bool("clear-cache", false, "remove cached mail for the remembered account")
+	logout := flag.Bool("logout", false, "remove the last active account and its app password")
+	clearCache := flag.Bool("clear-cache", false, "remove cached mail for the last active account")
 	version := flag.Bool("version", false, "print version")
 	theme := flag.String("theme", "", "theme for this launch (T opens the saved theme picker)")
 	listThemes := flag.Bool("list-themes", false, "list built-in themes")
 	flag.Parse()
 	if *version {
-		fmt.Println("poste 0.6.2")
+		fmt.Println("poste 0.7.0")
 		return
 	}
 	if *listThemes {
@@ -69,7 +69,7 @@ func main() {
 	terminaltext.Enable(ui.KittyTextSizingAvailable())
 	output := terminaltext.NewWriter(os.Stdout)
 	defer output.Flush()
-	if _, err := tea.NewProgram(ui.New(*demo), tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run(); err != nil {
+	if _, err := tea.NewProgram(ui.NewApp(*demo), tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
