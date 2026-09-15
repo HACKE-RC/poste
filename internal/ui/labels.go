@@ -7,8 +7,21 @@ import (
 )
 
 type labelsResult struct {
-	folders []mailbox.Folder
-	err     error
+	folders  []mailbox.Folder
+	op, name string
+	err      error
+}
+
+func (r labelsResult) notice() string {
+	switch r.op {
+	case "create":
+		return "Label created"
+	case "rename":
+		return "Label renamed"
+	case "delete":
+		return "Label deleted"
+	}
+	return "Labels updated"
 }
 
 func (m *Model) manageLabel(op, name, destination string) tea.Cmd {
@@ -21,10 +34,10 @@ func (m *Model) manageLabel(op, name, destination string) tea.Cmd {
 	return func() tea.Msg {
 		err := mailbox.ManageLabel(s, op, name, destination)
 		if err != nil {
-			return labelsResult{err: err}
+			return labelsResult{op: op, name: name, err: err}
 		}
 		folders, err := s.Folders()
-		return labelsResult{folders, err}
+		return labelsResult{folders: folders, op: op, name: name, err: err}
 	}
 }
 func (m *Model) labelKey(key string) tea.Cmd {

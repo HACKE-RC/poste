@@ -306,7 +306,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.folders = v.folders
 			m.folder = min(m.folder, max(0, len(m.folders)-1))
-			m.setStatus("Labels updated", false)
+			m.menu = overlay{}
+			if v.op == "create" && len(m.batchSelection) > 0 {
+				return m.with(m.applyBatch(mailbox.Mutation{Kind: "label", Label: v.name, Value: true}))
+			}
+			m.setStatus(v.notice(), false)
 		}
 		return m, nil
 	case autosaveDue:
@@ -550,6 +554,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if len(m.batchSelection) > 0 && v.String() == "u" {
 			return m.with(m.selectionAction("read"))
+		}
+		if len(m.batchSelection) > 0 && v.String() == "s" {
+			return m.with(m.selectionAction("star"))
 		}
 		if m.mailRange.active && (v.String() == "tab" || v.String() == "shift+tab") {
 			m.mailRange = mailRange{}

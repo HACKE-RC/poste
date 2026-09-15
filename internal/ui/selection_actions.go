@@ -13,6 +13,8 @@ func (m Model) selectionActions() []menuItem {
 	detail := fmt.Sprintf("Applies to %d selected messages on this page", len(m.batchSelection))
 	return []menuItem{
 		{"e", "SELECTION", "Archive", detail, "e"},
+		{"star", "SELECTION", "Star", detail, "s"},
+		{"unstar", "SELECTION", "Remove star", detail, ""},
 		{"read", "SELECTION", "Mark read", detail, "u"},
 		{"unread", "SELECTION", "Mark unread", detail, ""},
 		{"#", "SELECTION", "Move to Trash", detail + " · asks for confirmation", "#"},
@@ -39,6 +41,8 @@ func (m *Model) selectionAction(id string) tea.Cmd {
 		return nil
 	case "read", "unread":
 		return m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: `\Seen`, Value: id == "read"})
+	case "star", "unstar":
+		return m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: `\Flagged`, Value: id == "star"})
 	}
 	return m.executeCommand(id)
 }
@@ -57,10 +61,11 @@ type selectionButton struct {
 // entry visible, including at the minimum supported terminal width.
 func (m Model) selectionButtons() []selectionButton {
 	choices := []selectionButton{
-		{id: "actions", text: "Enter All actions"},
+		{id: "actions", text: "Enter Actions"},
 		{id: "e", text: "e Archive"},
-		{id: "#", text: "# Trash"},
+		{id: "star", text: "s Star"},
 		{id: "read", text: "u Read"},
+		{id: "#", text: "# Trash"},
 		{id: "m", text: "m Move"},
 		{id: "l", text: "l Label"},
 		{id: "clear", text: "Esc Clear"},

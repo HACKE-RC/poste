@@ -16,7 +16,7 @@ func TestSelectionActionsStayVisibleAtEveryWidth(t *testing.T) {
 		m, _ = key(m, "j")
 		m.syncing = true
 		footer := ansi.Strip(m.footerView())
-		for _, want := range []string{"2 selected", "↑/↓ extend", "Esc clear", "Enter All actions", "e Archive", "# Trash", "u Read"} {
+		for _, want := range []string{"2 selected", "↑/↓ extend", "Esc clear", "Enter Actions", "e Archive", "s Star", "u Read", "# Trash"} {
 			if !strings.Contains(footer, want) {
 				t.Fatalf("width %d missing %q: %s", width, want, footer)
 			}
@@ -34,10 +34,26 @@ func TestSelectionActionsStayVisibleAtEveryWidth(t *testing.T) {
 		if m.menu.kind != "selection" || m.mailRange.active {
 			t.Fatal("clicking All actions did not open the selection menu")
 		}
-		for _, want := range []string{"Mark read", "Mark unread", "Move to mailbox", "Apply label"} {
+		for _, want := range []string{"Star", "Remove star", "Mark read", "Mark unread", "Move to mailbox", "Apply label"} {
 			if !strings.Contains(ansi.Strip(m.menuView()), want) {
 				t.Fatalf("missing menu option %q", want)
 			}
+		}
+	}
+}
+
+func TestSelectionStarIsExplicitInsteadOfCursorDependent(t *testing.T) {
+	m := fixture(t)
+	m.messages[0].Starred = true
+	m.batchSelection = map[uint32]bool{m.messages[0].UID: true, m.messages[1].UID: true}
+	m, cmd := key(m, "s")
+	if cmd == nil {
+		t.Fatal("selection star action did not run")
+	}
+	result := cmd().(batchResult)
+	for _, item := range result.results {
+		if !item.value || item.flag != `\Flagged` {
+			t.Fatal("selection star depended on the cursor message's previous state")
 		}
 	}
 }

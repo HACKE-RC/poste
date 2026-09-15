@@ -195,7 +195,18 @@ func (g *Gmail) Undo(r Receipt) error {
 		if !labelsEqual(current.Labels, r.After.Labels) {
 			return ErrUndoConflict
 		}
-		return storeLabels(c, current.Message.UID, "", r.Before.Labels)
+		// Gmail models mailboxes as labels, but replacing X-GM-LABELS with a
+		// captured set can acknowledge the command without restoring the Inbox
+		// system label. MOVE back to the original mailbox performs the inverse
+		// operation Gmail itself exposes and preserves unrelated labels.
+		supported, err := c.Support("MOVE")
+		if err != nil {
+			return err
+		}
+		if !supported {
+			return fmt.Errorf("server does not support safe MOVE")
+		}
+		return c.UidMove(uidSet(current.Message.UID), r.Before.Folder)
 	}
 	return ErrUndoUnavailable
 }

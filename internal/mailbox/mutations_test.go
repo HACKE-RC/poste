@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestGmailUndoResolvesNewUIDAndRestoresLabels(t *testing.T) {
+func TestGmailUndoResolvesNewUIDAndMovesBackToSource(t *testing.T) {
 	listener, dial := testTLS(t)
 	var mu sync.Mutex
 	labels := `\Inbox "Project"`
@@ -52,8 +52,8 @@ func TestGmailUndoResolvesNewUIDAndRestoresLabels(t *testing.T) {
 					case strings.HasPrefix(upper, "UID MOVE 6"):
 						moved = true
 						labels = `"Project"`
-					case strings.HasPrefix(upper, "UID STORE 99 X-GM-LABELS.SILENT"):
-						if strings.Contains(command, "Inbox") && strings.Contains(command, "Project") {
+					case strings.HasPrefix(upper, "UID MOVE 99"):
+						if strings.Contains(upper, "INBOX") {
 							restored = true
 							labels = `\Inbox "Project"`
 						}
@@ -80,7 +80,7 @@ func TestGmailUndoResolvesNewUIDAndRestoresLabels(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	if !restored {
-		t.Fatal("undo did not restore source labels using destination UID")
+		t.Fatal("undo did not move the destination UID back to its source mailbox")
 	}
 }
 func TestDemoUndoDetectsConflictingFlagChange(t *testing.T) {
