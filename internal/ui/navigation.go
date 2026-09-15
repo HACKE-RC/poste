@@ -185,12 +185,6 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		index := min(m.offset, max(0, len(m.messages)-m.listCapacity())) + row/m.rowHeight()
 		if index < len(m.messages) {
 			m.focus = 1
-			if v.X < left+3 {
-				m.cursor = index
-				m.toggleSelection(false)
-				m.ensureVisible()
-				return m.preview()
-			}
 			// A normal click moves the reading cursor, not the range endpoint.
 			m.mailRange = mailRange{}
 			if m.thread.open && index == m.cursor {

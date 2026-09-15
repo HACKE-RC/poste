@@ -58,24 +58,31 @@ func TestSelectionStarIsExplicitInsteadOfCursorDependent(t *testing.T) {
 	}
 }
 
-func TestCheckboxClicksToggleWithoutExtendingRange(t *testing.T) {
+func TestMessageClicksDoNotChangeBatchSelection(t *testing.T) {
 	m := fixture(t)
 	m.width, m.height = 140, 40
-	click := func(index, x int) {
+	m.batchSelection = map[uint32]bool{m.messages[0].UID: true}
+	click := func(index int) {
+		// This is the old checkbox column. It now behaves like the rest of the row.
+		x := 23
 		m.mouse(tea.MouseMsg{X: x, Y: mailTopPadding + m.listHeaderHeight() + index*m.rowHeight(), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	}
-	click(0, 23)
-	click(2, 23)
-	if len(m.batchSelection) != 2 || !m.batchSelection[m.messages[0].UID] || !m.batchSelection[m.messages[2].UID] {
-		t.Fatal("checkboxes did not select independent messages")
-	}
-	click(0, 23)
-	if len(m.batchSelection) != 1 || m.batchSelection[m.messages[0].UID] {
-		t.Fatal("second click did not deselect")
-	}
-	click(1, 30)
+	click(1)
 	if len(m.batchSelection) != 1 || m.cursor != 1 {
-		t.Fatal("clicking message text should open it without changing selection")
+		t.Fatal("clicking a message should open it without changing selection")
+	}
+	if !m.batchSelection[m.messages[0].UID] {
+		t.Fatal("clicking the old checkbox column changed the selection")
+	}
+}
+
+func TestMessageListHidesSelectionCheckboxes(t *testing.T) {
+	m := fixture(t)
+	m.width, m.height = 140, 40
+	m.batchSelection = map[uint32]bool{m.messages[0].UID: true}
+	list := ansi.Strip(m.messageList(m.listWidth(), m.contentHeight()))
+	if strings.ContainsAny(list, "☐☑") {
+		t.Fatal("message list rendered selection checkboxes")
 	}
 }
 

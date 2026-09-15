@@ -154,16 +154,12 @@ func (m Model) messageList(w, h int) string {
 		if msg.Unread {
 			dot = "●"
 		}
-		check := "☐"
-		if m.batchSelection[msg.UID] {
-			check = "☑"
-		}
 		star := ""
 		if msg.Starred {
 			star = " ★"
 		}
 		date := localListDate(msg.Date, time.Now())
-		who := clip(oneLine(msg.From), w-16)
+		who := clip(oneLine(msg.From), w-14)
 		p := themeStyles()
 		bg := p.ink
 		if i == m.cursor || m.batchSelection[msg.UID] {
@@ -178,12 +174,8 @@ func (m Model) messageList(w, h int) string {
 		if i == m.cursor {
 			prefix = "▎"
 		}
-		checkStyle := base.Foreground(p.muted)
-		if m.batchSelection[msg.UID] {
-			checkStyle = base.Background(p.sage).Foreground(p.ink).Bold(true)
-		}
-		first := base.Foreground(p.sage).Render(prefix) + checkStyle.Render(check) + " " + base.Foreground(p.labelColor).Render(dot) + " " + senderStyle.Render(who) + strings.Repeat(" ", max(1, w-8-ansi.StringWidth(who)-len(date))) + base.Foreground(p.muted).Render(date)
-		second := "     " + base.Foreground(p.paper).Render(clip(oneLine(msg.Subject), w-8-len(star)))
+		first := base.Foreground(p.sage).Render(prefix) + base.Foreground(p.labelColor).Render(dot) + " " + senderStyle.Render(who) + strings.Repeat(" ", max(1, w-6-ansi.StringWidth(who)-len(date))) + base.Foreground(p.muted).Render(date)
+		second := "   " + base.Foreground(p.paper).Render(clip(oneLine(msg.Subject), w-6-len(star)))
 		if msg.Starred {
 			second += base.Foreground(p.brass).Render(" ★")
 		}

@@ -60,7 +60,7 @@ func helpOnlyItems() []menuItem {
 		{"", "NAVIGATE", "Command palette", "Find an action, then Enter runs it", "Ctrl+P"},
 		{"", "NAVIGATE", "First / last message", "Jump within the loaded list or conversation", "g / G"},
 		{"", "NAVIGATE", "Quit", "Pending sends require review on next launch", "q"},
-		{"", "MAIL", "Select one message", "Click its checkbox or press Space; Enter opens selection actions", "Space"},
+		{"", "MAIL", "Select one message", "Press Space; Enter opens selection actions", "Space"},
 		{"", "MAIL", "Clear selection", "Clear selected messages before returning to navigation", "Esc"},
 		{"", "MAIL", "Manage Gmail labels", "In the label picker: + create, r rename, x delete, - remove from messages", "l"},
 		{"", "READ", "Previous / next message", "Change the email while keeping reader focus", "[ / ]"},
