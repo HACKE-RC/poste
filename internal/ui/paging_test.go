@@ -6,6 +6,7 @@ import (
 	"poste/internal/mailbox"
 	"strings"
 	"testing"
+	"time"
 )
 
 func cachedStartup(t *testing.T) Model {
@@ -76,7 +77,7 @@ func TestBackgroundRefreshDoesNotBlockReading(t *testing.T) {
 		t.Fatal("wrong generation accepted")
 	}
 }
-func TestThreePagesRequestedAndNoCumulativeFetch(t *testing.T) {
+func TestVisiblePageRequestsOnlyTwentyMessages(t *testing.T) {
 	m := fixture(t)
 	p := &pageProbe{Service: m.service}
 	m.service = p
@@ -85,35 +86,100 @@ func TestThreePagesRequestedAndNoCumulativeFetch(t *testing.T) {
 	m.pageValidity = 7
 	cmd := m.turnPage(1)
 	runPageCommand(t, cmd)
-	if p.before != 99 || p.validity != 7 || p.limit != 60 {
+	if p.before != 99 || p.validity != 7 || p.limit != 20 {
 		t.Fatalf("wrong fetch boundary: %#v", p)
 	}
 }
 
-func TestThreePageBatchNavigatesWithoutFetchingAgain(t *testing.T) {
+func TestNextTwoPagesPrefetchProgressively(t *testing.T) {
+	m := fixture(t)
+	pages := map[uint32]mailbox.Page{
+		0:  testPage(100, 81, 81),
+		81: testPage(80, 61, 61),
+		61: testPage(60, 41, 41),
+		41: testPage(40, 21, 21),
+	}
+	probe := &pageProbe{Service: m.service, pages: pages}
+	m.service = probe
+	first := requireLoaded(t, m.load())
+	if probe.calls != 1 || probe.limit != pageSize || first.prefetch {
+		t.Fatal("visible page did not load by itself")
+	}
+	secondCmd := m.acceptPage(first)
+	if len(m.messages) != 20 || m.messages[0].UID != 100 || probe.calls != 1 {
+		t.Fatal("current page was not painted before prefetch")
+	}
+	second := requireLoaded(t, secondCmd)
+	if probe.calls != 2 || !second.prefetch || second.request.anchor.before != 81 {
+		t.Fatal("second page was not the first progressive prefetch")
+	}
+	third := requireLoaded(t, m.acceptPage(second))
+	if probe.calls != 3 || !third.prefetch || third.request.anchor.before != 61 {
+		t.Fatal("third page did not wait for the second page")
+	}
+	if len(m.messages) != 20 || m.messages[0].UID != 100 {
+		t.Fatal("prefetch replaced the visible page")
+	}
+	_ = m.acceptPage(third)
+	if _, ok := m.preloaded[pageKey(m.folderPath(), m.effectiveQuery(), pageAnchor{81, 7})]; !ok {
+		t.Fatal("second page was not warmed")
+	}
+	if _, ok := m.preloaded[pageKey(m.folderPath(), m.effectiveQuery(), pageAnchor{61, 7})]; !ok {
+		t.Fatal("third page was not warmed")
+	}
+	fourth := requireLoaded(t, m.turnPage(1))
+	if len(m.messages) != 20 || m.messages[0].UID != 80 {
+		t.Fatal("warmed second page was not shown immediately")
+	}
+	if probe.calls != 4 || !fourth.prefetch || fourth.request.anchor.before != 41 {
+		t.Fatal("moving forward did not keep two pages warm from the new current page")
+	}
+}
+
+func TestFastNextPageWaitsForInflightPrefetchAndRetries(t *testing.T) {
+	m := fixture(t)
+	probe := &pageProbe{Service: m.service, pages: map[uint32]mailbox.Page{0: testPage(100, 81, 81), 81: testPage(80, 61, 61)}, failures: map[uint32]int{81: 1}}
+	m.service = probe
+	first := requireLoaded(t, m.load())
+	prefetch := m.acceptPage(first)
+	if m.prefetchingKey == "" {
+		t.Fatal("next page is not marked as in flight")
+	}
+	_ = m.turnPage(1)
+	if probe.calls != 1 || !m.syncing {
+		t.Fatal("fast navigation duplicated the in-flight request")
+	}
+	failure := requireLoaded(t, prefetch)
+	retry := m.acceptPage(failure)
+	if retry == nil || !m.syncing || !strings.Contains(m.status, "retrying in 500ms") {
+		t.Fatal("promoted prefetch failure did not schedule an automatic retry")
+	}
+	request := failure.request
+	request.retryCount++
+	success := requireLoaded(t, m.resumePage(pageRetry{prefetch: true, request: request}))
+	_ = m.acceptPage(success)
+	if len(m.messages) != 20 || m.messages[0].UID != 80 || m.syncing {
+		t.Fatal("retried prefetch did not become the visible second page")
+	}
+}
+
+func TestPageRetryDelayIsExponentialAndCapped(t *testing.T) {
+	want := []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 8 * time.Second}
+	for attempt, expected := range want {
+		if got := pageRetryDelay(attempt); got != expected {
+			t.Fatalf("attempt %d delay=%s want %s", attempt, got, expected)
+		}
+	}
+}
+
+func TestStalePageRetryStopsBeforeCallingGmail(t *testing.T) {
 	m := fixture(t)
 	probe := &pageProbe{Service: m.service}
 	m.service = probe
-	_ = m.load()
-	batch := mailbox.Page{Total: 100, Validity: 7, NextBefore: 41}
-	for uid := uint32(100); uid > 40; uid-- {
-		batch.Messages = append(batch.Messages, mailbox.Message{UID: uid, Validity: 7})
-	}
-	_ = m.acceptPage(loaded{token: m.loadToken, page: batch})
-	for page := 0; page < 3; page++ {
-		if len(m.messages) != 20 || m.messages[0].UID != uint32(100-page*20) || m.syncing {
-			t.Fatalf("incorrect prefetched page %d", page+1)
-		}
-		if page < 2 {
-			runPageCommand(t, m.turnPage(1))
-		}
-	}
-	if probe.calls != 0 {
-		t.Fatal("prefetched pages made network requests")
-	}
-	runPageCommand(t, m.turnPage(1))
-	if probe.calls != 1 || probe.before != 41 || probe.limit != 60 {
-		t.Fatal("next batch did not start at page four")
+	m.loadToken = 9
+	request := pageRequest{token: 8, folder: m.folderPath(), query: m.effectiveQuery(), key: m.pageKey()}
+	if cmd := m.resumePage(pageRetry{request: request}); cmd != nil || probe.calls != 0 {
+		t.Fatal("stale retry reached Gmail")
 	}
 }
 
@@ -179,6 +245,8 @@ type pageProbe struct {
 	before, validity uint32
 	limit            int
 	calls            int
+	pages            map[uint32]mailbox.Page
+	failures         map[uint32]int
 }
 
 func (p *pageProbe) ListPage(folder, query string, before, validity uint32, limit int) (mailbox.Page, error) {
@@ -186,7 +254,64 @@ func (p *pageProbe) ListPage(folder, query string, before, validity uint32, limi
 	p.validity = validity
 	p.limit = limit
 	p.calls++
+	if p.failures[before] > 0 {
+		p.failures[before]--
+		return mailbox.Page{}, fmt.Errorf("temporary Gmail throttle")
+	}
+	if page, ok := p.pages[before]; ok {
+		return page, nil
+	}
 	return mailbox.Page{}, nil
+}
+
+func testPage(first, last, next uint32) mailbox.Page {
+	page := mailbox.Page{Total: 100, Validity: 7, NextBefore: next}
+	for uid := first; uid >= last; uid-- {
+		page.Messages = append(page.Messages, mailbox.Message{UID: uid, Validity: 7})
+		if uid == 0 {
+			break
+		}
+	}
+	return page
+}
+
+func requireLoaded(t *testing.T, cmd tea.Cmd) loaded {
+	t.Helper()
+	if cmd == nil {
+		t.Fatal("missing page command")
+	}
+	switch msg := cmd().(type) {
+	case loaded:
+		return msg
+	case tea.BatchMsg:
+		for _, nested := range msg {
+			if nested == nil {
+				continue
+			}
+			if result, ok := findLoaded(nested); ok {
+				return result
+			}
+		}
+	}
+	t.Fatal("command did not contain a page result")
+	return loaded{}
+}
+
+func findLoaded(cmd tea.Cmd) (loaded, bool) {
+	switch msg := cmd().(type) {
+	case loaded:
+		return msg, true
+	case tea.BatchMsg:
+		for _, nested := range msg {
+			if nested == nil {
+				continue
+			}
+			if result, ok := findLoaded(nested); ok {
+				return result, true
+			}
+		}
+	}
+	return loaded{}, false
 }
 func runPageCommand(t *testing.T, cmd tea.Cmd) {
 	t.Helper()

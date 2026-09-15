@@ -50,9 +50,19 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				switch v := scoped.value.(type) {
 				case loaded:
-					if v.token != 0 && v.token == saved.loadToken && saved.syncing {
-						saved.acceptPage(v)
+					if v.token != 0 && v.token == saved.loadToken && (saved.syncing || v.prefetch) {
+						visible := !v.prefetch || v.request.key == saved.pendingKey
+						cmd := saved.acceptPage(v)
 						saved.reading = false
+						// A hidden account may finish warming its next pages. Reader
+						// previews stay paused until the account becomes visible again.
+						if v.prefetch && !visible {
+							return a, scopeCommand(saved.generation, cmd)
+						}
+					}
+				case pageRetry:
+					if v.request.token != 0 && v.request.token == saved.loadToken {
+						return a, scopeCommand(saved.generation, saved.resumePage(v))
 					}
 				case readResult:
 					if v.token != 0 && v.token == saved.previewToken && saved.reading {

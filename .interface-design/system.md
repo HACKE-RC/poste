@@ -1,0 +1,30 @@
+# Poste interface system
+
+## Direction
+
+Poste is a calm, keyboard-first reading room for Gmail. It should feel compact and composed rather than sparse or dashboard-like. Keep the accepted three-pane structure: mailboxes on the left, messages in the middle, and the reader on the right. Fullscreen reading may replace the first two panes and put attachments beside the message.
+
+## Visual system
+
+- Use border-only depth. Pane borders and section rules establish structure; avoid cards, shadows, and stacked containers.
+- Use one terminal cell as the base spacing unit. Preserve a quiet top row before the mailbox content and compact email rows without separators or extra vertical padding.
+- Fill every pane and border cell with its surface color so terminal transparency never creates holes.
+- Draw all colors from semantic theme roles. Accent marks focus and links; sage marks senders and successful states; violet marks labels and secondary metadata; amber marks stars and reversible warnings; red is reserved for failures and destructive confirmation.
+- Keep normal copy in the terminal monospace face. Use weight and color for hierarchy. The reader subject may use Kitty text sizing when the pane is wide enough; sender names and attachment headings are bold.
+
+## Interaction patterns
+
+- Paint cached content immediately. Network refresh, reads, prefetches, and mutations run in the background and must not freeze navigation.
+- Apply reversible mail actions optimistically. Roll back only the affected item when Gmail rejects an action, and keep undo available where the server supplies a stable receipt.
+- Show 20 messages per page. After the visible page arrives, prefetch the next two pages one at a time. Retry transient page failures with capped exponential backoff and discard responses whose account, mailbox, query, cursor, or generation is stale.
+- `/` edits the visible search field for the focused area: mailbox search above the list and find-in-message in the reader spacer row. `n` and `N` move through reader matches after a query exists.
+- `V` starts or finishes range selection in the message list. Selected rows show checkboxes and expose the selection action bar immediately; checkboxes stay hidden outside selection mode.
+- Settings distinguish control types visually. Numeric values are editable inputs with validation. Enumerated choices render as `‹ value ›` and advertise Left/Right cycling.
+- The footer has three jobs: state or mode on the left, page/theme context on the right, and grouped shortcuts beneath. Avoid repeating the mailbox name or account address in the content header; the active account belongs at the bottom-left of the mailbox rail.
+
+## Reader structure
+
+- Separate subject, sender details, body, attachments, and generated link references with quiet rules.
+- Render safe HTML into styled terminal text by default. Keep links selectable and clickable; never fetch remote images automatically.
+- Render full Gmail conversations with explicit parent and child relationships. Do not infer reply relationships from chronology when headers are missing.
+- Native mouse drag selects and copies text. A click opens a link only when the gesture did not become a selection.

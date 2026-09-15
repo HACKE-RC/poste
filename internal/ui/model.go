@@ -50,6 +50,7 @@ type Model struct {
 	thread                                  conversationView
 	showQuotes                              bool
 	preloaded                               map[string]mailbox.Page
+	prefetchingKey                          string
 	store                                   *mailbox.Store
 	online, restoring, syncing, hasSnapshot bool
 	syncFrame, loadToken, pageIndex         int
@@ -101,9 +102,15 @@ type connected struct {
 	err            error
 }
 type loaded struct {
-	token int
-	page  mailbox.Page
-	err   error
+	token    int
+	page     mailbox.Page
+	err      error
+	prefetch bool
+	request  pageRequest
+}
+type pageRetry struct {
+	prefetch bool
+	request  pageRequest
 }
 type previewTick int
 
@@ -413,6 +420,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.with(m.acceptConnection(v))
 	case loaded:
 		return m.with(m.acceptPage(v))
+	case pageRetry:
+		return m.with(m.resumePage(v))
 	case threadResult:
 		return m.with(m.acceptThread(v))
 	case threadReadResult:

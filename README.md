@@ -189,6 +189,8 @@ Version 0.8.7 makes archive, trash, and move optimistic: messages leave the visi
 
 Version 0.8.8 adds find-in-message search to the focused reader with live themed highlights and `n`/`N` navigation, including fullscreen and conversations. Settings now use typed, validated numeric fields and visibly bracket cycle choices with Left/Right controls.
 
+Version 0.8.9 fetches the visible 20-message page first, then progressively warms the next two pages with one speculative request at a time. Fast page turns join an in-flight prefetch, and transient failures retry automatically with exponential backoff capped at eight seconds. Stale retries stop before reaching Gmail when the account, mailbox, search, cursor, or request generation changes.
+
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 
 Version 0.7.5 makes the search row above the list the active input for both `/` and mouse clicks. Queries and the blinking cursor stay in that field; the footer only shows search shortcuts. Enter applies the query and Esc cancels edits.

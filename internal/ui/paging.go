@@ -12,9 +12,17 @@ import (
 )
 
 const pageSize = mailbox.PageSize
-const pagesPerLoad = 3
+const pagesToPrefetch = 2
+const pageRetryBaseDelay = 500 * time.Millisecond
+const pageRetryMaxDelay = 8 * time.Second
 
 type pageAnchor struct{ before, validity uint32 }
+type pageRequest struct {
+	token                 int
+	folder, query, key    string
+	anchor                pageAnchor
+	remaining, retryCount int
+}
 
 func (m *Model) resetPages() {
 	m.mailRange = mailRange{}
@@ -23,6 +31,7 @@ func (m *Model) resetPages() {
 	m.anchors = []pageAnchor{{}}
 	m.nextBefore = 0
 	m.pageValidity = 0
+	m.prefetchingKey = ""
 	m.cursor = 0
 	m.offset = 0
 }
@@ -99,9 +108,14 @@ func (m *Model) load() tea.Cmd {
 	return m.loadPage(true)
 }
 func (m *Model) loadPage(refresh bool) tea.Cmd {
-	m.loadToken++
+	targetKey := m.pageKey()
+	joiningPrefetch := !refresh && targetKey != "" && targetKey == m.prefetchingKey
+	if !joiningPrefetch {
+		m.loadToken++
+		m.prefetchingKey = ""
+	}
 	token := m.loadToken
-	m.pendingKey = m.pageKey()
+	m.pendingKey = targetKey
 	fresh, prefetched := m.preloaded[m.pendingKey]
 	m.restoreUID = 0
 	same := m.pendingKey == m.displayedKey
@@ -140,7 +154,7 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 	if prefetched && !refresh && m.online {
 		m.syncing = false
 		m.setStatus("Ready", false)
-		return preview
+		return tea.Batch(preview, m.prefetchAfter(fresh, token, pagesToPrefetch))
 	}
 	if !m.online {
 		if m.demo {
@@ -154,24 +168,62 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 			return tea.Batch(preview, restoreAccount(m.email))
 		}
 	}
+	if joiningPrefetch {
+		m.syncing = true
+		m.setStatus(fmt.Sprintf("Loading page %d…", m.pageIndex+1), false)
+		return preview
+	}
 	m.syncing = true
 	m.setStatus(fmt.Sprintf("Refreshing page %d…", m.pageIndex+1), false)
-	s, f, q, a := m.service, m.folderPath(), m.effectiveQuery(), m.anchor()
-	fetch := func() tea.Msg {
-		p, e := s.ListPage(f, q, a.before, a.validity, pageSize*pagesPerLoad)
-		return loaded{page: p, err: e, token: token}
-	}
-	return tea.Batch(preview, fetch)
+	f, q, a := m.folderPath(), m.effectiveQuery(), m.anchor()
+	request := pageRequest{token: token, folder: f, query: q, key: m.pendingKey, anchor: a}
+	return tea.Batch(preview, fetchPage(m.service, request, false))
 }
 func (m *Model) acceptPage(v loaded) tea.Cmd {
 	if v.token != 0 && v.token != m.loadToken {
 		return nil
 	}
+	if v.prefetch && v.request.key != "" && v.request.key != m.pendingKey {
+		return m.acceptPrefetch(v)
+	}
+	return m.acceptVisiblePage(v)
+}
+func (m *Model) acceptPrefetch(v loaded) tea.Cmd {
+	request := v.request
+	if request.token != m.loadToken || request.folder != m.folderPath() || request.query != m.effectiveQuery() {
+		return nil
+	}
+	if v.err != nil {
+		if errors.Is(v.err, mailbox.ErrMailboxChanged) {
+			m.preloaded = nil
+			m.resetPages()
+			return m.load()
+		}
+		return m.retryPage(request, true)
+	}
+	page := firstPage(v.page)
+	if m.preloaded == nil {
+		m.preloaded = make(map[string]mailbox.Page)
+	}
+	m.preloaded[request.key] = page
+	if m.prefetchingKey == request.key {
+		m.prefetchingKey = ""
+	}
+	return m.prefetchAfter(page, request.token, request.remaining-1)
+}
+func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
+	if v.prefetch && m.prefetchingKey == v.request.key {
+		m.prefetchingKey = ""
+	}
 	m.syncing = false
 	if v.err != nil {
 		if errors.Is(v.err, mailbox.ErrMailboxChanged) && m.pageIndex > 0 {
+			m.preloaded = nil
 			m.resetPages()
 			return m.load()
+		}
+		if v.token != 0 && v.request.key != "" {
+			return m.retryPage(v.request, v.prefetch)
 		}
 		m.setStatus("Refresh failed · "+v.err.Error()+" · R retry", true)
 		return nil
@@ -181,14 +233,16 @@ func (m *Model) acceptPage(v loaded) tea.Cmd {
 			m.restoreUID = item.UID
 		}
 	}
-	pages := mailbox.SplitPages(v.page)
-	m.preloaded = make(map[string]mailbox.Page, len(pages))
-	a := m.anchor()
-	for _, p := range pages {
-		m.preloaded[pageKey(m.folderPath(), m.effectiveQuery(), a)] = p
-		a = pageAnchor{p.NextBefore, p.Validity}
+	page := firstPage(v.page)
+	if m.preloaded == nil {
+		m.preloaded = make(map[string]mailbox.Page)
 	}
-	m.applyPage(pages[0])
+	key := m.pendingKey
+	if v.request.key != "" {
+		key = v.request.key
+	}
+	m.preloaded[key] = page
+	m.applyPage(page)
 	m.hasSnapshot = true
 	if m.pendingKey != "" {
 		m.displayedKey = m.pendingKey
@@ -218,16 +272,94 @@ func (m *Model) acceptPage(v loaded) tea.Cmd {
 			m.setStatus("Connected · local cache could not be saved: "+err.Error(), true)
 		}
 	}
+	var content tea.Cmd
 	if item, ok := m.selected(); ok && m.letter != nil && m.letter.UID == item.UID && m.letter.Validity == item.Validity {
 		m.letter.Message = item
 		if !m.letter.HTMLKnown && !m.thread.open && !m.attachments.open {
 			m.previewToken++
 			s, folder, token := m.service, m.folderPath(), m.previewToken
-			return func() tea.Msg { l, e := s.Read(folder, item); return readResult{token: token, letter: l, err: e} }
+			content = func() tea.Msg { l, e := s.Read(folder, item); return readResult{token: token, letter: l, err: e} }
 		}
+	} else {
+		content = m.preview()
+	}
+	var prefetch tea.Cmd
+	if v.token != 0 {
+		prefetch = m.prefetchAfter(page, v.token, pagesToPrefetch)
+	}
+	return tea.Batch(content, prefetch)
+}
+
+func firstPage(page mailbox.Page) mailbox.Page {
+	return mailbox.SplitPages(page)[0]
+}
+
+// prefetchAfter walks already-warm pages first, then fetches the first missing
+// page. A successful result calls this again, so only one speculative Gmail
+// request runs at a time and the next two pages fill progressively.
+func (m *Model) prefetchAfter(page mailbox.Page, token, remaining int) tea.Cmd {
+	if !m.online || token != m.loadToken || remaining <= 0 {
 		return nil
 	}
-	return m.preview()
+	folder, query := m.folderPath(), m.effectiveQuery()
+	anchor := pageAnchor{before: page.NextBefore, validity: page.Validity}
+	for remaining > 0 && anchor.before != 0 {
+		key := pageKey(folder, query, anchor)
+		if cached, ok := m.preloaded[key]; ok && (anchor.validity == 0 || cached.Validity == anchor.validity) {
+			page = cached
+			anchor = pageAnchor{before: page.NextBefore, validity: page.Validity}
+			remaining--
+			continue
+		}
+		request := pageRequest{token: token, folder: folder, query: query, key: key, anchor: anchor, remaining: remaining}
+		m.prefetchingKey = key
+		return fetchPage(m.service, request, true)
+	}
+	m.prefetchingKey = ""
+	return nil
+}
+
+func fetchPage(service mailbox.Service, request pageRequest, prefetch bool) tea.Cmd {
+	return func() tea.Msg {
+		page, err := service.ListPage(request.folder, request.query, request.anchor.before, request.anchor.validity, pageSize)
+		return loaded{token: request.token, page: page, err: err, prefetch: prefetch, request: request}
+	}
+}
+
+func (m *Model) retryPage(request pageRequest, prefetch bool) tea.Cmd {
+	delay := pageRetryDelay(request.retryCount)
+	request.retryCount++
+	if !prefetch || request.key == m.pendingKey {
+		m.syncing = true
+		m.setStatus(fmt.Sprintf("Page load failed · retrying in %s…", delay), true)
+	}
+	return tea.Tick(delay, func(time.Time) tea.Msg { return pageRetry{prefetch: prefetch, request: request} })
+}
+
+func (m *Model) resumePage(v pageRetry) tea.Cmd {
+	request := v.request
+	if !m.online || request.token != m.loadToken || request.folder != m.folderPath() || request.query != m.effectiveQuery() {
+		return nil
+	}
+	if v.prefetch {
+		if request.key != m.prefetchingKey && request.key != m.pendingKey {
+			return nil
+		}
+	} else if request.key != m.pendingKey {
+		return nil
+	}
+	return fetchPage(m.service, request, v.prefetch)
+}
+
+func pageRetryDelay(retryCount int) time.Duration {
+	delay := pageRetryBaseDelay
+	for i := 0; i < retryCount && delay < pageRetryMaxDelay; i++ {
+		delay *= 2
+	}
+	if delay > pageRetryMaxDelay {
+		return pageRetryMaxDelay
+	}
+	return delay
 }
 func (m *Model) turnPage(delta int) tea.Cmd {
 	m.mailRange = mailRange{}
