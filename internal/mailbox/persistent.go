@@ -27,13 +27,21 @@ func (p *Persistent) List(folder, query string, limit int) (Page, error) {
 }
 func (p *Persistent) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
 	result, e := p.Service.ListPage(folder, query, before, validity, limit)
-	if e == nil {
+	p.savePageResult(folder, query, before, result, e)
+	return result, e
+}
+func (p *Persistent) ListPageBackground(folder, query string, before, validity uint32, limit int) (Page, error) {
+	result, e := ListPageBackground(p.Service, folder, query, before, validity, limit)
+	p.savePageResult(folder, query, before, result, e)
+	return result, e
+}
+func (p *Persistent) savePageResult(folder, query string, before uint32, result Page, err error) {
+	if err == nil {
 		for _, page := range SplitPages(result) {
 			p.Store.SavePage(folder, query, before, page)
 			before = page.NextBefore
 		}
 	}
-	return result, e
 }
 func (p *Persistent) Read(folder string, m Message) (Letter, error) {
 	cached, cacheErr := p.Store.Letter(folder, m)

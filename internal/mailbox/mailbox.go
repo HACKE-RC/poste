@@ -44,3 +44,16 @@ type Service interface {
 	Move(folder string, msg Message, destination string) error
 	Send(Draft) error
 }
+
+// BackgroundPager lets speculative list work use resources that cannot delay
+// interactive reads. Wrappers should forward this optional capability.
+type BackgroundPager interface {
+	ListPageBackground(folder, query string, before, validity uint32, limit int) (Page, error)
+}
+
+func ListPageBackground(service Service, folder, query string, before, validity uint32, limit int) (Page, error) {
+	if pager, ok := service.(BackgroundPager); ok {
+		return pager.ListPageBackground(folder, query, before, validity, limit)
+	}
+	return service.ListPage(folder, query, before, validity, limit)
+}

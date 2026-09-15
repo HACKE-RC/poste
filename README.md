@@ -191,6 +191,8 @@ Version 0.8.8 adds find-in-message search to the focused reader with live themed
 
 Version 0.8.9 fetches the visible 20-message page first, then progressively warms the next two pages with one speculative request at a time. Fast page turns join an in-flight prefetch, and transient failures retry automatically with exponential backoff capped at eight seconds. Stale retries stop before reaching Gmail when the account, mailbox, search, cursor, or request generation changes.
 
+Version 0.8.10 gives cached-page refreshes and speculative page warming their own reusable read-only IMAP session. Opening an uncached message no longer queues behind Gmail page searches or metadata fetches; cached messages still open directly from the account-scoped local store.
+
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 
 Version 0.7.5 makes the search row above the list the active input for both `/` and mouse clicks. Queries and the blinking cursor stay in that field; the footer only shows search shortcuts. Enter applies the query and Esc cancels edits.

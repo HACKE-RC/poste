@@ -22,6 +22,7 @@ type pageRequest struct {
 	folder, query, key    string
 	anchor                pageAnchor
 	remaining, retryCount int
+	background            bool
 }
 
 func (m *Model) resetPages() {
@@ -176,7 +177,7 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 	m.syncing = true
 	m.setStatus(fmt.Sprintf("Refreshing page %d…", m.pageIndex+1), false)
 	f, q, a := m.folderPath(), m.effectiveQuery(), m.anchor()
-	request := pageRequest{token: token, folder: f, query: q, key: m.pendingKey, anchor: a}
+	request := pageRequest{token: token, folder: f, query: q, key: m.pendingKey, anchor: a, background: len(m.messages) > 0}
 	return tea.Batch(preview, fetchPage(m.service, request, false))
 }
 func (m *Model) acceptPage(v loaded) tea.Cmd {
@@ -321,7 +322,13 @@ func (m *Model) prefetchAfter(page mailbox.Page, token, remaining int) tea.Cmd {
 
 func fetchPage(service mailbox.Service, request pageRequest, prefetch bool) tea.Cmd {
 	return func() tea.Msg {
-		page, err := service.ListPage(request.folder, request.query, request.anchor.before, request.anchor.validity, pageSize)
+		var page mailbox.Page
+		var err error
+		if prefetch || request.background {
+			page, err = mailbox.ListPageBackground(service, request.folder, request.query, request.anchor.before, request.anchor.validity, pageSize)
+		} else {
+			page, err = service.ListPage(request.folder, request.query, request.anchor.before, request.anchor.validity, pageSize)
+		}
 		return loaded{token: request.token, page: page, err: err, prefetch: prefetch, request: request}
 	}
 }

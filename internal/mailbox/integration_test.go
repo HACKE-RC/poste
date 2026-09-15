@@ -86,6 +86,21 @@ func TestIMAPOverTLS(t *testing.T) {
 	if dials != 1 {
 		t.Fatalf("IMAP session was recreated %d times", dials)
 	}
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	store, err := OpenStore(g.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapped := NewCache(WithStore(g, store))
+	if _, err = ListPageBackground(wrapped, "INBOX", "", 0, 0, 20); err != nil {
+		t.Fatal(err)
+	}
+	if dials != 2 || g.backgroundClient == nil || g.backgroundClient == g.client {
+		t.Fatal("background paging did not get an independent IMAP session")
+	}
+	if _, err = g.Read("INBOX", page.Messages[0]); err != nil || dials != 2 {
+		t.Fatal("interactive read did not retain its original IMAP session")
+	}
 	stale := item
 	stale.Validity++
 	if err = g.Flag("INBOX", stale, `\Seen`, true); err == nil {

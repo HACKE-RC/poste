@@ -23,19 +23,19 @@ var ErrMailboxChanged = errors.New("mailbox changed; return to the first page")
 var ErrAuthentication = errors.New("Gmail sign-in needs attention")
 
 type Gmail struct {
-	Email, Password string
-	dialTLS         func(string) (net.Conn, error)
-	mu              sync.Mutex
-	client          *client.Client
+	Email, Password          string
+	dialTLS                  func(string) (net.Conn, error)
+	mu, backgroundMu         sync.Mutex
+	client, backgroundClient *client.Client
 }
 
-func (g *Gmail) connectLocked() (*client.Client, error) {
-	if g.client != nil && g.client.State() != imap.LogoutState {
-		return g.client, nil
+func (g *Gmail) connectLocked(slot **client.Client) (*client.Client, error) {
+	if *slot != nil && (*slot).State() != imap.LogoutState {
+		return *slot, nil
 	}
-	if g.client != nil {
-		_ = g.client.Terminate()
-		g.client = nil
+	if *slot != nil {
+		_ = (*slot).Terminate()
+		*slot = nil
 	}
 	conn, err := g.dial("imap.gmail.com:993", "imap.gmail.com")
 	if err != nil {
@@ -53,7 +53,7 @@ func (g *Gmail) connectLocked() (*client.Client, error) {
 		c.Terminate()
 		return nil, loginFailure(err)
 	}
-	g.client = c
+	*slot = c
 	return c, nil
 }
 
@@ -63,16 +63,26 @@ func (g *Gmail) connectLocked() (*client.Client, error) {
 // constraint. Any failed command drops the session so the next action gets a
 // clean connection.
 func (g *Gmail) withClient(run func(*client.Client) error) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	c, err := g.connectLocked()
+	return g.withSession(&g.mu, &g.client, run)
+}
+
+// Speculative page warming has its own read-only connection. A slow Gmail
+// SEARCH/FETCH can then never sit ahead of an interactive message read.
+func (g *Gmail) withBackgroundClient(run func(*client.Client) error) error {
+	return g.withSession(&g.backgroundMu, &g.backgroundClient, run)
+}
+
+func (g *Gmail) withSession(mu *sync.Mutex, slot **client.Client, run func(*client.Client) error) error {
+	mu.Lock()
+	defer mu.Unlock()
+	c, err := g.connectLocked(slot)
 	if err != nil {
 		return err
 	}
 	if err = run(c); err != nil {
 		_ = c.Terminate()
-		if g.client == c {
-			g.client = nil
+		if *slot == c {
+			*slot = nil
 		}
 	}
 	return err
@@ -134,11 +144,19 @@ func (g *Gmail) List(folder, query string, limit int) (Page, error) {
 	return g.ListPage(folder, query, 0, 0, limit)
 }
 func (g *Gmail) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
+	return g.listPage(g.withClient, folder, query, before, validity, limit)
+}
+
+func (g *Gmail) ListPageBackground(folder, query string, before, validity uint32, limit int) (Page, error) {
+	return g.listPage(g.withBackgroundClient, folder, query, before, validity, limit)
+}
+
+func (g *Gmail) listPage(run func(func(*client.Client) error) error, folder, query string, before, validity uint32, limit int) (Page, error) {
 	if limit < 1 {
 		return Page{}, fmt.Errorf("page size must be positive")
 	}
 	var page Page
-	err := g.withClient(func(c *client.Client) error {
+	err := run(func(c *client.Client) error {
 		box, err := selectMailbox(c, folder, true)
 		if err != nil {
 			return err

@@ -91,6 +91,17 @@ func TestVisiblePageRequestsOnlyTwentyMessages(t *testing.T) {
 	}
 }
 
+func TestVisibleCacheRefreshDoesNotUseInteractivePager(t *testing.T) {
+	m := fixture(t)
+	m.displayedKey = m.pageKey()
+	probe := &pageProbe{Service: m.service}
+	m.service = probe
+	result := requireLoaded(t, m.load())
+	if result.prefetch || !result.request.background || probe.backgroundCalls != 1 {
+		t.Fatal("visible cached refresh occupied the interactive pager")
+	}
+}
+
 func TestNextTwoPagesPrefetchProgressively(t *testing.T) {
 	m := fixture(t)
 	pages := map[uint32]mailbox.Page{
@@ -121,6 +132,9 @@ func TestNextTwoPagesPrefetchProgressively(t *testing.T) {
 		t.Fatal("prefetch replaced the visible page")
 	}
 	_ = m.acceptPage(third)
+	if probe.backgroundCalls != 2 {
+		t.Fatal("speculative pages did not use the background pager")
+	}
 	if _, ok := m.preloaded[pageKey(m.folderPath(), m.effectiveQuery(), pageAnchor{81, 7})]; !ok {
 		t.Fatal("second page was not warmed")
 	}
@@ -133,6 +147,9 @@ func TestNextTwoPagesPrefetchProgressively(t *testing.T) {
 	}
 	if probe.calls != 4 || !fourth.prefetch || fourth.request.anchor.before != 41 {
 		t.Fatal("moving forward did not keep two pages warm from the new current page")
+	}
+	if probe.backgroundCalls != 3 {
+		t.Fatal("new speculative page used the interactive pager")
 	}
 }
 
@@ -245,8 +262,14 @@ type pageProbe struct {
 	before, validity uint32
 	limit            int
 	calls            int
+	backgroundCalls  int
 	pages            map[uint32]mailbox.Page
 	failures         map[uint32]int
+}
+
+func (p *pageProbe) ListPageBackground(folder, query string, before, validity uint32, limit int) (mailbox.Page, error) {
+	p.backgroundCalls++
+	return p.ListPage(folder, query, before, validity, limit)
 }
 
 func (p *pageProbe) ListPage(folder, query string, before, validity uint32, limit int) (mailbox.Page, error) {

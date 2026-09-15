@@ -34,6 +34,9 @@ type Cached struct {
 func NewCache(s Service) *Cached {
 	return &Cached{Service: s, entries: make(map[messageKey]*list.Element), lru: list.New(), pending: make(map[messageKey]*pendingRead)}
 }
+func (c *Cached) ListPageBackground(folder, query string, before, validity uint32, limit int) (Page, error) {
+	return ListPageBackground(c.Service, folder, query, before, validity, limit)
+}
 func (c *Cached) Read(folder string, msg Message) (Letter, error) {
 	key := messageKey{folder, msg.Validity, msg.UID}
 	c.mu.Lock()
