@@ -238,7 +238,11 @@ func (m Model) reader(w, h int) string {
 	vp.Width = w - 6
 	vp.Height = m.readerBodyHeight()
 	divider := readerDivider(w - 6)
-	content := heading + "\n" + divider + "\n\n" + sender + "\n" + meta + "\n" + recipient + "\n" + divider + "\n\n" + themeStyles().normal.Render(vp.View())
+	bodyLead := "\n"
+	if find := m.readerFindView(w - 6); find != "" {
+		bodyLead = find + "\n"
+	}
+	content := heading + "\n" + divider + "\n\n" + sender + "\n" + meta + "\n" + recipient + "\n" + divider + "\n" + bodyLead + themeStyles().normal.Render(vp.View())
 	return panel(lipgloss.NewStyle().Padding(0, 3).Render(content), w, h)
 }
 func (m Model) setupView() string {

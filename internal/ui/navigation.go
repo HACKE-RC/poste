@@ -12,6 +12,7 @@ const messageRowHeight = 3
 
 func (m *Model) startSearch() tea.Cmd {
 	var resize tea.Cmd
+	m.clearReaderFind()
 	if m.readerFullscreen {
 		resize = m.toggleReaderFullscreen()
 	}
@@ -122,6 +123,9 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		left = 22
 	}
 	reader := m.readerLeft()
+	if (m.readerFind.editing || m.readerFind.query != "") && v.X >= reader && v.Y == m.readerBodyTop()-1 && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
+		return m.startReaderFind()
+	}
 	if !m.readerFullscreen && v.X >= left && v.X < reader-1 && v.Y == mailTopPadding && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
 		if len(m.batchSelection) > 0 {
 			return m.selectionAction("actions")

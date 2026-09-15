@@ -29,7 +29,7 @@ func (m Model) footerView() string {
 	}
 	if m.focus == 2 {
 		groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {"[/]", "message"}}}
-		groups[2] = hintGroup{"TEXT", []keyHint{{"drag", "copy"}, {"click", "link"}, {"y", "copy mail"}}}
+		groups[2] = hintGroup{"TEXT", []keyHint{{"/", "find"}, {"drag", "copy"}, {"click", "link"}}}
 	}
 	if m.thread.open {
 		mode = "THREAD"
@@ -100,6 +100,13 @@ func (m Model) footerView() string {
 	}
 	if m.searching {
 		groups = []hintGroup{{"SEARCH", []keyHint{{"Enter", "search"}, {"Esc", "cancel"}}}}
+	}
+	if m.readerFind.editing {
+		mode, status = "FIND", m.readerFindNotice()
+		groups = []hintGroup{{"FIND", []keyHint{{"Enter", "done"}, {"Esc", "clear"}}}}
+	} else if m.readerFind.query != "" {
+		mode, status = "FIND", m.readerFindNotice()
+		groups = []hintGroup{{"FIND", []keyHint{{"n/N", "matches"}, {"/", "edit"}, {"Esc", "clear"}}}}
 	}
 	if m.confirm == "trash" {
 		mode, status, color = "TRASH", "Move this message to Trash?", lipgloss.Color(p.theme.Colors[8])

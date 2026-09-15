@@ -60,8 +60,8 @@ func TestFullscreenMouseUsesExpandedReaderCoordinates(t *testing.T) {
 		t.Fatal("invisible account switcher intercepted body click")
 	}
 	m, _ = key(m, "/")
-	if m.readerFullscreen || !m.searching {
-		t.Fatal("search did not reveal top search field")
+	if !m.readerFullscreen || !m.readerFind.editing || m.searching {
+		t.Fatal("slash did not search inside the fullscreen email")
 	}
 }
 

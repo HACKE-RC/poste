@@ -33,6 +33,8 @@ IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, a
 
 Press **,** for settings. Changes save automatically:
 
+Choice rows show `‹ value ›`; use Left/Right or Enter to cycle them. Number rows show `edit`; press Enter, type the exact value, and press Enter again. Invalid values stay in the editor with the accepted range visible.
+
 - **Accounts:** identities, credentials, signatures, and default sender.
 - **Appearance:** theme preview, list width, and compact rows.
 - **Reading:** mark read on preview (off by default), quoted history, and original HTML preference.
@@ -57,7 +59,8 @@ New messages use the default sender if configured; replies and forwards stay wit
 | Enter | Focus reader and mark message read |
 | Shift+F | Toggle fullscreen email reader; Esc returns to split view |
 | n / click “Move to next page” | Continue after the last email on the current page |
-| / | Gmail search in the current mailbox (`from:`, `subject:`, `is:unread`, etc.) |
+| / | Search the focused pane: Gmail search from the message list, or find text inside the open email from the reader |
+| n / N | Next / previous match while finding inside an email |
 | U | Toggle unread-only filter |
 | S / B | Save current search / open saved searches |
 | Esc | Clear search / return to message list |
@@ -183,6 +186,8 @@ Version 0.8.4 applies read/unread and star/unstar changes to the visible list an
 Version 0.8.5 opens cached email bodies immediately and reuses one authenticated IMAP session per account for live reads, paging, conversations, labels, mutations, and undo. It also avoids reselecting an unchanged mailbox and reduces the short navigation debounce for uncached mail.
 
 Version 0.8.7 makes archive, trash, and move optimistic: messages leave the visible list before Gmail replies and return only if the server rejects the change. Mail flag, move, and label mutations no longer freeze navigation while syncing. The move picker hides Gmail views such as Starred because they are flags or virtual mailboxes, not destinations.
+
+Version 0.8.8 adds find-in-message search to the focused reader with live themed highlights and `n`/`N` navigation, including fullscreen and conversations. Settings now use typed, validated numeric fields and visibly bracket cycle choices with Left/Right controls.
 
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 

@@ -192,7 +192,9 @@ func TestRefreshPreferenceInvalidatesPreviousTimer(t *testing.T) {
 	m := fixture(t)
 	m.prefs.RefreshSeconds = 600
 	old := m.refreshEpoch
-	m.changeSetting("refresh") // cycle to manual
+	m.changeSetting("refresh")
+	m.menu.filter.SetValue("0")
+	m.saveNumberSetting()
 	if m.prefs.RefreshSeconds != 0 {
 		t.Fatal("manual refresh not selected")
 	}

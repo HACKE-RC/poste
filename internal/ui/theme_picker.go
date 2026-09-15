@@ -24,6 +24,7 @@ func (m *Model) refreshTheme() {
 	m.html.styledSource = ""
 	m.updateBody()
 	m.search.TextStyle, m.search.PromptStyle, m.search.PlaceholderStyle = s.normal, s.accent, s.quiet
+	m.readerFind.input.TextStyle, m.readerFind.input.PromptStyle, m.readerFind.input.PlaceholderStyle = s.normal, s.accent, s.quiet
 	for i := range m.inputs {
 		m.inputs[i].TextStyle, m.inputs[i].PromptStyle, m.inputs[i].PlaceholderStyle = s.normal, s.accent, s.quiet
 	}

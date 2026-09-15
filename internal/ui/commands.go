@@ -33,6 +33,7 @@ func (m Model) commandItems() []menuItem {
 		{"u", "MAIL", "Mark mail read", "Marks a selection read; toggles the current message", "u"},
 		{"enter", "READ", "Open message", "Focus reader and mark read", "Enter"},
 		{"F", "READ", "Toggle fullscreen reader", "Expand the email; F or Esc returns to the split view", "Shift+F"},
+		{"/", "READ", "Find in open email", "Search the selected message; n and N move through matches", "/"},
 		{"t", "READ", "Open conversation", "Full Gmail conversation with reply relationships", "t"},
 		{"P", "READ", "Go to parent reply", "Open the email that this reply answers", "P"},
 		{"v", "READ", "Toggle quoted history", "Expand or fold older quoted text", "v"},

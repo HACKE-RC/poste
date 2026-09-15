@@ -23,6 +23,8 @@ func (m *Model) openMenu(kind string) {
 	input.Prompt = "/ "
 	input.Placeholder = "Filter…"
 	input.CharLimit = 200
+	styles := themeStyles()
+	input.TextStyle, input.PromptStyle, input.PlaceholderStyle = styles.normal, styles.accent, styles.quiet
 	m.menu = overlay{kind: kind, filter: input}
 	m.help = false
 	m.imageProtocol = ClearImages()
@@ -116,6 +118,11 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 	if strings.HasPrefix(m.menu.kind, "edit-") {
 		if key == "esc" {
 			parent := "accounts"
+			if m.menu.kind == "edit-number" {
+				if spec, ok := m.numberSetting(m.menu.target); ok {
+					parent = spec.parent
+				}
+			}
 			if m.menu.kind == "edit-search" {
 				parent = "searches"
 			}
@@ -126,6 +133,9 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		if key == "enter" {
+			if m.menu.kind == "edit-number" {
+				return m.saveNumberSetting()
+			}
 			if m.menu.kind == "edit-search" {
 				return m.saveSearch()
 			}
@@ -181,6 +191,17 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 		return nil
 	case "G", "end":
 		m.menu.cursor = max(0, len(m.menuItems())-1)
+		return nil
+	case "left", "right":
+		if m.menu.kind == "appearance" || m.menu.kind == "reading" || m.menu.kind == "sync" || m.menu.kind == "composing" {
+			items := m.menuItems()
+			if len(items) > 0 {
+				item := items[min(m.menu.cursor, len(items)-1)]
+				if isCycleSetting(item.id) {
+					return m.changeSetting(item.id)
+				}
+			}
+		}
 		return nil
 	case "enter":
 		return m.chooseMenu()

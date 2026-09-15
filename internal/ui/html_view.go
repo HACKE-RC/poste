@@ -73,6 +73,7 @@ func (m *Model) toggleHTML() tea.Cmd {
 		m.setStatus("Original HTML needs a direct Kitty terminal · the styled reader works here", false)
 		return nil
 	}
+	m.clearReaderFind()
 	m.html.original = true
 	m.html.textOffset = m.viewport.YOffset
 	m.focus = 2

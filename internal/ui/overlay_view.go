@@ -58,6 +58,12 @@ func (m Model) menuHints() []string {
 		return []string{"Enter apply · - remove · + create", "r rename · x delete · / filter · Esc back"}
 	case "help":
 		return []string{"↑/↓ browse · / search · Esc close"}
+	case "appearance", "reading", "sync", "composing":
+		items := m.menuItems()
+		if len(items) > 0 && isCycleSetting(items[min(m.menu.cursor, len(items)-1)].id) {
+			return []string{"←/→ or Enter cycles · ↑/↓ choose · Esc back"}
+		}
+		return []string{"Enter edits or opens · ↑/↓ choose · Esc back"}
 	}
 	if strings.HasPrefix(m.menu.kind, "edit-") {
 		return []string{"Enter saves · Esc cancels"}
@@ -71,12 +77,20 @@ func (m Model) menuView() string {
 	p := themeStyles()
 	_, _, w, h := m.menuGeometry()
 	title := map[string]string{"accounts": "Accounts", "settings": "Settings", "appearance": "Appearance", "reading": "Reading", "sync": "Sync & storage", "composing": "Composing", "help": "Keyboard guide", "commands": "Commands", "remove": "Remove account", "delete-draft": "Delete draft", "edit-search": "Save search", "searches": "Saved searches", "edit-label": "Label name", "delete-label": "Delete label", "drafts": "Drafts", "outbox": "Outbox", "files": "Attach a file", "composefiles": "Attachments · Enter removes", "recipients": "Recipients", "history": "Recent actions", "move": "Move to mailbox", "labels": "Labels", "edit-name": "Account name", "edit-signature": "Signature"}[m.menu.kind]
+	if m.menu.kind == "edit-number" {
+		if spec, ok := m.numberSetting(m.menu.target); ok {
+			title = spec.title
+		}
+	}
 	items := m.menuItems()
 	if m.menu.kind == "selection" {
 		title = fmt.Sprintf("%d selected · Actions", len(m.batchSelection))
 	}
 	cursor := min(m.menu.cursor, max(0, len(items)-1))
 	count := fmt.Sprintf("%d / %d", min(cursor+1, len(items)), len(items))
+	if strings.HasPrefix(m.menu.kind, "edit-") {
+		count = ""
+	}
 	header := p.accent.Bold(true).Render(clip(title, w-12))
 	header += strings.Repeat(" ", max(1, w-lipgloss.Width(header)-len(count))) + p.quiet.Render(count)
 	input := m.menu.filter

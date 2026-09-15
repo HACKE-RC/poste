@@ -2,10 +2,12 @@ package ui
 
 import (
 	"fmt"
-	tea "github.com/charmbracelet/bubbletea"
-	"poste/internal/account"
+	"strconv"
 	"strings"
 	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
 )
 
 func onOff(v bool) string {
@@ -16,42 +18,135 @@ func onOff(v bool) string {
 }
 func (m Model) settingItems() []menuItem {
 	p := m.prefs
-	item := func(id, title, value string) menuItem {
-		key := value
-		if len(key) > 18 {
-			key = "Enter"
-		}
-		return menuItem{id, "", title, value, key}
+	option := func(id, title, value string) menuItem {
+		return menuItem{id, "", title, "Use Left/Right or Enter to change this option.", "‹ " + value + " ›"}
+	}
+	number := func(id, title, value, limits string) menuItem {
+		return menuItem{id, "", title, "Enter a number · " + limits, value + "  edit"}
+	}
+	action := func(id, title, detail, key string) menuItem {
+		return menuItem{id, "", title, detail, key}
 	}
 	switch m.menu.kind {
 	case "appearance":
-		return []menuItem{item("theme", "Theme", themeStyles().theme.Name), item("width", "Message list width", fmt.Sprintf("%d%% (0 = automatic)", p.ListWidth)), item("density", "Compact message rows", onOff(p.Compact))}
+		width := "automatic"
+		if p.ListWidth != 0 {
+			width = fmt.Sprintf("%d%%", p.ListWidth)
+		}
+		return []menuItem{action("theme", "Theme", "Open the theme picker.", themeStyles().theme.Name+"  choose"), number("width", "Message list width", width, "0 = automatic, or 25–50 percent"), option("density", "Compact message rows", onOff(p.Compact))}
 	case "reading":
-		return []menuItem{item("mark", "Mark read when previewed", onOff(p.MarkRead)), item("quotes", "Expand quoted history", onOff(p.ExpandQuotes)), item("html", "Prefer original HTML in Kitty", onOff(p.OriginalHTML))}
+		return []menuItem{option("mark", "Mark read when previewed", onOff(p.MarkRead)), option("quotes", "Expand quoted history", onOff(p.ExpandQuotes)), option("html", "Prefer original HTML in Kitty", onOff(p.OriginalHTML))}
 	case "sync":
-		return []menuItem{item("refresh", "Background refresh", fmt.Sprintf("%ds (0 = manual)", p.RefreshSeconds)), item("startup", "Startup account", p.Startup), item("cache", "Cache budget per account", fmt.Sprintf("%d MiB", p.CacheMB)), item("clear", "Clear this account's disk cache", "Keeps credentials, drafts and current view")}
+		refresh := fmt.Sprintf("%d sec", p.RefreshSeconds)
+		if p.RefreshSeconds == 0 {
+			refresh = "manual"
+		}
+		startup := "Last used"
+		if p.Startup == "default" {
+			startup = "Default sender"
+		}
+		return []menuItem{number("refresh", "Background refresh", refresh, "0 = manual, up to 3600 seconds"), option("startup", "Startup account", startup), number("cache", "Cache budget per account", fmt.Sprintf("%d MiB", p.CacheMB), "32–1024 MiB"), action("clear", "Clear this account's disk cache", "Keeps credentials, drafts and current view", "Clear…")}
 	case "composing":
-		return []menuItem{item("delay", "Undo-send delay", fmt.Sprintf("%d seconds", p.SendDelay)), item("identities", "Sending accounts & signatures", "Account selection and individual signatures")}
+		return []menuItem{number("delay", "Undo-send delay", fmt.Sprintf("%d sec", p.SendDelay), "0–30 seconds"), action("identities", "Sending accounts & signatures", "Account selection and individual signatures", "Open ›")}
 	}
 	return nil
 }
-func cycleInt(current int, values ...int) int {
-	for i, v := range values {
-		if v == current {
-			return values[(i+1)%len(values)]
-		}
+
+type numberSetting struct {
+	parent, title, unit string
+	value, min, max     int
+	allowZero           bool
+}
+
+func (m Model) numberSetting(id string) (numberSetting, bool) {
+	switch id {
+	case "width":
+		return numberSetting{"appearance", "Message list width", "%", m.prefs.ListWidth, 25, 50, true}, true
+	case "refresh":
+		return numberSetting{"sync", "Background refresh", "seconds", m.prefs.RefreshSeconds, 0, 3600, true}, true
+	case "cache":
+		return numberSetting{"sync", "Cache budget per account", "MiB", m.prefs.CacheMB, 32, 1024, false}, true
+	case "delay":
+		return numberSetting{"composing", "Undo-send delay", "seconds", m.prefs.SendDelay, 0, 30, true}, true
 	}
-	return values[0]
+	return numberSetting{}, false
+}
+
+func isCycleSetting(id string) bool {
+	switch id {
+	case "density", "mark", "quotes", "html", "startup":
+		return true
+	}
+	return false
+}
+
+func (m *Model) openNumberSetting(id string) {
+	spec, ok := m.numberSetting(id)
+	if !ok {
+		return
+	}
+	m.openMenu("edit-number")
+	m.menu.target = id
+	m.menu.filter.Prompt = ""
+	m.menu.filter.Placeholder = fmt.Sprintf("Current: %d %s", spec.value, spec.unit)
+	m.menu.filter.CharLimit = 4
+	m.menu.filter.SetValue("")
+	m.menu.filter.Focus()
+}
+
+func (m *Model) saveNumberSetting() tea.Cmd {
+	spec, ok := m.numberSetting(m.menu.target)
+	if !ok {
+		return nil
+	}
+	raw := strings.TrimSpace(m.menu.filter.Value())
+	value, err := strconv.Atoi(raw)
+	if raw == "" {
+		value, err = spec.value, nil
+	}
+	valid := err == nil && value >= spec.min && value <= spec.max
+	if spec.allowZero && value == 0 && err == nil {
+		valid = true
+	}
+	if !valid {
+		rangeText := fmt.Sprintf("%d–%d %s", spec.min, spec.max, spec.unit)
+		if spec.allowZero && spec.min > 0 {
+			rangeText = "0 or " + rangeText
+		}
+		m.setStatus("Enter "+rangeText, true)
+		return nil
+	}
+	before := m.prefs
+	switch m.menu.target {
+	case "width":
+		m.prefs.ListWidth = value
+	case "refresh":
+		m.prefs.RefreshSeconds = value
+	case "cache":
+		m.prefs.CacheMB = value
+	case "delay":
+		m.prefs.SendDelay = value
+	}
+	id, parent := m.menu.target, spec.parent
+	cmd := m.persistSettings(before, id)
+	if m.failure {
+		return cmd
+	}
+	m.openMenu(parent)
+	m.setStatus("Saved", false)
+	return cmd
 }
 func (m *Model) changeSetting(id string) tea.Cmd {
+	if _, ok := m.numberSetting(id); ok {
+		m.openNumberSetting(id)
+		return nil
+	}
 	before := m.prefs
 	switch id {
 	case "theme":
 		m.menu = overlay{}
 		m.openThemes()
 		return nil
-	case "width":
-		m.prefs.ListWidth = cycleInt(m.prefs.ListWidth, 0, 25, 30, 35, 40, 45, 50)
 	case "density":
 		m.prefs.Compact = !m.prefs.Compact
 	case "mark":
@@ -60,18 +155,12 @@ func (m *Model) changeSetting(id string) tea.Cmd {
 		m.prefs.ExpandQuotes = !m.prefs.ExpandQuotes
 	case "html":
 		m.prefs.OriginalHTML = !m.prefs.OriginalHTML
-	case "refresh":
-		m.prefs.RefreshSeconds = cycleInt(m.prefs.RefreshSeconds, 0, 60, 120, 300, 600)
 	case "startup":
 		if m.prefs.Startup == "last" {
 			m.prefs.Startup = "default"
 		} else {
 			m.prefs.Startup = "last"
 		}
-	case "cache":
-		m.prefs.CacheMB = cycleInt(m.prefs.CacheMB, 32, 64, 128, 256, 512, 1024)
-	case "delay":
-		m.prefs.SendDelay = cycleInt(m.prefs.SendDelay, 0, 5, 10, 20, 30)
 	case "identities":
 		m.openMenu("accounts")
 		return nil
@@ -85,6 +174,10 @@ func (m *Model) changeSetting(id string) tea.Cmd {
 		m.setStatus("Disk cache removed; open mail remains in memory", false)
 		return nil
 	}
+	return m.persistSettings(before, id)
+}
+
+func (m *Model) persistSettings(before account.Preferences, id string) tea.Cmd {
 	m.prefs.Theme = themeStyles().theme.ID
 	if err := account.SavePreferences(m.prefs); err != nil {
 		m.prefs = before

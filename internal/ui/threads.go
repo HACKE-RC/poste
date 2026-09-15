@@ -63,6 +63,7 @@ func (m *Model) openThread() tea.Cmd {
 		m.setStatus("Refresh with R to load conversation details", false)
 		return nil
 	}
+	m.clearReaderFind()
 	m.resetThread()
 	t := &m.thread
 	t.open = true
@@ -189,6 +190,7 @@ func (m *Model) threadMessage(index int) tea.Cmd {
 	if t.reading || (index == t.active && t.letter != nil) {
 		return nil
 	}
+	m.clearReaderFind()
 	m.resetAttachments()
 	m.resetHTML()
 	t.active = index
@@ -216,6 +218,7 @@ func (m *Model) acceptThreadRead(v threadReadResult) tea.Cmd {
 	return m.renderImages()
 }
 func (m *Model) closeThread() tea.Cmd {
+	m.clearReaderFind()
 	m.resetThread()
 	m.updateBody()
 	m.viewport.GotoTop()
@@ -260,7 +263,9 @@ func (m *Model) threadKey(k tea.KeyMsg) tea.Cmd {
 			a := append([]mailbox.Attachment(nil), l.Attachments...)
 			return func() tea.Msg { return saveAttachments(a) }
 		}
-	case "R", "n", "p", "[", "]", "b", "/", "left", "right":
+	case "/":
+		return m.startReaderFind()
+	case "R", "n", "p", "[", "]", "b", "left", "right":
 		clear := m.closeThread()
 		return tea.Batch(clear, m.mailKey(k))
 	case "q", "ctrl+c", "?", "j", "k", "up", "down", "pgup", "pgdown", "ctrl+f", "ctrl+b":

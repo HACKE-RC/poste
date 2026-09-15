@@ -43,6 +43,7 @@ type Model struct {
 	themeChoice                             int
 	themeBefore                             string
 	selection                               readerSelection
+	readerFind                              readerFind
 	html                                    htmlView
 	htmlRenderer                            *htmlmail.Renderer
 	attachments                             attachmentView
@@ -141,6 +142,10 @@ func blankModel(demo bool) Model {
 	search.Placeholder = "Search this mailbox…"
 	search.Prompt = "/ "
 	search.CharLimit = 250
+	readerSearch := textinput.New()
+	readerSearch.Placeholder = "Find in this email…"
+	readerSearch.Prompt = "/ "
+	readerSearch.CharLimit = 250
 	inputs := []textinput.Model{textinput.New(), textinput.New()}
 	inputs[0].Placeholder = "you@gmail.com"
 	inputs[1].Placeholder = "16-letter Google app password"
@@ -160,7 +165,7 @@ func blankModel(demo bool) Model {
 	body.Placeholder = "Write something worth sending."
 	body.CharLimit = 100000
 	body.ShowLineNumbers = false
-	m := Model{generation: generation.Add(1), demo: demo, width: 120, height: 36, mode: "setup", spin: s, search: search, inputs: inputs, remember: true, compose: fields, body: body, viewport: viewport.New(60, 20), focus: 1, anchors: []pageAnchor{{}}}
+	m := Model{generation: generation.Add(1), demo: demo, width: 120, height: 36, mode: "setup", spin: s, search: search, readerFind: readerFind{input: readerSearch, current: -1}, inputs: inputs, remember: true, compose: fields, body: body, viewport: viewport.New(60, 20), focus: 1, anchors: []pageAnchor{{}}}
 	var prefsErr error
 	m.prefs, prefsErr = account.LoadPreferences()
 	if prefsErr != nil {
@@ -242,6 +247,7 @@ func (m Model) selected() (mailbox.Message, bool) {
 }
 
 func (m *Model) preview() tea.Cmd {
+	m.clearReaderFind()
 	m.resetThread()
 	selected, ok := m.selected()
 	same := ok && m.letter != nil && m.letter.UID == selected.UID && m.letter.Validity == selected.Validity
@@ -338,7 +344,8 @@ func (m *Model) updateBody() {
 		}
 		text += "\n\n" + threadRowsText(rows)
 	}
-	m.viewport.SetContent(text)
+	m.readerFind.source = text
+	m.rebuildReaderFind()
 	m.viewport.SetYOffset(offset)
 }
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -553,6 +560,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			n := next.(Model)
 			return n, tea.Batch(cmd, n.autosaveTimer())
 		}
+		if m.readerFind.editing {
+			return m.with(m.readerFindKey(v))
+		}
+		if m.readerFind.query != "" && v.String() == "esc" {
+			m.clearReaderFind()
+			m.updateBody()
+			m.setStatus("Find cleared", false)
+			return m, nil
+		}
+		if m.readerFind.query != "" && (m.focus == 2 || m.readerFullscreen) {
+			switch v.String() {
+			case "n":
+				m.moveReaderFind(1)
+				return m, nil
+			case "N":
+				m.moveReaderFind(-1)
+				return m, nil
+			}
+		}
 		if v.String() == "F" && m.mode == "mail" && !m.searching && !m.help && !m.folderPicker && m.confirm == "" {
 			return m.with(m.toggleReaderFullscreen())
 		}
@@ -735,6 +761,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.mode == "mail" && m.searching {
 		m.search, cmd = m.search.Update(msg)
 	}
+	if m.mode == "mail" && m.readerFind.editing {
+		m.readerFind.input, cmd = m.readerFind.input.Update(msg)
+	}
 	if m.mode == "compose" {
 		if m.composeField == 2 {
 			m.body, cmd = m.body.Update(msg)
@@ -863,6 +892,9 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 	case "t":
 		return m.openThread()
 	case "/":
+		if m.focus == 2 && m.visibleLetter() != nil {
+			return m.startReaderFind()
+		}
 		return m.startSearch()
 	case "g":
 		m.cursor = 0
