@@ -31,11 +31,20 @@ func (m Model) rowHeight() int {
 	return messageRowHeight
 }
 func (m Model) listCapacity() int {
-	reserved := m.listHeaderHeight()
+	reserved := m.listHeaderHeight() + 1 // Keep room for the end-of-page hint.
 	if m.width < 110 {
 		reserved++
 	}
 	return max(1, (m.contentHeight()-reserved)/m.rowHeight())
+}
+
+func (m Model) listEndRow() int {
+	capacity := m.listCapacity()
+	start := min(m.offset, max(0, len(m.messages)-capacity))
+	if len(m.messages) == 0 || start+capacity < len(m.messages) {
+		return -1
+	}
+	return m.listHeaderHeight() + (len(m.messages)-start)*m.rowHeight()
 }
 func (m *Model) ensureVisible() {
 	capacity := m.listCapacity()
@@ -158,6 +167,10 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if v.X >= left {
+		if end := m.listEndRow(); end >= 0 && v.Y == mailTopPadding+end && m.nextBefore != 0 {
+			m.focus = 1
+			return m.turnPage(1)
+		}
 		row := v.Y - mailTopPadding - m.listHeaderHeight()
 		if row < 0 || row >= m.listCapacity()*m.rowHeight() || (m.rowHeight() == 3 && row%m.rowHeight() == 2) {
 			return nil

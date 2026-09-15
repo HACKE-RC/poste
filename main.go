@@ -21,7 +21,7 @@ func main() {
 	listThemes := flag.Bool("list-themes", false, "list built-in themes")
 	flag.Parse()
 	if *version {
-		fmt.Println("poste 0.7.7")
+		fmt.Println("poste 0.7.8")
 		return
 	}
 	if *listThemes {

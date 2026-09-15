@@ -182,6 +182,17 @@ func (m Model) messageList(w, h int) string {
 			rows = append(rows, "")
 		}
 	}
+	if m.listEndRow() >= 0 {
+		if m.nextBefore != 0 {
+			rows = append(rows, themeStyles().accent.Render("   n  Move to next page"))
+		} else {
+			label := "End of mailbox"
+			if m.query != "" || m.unreadFilter {
+				label = "End of results"
+			}
+			rows = append(rows, themeStyles().quiet.Render("   "+label))
+		}
+	}
 	content := strings.Join(rows, "\n")
 	if m.width < 110 {
 		content = panel(content, w-1, h-1) + "\n" + m.accountSwitcher(w)
