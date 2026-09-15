@@ -29,7 +29,7 @@ IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, a
 
 ## Accounts and settings
 
-**Ctrl+A** opens the account picker; click the account name in the header for the same menu. Enter switches, **+** adds an account, **r** renames it, **R** reconnects, **s** edits its signature, **d** sets the default sender, and **x** removes it after confirmation. Adding a second account preserves your existing login. Each account has independent mail caches, searches, drafts, history, and in-session reading position. Removing an account keeps its local mail and drafts and leaves other accounts connected. Cancel its pending sends first.
+**Ctrl+A** opens the account picker; click the email address pinned at the bottom-left for the same menu. The address sits below the folders, or below the message list when a narrow terminal hides the sidebar. Long addresses truncate in place; the picker shows them in full. Enter switches, **+** adds an account, **r** renames it in the picker, **R** reconnects, **s** edits its signature, **d** sets the default sender, and **x** removes it after confirmation. Adding a second account preserves your existing login. Each account has independent mail caches, searches, drafts, history, and in-session reading position. Removing an account keeps its local mail and drafts and leaves other accounts connected. Cancel its pending sends first.
 
 Press **,** for settings. Changes save automatically:
 
@@ -169,6 +169,8 @@ Version 0.7.0 adds multiple accounts, settings, reversible mail actions, bulk se
 ## Inbox-tested refinements (0.1.1)
 
 Version 0.7.1 updates the send countdown every second even when the terminal is idle. Cancellation and the original send deadline remain enforced.
+
+Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. The message list starts directly with mail when the sidebar is visible; search/filter context still appears when active. Paging stays in the footer.
 
 Live checks confirmed Gmail search operators, in-memory revisits, and cleaner spacing. Synthetic tests cover cache eviction/concurrency, refresh selection, mailbox isolation, local timezone conversion, mouse previews, subject layout, and preservation of scroll position when images finish loading.
 

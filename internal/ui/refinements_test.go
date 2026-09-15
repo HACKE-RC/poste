@@ -70,7 +70,7 @@ func TestDatesUseViewerTimezone(t *testing.T) {
 }
 func TestMousePreviewDoesNotMarkRead(t *testing.T) {
 	m := fixture(t)
-	n, cmd := m.Update(tea.MouseMsg{X: 25, Y: 4 + messageRowHeight, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	n, cmd := m.Update(tea.MouseMsg{X: 25, Y: m.listHeaderHeight() + messageRowHeight, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
 	m = n.(Model)
 	if m.cursor != 1 || cmd == nil || m.busy {
 		t.Fatal("mouse should preview, not mutate mail")
@@ -78,7 +78,7 @@ func TestMousePreviewDoesNotMarkRead(t *testing.T) {
 	if !m.messages[1].Unread {
 		t.Fatal("click marked mail read")
 	}
-	n, cmd = m.Update(tea.MouseMsg{X: 25, Y: 4 + messageRowHeight - 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	n, cmd = m.Update(tea.MouseMsg{X: 25, Y: m.listHeaderHeight() + messageRowHeight - 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
 	if n.(Model).cursor != 1 || cmd != nil {
 		t.Fatal("gap click selected another message")
 	}

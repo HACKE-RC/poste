@@ -57,27 +57,19 @@ func (m Model) viewContent() string {
 		return m.folderView()
 	}
 	h := m.contentHeight()
-	label := "GMAIL"
-	if m.demo {
-		label = "DEMO · no mail is sent"
-	}
-	top := themeStyles().accent.Bold(true).Render("  poste") + themeStyles().quiet.Render("  /  ") + themeStyles().label.Render(clip(m.accountLabel(), max(10, m.width-42))) + themeStyles().quiet.Render(" ▾")
-	right := themeStyles().quiet.Render(label + "  ")
-	top += strings.Repeat(" ", max(1, m.width-lipgloss.Width(top)-lipgloss.Width(right))) + right
 	var content string
 	if m.width >= 110 {
 		content = lipgloss.JoinHorizontal(lipgloss.Top, m.sidebar(22, h), m.messageList(m.listWidth(), h), m.reader(m.readerWidth(), h))
 	} else {
 		content = lipgloss.JoinHorizontal(lipgloss.Top, m.messageList(m.listWidth(), h), m.reader(m.readerWidth(), h))
 	}
-	divider := readerDivider(m.width)
-	return m.imageProtocol + lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(top+"\n"+divider+"\n"+content+"\n"+m.footerView())
+	return m.imageProtocol + lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(content+"\n"+m.footerView())
 }
 func (m Model) sidebar(w, h int) string {
 	rows := []string{themeStyles().label.Bold(true).Render("  MAILBOXES"), ""}
 	icons := map[string]string{"inbox": "▣", "starred": "☆", "sent": "↗", "drafts": "≡", "all": "▤", "trash": "⌫", "spam": "!", "label": "·", "important": "!"}
 	// Keep the selected mailbox visible even with a long Gmail label list.
-	count := max(1, h-7)
+	count := m.sidebarFolderCapacity()
 	start := max(0, m.folder-count+1)
 	for i := start; i < len(m.folders) && i < start+count; i++ {
 		f := m.folders[i]
@@ -91,10 +83,10 @@ func (m Model) sidebar(w, h int) string {
 		}
 		rows = append(rows, style.Width(w-2).Render(clip(text, w-3)))
 	}
-	for len(rows) < h-4 {
+	for len(rows) < h-6 {
 		rows = append(rows, "")
 	}
-	rows = append(rows, themeStyles().quiet.Render("  c  New message"), themeStyles().quiet.Render("  d  Local draft"), "", themeStyles().quiet.Render("  ,  Settings"))
+	rows = append(rows, themeStyles().quiet.Render("  c  New message"), themeStyles().quiet.Render("  d  Local draft"), "", themeStyles().quiet.Render("  ,  Settings"), "", m.accountSwitcher(w))
 	return lipgloss.NewStyle().BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(themeStyles().line).Render(panel(strings.Join(rows, "\n"), w-1, h))
 }
 func (m Model) messageList(w, h int) string {
@@ -103,18 +95,25 @@ func (m Model) messageList(w, h int) string {
 		title = m.folders[m.folder].Name
 	}
 	if m.width >= 110 {
-		title = fmt.Sprintf("%d messages", m.total)
+		title = ""
 	}
 	if m.query != "" {
 		title = "Search: " + m.query
 	}
 	if m.unreadFilter {
-		title += " · unread"
+		if title == "" {
+			title = "Unread"
+		} else {
+			title += " · unread"
+		}
 	}
 	if m.focus == 0 && m.width < 110 {
 		title = "‹ " + title + " ›"
 	}
-	rows := []string{themeStyles().accent.Bold(true).Render("  " + clip(title, w-4)), ""}
+	var rows []string
+	if m.listHeaderHeight() > 0 {
+		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+clip(title, w-4)), "")
+	}
 	capacity := m.listCapacity()
 	start := min(m.offset, max(0, len(m.messages)-capacity))
 	if len(m.messages) == 0 {
@@ -165,7 +164,11 @@ func (m Model) messageList(w, h int) string {
 			rows = append(rows, "")
 		}
 	}
-	return lipgloss.NewStyle().BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(themeStyles().line).Render(panel(strings.Join(rows, "\n"), w-1, h))
+	content := strings.Join(rows, "\n")
+	if m.width < 110 {
+		content = panel(content, w-1, h-1) + "\n" + m.accountSwitcher(w)
+	}
+	return lipgloss.NewStyle().BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(themeStyles().line).Render(panel(content, w-1, h))
 }
 func (m Model) reader(w, h int) string {
 	if m.attachments.open {
@@ -248,7 +251,17 @@ func (m Model) composeView() string {
 }
 func (m Model) helpView() string { m.openMenu("help"); return m.menuView() }
 
-func (m Model) contentHeight() int { return m.height - 5 }
+func (m Model) contentHeight() int         { return m.height - 3 }
+func (m Model) sidebarFolderCapacity() int { return max(1, m.contentHeight()-8) }
+func (m Model) listHeaderHeight() int {
+	if m.width < 110 || m.query != "" || m.unreadFilter {
+		return 2
+	}
+	return 0
+}
+func (m Model) accountSwitcher(w int) string {
+	return themeStyles().quiet.Render("  " + clip(m.email, w-6) + " ▾")
+}
 func (m Model) listWidth() int {
 	if m.prefs.ListWidth >= 25 && m.prefs.ListWidth <= 50 {
 		available := m.width
@@ -287,7 +300,7 @@ func (m Model) readerBodyTop() int {
 	if m.thread.open {
 		extra = 1
 	}
-	return strings.Count(m.subjectHeading(), "\n") + 10 + extra
+	return strings.Count(m.subjectHeading(), "\n") + 8 + extra
 }
 func localListDate(date, now time.Time) string {
 	date = date.In(now.Location())

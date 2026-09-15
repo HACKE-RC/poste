@@ -111,6 +111,9 @@ func (m Model) footerView() string {
 	if m.width >= 100 {
 		context = p.theme.Name + "  │  Page " + context
 	}
+	if m.demo {
+		context = "Demo · " + context
+	}
 	right := bar.Foreground(p.labelColor).Render(" " + context + " ")
 	room := max(0, m.width-lipgloss.Width(badge)-lipgloss.Width(right)-2)
 	statusStyle := bar

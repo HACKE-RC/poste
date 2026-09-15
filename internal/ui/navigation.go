@@ -15,7 +15,13 @@ func (m Model) rowHeight() int {
 	}
 	return messageRowHeight
 }
-func (m Model) listCapacity() int { return max(1, (m.contentHeight()-2)/m.rowHeight()) }
+func (m Model) listCapacity() int {
+	reserved := m.listHeaderHeight()
+	if m.width < 110 {
+		reserved++
+	}
+	return max(1, (m.contentHeight()-reserved)/m.rowHeight())
+}
 func (m *Model) ensureVisible() {
 	capacity := m.listCapacity()
 	if m.cursor < m.offset {
@@ -75,7 +81,11 @@ func (m Model) folderView() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(strings.Join(rows, "\n")))
 }
 func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
-	if v.Y == 0 && v.X >= 10 && v.X < m.width-25 && v.Action == tea.MouseActionPress && v.Button == tea.MouseButtonLeft {
+	accountWidth := 22
+	if m.width < 110 {
+		accountWidth = m.listWidth()
+	}
+	if v.Y == m.contentHeight()-1 && v.X >= 0 && v.X < accountWidth-1 && v.Action == tea.MouseActionPress && v.Button == tea.MouseButtonLeft {
 		m.openMenu("accounts")
 		return nil
 	}
@@ -122,7 +132,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 			}
 		}
 	}
-	if v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress || v.Y < 4 || v.Y >= m.height-3 {
+	if v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress || v.Y < 0 || v.Y >= m.contentHeight() {
 		return nil
 	}
 	if v.X >= reader {
@@ -130,8 +140,8 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if v.X >= left {
-		row := v.Y - 4
-		if row >= m.listCapacity()*m.rowHeight() || (m.rowHeight() == 3 && row%m.rowHeight() == 2) {
+		row := v.Y - m.listHeaderHeight()
+		if row < 0 || row >= m.listCapacity()*m.rowHeight() || (m.rowHeight() == 3 && row%m.rowHeight() == 2) {
 			return nil
 		}
 		index := min(m.offset, max(0, len(m.messages)-m.listCapacity())) + row/m.rowHeight()
@@ -149,10 +159,10 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if !m.busy {
-		count := max(1, m.contentHeight()-7)
+		count := m.sidebarFolderCapacity()
 		start := max(0, m.folder-count+1)
-		index := start + v.Y - 4
-		if index < len(m.folders) && v.Y-4 < count && index != m.folder {
+		index := start + v.Y - 2
+		if v.Y >= 2 && index < len(m.folders) && v.Y-2 < count && index != m.folder {
 			m.folder = index
 			m.cursor = 0
 			m.query = ""
