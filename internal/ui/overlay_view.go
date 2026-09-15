@@ -72,6 +72,9 @@ func (m Model) menuView() string {
 	_, _, w, h := m.menuGeometry()
 	title := map[string]string{"accounts": "Accounts", "settings": "Settings", "appearance": "Appearance", "reading": "Reading", "sync": "Sync & storage", "composing": "Composing", "help": "Keyboard guide", "commands": "Commands", "remove": "Remove account", "delete-draft": "Delete draft", "edit-search": "Save search", "searches": "Saved searches", "edit-label": "Label name", "delete-label": "Delete label", "drafts": "Drafts", "outbox": "Outbox", "files": "Attach a file", "composefiles": "Attachments · Enter removes", "recipients": "Recipients", "history": "Recent actions", "move": "Move to mailbox", "labels": "Labels", "edit-name": "Account name", "edit-signature": "Signature"}[m.menu.kind]
 	items := m.menuItems()
+	if m.menu.kind == "selection" {
+		title = fmt.Sprintf("%d selected · Actions", len(m.batchSelection))
+	}
 	cursor := min(m.menu.cursor, max(0, len(items)-1))
 	count := fmt.Sprintf("%d / %d", min(cursor+1, len(items)), len(items))
 	header := p.accent.Bold(true).Render(clip(title, w-12))

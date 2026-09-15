@@ -545,7 +545,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.readerFullscreen && (v.String() == "esc" || v.String() == "tab" || v.String() == "shift+tab") {
 			return m.with(m.toggleReaderFullscreen())
 		}
-		if m.mailRange.active && (v.String() == "enter" || v.String() == "tab" || v.String() == "shift+tab") {
+		if m.selectionToolbarVisible() && v.String() == "enter" {
+			return m.with(m.selectionAction("actions"))
+		}
+		if len(m.batchSelection) > 0 && v.String() == "u" {
+			return m.with(m.selectionAction("read"))
+		}
+		if m.mailRange.active && (v.String() == "tab" || v.String() == "shift+tab") {
 			m.mailRange = mailRange{}
 			return m, nil
 		}

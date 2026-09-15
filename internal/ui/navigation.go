@@ -106,6 +106,9 @@ func (m Model) folderView() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(strings.Join(rows, "\n")))
 }
 func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
+	if cmd, handled := m.selectionToolbarMouse(v); handled {
+		return cmd
+	}
 	accountWidth := 22
 	if m.width < 110 {
 		accountWidth = m.listWidth()
@@ -120,6 +123,9 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 	}
 	reader := m.readerLeft()
 	if !m.readerFullscreen && v.X >= left && v.X < reader-1 && v.Y == mailTopPadding && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
+		if len(m.batchSelection) > 0 {
+			return m.selectionAction("actions")
+		}
 		return m.startSearch()
 	}
 	if m.thread.open && !m.thread.reading && v.X >= reader && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
@@ -179,6 +185,14 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		index := min(m.offset, max(0, len(m.messages)-m.listCapacity())) + row/m.rowHeight()
 		if index < len(m.messages) {
 			m.focus = 1
+			if v.X < left+3 {
+				m.cursor = index
+				m.toggleSelection(false)
+				m.ensureVisible()
+				return m.preview()
+			}
+			// A normal click moves the reading cursor, not the range endpoint.
+			m.mailRange = mailRange{}
 			if m.thread.open && index == m.cursor {
 				return m.closeThread()
 			}

@@ -30,6 +30,8 @@ func (m *Model) openMenu(kind string) {
 func (m Model) menuItems() []menuItem {
 	var items []menuItem
 	switch m.menu.kind {
+	case "selection":
+		items = m.selectionActions()
 	case "searches":
 		items = m.searchItems()
 	case "delete-draft":
@@ -135,6 +137,14 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 		m.menu.cursor = 0
 		return cmd
 	}
+	if m.menu.kind == "selection" {
+		for i, item := range m.menuItems() {
+			if item.key != "" && key == item.key {
+				m.menu.cursor = i
+				return m.chooseMenu()
+			}
+		}
+	}
 	switch key {
 	case "esc":
 		if m.menu.kind == "appearance" || m.menu.kind == "reading" || m.menu.kind == "sync" || m.menu.kind == "composing" {
@@ -187,6 +197,9 @@ func (m *Model) chooseMenu() tea.Cmd {
 	}
 	item := items[min(m.menu.cursor, len(items)-1)]
 	switch m.menu.kind {
+	case "selection":
+		m.menu = overlay{}
+		return m.selectionAction(item.id)
 	case "delete-draft":
 		id := m.menu.target
 		if item.id == "delete" {

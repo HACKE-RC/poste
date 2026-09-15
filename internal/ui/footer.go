@@ -16,11 +16,14 @@ type hintGroup struct {
 // Whole shortcut groups disappear on small terminals; keys are never cut in
 // half. The status, current context, and action row keep their own positions.
 func (m Model) footerView() string {
+	if m.selectionToolbarVisible() {
+		return m.selectionFooter()
+	}
 	p := themeStyles()
 	mode, status := "", m.status
 	color := p.sage
 	groups := []hintGroup{
-		{"MOVE", []keyHint{{"j/k", "select"}, {"n/p", "page"}}},
+		{"MOVE", []keyHint{{"j/k", "move"}, {"V", "select"}, {"n/p", "page"}}},
 		{"MAIL", []keyHint{{"r", "reply"}, {"a", "files"}, {"t", "thread"}}},
 		{"FIND", []keyHint{{"/", "search"}, {"b", "folders"}}},
 	}
