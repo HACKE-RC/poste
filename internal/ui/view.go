@@ -20,7 +20,7 @@ func wrap(s string, w int) string {
 }
 func (m Model) readerWidth() int {
 	if m.readerFullscreen {
-		return m.width
+		return m.width - m.attachmentSidebarWidth()
 	}
 	if m.width < 110 {
 		return m.width - m.listWidth()
@@ -64,7 +64,10 @@ func (m Model) viewContent() string {
 	h := m.contentHeight()
 	var content string
 	if m.readerFullscreen {
-		content = m.reader(m.width, h)
+		content = m.reader(m.readerWidth(), h)
+		if m.attachmentSidebarWidth() > 0 {
+			content = lipgloss.JoinHorizontal(lipgloss.Top, content, m.attachmentSidebar(h))
+		}
 	} else if m.width >= 110 {
 		content = lipgloss.JoinHorizontal(lipgloss.Top, m.sidebar(22, h), m.messageList(m.listWidth(), h), m.reader(m.readerWidth(), h))
 	} else {
@@ -160,7 +163,7 @@ func (m Model) messageList(w, h int) string {
 		who := clip(oneLine(msg.From), w-14)
 		p := themeStyles()
 		bg := p.ink
-		if i == m.cursor {
+		if i == m.cursor || m.batchSelection[msg.UID] {
 			bg = p.selectedBG
 		}
 		base := lipgloss.NewStyle().Background(bg)
@@ -200,7 +203,7 @@ func (m Model) messageList(w, h int) string {
 	return lipgloss.NewStyle().BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(themeStyles().line).Render(panel(content, w-1, h))
 }
 func (m Model) reader(w, h int) string {
-	if m.attachments.open {
+	if m.attachments.open && m.attachmentSidebarWidth() == 0 {
 		return m.attachmentReader(w, h)
 	}
 	if m.reading || (m.thread.open && m.thread.reading) {

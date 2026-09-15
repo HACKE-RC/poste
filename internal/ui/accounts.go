@@ -22,6 +22,7 @@ func (m *Model) rememberView() {
 		m.accountViews = map[string]*Model{}
 	}
 	snapshot := *m
+	snapshot.mailRange = mailRange{}
 	snapshot.accountViews = nil
 	snapshot.menu = overlay{}
 	snapshot.returnAccount = ""

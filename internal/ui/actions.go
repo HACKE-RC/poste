@@ -52,6 +52,7 @@ func (m *Model) persistHistory() error {
 	return nil
 }
 func (m *Model) toggleSelection(all bool) {
+	m.mailRange = mailRange{}
 	if m.batchSelection == nil {
 		m.batchSelection = map[uint32]bool{}
 	}
@@ -73,6 +74,7 @@ func (m *Model) toggleSelection(all bool) {
 	m.setStatus(fmt.Sprintf("%d selected · Space toggle · * select page · Esc clear", len(m.batchSelection)), false)
 }
 func (m *Model) applyBatch(change mailbox.Mutation) tea.Cmd {
+	m.mailRange = mailRange{}
 	if m.busy || !m.online || m.syncing {
 		m.setStatus("Wait for Gmail before changing messages", true)
 		return nil

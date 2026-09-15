@@ -192,12 +192,23 @@ func (m Model) selectionView(content string) string {
 }
 
 func (m *Model) readerMouse(v tea.MouseMsg) (tea.Cmd, bool) {
+	s := &m.selection
+	preview := m.attachments.open && (m.attachmentSidebarWidth() == 0 || v.X >= m.attachmentLeft())
+	if s.active && (v.Action == tea.MouseActionMotion || v.Action == tea.MouseActionRelease) {
+		preview = m.attachments.open && (m.attachmentSidebarWidth() == 0 || s.left >= m.attachmentLeft())
+	}
+	reader, width := m.readerLeft(), m.readerWidth()
+	if preview {
+		reader, width = m.attachmentLeft(), m.attachmentWidth()
+		if m.attachmentSidebarWidth() > 0 {
+			reader++
+		}
+	}
+	right := reader + width - 3
 	// Both physical rows of a large heading select the same logical text.
-	if m.largeSubject() && !m.attachments.open && !m.reading && m.visibleLetter() != nil && v.Y >= mailTopPadding && v.Y < mailTopPadding+m.subjectHeight() {
+	if m.largeSubject() && !preview && !m.reading && m.visibleLetter() != nil && v.Y >= mailTopPadding && v.Y < mailTopPadding+m.subjectHeight() {
 		v.Y = mailTopPadding + ((v.Y-mailTopPadding)/2)*2 + 1
 	}
-	s := &m.selection
-	reader := m.width - m.readerWidth()
 	if v.Action == tea.MouseActionMotion && s.active {
 		s.end = screenPoint{max(s.left, min(s.right-1, v.X)), max(mailTopPadding, min(m.height-4, v.Y))}
 		s.dragged = s.dragged || s.end != s.start
@@ -217,20 +228,20 @@ func (m *Model) readerMouse(v tea.MouseMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
-	if v.Action != tea.MouseActionPress || v.Button != tea.MouseButtonLeft || v.X < reader+3 || v.X >= m.width-3 || v.Y < mailTopPadding || v.Y > m.height-4 {
+	if v.Action != tea.MouseActionPress || v.Button != tea.MouseButtonLeft || v.X < reader+3 || v.X >= right || v.Y < mailTopPadding || v.Y > m.height-4 {
 		if v.Action == tea.MouseActionPress {
 			*s = readerSelection{}
 		}
 		return nil, false
 	}
-	if m.html.original && !m.attachments.open && v.Y >= m.readerBodyTop() {
+	if m.html.original && !preview && v.Y >= m.readerBodyTop() {
 		m.setStatus("H returns to selectable text · y copies the message", false)
 		return nil, true
 	}
 	m.focus = 2
 	point := screenPoint{v.X, v.Y}
 	content := m.viewContent()
-	*s = readerSelection{active: true, start: point, end: point, left: reader + 3, right: m.width - 3,
+	*s = readerSelection{active: true, start: point, end: point, left: reader + 3, right: right,
 		rows: strings.Split(content, "\n"), link: linkAt(content, point)}
 	return nil, true
 }

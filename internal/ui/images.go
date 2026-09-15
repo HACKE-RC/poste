@@ -69,6 +69,9 @@ func (m *Model) renderImages() tea.Cmd {
 	m.imageToken++
 	m.imageContent = ""
 	m.imageProtocol = ClearImages()
+	if m.attachmentSidebarWidth() > 0 {
+		return nil
+	}
 	l := m.visibleLetter()
 	if !kittyEnabled() || l == nil {
 		return nil

@@ -189,6 +189,7 @@ func (m *Model) threadMessage(index int) tea.Cmd {
 	if t.reading || (index == t.active && t.letter != nil) {
 		return nil
 	}
+	m.resetAttachments()
 	m.resetHTML()
 	t.active = index
 	t.readToken++

@@ -21,7 +21,7 @@ func (m Model) footerView() string {
 	color := p.sage
 	groups := []hintGroup{
 		{"MOVE", []keyHint{{"j/k", "select"}, {"n/p", "page"}}},
-		{"MAIL", []keyHint{{"r", "reply"}, {"A", "files"}, {"t", "thread"}}},
+		{"MAIL", []keyHint{{"r", "reply"}, {"a", "files"}, {"t", "thread"}}},
 		{"FIND", []keyHint{{"/", "search"}, {"b", "folders"}}},
 	}
 	if m.focus == 2 {
@@ -31,7 +31,7 @@ func (m Model) footerView() string {
 	if m.thread.open {
 		mode = "THREAD"
 		groups[0] = hintGroup{"READ", []keyHint{{"{/}", "reply"}, {"P", "parent"}}}
-		groups[1] = hintGroup{"MAIL", []keyHint{{"r", "reply"}, {"A", "files"}, {"t", "close"}}}
+		groups[1] = hintGroup{"MAIL", []keyHint{{"r", "reply"}, {"a", "files"}, {"t", "close"}}}
 		groups[2] = hintGroup{"HISTORY", []keyHint{{"v", "quotes"}, {"o", "older"}}}
 	}
 	if l := m.visibleLetter(); l != nil && l.HTML != "" {
@@ -50,6 +50,10 @@ func (m Model) footerView() string {
 		}
 		if m.failure {
 			status = m.status
+		}
+		if m.mailRange.active {
+			mode = "RANGE"
+			groups[0] = hintGroup{"RANGE", []keyHint{{"j/k", "extend"}, {"V", "keep"}, {"Esc", "clear"}}}
 		}
 	}
 	if m.busy {
@@ -70,7 +74,7 @@ func (m Model) footerView() string {
 	if m.failure {
 		color = lipgloss.Color(p.theme.Colors[8])
 	}
-	if m.attachments.open {
+	if m.attachments.open && (m.attachmentSidebarWidth() == 0 || m.attachments.focused) {
 		mode = "FILES"
 		groups = []hintGroup{
 			{"FILE", []keyHint{{"j/k", "select"}, {"[/]", "file"}}},

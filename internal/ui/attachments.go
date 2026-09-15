@@ -13,6 +13,7 @@ import (
 )
 
 type attachmentView struct {
+	focused                      bool
 	open, reading, previewFocus  bool
 	textOnly                     bool
 	token, selected, page, pages int
@@ -44,9 +45,15 @@ func (m *Model) openAttachments() tea.Cmd {
 	m.html.token++
 	m.imageToken++ // Discard an inline image still rendering behind the picker.
 	m.attachments.open = true
+	m.attachments.focused = true
 	m.attachments.parts = append([]mailbox.Attachment(nil), l.Attachments...)
 	m.attachments.page = 1
 	m.attachments.viewport = viewport.New(1, 1)
+	if m.attachmentSidebarWidth() > 0 {
+		m.resetHTML()
+		m.imageContent = ""
+		m.updateBody()
+	}
 	return m.loadAttachment()
 }
 
@@ -64,7 +71,7 @@ func (m *Model) loadAttachment() tea.Cmd {
 	}
 	a.token++
 	a.reading = true
-	a.viewport.Width = max(1, m.readerWidth()-6)
+	a.viewport.Width = max(1, m.attachmentWidth()-6)
 	start, end := m.attachmentRange()
 	a.viewport.Height = max(3, m.contentHeight()-5-(end-start))
 	a.viewport.SetContent("")
@@ -109,8 +116,11 @@ func (m *Model) attachmentKey(k tea.KeyMsg) tea.Cmd {
 		m.resetAttachments()
 		m.resetHTML()
 		return tea.Quit
-	case "esc", "q", "A":
+	case "esc", "q", "a", "A":
 		m.resetAttachments()
+		if m.viewport.Width != m.readerWidth()-6 {
+			m.updateBody()
+		}
 		return m.renderImages()
 	case "tab", "shift+tab", "enter":
 		a.previewFocus = !a.previewFocus
@@ -177,7 +187,7 @@ func (m *Model) selectAttachment(index int) tea.Cmd {
 }
 
 func (m *Model) attachmentMouse(v tea.MouseMsg) tea.Cmd {
-	if v.X < m.width-m.readerWidth() {
+	if v.X < m.attachmentLeft() {
 		return m.mouse(v)
 	}
 	start, end := m.attachmentRange()
@@ -186,7 +196,7 @@ func (m *Model) attachmentMouse(v tea.MouseMsg) tea.Cmd {
 			return cmd
 		}
 	}
-	if v.X < m.width-m.readerWidth() {
+	if v.X < m.attachmentLeft() {
 		return nil
 	}
 	a := &m.attachments

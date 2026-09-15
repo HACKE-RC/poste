@@ -17,6 +17,7 @@ const pagesPerLoad = 3
 type pageAnchor struct{ before, validity uint32 }
 
 func (m *Model) resetPages() {
+	m.mailRange = mailRange{}
 	m.batchSelection = nil
 	m.pageIndex = 0
 	m.anchors = []pageAnchor{{}}
@@ -83,6 +84,7 @@ func (m *Model) hydrate() bool {
 	return true
 }
 func (m *Model) applyPage(page mailbox.Page) {
+	m.mailRange = mailRange{}
 	m.messages = page.Messages
 	if len(m.messages) > pageSize {
 		m.messages = m.messages[:pageSize]
@@ -228,6 +230,7 @@ func (m *Model) acceptPage(v loaded) tea.Cmd {
 	return m.preview()
 }
 func (m *Model) turnPage(delta int) tea.Cmd {
+	m.mailRange = mailRange{}
 	m.batchSelection = nil
 	if m.busy {
 		return nil

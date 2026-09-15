@@ -72,7 +72,8 @@ New messages use the default sender if configured; replies and forwards stay wit
 | z / Z | Cancel queued send or undo last action / recent actions |
 | O | Review pending and failed sends |
 | D | Download all attachments |
-| A | Select and preview attachments in the opened message |
+| a / Shift+A | Browse attachments; fullscreen keeps the email visible beside the preview |
+| Shift+V | Select an email range; j/k or arrows extend, V/Enter keeps, Esc clears |
 | H | Toggle styled reader / original HTML design in Kitty |
 | y | Copy the opened message to the clipboard |
 | d | Browse this account's local drafts |
@@ -86,7 +87,9 @@ Compose: Tab switches To, CC, BCC, subject, and body; Shift+Tab goes back. **Ctr
 
 After confirming send, the footer shows a countdown. **z** cancels during that delay and keeps the message as a draft; it cannot recall a message after transmission starts. **O** opens the outbox. Switching accounts preserves the original sending identity and countdown. Quitting never schedules automatic sends on the next launch: persisted queued messages require review. A connection failure after SMTP submission can leave delivery uncertain; poste says to check Sent before sending again and never automatically retries it.
 
-Select messages with **Space**, then use archive, read/star, trash, move, or labels on the whole selection. **\*** selects the current page; Esc clears selection. In **l**, Enter applies a label, **-** removes it from the selection, **+** creates a label, **r** renames it, and **x** deletes the label after confirmation without deleting messages. **z** undoes the last mail action; **Z** shows up to 30 account-specific actions. Partial batches report failures and keep failed selections. Undo preserves successful results when a retry is needed, and refuses to overwrite conflicting newer changes. Label creation/renaming/deletion and deleting local drafts have no undo.
+Select messages with **Space**, then use archive, read/star, trash, move, or labels on the whole selection. **Shift+V** starts a range at the current email: **j/k** or arrows extend it, **V/Enter** keeps it, and **Esc** clears it. **\*** selects the current page. In **l**, Enter applies a label, **-** removes it from the selection, **+** creates a label, **r** renames it, and **x** deletes the label after confirmation without deleting messages. **z** undoes the last mail action; **Z** shows up to 30 account-specific actions. Partial batches report failures and keep failed selections. Undo preserves successful results when a retry is needed, and refuses to overwrite conflicting newer changes. Label creation/renaming/deletion and deleting local drafts have no undo.
+
+In fullscreen, messages with attachments show a file panel on the right. Click a file or press **a** to preview it beside the email; **a/Esc** closes the preview. Opening a file preview switches original HTML to selectable text so the email and file remain readable together. **Ctrl+A** continues to switch accounts; **i** opens sign-in when offline.
 
 Click a message to preview it; by default previewing leaves it unread. The mouse wheel scrolls the pane under the pointer. Refresh preserves the selected message, and a failed refresh keeps the existing inbox visible. Each fetch loads three pages (up to 60 message summaries), displayed 20 at a time. Moving within those three pages needs no further summary fetch; moving beyond them loads the next three. Message bodies and attachments load when you preview a message, then remain cached for revisits.
 

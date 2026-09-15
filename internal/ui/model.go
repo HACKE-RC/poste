@@ -16,6 +16,7 @@ import (
 )
 
 type Model struct {
+	mailRange           mailRange
 	readerFullscreen    bool
 	readerPreviousFocus int
 	unreadFilter        bool
@@ -273,12 +274,12 @@ func (m *Model) updateBody() {
 	// Browser image placeholders have exact cell positions; wrapping them would
 	// corrupt the image. Styled text and thread rows are already width-limited.
 	text += body
-	if len(l.Attachments) > 0 {
+	if len(l.Attachments) > 0 && m.attachmentSidebarWidth() == 0 {
 		text += "\n\n" + readerDivider(m.viewport.Width) + "\n" + themeStyles().strong.Render("Attachments") + "\n"
 		for _, a := range l.Attachments {
 			text += wrap("  ↳ "+themeStyles().strong.Render(oneLine(a.Name))+themeStyles().quiet.Render(fmt.Sprintf("  ·  %d KB", max(1, len(a.Data)/1024))), m.viewport.Width) + "\n"
 		}
-		text += "\n" + wrap("A select & preview attachments · D save all to Downloads/poste.", m.viewport.Width)
+		text += "\n" + wrap("a preview attachments · D save all to Downloads/poste.", m.viewport.Width)
 	}
 	offset := m.viewport.YOffset
 	text += m.imageContent
@@ -385,7 +386,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.prefs.OriginalHTML && m.letter.HTML != "" && kittyEnabled() {
 			render = m.toggleHTML()
 		}
-		if m.prefs.MarkRead && m.letter.Unread && m.online && !m.syncing {
+		if m.prefs.MarkRead && !m.mailRange.active && len(m.batchSelection) == 0 && m.letter.Unread && m.online && !m.syncing {
 			return m.with(tea.Batch(render, m.flag(`\Seen`, true)))
 		}
 		return m.with(render)
@@ -504,7 +505,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.String() == "F" && m.mode == "mail" && !m.searching && !m.help && !m.folderPicker && m.confirm == "" {
 			return m.with(m.toggleReaderFullscreen())
 		}
-		if m.attachments.open {
+		if v.String() == "V" && m.mode == "mail" && !m.searching && !m.help && !m.folderPicker && m.confirm == "" {
+			return m.with(m.toggleMailRange())
+		}
+		if m.attachments.open && (m.attachmentSidebarWidth() == 0 || m.attachments.focused) {
 			return m.with(m.attachmentKey(v))
 		}
 		if m.confirm != "" {
@@ -540,6 +544,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.readerFullscreen && (v.String() == "esc" || v.String() == "tab" || v.String() == "shift+tab") {
 			return m.with(m.toggleReaderFullscreen())
+		}
+		if m.mailRange.active && (v.String() == "enter" || v.String() == "tab" || v.String() == "shift+tab") {
+			m.mailRange = mailRange{}
+			return m, nil
 		}
 		if v.String() == "z" {
 			if m.cancelPendingSend() {
@@ -583,6 +591,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if v.String() == "esc" && len(m.batchSelection) > 0 {
+			m.mailRange = mailRange{}
 			m.batchSelection = nil
 			m.setStatus("Selection cleared", false)
 			return m, nil
@@ -611,7 +620,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.openMenu("help")
 			return m, nil
 		}
-		if v.String() == "A" {
+		if v.String() == "A" || v.String() == "a" {
+			if m.attachments.open {
+				m.attachments.focused = true
+				return m, nil
+			}
 			return m.with(m.openAttachments())
 		}
 		if v.String() == "T" {
@@ -638,7 +651,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.themePicker {
 			return m.with(m.themeMouse(v))
 		}
+		if m.mode == "mail" && !m.folderPicker && !m.searching && !m.help && m.confirm == "" && m.attachmentSidebarWidth() > 0 && v.X >= m.attachmentLeft() {
+			return m.with(m.attachmentSidebarMouse(v))
+		}
 		if m.attachments.open {
+			if m.attachmentSidebarWidth() > 0 && v.X < m.attachmentLeft() && v.Action == tea.MouseActionPress {
+				m.attachments.focused = false
+			}
 			return m.with(m.attachmentMouse(v))
 		}
 		if m.mode == "mail" && !m.help && !m.folderPicker && !m.searching && m.confirm == "" {
@@ -782,7 +801,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		return m.turnPage(-1)
 	case "L":
 		return m.turnPage(1)
-	case "a":
+	case "i":
 		if !m.online {
 			m.mode = "setup"
 			m.busy = false

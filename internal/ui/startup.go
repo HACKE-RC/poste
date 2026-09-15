@@ -73,7 +73,7 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 	if v.err != nil {
 		m.online = false
 		if m.hasSnapshot {
-			m.setStatus("Cached mail · "+v.err.Error()+" · R retry · a sign in", true)
+			m.setStatus("Cached mail · "+v.err.Error()+" · R retry · i sign in", true)
 			return nil
 		}
 		if m.mode != "connecting" || v.signInRequired {

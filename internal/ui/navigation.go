@@ -47,6 +47,7 @@ func (m Model) listEndRow() int {
 	return m.listHeaderHeight() + (len(m.messages)-start)*m.rowHeight()
 }
 func (m *Model) ensureVisible() {
+	m.extendMailRange()
 	capacity := m.listCapacity()
 	if m.cursor < m.offset {
 		m.offset = m.cursor
@@ -117,7 +118,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 	if m.width >= 110 {
 		left = 22
 	}
-	reader := m.width - m.readerWidth()
+	reader := m.readerLeft()
 	if !m.readerFullscreen && v.X >= left && v.X < reader-1 && v.Y == mailTopPadding && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
 		return m.startSearch()
 	}

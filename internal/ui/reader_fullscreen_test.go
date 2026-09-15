@@ -11,6 +11,7 @@ import (
 func TestFullscreenReaderPreservesInboxAndScroll(t *testing.T) {
 	t.Setenv("POSTE_NO_IMAGES", "1")
 	m := fixture(t)
+	m.letter.Attachments = nil // A message without files uses the entire width.
 	m.letter.HTML = ""
 	m.letter.Body = strings.Repeat("A line to read.\n", 100)
 	m.updateBody()
@@ -74,7 +75,7 @@ func TestFullscreenConversationSurvivesEscapeAndResize(t *testing.T) {
 	m, _ = key(m, "F")
 	next, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 26})
 	m = next.(Model)
-	if m.viewport.Width != 74 {
+	if m.viewport.Width != 80-m.attachmentSidebarWidth()-6 {
 		t.Fatal("fullscreen resize kept split width")
 	}
 	m, _ = key(m, "esc")
