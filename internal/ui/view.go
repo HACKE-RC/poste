@@ -113,12 +113,20 @@ func (m Model) messageList(w, h int) string {
 		title = "‹ " + title + " ›"
 	}
 	var rows []string
-	if title == "" {
+	if m.searching {
+		input := m.search
+		input.Width = max(1, w-7)
+		rows = append(rows, "   "+input.View())
+	} else if title == "" {
 		rows = append(rows, themeStyles().quiet.Render("   / Search"))
 	} else {
 		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+clip(title, w-13))+themeStyles().quiet.Render("  / Search"))
 	}
-	rows = append(rows, "  "+readerDivider(w-5), "")
+	divider := readerDivider(w - 5)
+	if m.searching {
+		divider = themeStyles().accent.Render(strings.Repeat("─", max(0, w-5)))
+	}
+	rows = append(rows, "  "+divider, "")
 	capacity := m.listCapacity()
 	start := min(m.offset, max(0, len(m.messages)-capacity))
 	if len(m.messages) == 0 {

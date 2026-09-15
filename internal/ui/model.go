@@ -338,7 +338,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = v.Width
 		m.height = v.Height
-		m.search.Width = max(10, m.width-8)
+		m.search.Width = max(1, m.listWidth()-7)
 		m.ensureVisible()
 		m.updateBody()
 		m.resizeCompose()
@@ -645,6 +645,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.mode == "setup" {
 		m.inputs[m.field], cmd = m.inputs[m.field].Update(msg)
 	}
+	if m.mode == "mail" && m.searching {
+		m.search, cmd = m.search.Update(msg)
+	}
 	if m.mode == "compose" {
 		if m.composeField == 2 {
 			m.body, cmd = m.body.Update(msg)
@@ -754,9 +757,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 	case "t":
 		return m.openThread()
 	case "/":
-		m.searching = true
-		m.search.Focus()
-		return textinput.Blink
+		return m.startSearch()
 	case "g":
 		m.cursor = 0
 		m.ensureVisible()

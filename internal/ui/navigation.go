@@ -10,6 +10,16 @@ import (
 // Two text lines and a gap between messages.
 const messageRowHeight = 3
 
+func (m *Model) startSearch() tea.Cmd {
+	m.searching = true
+	m.selection = readerSelection{}
+	m.search.Width = max(1, m.listWidth()-7)
+	m.search.SetValue(m.query)
+	m.search.CursorEnd()
+	m.search.Focus()
+	return textinput.Blink
+}
+
 func (m Model) rowHeight() int {
 	if m.prefs.Compact {
 		return 2
@@ -96,9 +106,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 	}
 	reader := left + m.listWidth()
 	if v.X >= left && v.X < reader-1 && v.Y == mailTopPadding && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
-		m.searching = true
-		m.search.Focus()
-		return textinput.Blink
+		return m.startSearch()
 	}
 	if m.thread.open && !m.thread.reading && v.X >= reader && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
 		top := m.readerBodyTop()

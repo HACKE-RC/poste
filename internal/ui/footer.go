@@ -86,7 +86,6 @@ func (m Model) footerView() string {
 		status = "Release to copy selected text"
 	}
 	if m.searching {
-		mode, status = "SEARCH", m.search.View()
 		groups = []hintGroup{{"SEARCH", []keyHint{{"Enter", "search"}, {"Esc", "cancel"}}}}
 	}
 	if m.confirm == "trash" {

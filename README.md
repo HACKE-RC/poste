@@ -172,6 +172,8 @@ Version 0.7.1 updates the send countdown every second even when the terminal is 
 
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 
+Version 0.7.5 makes the search row above the list the active input for both `/` and mouse clicks. Queries and the blinking cursor stay in that field; the footer only shows search shortcuts. Enter applies the query and Esc cancels edits.
+
 Version 0.7.4 adds a clickable search row and a quiet divider above the message list. Reader subjects use 1.5× text in supported Kitty windows, wrapping to at most two enlarged lines. Narrow panes and other terminals retain the bold, normal-size heading. Title selection, body hit targets, and redraws account for the larger text. Scaling uses Kitty's [text sizing protocol](https://sw.kovidgoyal.net/kitty/text-sizing-protocol/) and shares the existing `POSTE_NO_TEXT_SIZING=1` opt-out.
 
 Live checks confirmed Gmail search operators, in-memory revisits, and cleaner spacing. Synthetic tests cover cache eviction/concurrency, refresh selection, mailbox isolation, local timezone conversion, mouse previews, subject layout, and preservation of scroll position when images finish loading.
