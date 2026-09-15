@@ -54,67 +54,66 @@ func (g *Gmail) Thread(folder, id string, before, validity uint32) (Thread, erro
 	if err != nil {
 		return Thread{}, err
 	}
-	c, err := g.connect()
-	if err != nil {
-		return Thread{}, err
-	}
-	defer c.Terminate()
-	ok, err := c.Support("X-GM-EXT-1")
-	if err != nil {
-		return Thread{}, err
-	}
-	if !ok {
-		return Thread{}, ErrThreadUnavailable
-	}
-	box, err := c.Select(folder, true)
-	if err != nil {
-		return Thread{}, err
-	}
-	if before != 0 && validity != box.UidValidity {
-		return Thread{}, ErrMailboxChanged
-	}
-	search := new(responses.Search)
-	status, err := c.Execute(cmd, search)
-	if err != nil {
-		return Thread{}, err
-	}
-	if err = status.Err(); err != nil {
-		return Thread{}, err
-	}
-	result := Thread{Total: len(search.Ids), Validity: box.UidValidity}
-	uids := make([]uint32, 0, len(search.Ids))
-	for _, uid := range search.Ids {
-		if before == 0 || uid < before {
-			uids = append(uids, uid)
+	var result Thread
+	err = g.withClient(func(c *client.Client) error {
+		ok, err := c.Support("X-GM-EXT-1")
+		if err != nil {
+			return err
 		}
-	}
-	sort.Slice(uids, func(i, j int) bool { return uids[i] < uids[j] })
-	if len(uids) > PageSize {
-		uids = uids[len(uids)-PageSize:]
-		result.NextBefore = uids[0]
-	}
-	if len(uids) == 0 {
-		return result, nil
-	}
-	set := new(imap.SeqSet)
-	set.AddNum(uids...)
-	items, err := fetchMetadata(c)
-	if err != nil {
-		return Thread{}, err
-	}
-	section := replyHeaderSection()
-	items = append(items, section.FetchItem())
-	ch := make(chan *imap.Message, PageSize)
-	done := make(chan error, 1)
-	go func() { done <- c.UidFetch(set, items, ch) }()
-	for raw := range ch {
-		if raw.Envelope != nil {
-			msg := envelope(raw, box.UidValidity)
-			readReplyHeaders(raw.GetBody(section), &msg)
-			result.Entries = append(result.Entries, ThreadEntry{folder, msg})
+		if !ok {
+			return ErrThreadUnavailable
 		}
-	}
-	if err := <-done; err != nil {
+		box, err := selectMailbox(c, folder, true)
+		if err != nil {
+			return err
+		}
+		if before != 0 && validity != box.UidValidity {
+			return ErrMailboxChanged
+		}
+		search := new(responses.Search)
+		status, err := c.Execute(cmd, search)
+		if err != nil {
+			return err
+		}
+		if err = status.Err(); err != nil {
+			return err
+		}
+		result = Thread{Total: len(search.Ids), Validity: box.UidValidity}
+		uids := make([]uint32, 0, len(search.Ids))
+		for _, uid := range search.Ids {
+			if before == 0 || uid < before {
+				uids = append(uids, uid)
+			}
+		}
+		sort.Slice(uids, func(i, j int) bool { return uids[i] < uids[j] })
+		if len(uids) > PageSize {
+			uids = uids[len(uids)-PageSize:]
+			result.NextBefore = uids[0]
+		}
+		if len(uids) == 0 {
+			return nil
+		}
+		set := new(imap.SeqSet)
+		set.AddNum(uids...)
+		items, err := fetchMetadata(c)
+		if err != nil {
+			return err
+		}
+		section := replyHeaderSection()
+		items = append(items, section.FetchItem())
+		ch := make(chan *imap.Message, PageSize)
+		done := make(chan error, 1)
+		go func() { done <- c.UidFetch(set, items, ch) }()
+		for raw := range ch {
+			if raw.Envelope != nil {
+				msg := envelope(raw, box.UidValidity)
+				readReplyHeaders(raw.GetBody(section), &msg)
+				result.Entries = append(result.Entries, ThreadEntry{folder, msg})
+			}
+		}
+		return <-done
+	})
+	if err != nil {
 		return Thread{}, err
 	}
 	sort.Slice(result.Entries, func(i, j int) bool { return result.Entries[i].UID < result.Entries[j].UID })

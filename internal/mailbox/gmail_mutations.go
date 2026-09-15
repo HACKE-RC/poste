@@ -68,7 +68,7 @@ func findState(c *client.Client, folder string, msg Message) (MailState, error) 
 	if extensionID(msg.GmailID) != msg.GmailID || msg.GmailID == "" {
 		return MailState{}, ErrUndoUnavailable
 	}
-	box, err := c.Select(folder, false)
+	box, err := selectMailbox(c, folder, false)
 	if err != nil {
 		return MailState{}, err
 	}
@@ -114,51 +114,53 @@ func storeFlag(c *client.Client, uid uint32, flag string, value bool) error {
 	return c.UidStore(uidSet(uid), imap.FormatFlagsOp(imap.FlagsOp(op), true), []interface{}{flag}, nil)
 }
 func (g *Gmail) Apply(change Mutation) (Receipt, error) {
-	c, err := g.connect()
+	var receipt Receipt
+	err := g.withClient(func(c *client.Client) error {
+		before, err := fetchState(c, change.Folder, change.Message)
+		if err != nil {
+			return err
+		}
+		receipt = Receipt{Mutation: change, Before: before}
+		destination := change.Folder
+		switch change.Kind {
+		case "flag":
+			err = storeFlag(c, before.Message.UID, change.Flag, change.Value)
+		case "move":
+			var supported bool
+			supported, err = c.Support("MOVE")
+			if err == nil && !supported {
+				err = fmt.Errorf("server does not support safe MOVE")
+			}
+			if err == nil {
+				err = c.UidMove(uidSet(before.Message.UID), change.Destination)
+			}
+			destination = change.Destination
+		case "label":
+			if !validLabel(change.Label) {
+				return fmt.Errorf("invalid user label")
+			}
+			op := "-"
+			if change.Value {
+				op = "+"
+			}
+			err = storeLabels(c, before.Message.UID, op, []string{change.Label})
+		default:
+			err = fmt.Errorf("unsupported action")
+		}
+		if err != nil {
+			return err
+		}
+		// The mutation already succeeded. A failed follow-up must not turn it into
+		// an apparent failure that invites duplicate actions; simply omit Undo.
+		after, findErr := findState(c, destination, before.Message)
+		if findErr == nil {
+			receipt.After = after
+			receipt.Undoable = true
+		}
+		return nil
+	})
 	if err != nil {
 		return Receipt{}, err
-	}
-	defer c.Terminate()
-	before, err := fetchState(c, change.Folder, change.Message)
-	if err != nil {
-		return Receipt{}, err
-	}
-	receipt := Receipt{Mutation: change, Before: before}
-	destination := change.Folder
-	switch change.Kind {
-	case "flag":
-		err = storeFlag(c, before.Message.UID, change.Flag, change.Value)
-	case "move":
-		var supported bool
-		supported, err = c.Support("MOVE")
-		if err == nil && !supported {
-			err = fmt.Errorf("server does not support safe MOVE")
-		}
-		if err == nil {
-			err = c.UidMove(uidSet(before.Message.UID), change.Destination)
-		}
-		destination = change.Destination
-	case "label":
-		if !validLabel(change.Label) {
-			return Receipt{}, fmt.Errorf("invalid user label")
-		}
-		op := "-"
-		if change.Value {
-			op = "+"
-		}
-		err = storeLabels(c, before.Message.UID, op, []string{change.Label})
-	default:
-		err = fmt.Errorf("unsupported action")
-	}
-	if err != nil {
-		return Receipt{}, err
-	}
-	// The mutation already succeeded. A failed follow-up must not turn it into
-	// an apparent failure that invites duplicate actions; simply omit Undo.
-	after, err := findState(c, destination, before.Message)
-	if err == nil {
-		receipt.After = after
-		receipt.Undoable = true
 	}
 	return receipt, nil
 }
@@ -166,47 +168,44 @@ func (g *Gmail) Undo(r Receipt) error {
 	if !r.Undoable {
 		return ErrUndoUnavailable
 	}
-	c, err := g.connect()
-	if err != nil {
-		return err
-	}
-	defer c.Terminate()
-	current, err := findState(c, r.After.Folder, r.After.Message)
-	if err != nil {
-		return err
-	}
-	switch r.Mutation.Kind {
-	case "flag":
-		if flagValue(current.Message, r.Mutation.Flag) != flagValue(r.After.Message, r.Mutation.Flag) {
-			return ErrUndoConflict
-		}
-		return storeFlag(c, current.Message.UID, r.Mutation.Flag, flagValue(r.Before.Message, r.Mutation.Flag))
-	case "label":
-		label := r.Mutation.Label
-		if slices.Contains(current.Labels, label) != slices.Contains(r.After.Labels, label) {
-			return ErrUndoConflict
-		}
-		op := "-"
-		if slices.Contains(r.Before.Labels, label) {
-			op = "+"
-		}
-		return storeLabels(c, current.Message.UID, op, []string{label})
-	case "move":
-		if !labelsEqual(current.Labels, r.After.Labels) {
-			return ErrUndoConflict
-		}
-		// Gmail models mailboxes as labels, but replacing X-GM-LABELS with a
-		// captured set can acknowledge the command without restoring the Inbox
-		// system label. MOVE back to the original mailbox performs the inverse
-		// operation Gmail itself exposes and preserves unrelated labels.
-		supported, err := c.Support("MOVE")
+	return g.withClient(func(c *client.Client) error {
+		current, err := findState(c, r.After.Folder, r.After.Message)
 		if err != nil {
 			return err
 		}
-		if !supported {
-			return fmt.Errorf("server does not support safe MOVE")
+		switch r.Mutation.Kind {
+		case "flag":
+			if flagValue(current.Message, r.Mutation.Flag) != flagValue(r.After.Message, r.Mutation.Flag) {
+				return ErrUndoConflict
+			}
+			return storeFlag(c, current.Message.UID, r.Mutation.Flag, flagValue(r.Before.Message, r.Mutation.Flag))
+		case "label":
+			label := r.Mutation.Label
+			if slices.Contains(current.Labels, label) != slices.Contains(r.After.Labels, label) {
+				return ErrUndoConflict
+			}
+			op := "-"
+			if slices.Contains(r.Before.Labels, label) {
+				op = "+"
+			}
+			return storeLabels(c, current.Message.UID, op, []string{label})
+		case "move":
+			if !labelsEqual(current.Labels, r.After.Labels) {
+				return ErrUndoConflict
+			}
+			// Gmail models mailboxes as labels, but replacing X-GM-LABELS with a
+			// captured set can acknowledge the command without restoring the Inbox
+			// system label. MOVE back to the original mailbox performs the inverse
+			// operation Gmail itself exposes and preserves unrelated labels.
+			supported, err := c.Support("MOVE")
+			if err != nil {
+				return err
+			}
+			if !supported {
+				return fmt.Errorf("server does not support safe MOVE")
+			}
+			return c.UidMove(uidSet(current.Message.UID), r.Before.Folder)
 		}
-		return c.UidMove(uidSet(current.Message.UID), r.Before.Folder)
-	}
-	return ErrUndoUnavailable
+		return ErrUndoUnavailable
+	})
 }

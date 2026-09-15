@@ -2,6 +2,7 @@ package mailbox
 
 import (
 	"fmt"
+	"github.com/emersion/go-imap/client"
 	"slices"
 	"strings"
 )
@@ -44,20 +45,17 @@ func (g *Gmail) ManageLabel(op, name, dest string) error {
 			return fmt.Errorf("this is not a user label")
 		}
 	}
-	c, err := g.connect()
-	if err != nil {
-		return err
-	}
-	defer c.Terminate()
-	switch op {
-	case "create":
-		return c.Create(name)
-	case "rename":
-		return c.Rename(name, dest)
-	case "delete":
-		return c.Delete(name)
-	}
-	return fmt.Errorf("unsupported label operation")
+	return g.withClient(func(c *client.Client) error {
+		switch op {
+		case "create":
+			return c.Create(name)
+		case "rename":
+			return c.Rename(name, dest)
+		case "delete":
+			return c.Delete(name)
+		}
+		return fmt.Errorf("unsupported label operation")
+	})
 }
 func (d *Demo) ManageLabel(op, name, dest string) error {
 	d.mu.Lock()

@@ -103,6 +103,9 @@ type loaded struct {
 	err   error
 }
 type previewTick int
+
+const previewDelay = 60 * time.Millisecond
+
 type readResult struct {
 	token  int
 	letter mailbox.Letter
@@ -244,12 +247,41 @@ func (m *Model) preview() tea.Cmd {
 	m.imageContent = ""
 	m.imageProtocol = ClearImages()
 	m.reading = false
-	if _, ok := m.selected(); !ok {
+	if !ok {
 		return nil
+	}
+	if m.store != nil {
+		if cached, err := m.store.Letter(m.folderPath(), selected); err == nil && cached.HTMLKnown {
+			m.reading = false
+			return m.showLetter(cached)
+		}
+	}
+	if m.demo {
+		if letter, err := m.service.Read(m.folderPath(), selected); err == nil {
+			m.reading = false
+			return m.showLetter(letter)
+		}
 	}
 	m.reading = true
 	t := m.previewToken
-	return tea.Tick(140*time.Millisecond, func(time.Time) tea.Msg { return previewTick(t) })
+	return tea.Tick(previewDelay, func(time.Time) tea.Msg { return previewTick(t) })
+}
+
+func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
+	m.letter = &letter
+	// A flag mutation may still be syncing while navigation reads the same
+	// message. Keep the already-visible optimistic state authoritative until
+	// that mutation either succeeds or rolls back.
+	m.applyPendingFlags(m.letter)
+	m.updateBody()
+	render := m.renderImages()
+	if m.prefs.OriginalHTML && m.letter.HTML != "" && kittyEnabled() {
+		render = m.toggleHTML()
+	}
+	if m.prefs.MarkRead && !m.mailRange.active && len(m.batchSelection) == 0 && m.letter.Unread && m.online && !m.syncing {
+		return tea.Batch(render, m.flag(`\Seen`, true))
+	}
+	return render
 }
 func (m *Model) updateBody() {
 	m.selection = readerSelection{}
@@ -390,20 +422,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setStatus(v.err.Error(), true)
 			return m, nil
 		}
-		m.letter = &v.letter
-		// A flag mutation may still be syncing while navigation reads the same
-		// message. Keep the already-visible optimistic state authoritative until
-		// that mutation either succeeds or rolls back.
-		m.applyPendingFlags(m.letter)
-		m.updateBody()
-		render := m.renderImages()
-		if m.prefs.OriginalHTML && m.letter.HTML != "" && kittyEnabled() {
-			render = m.toggleHTML()
-		}
-		if m.prefs.MarkRead && !m.mailRange.active && len(m.batchSelection) == 0 && m.letter.Unread && m.online && !m.syncing {
-			return m.with(tea.Batch(render, m.flag(`\Seen`, true)))
-		}
-		return m.with(render)
+		return m.with(m.showLetter(v.letter))
 	case imageResult:
 		if v.token != m.imageToken {
 			return m, nil

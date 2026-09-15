@@ -9,6 +9,7 @@ import (
 	"net"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/emersion/go-imap"
@@ -24,9 +25,18 @@ var ErrAuthentication = errors.New("Gmail sign-in needs attention")
 type Gmail struct {
 	Email, Password string
 	dialTLS         func(string) (net.Conn, error)
+	mu              sync.Mutex
+	client          *client.Client
 }
 
-func (g *Gmail) connect() (*client.Client, error) {
+func (g *Gmail) connectLocked() (*client.Client, error) {
+	if g.client != nil && g.client.State() != imap.LogoutState {
+		return g.client, nil
+	}
+	if g.client != nil {
+		_ = g.client.Terminate()
+		g.client = nil
+	}
 	conn, err := g.dial("imap.gmail.com:993", "imap.gmail.com")
 	if err != nil {
 		return nil, fmt.Errorf("connect to Gmail: %w", err)
@@ -43,56 +53,76 @@ func (g *Gmail) connect() (*client.Client, error) {
 		c.Terminate()
 		return nil, loginFailure(err)
 	}
+	g.client = c
 	return c, nil
 }
 
-func (g *Gmail) Folders() ([]Folder, error) {
-	c, err := g.connect()
+// withClient serializes IMAP commands on one authenticated connection. The
+// go-imap v1 client is not safe for concurrent commands; keeping one session
+// avoids a TLS handshake and LOGIN for every message while preserving that
+// constraint. Any failed command drops the session so the next action gets a
+// clean connection.
+func (g *Gmail) withClient(run func(*client.Client) error) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	c, err := g.connectLocked()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer c.Terminate()
-	ch := make(chan *imap.MailboxInfo, 32)
-	done := make(chan error, 1)
-	go func() { done <- c.List("", "*", ch) }()
-	folders := []Folder{}
-	for info := range ch {
-		role := "label"
-		skip := false
-		if strings.EqualFold(info.Name, "INBOX") {
-			role = "inbox"
+	if err = run(c); err != nil {
+		_ = c.Terminate()
+		if g.client == c {
+			g.client = nil
 		}
-		for _, a := range info.Attributes {
-			switch strings.ToLower(a) {
-			case `\noselect`:
-				skip = true
-			case `\all`:
-				role = "all"
-			case `\sent`:
-				role = "sent"
-			case `\drafts`:
-				role = "drafts"
-			case `\trash`:
-				role = "trash"
-			case `\junk`:
-				role = "spam"
-			case `\important`:
-				role = "important"
-			case `\flagged`:
-				role = "starred"
+	}
+	return err
+}
+
+func (g *Gmail) Folders() ([]Folder, error) {
+	var folders []Folder
+	err := g.withClient(func(c *client.Client) error {
+		ch := make(chan *imap.MailboxInfo, 32)
+		done := make(chan error, 1)
+		go func() { done <- c.List("", "*", ch) }()
+		for info := range ch {
+			role := "label"
+			skip := false
+			if strings.EqualFold(info.Name, "INBOX") {
+				role = "inbox"
 			}
+			for _, a := range info.Attributes {
+				switch strings.ToLower(a) {
+				case `\noselect`:
+					skip = true
+				case `\all`:
+					role = "all"
+				case `\sent`:
+					role = "sent"
+				case `\drafts`:
+					role = "drafts"
+				case `\trash`:
+					role = "trash"
+				case `\junk`:
+					role = "spam"
+				case `\important`:
+					role = "important"
+				case `\flagged`:
+					role = "starred"
+				}
+			}
+			if skip {
+				continue
+			}
+			name := info.Name
+			labels := map[string]string{"inbox": "Inbox", "all": "All mail", "sent": "Sent", "drafts": "Drafts", "trash": "Trash", "spam": "Spam", "starred": "Starred", "important": "Important"}
+			if n, ok := labels[role]; ok {
+				name = n
+			}
+			folders = append(folders, Folder{Name: Clean(name), Path: info.Name, Role: role})
 		}
-		if skip {
-			continue
-		}
-		name := info.Name
-		labels := map[string]string{"inbox": "Inbox", "all": "All mail", "sent": "Sent", "drafts": "Drafts", "trash": "Trash", "spam": "Spam", "starred": "Starred", "important": "Important"}
-		if n, ok := labels[role]; ok {
-			name = n
-		}
-		folders = append(folders, Folder{Name: Clean(name), Path: info.Name, Role: role})
-	}
-	if err := <-done; err != nil {
+		return <-done
+	})
+	if err != nil {
 		return nil, err
 	}
 	rank := map[string]int{"inbox": 0, "starred": 1, "sent": 2, "drafts": 3, "all": 4, "important": 5, "label": 5, "spam": 6, "trash": 7}
@@ -107,57 +137,54 @@ func (g *Gmail) ListPage(folder, query string, before, validity uint32, limit in
 	if limit < 1 {
 		return Page{}, fmt.Errorf("page size must be positive")
 	}
-	c, err := g.connect()
-	if err != nil {
-		return Page{}, err
-	}
-	defer c.Terminate()
-	box, err := c.Select(folder, true)
-	if err != nil {
-		return Page{}, err
-	}
-	if before != 0 && box.UidValidity != validity {
-		return Page{}, ErrMailboxChanged
-	}
-	uids, err := searchUIDs(c, query)
-	if err != nil {
-		return Page{}, err
-	}
-	page := Page{Total: len(uids), Validity: box.UidValidity}
-	if before != 0 {
-		filtered := uids[:0]
-		for _, uid := range uids {
-			if uid < before {
-				filtered = append(filtered, uid)
+	var page Page
+	err := g.withClient(func(c *client.Client) error {
+		box, err := selectMailbox(c, folder, true)
+		if err != nil {
+			return err
+		}
+		if before != 0 && box.UidValidity != validity {
+			return ErrMailboxChanged
+		}
+		uids, err := searchUIDs(c, query)
+		if err != nil {
+			return err
+		}
+		page = Page{Total: len(uids), Validity: box.UidValidity}
+		if before != 0 {
+			filtered := uids[:0]
+			for _, uid := range uids {
+				if uid < before {
+					filtered = append(filtered, uid)
+				}
+			}
+			uids = filtered
+		}
+		if len(uids) == 0 {
+			return nil
+		}
+		sort.Slice(uids, func(i, j int) bool { return uids[i] < uids[j] })
+		if len(uids) > limit {
+			uids = uids[len(uids)-limit:]
+			page.NextBefore = uids[0]
+		}
+		set := new(imap.SeqSet)
+		set.AddNum(uids...)
+		items, err := fetchMetadata(c)
+		if err != nil {
+			return err
+		}
+		ch := make(chan *imap.Message, 32)
+		done := make(chan error, 1)
+		go func() { done <- c.UidFetch(set, items, ch) }()
+		for raw := range ch {
+			if raw.Envelope != nil {
+				page.Messages = append(page.Messages, envelope(raw, box.UidValidity))
 			}
 		}
-		uids = filtered
-	}
-	if len(uids) == 0 {
-		return page, nil
-	}
-	sort.Slice(uids, func(i, j int) bool { return uids[i] < uids[j] })
-	if len(uids) > limit {
-		uids = uids[len(uids)-limit:]
-		page.NextBefore = uids[0]
-	}
-	set := new(imap.SeqSet)
-	set.AddNum(uids...)
-	items, err := fetchMetadata(c)
+		return <-done
+	})
 	if err != nil {
-		return Page{}, err
-	}
-	ch := make(chan *imap.Message, 32)
-	done := make(chan error, 1)
-	go func() {
-		done <- c.UidFetch(set, items, ch)
-	}()
-	for raw := range ch {
-		if raw.Envelope != nil {
-			page.Messages = append(page.Messages, envelope(raw, box.UidValidity))
-		}
-	}
-	if err := <-done; err != nil {
 		return Page{}, err
 	}
 	sort.Slice(page.Messages, func(i, j int) bool { return page.Messages[i].UID > page.Messages[j].UID })
@@ -205,8 +232,20 @@ func envelope(raw *imap.Message, validity uint32) Message {
 	return m
 }
 
+func selectMailbox(c *client.Client, folder string, readonly bool) (*imap.MailboxStatus, error) {
+	box := c.Mailbox()
+	if box == nil || box.Name != folder || (!readonly && box.ReadOnly) {
+		var err error
+		box, err = c.Select(folder, readonly)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return box, nil
+}
+
 func selectMessage(c *client.Client, folder string, msg Message, readonly bool) error {
-	box, err := c.Select(folder, readonly)
+	box, err := selectMailbox(c, folder, readonly)
 	if err != nil {
 		return err
 	}
@@ -221,35 +260,36 @@ func (g *Gmail) Read(folder string, msg Message) (Letter, error) {
 	if msg.Size > maxMessage {
 		return Letter{}, fmt.Errorf("message exceeds 25 MB; open it in Gmail")
 	}
-	c, err := g.connect()
+	var letter Letter
+	err := g.withClient(func(c *client.Client) error {
+		if err := selectMessage(c, folder, msg, true); err != nil {
+			return err
+		}
+		section := &imap.BodySectionName{Peek: true, Partial: []int{0, maxMessage + 1}}
+		ch := make(chan *imap.Message, 1)
+		done := make(chan error, 1)
+		go func() { done <- c.UidFetch(uidSet(msg.UID), []imap.FetchItem{section.FetchItem()}, ch) }()
+		var parseErr error
+		found := false
+		for raw := range ch {
+			if r := raw.GetBody(section); r != nil {
+				found = true
+				letter, parseErr = Parse(r, msg)
+			}
+		}
+		if err := <-done; err != nil {
+			return err
+		}
+		if parseErr != nil {
+			return parseErr
+		}
+		if !found {
+			return fmt.Errorf("message no longer exists; refresh your mailbox")
+		}
+		return nil
+	})
 	if err != nil {
 		return Letter{}, err
-	}
-	defer c.Terminate()
-	if err = selectMessage(c, folder, msg, true); err != nil {
-		return Letter{}, err
-	}
-	section := &imap.BodySectionName{Peek: true, Partial: []int{0, maxMessage + 1}}
-	ch := make(chan *imap.Message, 1)
-	done := make(chan error, 1)
-	go func() { done <- c.UidFetch(uidSet(msg.UID), []imap.FetchItem{section.FetchItem()}, ch) }()
-	var letter Letter
-	var parseErr error
-	found := false
-	for raw := range ch {
-		if r := raw.GetBody(section); r != nil {
-			found = true
-			letter, parseErr = Parse(r, msg)
-		}
-	}
-	if err := <-done; err != nil {
-		return Letter{}, err
-	}
-	if parseErr != nil {
-		return Letter{}, parseErr
-	}
-	if !found {
-		return Letter{}, fmt.Errorf("message no longer exists; refresh your mailbox")
 	}
 	return letter, nil
 }
@@ -257,41 +297,35 @@ func (g *Gmail) Flag(folder string, msg Message, flag string, value bool) error 
 	if flag != imap.SeenFlag && flag != imap.FlaggedFlag {
 		return fmt.Errorf("unsupported flag")
 	}
-	c, err := g.connect()
-	if err != nil {
-		return err
-	}
-	defer c.Terminate()
-	if err = selectMessage(c, folder, msg, false); err != nil {
-		return err
-	}
-	op := imap.FlagsOp(imap.RemoveFlags)
-	if value {
-		op = imap.AddFlags
-	}
-	return c.UidStore(uidSet(msg.UID), imap.FormatFlagsOp(op, true), []interface{}{flag}, nil)
+	return g.withClient(func(c *client.Client) error {
+		if err := selectMessage(c, folder, msg, false); err != nil {
+			return err
+		}
+		op := imap.FlagsOp(imap.RemoveFlags)
+		if value {
+			op = imap.AddFlags
+		}
+		return c.UidStore(uidSet(msg.UID), imap.FormatFlagsOp(op, true), []interface{}{flag}, nil)
+	})
 }
 func (g *Gmail) Move(folder string, msg Message, destination string) error {
 	if folder == destination {
 		return fmt.Errorf("message is already in that mailbox")
 	}
-	c, err := g.connect()
-	if err != nil {
-		return err
-	}
-	defer c.Terminate()
-	if err = selectMessage(c, folder, msg, false); err != nil {
-		return err
-	}
-	// Never use the library's MOVE fallback: it can expunge unrelated deleted mail.
-	supported, err := c.Support("MOVE")
-	if err != nil {
-		return err
-	}
-	if !supported {
-		return fmt.Errorf("server does not support safe MOVE")
-	}
-	return c.UidMove(uidSet(msg.UID), destination)
+	return g.withClient(func(c *client.Client) error {
+		if err := selectMessage(c, folder, msg, false); err != nil {
+			return err
+		}
+		// Never use the library's MOVE fallback: it can expunge unrelated deleted mail.
+		supported, err := c.Support("MOVE")
+		if err != nil {
+			return err
+		}
+		if !supported {
+			return fmt.Errorf("server does not support safe MOVE")
+		}
+		return c.UidMove(uidSet(msg.UID), destination)
+	})
 }
 
 func (g *Gmail) dial(addr, host string) (net.Conn, error) {

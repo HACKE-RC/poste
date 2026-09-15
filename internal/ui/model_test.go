@@ -57,14 +57,36 @@ func key(m Model, k string) (Model, tea.Cmd) {
 func TestNavigationAndStalePreview(t *testing.T) {
 	m := fixture(t)
 	old := m.previewToken
-	m, cmd := key(m, "j")
-	if m.cursor != 1 || cmd == nil || !m.reading {
+	m, _ = key(m, "j")
+	if m.cursor != 1 || m.reading || m.letter == nil {
 		t.Fatalf("navigation did not persist: cursor=%d reading=%v", m.cursor, m.reading)
 	}
+	current := m.letter.Body
 	next, _ := m.Update(readResult{token: old, letter: mailbox.Letter{Body: "stale"}})
 	m = next.(Model)
-	if m.letter != nil {
+	if m.letter == nil || m.letter.Body != current || m.letter.Body == "stale" {
 		t.Fatal("stale preview replaced current selection")
+	}
+}
+
+func TestCachedPreviewRendersWithoutDebounce(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("POSTE_NO_IMAGES", "1")
+	m := fixture(t)
+	store, err := mailbox.OpenStore(m.email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.store = store
+	m.cursor = 1
+	item := m.messages[m.cursor]
+	store.SaveLetter(m.folderPath(), mailbox.Letter{Message: item, Body: "instant cached body", HTMLKnown: true})
+	cmd := m.preview()
+	if m.reading || m.letter == nil || m.letter.Body != "instant cached body" {
+		t.Fatal("cached email did not render during selection update")
+	}
+	if cmd != nil {
+		t.Fatal("plain cached email scheduled unnecessary background work")
 	}
 }
 func TestReadFlagAndTrashConfirmation(t *testing.T) {

@@ -39,7 +39,11 @@ func TestIMAPOverTLS(t *testing.T) {
 	srv.ErrorLog = log.New(io.Discard, "", 0)
 	go func() { _ = srv.Serve(listener) }()
 	defer srv.Close()
-	g := &Gmail{Email: "username", Password: "password", dialTLS: dial}
+	dials := 0
+	g := &Gmail{Email: "username", Password: "password", dialTLS: func(addr string) (net.Conn, error) {
+		dials++
+		return dial(addr)
+	}}
 	folders, err := g.Folders()
 	if err != nil || len(folders) != 1 || folders[0].Role != "inbox" {
 		t.Fatalf("folders: %#v %v", folders, err)
@@ -79,6 +83,9 @@ func TestIMAPOverTLS(t *testing.T) {
 	if err != nil || missing.Total != 0 {
 		t.Fatalf("empty search: %#v %v", missing, err)
 	}
+	if dials != 1 {
+		t.Fatalf("IMAP session was recreated %d times", dials)
+	}
 	stale := item
 	stale.Validity++
 	if err = g.Flag("INBOX", stale, `\Seen`, true); err == nil {
@@ -87,8 +94,7 @@ func TestIMAPOverTLS(t *testing.T) {
 	if err = g.Move("INBOX", item, "Trash"); err == nil {
 		t.Fatalf("unsafe move fallback: %v", err)
 	}
-	bad := *g
-	bad.Password = "wrong-secret"
+	bad := &Gmail{Email: g.Email, Password: "wrong-secret", dialTLS: dial}
 	if _, err = bad.Folders(); err == nil || strings.Contains(err.Error(), bad.Password) {
 		t.Fatalf("login error exposed secret: %v", err)
 	}

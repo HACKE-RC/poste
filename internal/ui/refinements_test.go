@@ -72,7 +72,7 @@ func TestMousePreviewDoesNotMarkRead(t *testing.T) {
 	m := fixture(t)
 	n, cmd := m.Update(tea.MouseMsg{X: 25, Y: mailTopPadding + m.listHeaderHeight() + messageRowHeight, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
 	m = n.(Model)
-	if m.cursor != 1 || cmd == nil || m.busy {
+	if m.cursor != 1 || m.busy || m.letter == nil || m.letter.UID != m.messages[1].UID {
 		t.Fatal("mouse should preview, not mutate mail")
 	}
 	if !m.messages[1].Unread {
@@ -144,8 +144,8 @@ func TestFolderPickerDuringSyncCannotMarkMessageRead(t *testing.T) {
 func TestNextMessageKeepsReaderFocus(t *testing.T) {
 	m := fixture(t)
 	m.focus = 2
-	m, cmd := key(m, "]")
-	if m.cursor != 1 || m.focus != 2 || cmd == nil {
+	m, _ = key(m, "]")
+	if m.cursor != 1 || m.focus != 2 || m.letter == nil || m.letter.UID != m.messages[1].UID {
 		t.Fatal("next message navigation failed")
 	}
 	m, _ = key(m, "[")
