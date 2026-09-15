@@ -58,7 +58,7 @@ func TestRangeMovementDoesNotMarkReadAndBatchUsesRange(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("range action missing")
 	}
-	r := cmd().(batchResult)
+	r := batchResultFrom(t, cmd)
 	if len(r.results) != 2 {
 		t.Fatal("bulk action did not use selected range")
 	}

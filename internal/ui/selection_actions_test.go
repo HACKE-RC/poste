@@ -50,7 +50,7 @@ func TestSelectionStarIsExplicitInsteadOfCursorDependent(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("selection star action did not run")
 	}
-	result := cmd().(batchResult)
+	result := batchResultFrom(t, cmd)
 	for _, item := range result.results {
 		if !item.value || item.flag != `\Flagged` {
 			t.Fatal("selection star depended on the cursor message's previous state")
@@ -101,7 +101,7 @@ func TestSelectionMenuActionsApplyToBatchAndTrashConfirms(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("read action did not run")
 	}
-	result := cmd().(batchResult)
+	result := batchResultFrom(t, cmd)
 	if len(result.results) != 2 || len(result.failures) != 0 {
 		t.Fatal("read action did not apply to both messages")
 	}
@@ -121,5 +121,16 @@ func TestSelectionMenuCannotActOnCurrentMailAfterBatchClears(t *testing.T) {
 	m, cmd := key(m, "u")
 	if cmd != nil || m.busy || m.menu.kind != "" {
 		t.Fatal("empty selection fell back to changing the current email")
+	}
+}
+
+func TestMovePickerHidesGmailViews(t *testing.T) {
+	m := fixture(t)
+	m.openMenu("move")
+	for _, item := range m.menuItems() {
+		switch item.title {
+		case "Starred", "All mail", "Sent", "Drafts", "Important":
+			t.Fatalf("move picker offered Gmail view %q as a destination", item.title)
+		}
 	}
 }

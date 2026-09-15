@@ -56,6 +56,27 @@ func key(m Model, k string) (Model, tea.Cmd) {
 	next, c := m.Update(v)
 	return next.(Model), c
 }
+
+func batchResultFrom(t *testing.T, cmd tea.Cmd) batchResult {
+	t.Helper()
+	msg := cmd()
+	if result, ok := msg.(batchResult); ok {
+		return result
+	}
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		for _, next := range batch {
+			if next == nil {
+				continue
+			}
+			if result, ok := next().(batchResult); ok {
+				return result
+			}
+		}
+	}
+	t.Fatalf("command returned %T, not batchResult", msg)
+	return batchResult{}
+}
+
 func TestNavigationAndStalePreview(t *testing.T) {
 	m := fixture(t)
 	old := m.previewToken
@@ -96,7 +117,7 @@ func TestReadFlagAndTrashConfirmation(t *testing.T) {
 	uid := m.messages[0].UID
 	wasUnread := m.messages[0].Unread
 	m, cmd := key(m, "enter")
-	if !m.busy || m.focus != 2 || cmd == nil {
+	if m.busy || m.focus != 2 || cmd == nil {
 		t.Fatal("read action state lost")
 	}
 	if wasUnread && m.messages[0].Unread {
@@ -117,16 +138,16 @@ func TestReadFlagAndTrashConfirmation(t *testing.T) {
 	}
 	m, _ = key(m, "#")
 	m, cmd = key(m, "y")
-	if cmd == nil || !m.busy {
-		t.Fatal("confirmed move not queued")
+	if cmd == nil || m.busy {
+		t.Fatal("confirmed move blocked the UI")
 	}
-	next, _ = m.Update(cmd())
-	m = next.(Model)
 	for _, item := range m.messages {
 		if item.UID == uid {
-			t.Fatal("moved mail still in inbox")
+			t.Fatal("moved mail still in inbox before Gmail completed")
 		}
 	}
+	next, _ = m.Update(batchResultFrom(t, cmd))
+	m = next.(Model)
 }
 
 func TestFlagFailureRestoresOptimisticState(t *testing.T) {

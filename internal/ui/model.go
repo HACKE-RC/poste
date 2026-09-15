@@ -18,6 +18,7 @@ import (
 type Model struct {
 	mailRange           mailRange
 	pendingFlagValues   map[pendingFlag]bool
+	pendingMoves        map[uint32]pendingMove
 	mailboxRailHidden   bool
 	readerFullscreen    bool
 	readerPreviousFocus int
@@ -123,6 +124,11 @@ type actionResult struct {
 type pendingFlag struct {
 	uid  uint32
 	flag string
+}
+type pendingMove struct {
+	message mailbox.Message
+	folder  string
+	index   int
 }
 type sent struct{ err error }
 
@@ -452,6 +458,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.finishPendingFlag(v.uid, v.flag)
 				m.saveVisiblePage()
 				m.setStatus("Could not save; restored previous state: "+v.err.Error(), true)
+			} else if v.kind == "move" {
+				m.restorePendingMove(v.uid)
+				m.setStatus("Could not move; restored message: "+v.err.Error(), true)
 			} else {
 				m.setStatus(v.err.Error(), true)
 			}
@@ -471,6 +480,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for i, item := range m.messages {
 			if item.UID == v.uid {
 				if v.kind == "move" {
+					m.finishPendingMove(v.uid)
 					m.messages = append(m.messages[:i], m.messages[i+1:]...)
 					m.total--
 					m.cursor = min(m.cursor, max(0, len(m.messages)-1))
@@ -482,6 +492,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.finishPendingFlag(v.uid, v.flag)
 				break
 			}
+		}
+		if v.kind == "move" {
+			m.finishPendingMove(v.uid)
+			m.saveVisiblePage()
+			notice("Message moved")
+			return m, nil
 		}
 		m.saveVisiblePage()
 		notice("Saved")
@@ -926,9 +942,6 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 	return nil
 }
 func (m *Model) flag(flag string, value bool) tea.Cmd {
-	if m.busy {
-		return nil
-	}
 	if len(m.batchSelection) > 0 {
 		return m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: flag, Value: value})
 	}
@@ -942,7 +955,6 @@ func (m *Model) flag(flag string, value bool) tea.Cmd {
 	}
 	before := messageFlagValue(item, flag)
 	m.beginPendingFlag(item.UID, flag, value)
-	m.busy = true
 	m.setStatus("Saving in background…", false)
 	s, f := m.service, m.folderPath()
 	return func() tea.Msg {
@@ -951,15 +963,11 @@ func (m *Model) flag(flag string, value bool) tea.Cmd {
 	}
 }
 func (m *Model) move(role string) tea.Cmd {
-	if m.busy {
-		return nil
-	}
 	if !m.online || m.syncing {
 		m.setStatus("Wait for Gmail to reconnect before moving mail", false)
 		return nil
 	}
-	item, ok := m.selected()
-	if !ok {
+	if _, ok := m.selected(); !ok {
 		return nil
 	}
 	dest := ""
@@ -977,16 +985,7 @@ func (m *Model) move(role string) tea.Cmd {
 		m.setStatus("Already in that mailbox", false)
 		return nil
 	}
-	if len(m.batchSelection) > 0 {
-		return m.applyBatch(mailbox.Mutation{Kind: "move", Destination: dest})
-	}
-	m.busy = true
-	m.setStatus("Moving message…", false)
-	s, f := m.service, m.folderPath()
-	return func() tea.Msg {
-		r, err := mailbox.Apply(s, mailbox.Mutation{Kind: "move", Folder: f, Message: item, Destination: dest})
-		return actionResult{uid: item.UID, kind: "move", receipt: &r, err: err}
-	}
+	return m.applyBatch(mailbox.Mutation{Kind: "move", Destination: dest})
 }
 func (m Model) confirmKey(v tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch v.String() {

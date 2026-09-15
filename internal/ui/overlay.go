@@ -46,7 +46,7 @@ func (m Model) menuItems() []menuItem {
 		items = m.historyItems()
 	case "move", "labels":
 		for _, f := range m.folders {
-			if m.menu.kind == "move" || f.Role == "label" {
+			if m.menu.kind == "move" && moveDestination(f, m.folderPath()) || m.menu.kind == "labels" && f.Role == "label" {
 				items = append(items, menuItem{f.Path, "MAILBOX", f.Name, "Enter applies to selected messages", ""})
 			}
 		}
@@ -96,6 +96,18 @@ func (m Model) menuItems() []menuItem {
 	}
 	return found
 }
+
+func moveDestination(f mailbox.Folder, current string) bool {
+	if f.Path == current {
+		return false
+	}
+	switch f.Role {
+	case "inbox", "label", "trash", "spam":
+		return true
+	}
+	return false
+}
+
 func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 	key := k.String()
 	if key == "ctrl+c" {

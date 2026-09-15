@@ -2,6 +2,7 @@ package ui
 
 import (
 	"poste/internal/mailbox"
+	"strings"
 	"testing"
 )
 
@@ -15,7 +16,10 @@ func TestBulkArchiveAndUndoRestoreMessages(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("no batch action")
 	}
-	r := cmd().(batchResult)
+	if m.total != original-2 {
+		t.Fatal("batch move did not update the list before Gmail completed")
+	}
+	r := batchResultFrom(t, cmd)
 	m.acceptBatch(r)
 	if m.total != original-2 || len(m.history) != 1 || len(m.history[0].Receipts) != 2 {
 		t.Fatal("batch not recorded as one action")
@@ -35,5 +39,28 @@ func TestBulkArchiveAndUndoRestoreMessages(t *testing.T) {
 	}
 	if !m.history[0].Undone {
 		t.Fatal("history did not mark undo complete")
+	}
+}
+
+func TestMoveFailureRestoresOptimisticRow(t *testing.T) {
+	m := fixture(t)
+	uid := m.messages[0].UID
+	m.service = &partialService{Service: m.service, failApply: uid, undoCalls: map[uint32]int{}}
+	cmd := m.move("trash")
+	if cmd == nil {
+		t.Fatal("move did not start")
+	}
+	for _, item := range m.messages {
+		if item.UID == uid {
+			t.Fatal("move did not remove the row immediately")
+		}
+	}
+	next, _ := m.Update(batchResultFrom(t, cmd))
+	m = next.(Model)
+	if len(m.messages) == 0 || m.messages[0].UID != uid {
+		t.Fatal("failed move did not restore the original row")
+	}
+	if !m.failure || !strings.Contains(m.status, "restored") {
+		t.Fatal("failed move did not explain the rollback")
 	}
 }

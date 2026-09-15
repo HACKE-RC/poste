@@ -87,7 +87,7 @@ func TestPartialBatchAndUndoKeepOnlyUnresolvedWork(t *testing.T) {
 			t.Fatal("batch star was not visible before Gmail completed")
 		}
 	}
-	r := cmd().(batchResult)
+	r := batchResultFrom(t, cmd)
 	m.acceptBatch(r)
 	if len(r.results) != 2 || len(r.failures) != 1 || len(m.batchSelection) != 1 || !m.batchSelection[uids[2]] {
 		t.Fatal("partial batch lost failed selection")

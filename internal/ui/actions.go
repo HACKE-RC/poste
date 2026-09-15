@@ -149,9 +149,83 @@ func (m *Model) applyPendingFlags(letter *mailbox.Letter) {
 	}
 }
 
+func (m *Model) beginPendingMove(selected []mailbox.Message, folder string) bool {
+	if len(selected) == 0 {
+		return false
+	}
+	if m.pendingMoves == nil {
+		m.pendingMoves = make(map[uint32]pendingMove)
+	}
+	remove := make(map[uint32]bool, len(selected))
+	for _, item := range selected {
+		remove[item.UID] = true
+	}
+	current := uint32(0)
+	if item, ok := m.selected(); ok {
+		current = item.UID
+	}
+	removedCurrent := false
+	kept := make([]mailbox.Message, 0, len(m.messages))
+	removed := 0
+	for i, item := range m.messages {
+		if !remove[item.UID] {
+			kept = append(kept, item)
+			continue
+		}
+		if _, exists := m.pendingMoves[item.UID]; !exists {
+			m.pendingMoves[item.UID] = pendingMove{message: item, folder: folder, index: i}
+		}
+		delete(m.batchSelection, item.UID)
+		if item.UID == current {
+			removedCurrent = true
+		}
+		removed++
+	}
+	if removed == 0 {
+		return false
+	}
+	m.messages = kept
+	m.total = max(0, m.total-removed)
+	m.cursor = min(m.cursor, max(0, len(m.messages)-1))
+	m.saveVisiblePage()
+	return removedCurrent
+}
+
+func (m *Model) finishPendingMove(uid uint32) {
+	delete(m.pendingMoves, uid)
+}
+
+func (m *Model) restorePendingMove(uid uint32) bool {
+	pending, ok := m.pendingMoves[uid]
+	if !ok {
+		return false
+	}
+	delete(m.pendingMoves, uid)
+	if pending.folder != m.folderPath() {
+		return false
+	}
+	for _, item := range m.messages {
+		if item.UID == uid {
+			return false
+		}
+	}
+	index := min(max(0, pending.index), len(m.messages))
+	m.messages = append(m.messages, mailbox.Message{})
+	copy(m.messages[index+1:], m.messages[index:])
+	m.messages[index] = pending.message
+	m.total++
+	if len(m.messages) == 1 {
+		m.cursor = 0
+	} else if index <= m.cursor {
+		m.cursor = min(m.cursor+1, len(m.messages)-1)
+	}
+	m.saveVisiblePage()
+	return true
+}
+
 func (m *Model) applyBatch(change mailbox.Mutation) tea.Cmd {
 	m.mailRange = mailRange{}
-	if m.busy || !m.online || m.syncing {
+	if !m.online || m.syncing {
 		m.setStatus("Wait for Gmail before changing messages", true)
 		return nil
 	}
@@ -175,9 +249,20 @@ func (m *Model) applyBatch(change mailbox.Mutation) tea.Cmd {
 		for _, item := range selected {
 			m.beginPendingFlag(item.UID, change.Flag, change.Value)
 		}
+	} else if change.Kind == "move" {
+		removedCurrent := m.beginPendingMove(selected, change.Folder)
+		m.setStatus(fmt.Sprintf("%d moved locally · syncing Gmail…", len(selected)), false)
+		render := tea.Cmd(nil)
+		if removedCurrent {
+			render = m.preview()
+		}
+		return tea.Batch(m.batchMutationCmd(s, change, selected), render)
 	}
-	m.busy = true
 	m.setStatus(fmt.Sprintf("Updating %d messages in background…", len(selected)), false)
+	return m.batchMutationCmd(s, change, selected)
+}
+
+func (m *Model) batchMutationCmd(s mailbox.Service, change mailbox.Mutation, selected []mailbox.Message) tea.Cmd {
 	return func() tea.Msg {
 		result := batchResult{title: fmt.Sprintf("%s · %d messages", mutationTitle(change), len(selected)), kind: change.Kind}
 		for _, item := range selected {
@@ -224,14 +309,16 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 		if result.receipt != nil {
 			receipts = append(receipts, *result.receipt)
 		}
-		for i, item := range m.messages {
+		if result.kind == "move" {
+			m.finishPendingMove(result.uid)
+			delete(m.batchSelection, result.uid)
+			continue
+		}
+		for _, item := range m.messages {
 			if item.UID != result.uid {
 				continue
 			}
-			if result.kind == "move" {
-				m.messages = append(m.messages[:i], m.messages[i+1:]...)
-				m.total--
-			} else if result.kind == "flag" {
+			if result.kind == "flag" {
 				m.setLocalFlag(result.uid, result.flag, result.value)
 				m.finishPendingFlag(result.uid, result.flag)
 			}
@@ -243,6 +330,13 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 		if failure.kind == "flag" {
 			m.setLocalFlag(failure.uid, failure.flag, failure.before)
 			m.finishPendingFlag(failure.uid, failure.flag)
+		} else if failure.kind == "move" {
+			if m.restorePendingMove(failure.uid) {
+				if m.batchSelection == nil {
+					m.batchSelection = map[uint32]bool{}
+				}
+				m.batchSelection[failure.uid] = true
+			}
 		}
 	}
 	m.cursor = min(m.cursor, max(0, len(m.messages)-1))
@@ -253,7 +347,7 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 		status += " · z undo"
 	}
 	if len(v.failures) > 0 {
-		if v.kind == "flag" {
+		if v.kind == "flag" || v.kind == "move" {
 			status += fmt.Sprintf(" · %d restored: %s", len(v.failures), v.failures[0].err)
 		} else {
 			status += fmt.Sprintf(" · %d failed: %s", len(v.failures), v.failures[0].err)
@@ -263,13 +357,10 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 		status += " · history not saved: " + historyErr.Error()
 	}
 	m.setStatus(status, len(v.failures) > 0 || historyErr != nil)
-	if v.kind == "move" {
-		return m.preview()
-	}
 	return nil
 }
 func (m *Model) undoAction(index int) tea.Cmd {
-	if m.busy || m.syncing || !m.online {
+	if m.busy || m.syncing || !m.online || len(m.pendingMoves) > 0 || len(m.pendingFlagValues) > 0 {
 		m.setStatus("Reconnect and wait for pending work before undo", true)
 		return nil
 	}

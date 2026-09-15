@@ -19,11 +19,11 @@ func TestCreatingLabelAppliesItToSelectionAndClosesPicker(t *testing.T) {
 	}
 	next, apply := m.Update(cmd())
 	m = next.(Model)
-	if m.menu.kind != "" || apply == nil || !m.busy {
+	if m.menu.kind != "" || apply == nil || m.busy {
 		t.Fatal("created label was not immediately applied to the selection")
 	}
-	result, ok := apply().(batchResult)
-	if !ok || len(result.results) != 2 {
+	result := batchResultFrom(t, apply)
+	if len(result.results) != 2 {
 		t.Fatal("new label did not apply to every selected message")
 	}
 	for _, item := range result.results {
