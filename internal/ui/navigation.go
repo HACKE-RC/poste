@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"strings"
@@ -94,6 +95,11 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		left = 22
 	}
 	reader := left + m.listWidth()
+	if v.X >= left && v.X < reader-1 && v.Y == mailTopPadding && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
+		m.searching = true
+		m.search.Focus()
+		return textinput.Blink
+	}
 	if m.thread.open && !m.thread.reading && v.X >= reader && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
 		top := m.readerBodyTop()
 		if v.Y == top-3 && m.thread.links[m.thread.active].Parent >= 0 {

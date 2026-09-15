@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"crypto/sha256"
+	"fmt"
+	"poste/internal/terminaltext"
 	"regexp"
 	"strconv"
 	"strings"
@@ -32,10 +35,16 @@ func paintFrame(content string, width, height int) string {
 		bg = "\x1b[" + profile.Color(string(themeStyles().ink)).Sequence(true) + "m"
 	}
 	for i, line := range lines {
+		// A changed row above a tall heading erases its upper half. Make the
+		// lower row depend on that row so Bubble Tea repaints the full glyph.
+		dependency := ""
+		if i > 0 && terminaltext.HasLarge(line) {
+			dependency = fmt.Sprintf("\x1b]777;poste-redraw;%x\a", sha256.Sum256([]byte(lines[i-1])))
+		}
 		// Anchor changed rows even when the terminal and the text layout disagree
 		// about character widths. Erasing with the canvas background covers the
 		// physical cells that grapheme-based padding can miss (notably in Hindi).
-		position := "\x1b[" + strconv.Itoa(i+1) + ";1H\x1b[2K"
+		position := dependency + "\x1b[" + strconv.Itoa(i+1) + ";1H\x1b[2K"
 		line = ansi.Truncate(line, width, "")
 		padding := strings.Repeat(" ", max(0, width-ansi.StringWidth(line)))
 		if bg == "" {

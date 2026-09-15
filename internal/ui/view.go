@@ -113,9 +113,12 @@ func (m Model) messageList(w, h int) string {
 		title = "‹ " + title + " ›"
 	}
 	var rows []string
-	if m.listHeaderHeight() > 0 {
-		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+clip(title, w-4)), "")
+	if title == "" {
+		rows = append(rows, themeStyles().quiet.Render("   / Search"))
+	} else {
+		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+clip(title, w-13))+themeStyles().quiet.Render("  / Search"))
 	}
+	rows = append(rows, "  "+readerDivider(w-5), "")
 	capacity := m.listCapacity()
 	start := min(m.offset, max(0, len(m.messages)-capacity))
 	if len(m.messages) == 0 {
@@ -187,7 +190,11 @@ func (m Model) reader(w, h int) string {
 	if l.Starred {
 		star = lipgloss.NewStyle().Foreground(themeStyles().brass).Render("  ★")
 	}
-	heading := themeStyles().strong.Render(m.subjectHeading()) + star
+	headingText := m.subjectHeading()
+	if m.largeSubject() {
+		headingText = "\n" + strings.ReplaceAll(headingText, "\n", "\n\n")
+	}
+	heading := themeStyles().strong.Render(headingText) + star
 	sender := themeStyles().sender.Bold(true).Render(clip(oneLine(l.From), w-7))
 	if m.thread.open {
 		position := fmt.Sprintf("  %d/%d", m.thread.active+1, len(m.thread.entries))
@@ -256,10 +263,7 @@ func (m Model) helpView() string { m.openMenu("help"); return m.menuView() }
 func (m Model) contentHeight() int         { return m.height - 3 - mailTopPadding }
 func (m Model) sidebarFolderCapacity() int { return max(1, m.contentHeight()-8) }
 func (m Model) listHeaderHeight() int {
-	if m.width < 110 || m.query != "" || m.unreadFilter {
-		return 2
-	}
-	return 0
+	return 3
 }
 func (m Model) accountSwitcher(w int) string {
 	return themeStyles().quiet.Render("  " + clip(m.email, w-6) + " ▾")
@@ -282,15 +286,39 @@ func (m Model) subjectHeading() string {
 	if l == nil {
 		return ""
 	}
-	lines := strings.Split(wrap(oneLine(l.Subject), m.readerWidth()-8), "\n")
-	if len(lines) > 3 {
-		lines = lines[:3]
-		lines[2] = clip(lines[2]+"…", m.readerWidth()-8)
+	text := oneLine(l.Subject)
+	limit := 3
+	if m.largeSubject() {
+		text = terminaltext.Large(text)
+		limit = 2
+	}
+	width := m.readerWidth() - 8
+	if l.Starred {
+		width-- // Leave room for the star and both reader gutters.
+	}
+	lines := strings.Split(wrap(text, width), "\n")
+	if len(lines) > limit {
+		lines = lines[:limit]
+		tail := "…"
+		if m.largeSubject() {
+			tail = terminaltext.Large(tail)
+		}
+		lines[limit-1] = terminaltext.Truncate(lines[limit-1], width-terminaltext.Width(tail), "") + tail
 	}
 	return strings.Join(lines, "\n")
 }
+func (m Model) largeSubject() bool {
+	return terminaltext.Enabled() && m.readerWidth() >= 50 && m.height >= 24
+}
+func (m Model) subjectHeight() int {
+	lines := strings.Count(m.subjectHeading(), "\n") + 1
+	if m.largeSubject() {
+		return 2 * lines
+	}
+	return lines
+}
 func (m Model) readerBodyHeight() int {
-	headingLines := strings.Count(m.subjectHeading(), "\n") + 1
+	headingLines := m.subjectHeight()
 	extra := 0
 	if m.thread.open {
 		extra = 1
@@ -302,7 +330,7 @@ func (m Model) readerBodyTop() int {
 	if m.thread.open {
 		extra = 1
 	}
-	return mailTopPadding + strings.Count(m.subjectHeading(), "\n") + 8 + extra
+	return mailTopPadding + m.subjectHeight() + 7 + extra
 }
 func localListDate(date, now time.Time) string {
 	date = date.In(now.Location())

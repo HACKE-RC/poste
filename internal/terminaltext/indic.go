@@ -108,6 +108,9 @@ func groups(word string) []string {
 // Decode returns one display group or ANSI sequence. Plain contains the original
 // text of a shaped group, so clipboard data never contains layout padding.
 func Decode(s string) (seq string, width, n int, plain string) {
+	if seq, width, n, plain = decodeHeading(s); n > 0 {
+		return
+	}
 	end := runEnd(s)
 	if end > 0 && strings.HasPrefix(s[end:], marker) {
 		rest := s[end+len(marker):]
@@ -197,6 +200,15 @@ func (w *Writer) Write(p []byte) (int, error) {
 	var out strings.Builder
 	for len(w.pending) > 0 {
 		s := w.pending
+		if strings.HasPrefix(s, headingMarker) {
+			_, width, n, plain := decodeHeading(s)
+			if n == 0 {
+				break
+			}
+			fmt.Fprintf(&out, "\x1b[1A\x1b]66;s=2:n=3:d=4:v=2:w=%d;%s\a\x1b[1B", width/2, plain)
+			w.pending = s[n:]
+			continue
+		}
 		end := runEnd(s)
 		if end == len(s) && end > 0 {
 			break
@@ -237,7 +249,9 @@ func (w *Writer) Write(p []byte) (int, error) {
 			if state != ansi.NormalState {
 				break
 			}
-			out.WriteString(seq)
+			if !strings.HasPrefix(seq, "\x1b]777;poste-redraw;") {
+				out.WriteString(seq)
+			}
 		}
 		w.pending = s[n:]
 	}
@@ -274,7 +288,7 @@ func Wrap(s string, width int) string {
 	width = max(1, width)
 	s = Prepare(s)
 	s = ansi.Wordwrap(s, width, "")
-	if !strings.Contains(s, marker) {
+	if !strings.Contains(s, marker) && !HasLarge(s) {
 		return ansi.Hardwrap(s, width, true)
 	}
 	var b strings.Builder

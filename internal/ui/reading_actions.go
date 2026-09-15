@@ -192,6 +192,10 @@ func (m Model) selectionView(content string) string {
 }
 
 func (m *Model) readerMouse(v tea.MouseMsg) (tea.Cmd, bool) {
+	// Both physical rows of a large heading select the same logical text.
+	if m.largeSubject() && !m.attachments.open && !m.reading && m.visibleLetter() != nil && v.Y >= mailTopPadding && v.Y < mailTopPadding+m.subjectHeight() {
+		v.Y = mailTopPadding + ((v.Y-mailTopPadding)/2)*2 + 1
+	}
 	s := &m.selection
 	reader := m.width - m.readerWidth()
 	if v.Action == tea.MouseActionMotion && s.active {
