@@ -54,6 +54,7 @@ New messages use the default sender if configured; replies and forwards stay wit
 | , | Settings |
 | Ctrl+P | Searchable command palette |
 | Enter | Focus reader and mark message read |
+| Shift+F | Toggle fullscreen email reader; Esc returns to split view |
 | / | Gmail search in the current mailbox (`from:`, `subject:`, `is:unread`, etc.) |
 | U | Toggle unread-only filter |
 | S / B | Save current search / open saved searches |

@@ -16,22 +16,24 @@ import (
 )
 
 type Model struct {
-	unreadFilter   bool
-	draftID        string
-	composeToken   int
-	draftFiles     []mailbox.Attachment
-	draftRecords   []account.DraftRecord
-	demoDrafts     map[string]account.DraftRecord
-	outbox         map[string]account.DraftRecord
-	history        []account.ActionRecord
-	batchSelection map[uint32]bool
-	generation     uint64
-	accountViews   map[string]*Model
-	identities     []account.Identity
-	returnAccount  string
-	menu           overlay
-	prefs          account.Preferences
-	refreshEpoch   int
+	readerFullscreen    bool
+	readerPreviousFocus int
+	unreadFilter        bool
+	draftID             string
+	composeToken        int
+	draftFiles          []mailbox.Attachment
+	draftRecords        []account.DraftRecord
+	demoDrafts          map[string]account.DraftRecord
+	outbox              map[string]account.DraftRecord
+	history             []account.ActionRecord
+	batchSelection      map[uint32]bool
+	generation          uint64
+	accountViews        map[string]*Model
+	identities          []account.Identity
+	returnAccount       string
+	menu                overlay
+	prefs               account.Preferences
+	refreshEpoch        int
 
 	themePicker                             bool
 	themeChoice                             int
@@ -499,6 +501,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			n := next.(Model)
 			return n, tea.Batch(cmd, n.autosaveTimer())
 		}
+		if v.String() == "F" && m.mode == "mail" && !m.searching && !m.help && !m.folderPicker && m.confirm == "" {
+			return m.with(m.toggleReaderFullscreen())
+		}
 		if m.attachments.open {
 			return m.with(m.attachmentKey(v))
 		}
@@ -532,6 +537,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.search, cmd = m.search.Update(v)
 			return m, cmd
+		}
+		if m.readerFullscreen && (v.String() == "esc" || v.String() == "tab" || v.String() == "shift+tab") {
+			return m.with(m.toggleReaderFullscreen())
 		}
 		if v.String() == "z" {
 			if m.cancelPendingSend() {

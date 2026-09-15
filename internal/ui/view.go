@@ -19,6 +19,9 @@ func wrap(s string, w int) string {
 	return terminaltext.Wrap(s, w)
 }
 func (m Model) readerWidth() int {
+	if m.readerFullscreen {
+		return m.width
+	}
 	if m.width < 110 {
 		return m.width - m.listWidth()
 	}
@@ -60,7 +63,9 @@ func (m Model) viewContent() string {
 	}
 	h := m.contentHeight()
 	var content string
-	if m.width >= 110 {
+	if m.readerFullscreen {
+		content = m.reader(m.width, h)
+	} else if m.width >= 110 {
 		content = lipgloss.JoinHorizontal(lipgloss.Top, m.sidebar(22, h), m.messageList(m.listWidth(), h), m.reader(m.readerWidth(), h))
 	} else {
 		content = lipgloss.JoinHorizontal(lipgloss.Top, m.messageList(m.listWidth(), h), m.reader(m.readerWidth(), h))

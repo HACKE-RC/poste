@@ -85,6 +85,12 @@ func (m Model) footerView() string {
 	if m.selection.active && m.selection.dragged {
 		status = "Release to copy selected text"
 	}
+	if m.readerFullscreen {
+		mode = "FULL"
+		groups = append([]hintGroup{{"VIEW", []keyHint{{"F", "split"}, {"Esc", "back"}}}}, groups...)
+	} else {
+		groups[0].keys = append(groups[0].keys, keyHint{"F", "expand"})
+	}
 	if m.searching {
 		groups = []hintGroup{{"SEARCH", []keyHint{{"Enter", "search"}, {"Esc", "cancel"}}}}
 	}

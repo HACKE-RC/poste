@@ -11,13 +11,17 @@ import (
 const messageRowHeight = 3
 
 func (m *Model) startSearch() tea.Cmd {
+	var resize tea.Cmd
+	if m.readerFullscreen {
+		resize = m.toggleReaderFullscreen()
+	}
 	m.searching = true
 	m.selection = readerSelection{}
 	m.search.Width = max(1, m.listWidth()-7)
 	m.search.SetValue(m.query)
 	m.search.CursorEnd()
 	m.search.Focus()
-	return textinput.Blink
+	return tea.Batch(resize, textinput.Blink)
 }
 
 func (m Model) rowHeight() int {
@@ -96,7 +100,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 	if m.width < 110 {
 		accountWidth = m.listWidth()
 	}
-	if v.Y == mailTopPadding+m.contentHeight()-1 && v.X >= 0 && v.X < accountWidth-1 && v.Action == tea.MouseActionPress && v.Button == tea.MouseButtonLeft {
+	if !m.readerFullscreen && v.Y == mailTopPadding+m.contentHeight()-1 && v.X >= 0 && v.X < accountWidth-1 && v.Action == tea.MouseActionPress && v.Button == tea.MouseButtonLeft {
 		m.openMenu("accounts")
 		return nil
 	}
@@ -104,8 +108,8 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 	if m.width >= 110 {
 		left = 22
 	}
-	reader := left + m.listWidth()
-	if v.X >= left && v.X < reader-1 && v.Y == mailTopPadding && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
+	reader := m.width - m.readerWidth()
+	if !m.readerFullscreen && v.X >= left && v.X < reader-1 && v.Y == mailTopPadding && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
 		return m.startSearch()
 	}
 	if m.thread.open && !m.thread.reading && v.X >= reader && v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
