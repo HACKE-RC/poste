@@ -28,6 +28,7 @@ func (m *Model) rememberView() {
 	m.accountViews[strings.ToLower(m.email)] = &snapshot
 }
 func (m *Model) switchAccount(email string) tea.Cmd {
+	email = strings.TrimSpace(email)
 	if m.busy && !m.restoring {
 		m.setStatus("Wait for the current operation to finish", true)
 		return nil
@@ -44,6 +45,11 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 	var cmd tea.Cmd
 	if saved := views[strings.ToLower(email)]; saved != nil {
 		*m = *saved
+		// A view saved before its first fetch finished can now have a complete
+		// disk snapshot. Hydrate it before waiting on credentials or the network.
+		if !m.hasSnapshot && !m.online && m.mode != "compose" {
+			m.hydrate()
+		}
 		m.generation = generation.Add(1)
 		m.busy, m.reading, m.syncing = false, false, false
 		m.attachments.reading = false
@@ -66,6 +72,16 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 		cmd = m.initialCommands()
 	}
 	m.accountViews, m.width, m.height, m.prefs = views, w, h, prefs
+	// The chosen identity owns both the cached view and the visible switcher.
+	m.email = email
+	if m.letter == nil && m.store != nil {
+		if item, ok := m.selected(); ok {
+			if letter, err := m.store.Letter(m.folderPath(), item); err == nil {
+				m.letter = &letter
+				m.reading = false
+			}
+		}
+	}
 	if m.store != nil {
 		m.store.SetBudget(prefs.CacheMB)
 	}

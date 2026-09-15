@@ -42,6 +42,28 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if scoped, ok := msg.(scopedMessage); ok {
 		if scoped.generation != a.generation {
+			// Keep completed reads with their inactive account. Do not run the
+			// returned preview/mark-read commands while that account is hidden.
+			for _, saved := range a.accountViews {
+				if saved.generation != scoped.generation || strings.EqualFold(saved.email, a.email) {
+					continue
+				}
+				switch v := scoped.value.(type) {
+				case loaded:
+					if v.token != 0 && v.token == saved.loadToken && saved.syncing {
+						saved.acceptPage(v)
+						saved.reading = false
+					}
+				case readResult:
+					if v.token != 0 && v.token == saved.previewToken && saved.reading {
+						saved.reading = false
+						if v.err == nil {
+							saved.letter = &v.letter
+						}
+					}
+				}
+				break
+			}
 			return a, nil
 		}
 		msg = scoped.value
