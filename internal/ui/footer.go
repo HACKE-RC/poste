@@ -25,7 +25,7 @@ func (m Model) footerView() string {
 	groups := []hintGroup{
 		{"MOVE", []keyHint{{"j/k", "move"}, {"V", "select"}, {"n/p", "page"}}},
 		{"MAIL", []keyHint{{"r", "reply"}, {"a", "files"}, {"t", "thread"}}},
-		{"FIND", []keyHint{{"/", "search"}, {"b", "folders"}}},
+		{"FIND", []keyHint{{"/", "search"}, {"b", "folders"}, {"^B", "panel"}}},
 	}
 	if m.focus == 2 {
 		groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {"[/]", "message"}}}

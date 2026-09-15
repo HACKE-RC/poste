@@ -22,10 +22,13 @@ func (m Model) readerWidth() int {
 	if m.readerFullscreen {
 		return m.width - m.attachmentSidebarWidth()
 	}
-	if m.width < 110 {
+	if !m.mailboxRailVisible() {
 		return m.width - m.listWidth()
 	}
 	return m.width - 22 - m.listWidth()
+}
+func (m Model) mailboxRailVisible() bool {
+	return !m.readerFullscreen && m.width >= 110 && !m.mailboxRailHidden
 }
 func panel(s string, w, h int) string {
 	return lipgloss.NewStyle().Width(w).Height(h).MaxWidth(w).MaxHeight(h).Render(s)
@@ -68,7 +71,7 @@ func (m Model) viewContent() string {
 		if m.attachmentSidebarWidth() > 0 {
 			content = lipgloss.JoinHorizontal(lipgloss.Top, content, m.attachmentSidebar(h))
 		}
-	} else if m.width >= 110 {
+	} else if m.mailboxRailVisible() {
 		content = lipgloss.JoinHorizontal(lipgloss.Top, m.sidebar(22, h), m.messageList(m.listWidth(), h), m.reader(m.readerWidth(), h))
 	} else {
 		content = lipgloss.JoinHorizontal(lipgloss.Top, m.messageList(m.listWidth(), h), m.reader(m.readerWidth(), h))
@@ -104,7 +107,7 @@ func (m Model) messageList(w, h int) string {
 	if m.folder < len(m.folders) {
 		title = m.folders[m.folder].Name
 	}
-	if m.width >= 110 {
+	if m.mailboxRailVisible() {
 		title = ""
 	}
 	if m.query != "" {
@@ -117,7 +120,7 @@ func (m Model) messageList(w, h int) string {
 			title += " · unread"
 		}
 	}
-	if m.focus == 0 && m.width < 110 {
+	if m.focus == 0 && !m.mailboxRailVisible() {
 		title = "‹ " + title + " ›"
 	}
 	var rows []string
@@ -196,7 +199,7 @@ func (m Model) messageList(w, h int) string {
 		}
 	}
 	content := strings.Join(rows, "\n")
-	if m.width < 110 {
+	if !m.mailboxRailVisible() {
 		content = panel(content, w-1, h-1) + "\n" + m.accountSwitcher(w)
 	}
 	return lipgloss.NewStyle().BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(themeStyles().line).Render(panel(content, w-1, h))
@@ -297,13 +300,17 @@ func (m Model) accountSwitcher(w int) string {
 func (m Model) listWidth() int {
 	if m.prefs.ListWidth >= 25 && m.prefs.ListWidth <= 50 {
 		available := m.width
-		if m.width >= 110 {
+		if m.mailboxRailVisible() {
 			available -= 22
 		}
 		return max(25, available*m.prefs.ListWidth/100)
 	}
 	if m.width >= 110 {
-		return max(36, min(52, (m.width-22)/3))
+		available := m.width
+		if m.mailboxRailVisible() {
+			available -= 22
+		}
+		return max(36, min(52, available/3))
 	}
 	return max(25, min(36, m.width*2/5))
 }

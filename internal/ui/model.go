@@ -18,6 +18,7 @@ import (
 type Model struct {
 	mailRange           mailRange
 	pendingFlagValues   map[pendingFlag]bool
+	mailboxRailHidden   bool
 	readerFullscreen    bool
 	readerPreviousFocus int
 	unreadFilter        bool
@@ -733,6 +734,9 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 	if key == "q" || key == "ctrl+c" {
 		return tea.Quit
 	}
+	if key == "ctrl+b" {
+		return m.toggleMailboxRail()
+	}
 	if key == "b" {
 		m.folderPicker = true
 		m.folderChoice = m.folder
@@ -743,10 +747,26 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	if key == "tab" {
+		if m.mailboxRailHidden {
+			if m.focus == 1 {
+				m.focus = 2
+			} else {
+				m.focus = 1
+			}
+			return nil
+		}
 		m.focus = (m.focus + 1) % 3
 		return nil
 	}
 	if key == "shift+tab" {
+		if m.mailboxRailHidden {
+			if m.focus == 2 {
+				m.focus = 1
+			} else {
+				m.focus = 2
+			}
+			return nil
+		}
 		m.focus = (m.focus + 2) % 3
 		return nil
 	}
@@ -800,7 +820,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		m.viewport.HalfViewDown()
 		return nil
 	}
-	if key == "pgup" || key == "ctrl+b" {
+	if key == "pgup" {
 		if key == "pgup" && m.focus == 1 {
 			return m.turnPage(-1)
 		}

@@ -32,7 +32,7 @@ func (m Model) rowHeight() int {
 }
 func (m Model) listCapacity() int {
 	reserved := m.listHeaderHeight() + 1 // Keep room for the end-of-page hint.
-	if m.width < 110 {
+	if !m.mailboxRailVisible() {
 		reserved++
 	}
 	return max(1, (m.contentHeight()-reserved)/m.rowHeight())
@@ -110,7 +110,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		return cmd
 	}
 	accountWidth := 22
-	if m.width < 110 {
+	if !m.mailboxRailVisible() {
 		accountWidth = m.listWidth()
 	}
 	if !m.readerFullscreen && v.Y == mailTopPadding+m.contentHeight()-1 && v.X >= 0 && v.X < accountWidth-1 && v.Action == tea.MouseActionPress && v.Button == tea.MouseButtonLeft {
@@ -118,7 +118,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	left := 0
-	if m.width >= 110 {
+	if m.mailboxRailVisible() {
 		left = 22
 	}
 	reader := m.readerLeft()

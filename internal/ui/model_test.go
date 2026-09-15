@@ -48,6 +48,8 @@ func key(m Model, k string) (Model, tea.Cmd) {
 		v.Type = tea.KeyCtrlX
 	case "ctrl+s":
 		v.Type = tea.KeyCtrlS
+	case "ctrl+b":
+		v.Type = tea.KeyCtrlB
 	default:
 		v = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 	}

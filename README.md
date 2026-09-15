@@ -50,6 +50,7 @@ New messages use the default sender if configured; replies and forwards stay wit
 | [ / ] | Previous / next message while keeping reader focus |
 | t | Open / close the full Gmail conversation |
 | b | Open mailbox picker |
+| Ctrl+B | Hide / show the left mailbox panel |
 | Ctrl+A | Switch / manage accounts |
 | , | Settings |
 | Ctrl+P | Searchable command palette |

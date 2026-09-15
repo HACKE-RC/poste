@@ -8,6 +8,7 @@ import (
 func (m Model) commandItems() []menuItem {
 	items := []menuItem{
 		{"accounts", "NAVIGATE", "Switch account", "Independent mailbox and reading position", "Ctrl+A"},
+		{"sidebar", "NAVIGATE", "Toggle mailbox panel", "Hide or show the left mailbox list", "Ctrl+B"},
 		{"b", "NAVIGATE", "Choose mailbox", "Inbox, sent, drafts and Gmail labels", "b"},
 		{"focus", "NAVIGATE", "Switch pane", "Folders, list, reading pane", "Tab"},
 		{"U", "NAVIGATE", "Unread only", "Toggle unread filter in the current mailbox", "U"},
@@ -88,6 +89,8 @@ func (m *Model) executeCommand(id string) tea.Cmd {
 		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyTab})
 		*m = next.(Model)
 		return cmd
+	case "sidebar":
+		return m.toggleMailboxRail()
 	case "enter":
 		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 		*m = next.(Model)
