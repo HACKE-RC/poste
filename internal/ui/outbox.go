@@ -38,7 +38,9 @@ func (m *Model) queueSend() tea.Cmd {
 	m.confirm = ""
 	m.busy = false
 	m.setStatus("Message queued · z cancel send · O outbox", false)
-	return tea.Tick(time.Until(r.SendAt), func(time.Time) tea.Msg { return sendDue{r.Email, r.ID} })
+	// Wake each second even when there are no keyboard or spinner events.
+	// beginDelivery still enforces the send deadline before transmitting.
+	return tea.Tick(min(time.Second, time.Until(r.SendAt)), func(time.Time) tea.Msg { return sendDue{r.Email, r.ID} })
 }
 func (m *Model) beginDelivery(v sendDue) tea.Cmd {
 	r, ok := m.outbox[v.id]
@@ -48,7 +50,7 @@ func (m *Model) beginDelivery(v sendDue) tea.Cmd {
 	// A canceled draft can be queued again with the same ID. An older timer
 	// must honor the new deadline instead of shortening the second undo window.
 	if remaining := time.Until(r.SendAt); remaining > 0 {
-		return tea.Tick(remaining, func(time.Time) tea.Msg { return v })
+		return tea.Tick(min(time.Second, remaining), func(time.Time) tea.Msg { return v })
 	}
 	r.State = "sending"
 	if !m.demo {

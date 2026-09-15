@@ -168,6 +168,8 @@ Version 0.7.0 adds multiple accounts, settings, reversible mail actions, bulk se
 
 ## Inbox-tested refinements (0.1.1)
 
+Version 0.7.1 updates the send countdown every second even when the terminal is idle. Cancellation and the original send deadline remain enforced.
+
 Live checks confirmed Gmail search operators, in-memory revisits, and cleaner spacing. Synthetic tests cover cache eviction/concurrency, refresh selection, mailbox isolation, local timezone conversion, mouse previews, subject layout, and preservation of scroll position when images finish loading.
 
 Gmail search uses the documented [X-GM-RAW extension](https://developers.google.com/workspace/gmail/imap/imap-extensions#extension_of_the_search_command_x-gm-raw). It stays scoped to the selected mailbox; choose All mail with `b` to search across the archive and Inbox.
