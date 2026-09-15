@@ -70,9 +70,13 @@ func TestNavigationAndStalePreview(t *testing.T) {
 func TestReadFlagAndTrashConfirmation(t *testing.T) {
 	m := fixture(t)
 	uid := m.messages[0].UID
+	wasUnread := m.messages[0].Unread
 	m, cmd := key(m, "enter")
 	if !m.busy || m.focus != 2 || cmd == nil {
 		t.Fatal("read action state lost")
+	}
+	if wasUnread && m.messages[0].Unread {
+		t.Fatal("read state did not update before Gmail completed")
 	}
 	next, _ := m.Update(cmd())
 	m = next.(Model)
@@ -98,6 +102,34 @@ func TestReadFlagAndTrashConfirmation(t *testing.T) {
 		if item.UID == uid {
 			t.Fatal("moved mail still in inbox")
 		}
+	}
+}
+
+func TestFlagFailureRestoresOptimisticState(t *testing.T) {
+	m := fixture(t)
+	uid := m.messages[0].UID
+	before := m.messages[0].Starred
+	serverLetter := *m.letter
+	m.service = &partialService{Service: m.service, failApply: uid, undoCalls: map[uint32]int{}}
+	m, cmd := key(m, "s")
+	if cmd == nil || m.messages[0].Starred == before {
+		t.Fatal("star did not update optimistically")
+	}
+	next, _ := m.Update(readResult{token: m.previewToken, letter: serverLetter})
+	m = next.(Model)
+	if m.letter.Starred == before {
+		t.Fatal("a concurrent message read overwrote the optimistic star")
+	}
+	next, _ = m.Update(cmd())
+	m = next.(Model)
+	if m.messages[0].Starred != before || m.letter.Starred != before {
+		t.Fatal("failed star did not restore the list and reader")
+	}
+	if !m.failure || !strings.Contains(m.status, "restored previous state") {
+		t.Fatal("rollback was not explained")
+	}
+	if len(m.pendingFlagValues) != 0 {
+		t.Fatal("failed flag left stale optimistic state")
 	}
 }
 func TestComposeRetainsDraftAndRequiresSendConfirmation(t *testing.T) {

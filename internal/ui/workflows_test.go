@@ -77,13 +77,23 @@ func TestPartialBatchAndUndoKeepOnlyUnresolvedWork(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
 	uids := []uint32{m.messages[0].UID, m.messages[1].UID, m.messages[2].UID}
+	failedBefore := m.messages[2].Starred
 	s := &partialService{Service: m.service, failApply: uids[2], failUndo: uids[1], undoCalls: map[uint32]int{}}
 	m.service = s
 	m.batchSelection = map[uint32]bool{uids[0]: true, uids[1]: true, uids[2]: true}
-	r := m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: `\Flagged`, Value: true})().(batchResult)
+	cmd := m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: `\Flagged`, Value: true})
+	for _, item := range m.messages[:3] {
+		if !item.Starred {
+			t.Fatal("batch star was not visible before Gmail completed")
+		}
+	}
+	r := cmd().(batchResult)
 	m.acceptBatch(r)
 	if len(r.results) != 2 || len(r.failures) != 1 || len(m.batchSelection) != 1 || !m.batchSelection[uids[2]] {
 		t.Fatal("partial batch lost failed selection")
+	}
+	if !m.messages[0].Starred || !m.messages[1].Starred || m.messages[2].Starred != failedBefore {
+		t.Fatal("partial batch did not retain successes and restore the failure")
 	}
 	m.demo = false // Persist synthetic history only, using isolated config.
 	m.persistHistory()

@@ -17,6 +17,7 @@ import (
 
 type Model struct {
 	mailRange           mailRange
+	pendingFlagValues   map[pendingFlag]bool
 	readerFullscreen    bool
 	readerPreviousFocus int
 	unreadFilter        bool
@@ -112,7 +113,12 @@ type actionResult struct {
 	uid        uint32
 	kind, flag string
 	value      bool
+	before     bool
 	err        error
+}
+type pendingFlag struct {
+	uid  uint32
+	flag string
 }
 type sent struct{ err error }
 
@@ -385,6 +391,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.letter = &v.letter
+		// A flag mutation may still be syncing while navigation reads the same
+		// message. Keep the already-visible optimistic state authoritative until
+		// that mutation either succeeds or rolls back.
+		m.applyPendingFlags(m.letter)
 		m.updateBody()
 		render := m.renderImages()
 		if m.prefs.OriginalHTML && m.letter.HTML != "" && kittyEnabled() {
@@ -417,7 +427,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case actionResult:
 		m.busy = false
 		if v.err != nil {
-			m.setStatus(v.err.Error(), true)
+			if v.kind == "flag" {
+				m.setLocalFlag(v.uid, v.flag, v.before)
+				m.finishPendingFlag(v.uid, v.flag)
+				m.saveVisiblePage()
+				m.setStatus("Could not save; restored previous state: "+v.err.Error(), true)
+			} else {
+				m.setStatus(v.err.Error(), true)
+			}
 			return m, nil
 		}
 		var historyErr error
@@ -441,14 +458,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					notice("Message moved")
 					return m.with(m.preview())
 				}
-				if v.flag == `\Seen` {
-					m.messages[i].Unread = !v.value
-				} else {
-					m.messages[i].Starred = v.value
-				}
-				if m.letter != nil && m.letter.UID == v.uid {
-					m.letter.Message = m.messages[i]
-				}
+				m.setLocalFlag(v.uid, v.flag, v.value)
+				m.finishPendingFlag(v.uid, v.flag)
 				break
 			}
 		}
@@ -890,12 +901,14 @@ func (m *Model) flag(flag string, value bool) tea.Cmd {
 	if !ok {
 		return nil
 	}
+	before := messageFlagValue(item, flag)
+	m.beginPendingFlag(item.UID, flag, value)
 	m.busy = true
-	m.setStatus("Saving…", false)
+	m.setStatus("Saving in background…", false)
 	s, f := m.service, m.folderPath()
 	return func() tea.Msg {
 		r, err := mailbox.Apply(s, mailbox.Mutation{Kind: "flag", Folder: f, Message: item, Flag: flag, Value: value})
-		return actionResult{uid: item.UID, kind: "flag", flag: flag, value: value, receipt: &r, err: err}
+		return actionResult{uid: item.UID, kind: "flag", flag: flag, value: value, before: before, receipt: &r, err: err}
 	}
 }
 func (m *Model) move(role string) tea.Cmd {
