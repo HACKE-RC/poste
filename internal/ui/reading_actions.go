@@ -195,12 +195,12 @@ func (m *Model) readerMouse(v tea.MouseMsg) (tea.Cmd, bool) {
 	s := &m.selection
 	reader := m.width - m.readerWidth()
 	if v.Action == tea.MouseActionMotion && s.active {
-		s.end = screenPoint{max(s.left, min(s.right-1, v.X)), max(0, min(m.height-4, v.Y))}
+		s.end = screenPoint{max(s.left, min(s.right-1, v.X)), max(mailTopPadding, min(m.height-4, v.Y))}
 		s.dragged = s.dragged || s.end != s.start
 		return nil, true
 	}
 	if v.Action == tea.MouseActionRelease && s.active {
-		s.end = screenPoint{max(s.left, min(s.right-1, v.X)), max(0, min(m.height-4, v.Y))}
+		s.end = screenPoint{max(s.left, min(s.right-1, v.X)), max(mailTopPadding, min(m.height-4, v.Y))}
 		s.dragged = s.dragged || s.end != s.start
 		selection := *s
 		*s = readerSelection{}
@@ -213,7 +213,7 @@ func (m *Model) readerMouse(v tea.MouseMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
-	if v.Action != tea.MouseActionPress || v.Button != tea.MouseButtonLeft || v.X < reader+3 || v.X >= m.width-3 || v.Y < 0 || v.Y > m.height-4 {
+	if v.Action != tea.MouseActionPress || v.Button != tea.MouseButtonLeft || v.X < reader+3 || v.X >= m.width-3 || v.Y < mailTopPadding || v.Y > m.height-4 {
 		if v.Action == tea.MouseActionPress {
 			*s = readerSelection{}
 		}

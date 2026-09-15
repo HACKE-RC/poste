@@ -181,7 +181,7 @@ func (m *Model) attachmentMouse(v tea.MouseMsg) tea.Cmd {
 		return m.mouse(v)
 	}
 	start, end := m.attachmentRange()
-	if m.selection.active || v.Y >= 5+end-start {
+	if m.selection.active || v.Y >= mailTopPadding+5+end-start {
 		if cmd, handled := m.readerMouse(v); handled {
 			return cmd
 		}
@@ -198,7 +198,7 @@ func (m *Model) attachmentMouse(v tea.MouseMsg) tea.Cmd {
 	}
 	if v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
 		start, end := m.attachmentRange()
-		row := v.Y - 2 // Attachment heading and divider.
+		row := v.Y - mailTopPadding - 2 // Attachment heading and divider.
 		if row >= 0 && row < end-start {
 			a.previewFocus = false
 			return m.selectAttachment(start + row)

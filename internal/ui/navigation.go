@@ -85,7 +85,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 	if m.width < 110 {
 		accountWidth = m.listWidth()
 	}
-	if v.Y == m.contentHeight()-1 && v.X >= 0 && v.X < accountWidth-1 && v.Action == tea.MouseActionPress && v.Button == tea.MouseButtonLeft {
+	if v.Y == mailTopPadding+m.contentHeight()-1 && v.X >= 0 && v.X < accountWidth-1 && v.Action == tea.MouseActionPress && v.Button == tea.MouseButtonLeft {
 		m.openMenu("accounts")
 		return nil
 	}
@@ -132,7 +132,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 			}
 		}
 	}
-	if v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress || v.Y < 0 || v.Y >= m.contentHeight() {
+	if v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress || v.Y < mailTopPadding || v.Y >= mailTopPadding+m.contentHeight() {
 		return nil
 	}
 	if v.X >= reader {
@@ -140,7 +140,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if v.X >= left {
-		row := v.Y - m.listHeaderHeight()
+		row := v.Y - mailTopPadding - m.listHeaderHeight()
 		if row < 0 || row >= m.listCapacity()*m.rowHeight() || (m.rowHeight() == 3 && row%m.rowHeight() == 2) {
 			return nil
 		}
@@ -161,8 +161,9 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 	if !m.busy {
 		count := m.sidebarFolderCapacity()
 		start := max(0, m.folder-count+1)
-		index := start + v.Y - 2
-		if v.Y >= 2 && index < len(m.folders) && v.Y-2 < count && index != m.folder {
+		row := v.Y - mailTopPadding - 2
+		index := start + row
+		if row >= 0 && index < len(m.folders) && row < count && index != m.folder {
 			m.folder = index
 			m.cursor = 0
 			m.query = ""

@@ -28,6 +28,9 @@ func TestAccountSwitcherPinnedBelowScrollingMailboxes(t *testing.T) {
 				m.updateBody()
 				frame := ansi.Strip(m.View())
 				rows := strings.Split(frame, "\n")
+				if strings.TrimSpace(rows[0]) != "" {
+					t.Fatal("mail panes touch the top edge")
+				}
 				if !strings.Contains(rows[height-4], m.email+" ▾") || strings.Count(frame, m.email) != 1 {
 					t.Fatal("account is not pinned exactly once at bottom-left")
 				}

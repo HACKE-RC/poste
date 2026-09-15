@@ -61,7 +61,7 @@ func TestAttachmentSingleSaveAndMouseSelection(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	m := fixture(t)
 	m, _ = key(m, "A")
-	n, cmd := m.Update(tea.MouseMsg{X: m.width - 10, Y: 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	n, cmd := m.Update(tea.MouseMsg{X: m.width - 10, Y: mailTopPadding + 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	m = n.(Model)
 	if m.attachments.selected != 2 || cmd == nil {
 		t.Fatal("file row click missed target")

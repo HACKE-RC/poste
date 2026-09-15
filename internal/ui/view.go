@@ -10,6 +10,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+const mailTopPadding = 1
+
 func clip(s string, w int) string {
 	return terminaltext.Truncate(terminaltext.Prepare(s), max(0, w), "…")
 }
@@ -63,7 +65,7 @@ func (m Model) viewContent() string {
 	} else {
 		content = lipgloss.JoinHorizontal(lipgloss.Top, m.messageList(m.listWidth(), h), m.reader(m.readerWidth(), h))
 	}
-	return m.imageProtocol + lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(content+"\n"+m.footerView())
+	return m.imageProtocol + lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(strings.Repeat("\n", mailTopPadding)+content+"\n"+m.footerView())
 }
 func (m Model) sidebar(w, h int) string {
 	rows := []string{themeStyles().label.Bold(true).Render("  MAILBOXES"), ""}
@@ -251,7 +253,7 @@ func (m Model) composeView() string {
 }
 func (m Model) helpView() string { m.openMenu("help"); return m.menuView() }
 
-func (m Model) contentHeight() int         { return m.height - 3 }
+func (m Model) contentHeight() int         { return m.height - 3 - mailTopPadding }
 func (m Model) sidebarFolderCapacity() int { return max(1, m.contentHeight()-8) }
 func (m Model) listHeaderHeight() int {
 	if m.width < 110 || m.query != "" || m.unreadFilter {
@@ -300,7 +302,7 @@ func (m Model) readerBodyTop() int {
 	if m.thread.open {
 		extra = 1
 	}
-	return strings.Count(m.subjectHeading(), "\n") + 8 + extra
+	return mailTopPadding + strings.Count(m.subjectHeading(), "\n") + 8 + extra
 }
 func localListDate(date, now time.Time) string {
 	date = date.In(now.Location())
