@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
+	"poste/internal/background"
 )
 
 func onOff(v bool) string {
@@ -45,7 +46,11 @@ func (m Model) settingItems() []menuItem {
 		if p.Startup == "default" {
 			startup = "Default sender"
 		}
-		return []menuItem{number("refresh", "Background refresh", refresh, "0 = manual, up to 3600 seconds"), option("startup", "Startup account", startup), number("cache", "Cache budget per account", fmt.Sprintf("%d MiB", p.CacheMB), "32–1024 MiB"), action("clear", "Clear this account's disk cache", "Keeps credentials, drafts and current view", "Clear…")}
+		serviceDetail, serviceAction := "Fetch recent Inbox mail even while Poste is closed", "Install…"
+		if background.Installed() {
+			serviceDetail, serviceAction = "Installed · IMAP push keeps all saved accounts warm", "Remove…"
+		}
+		return []menuItem{number("refresh", "Background refresh", refresh, "0 = manual, up to 3600 seconds"), action("background", "Background mail sync", serviceDetail, serviceAction), option("startup", "Startup account", startup), number("cache", "Cache budget per account", fmt.Sprintf("%d MiB", p.CacheMB), "32–1024 MiB"), action("clear", "Clear this account's disk cache", "Keeps credentials, drafts and current view", "Clear…")}
 	case "composing":
 		return []menuItem{number("delay", "Undo-send delay", fmt.Sprintf("%d sec", p.SendDelay), "0–30 seconds"), action("identities", "Sending accounts & signatures", "Account selection and individual signatures", "Open ›")}
 	}
@@ -164,6 +169,23 @@ func (m *Model) changeSetting(id string) tea.Cmd {
 	case "identities":
 		m.openMenu("accounts")
 		return nil
+	case "background":
+		installed := background.Installed()
+		m.busy = true
+		if installed {
+			m.setStatus("Removing background mail sync…", false)
+		} else {
+			m.setStatus("Installing background mail sync…", false)
+		}
+		return func() tea.Msg {
+			var err error
+			if installed {
+				err = background.Remove()
+			} else {
+				err = background.InstallCurrent()
+			}
+			return backgroundServiceResult{installed: !installed, err: err}
+		}
 	case "clear":
 		if m.store != nil {
 			if err := m.store.Clear(); err != nil {

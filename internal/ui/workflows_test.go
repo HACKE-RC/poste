@@ -3,6 +3,8 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -204,6 +206,44 @@ func TestRefreshPreferenceInvalidatesPreviousTimer(t *testing.T) {
 	}
 	if m.refreshTimer() != nil {
 		t.Fatal("manual refresh scheduled a timer")
+	}
+}
+
+func TestBackgroundSyncSettingShowsInstallState(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	m := fixture(t)
+	m.openMenu("sync")
+	find := func() menuItem {
+		for _, item := range m.settingItems() {
+			if item.id == "background" {
+				return item
+			}
+		}
+		t.Fatal("background sync setting missing")
+		return menuItem{}
+	}
+	if item := find(); item.key != "Install…" || !strings.Contains(item.detail, "closed") {
+		t.Fatalf("install action is unclear: %#v", item)
+	}
+	cmd := m.changeSetting("background")
+	if cmd == nil || !m.busy {
+		t.Fatal("install action did not start in the background")
+	}
+	next, _ := m.Update(backgroundServiceResult{installed: true})
+	m = next.(Model)
+	if m.busy || !strings.Contains(m.status, "installed and running") {
+		t.Fatal("successful installation was not reported")
+	}
+	unitDir := filepath.Join(config, "systemd", "user")
+	if err := os.MkdirAll(unitDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(unitDir, "poste-sync.service"), []byte("test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if item := find(); item.key != "Remove…" || !strings.Contains(item.detail, "Installed") {
+		t.Fatalf("remove action is unclear: %#v", item)
 	}
 }
 

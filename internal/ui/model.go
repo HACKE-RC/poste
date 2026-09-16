@@ -139,6 +139,10 @@ type pendingMove struct {
 	index   int
 }
 type sent struct{ err error }
+type backgroundServiceResult struct {
+	installed bool
+	err       error
+}
 
 func New(demo bool) Model { return newModel(demo, "") }
 func blankModel(demo bool) Model {
@@ -385,6 +389,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.with(m.beginDelivery(v))
 	case deliveryResult:
 		m.finishDelivery(v)
+		return m, nil
+	case backgroundServiceResult:
+		m.busy = false
+		if v.err != nil {
+			m.setStatus("Background sync: "+v.err.Error(), true)
+		} else if v.installed {
+			m.setStatus("Background mail sync installed and running", false)
+		} else {
+			m.setStatus("Background mail sync removed", false)
+		}
 		return m, nil
 	case refreshDue:
 		if int(v) != m.refreshEpoch {

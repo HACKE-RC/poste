@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
+	"poste/internal/background"
 	"poste/internal/mailbox"
 	"poste/internal/terminaltext"
 	"poste/internal/ui"
@@ -19,15 +23,48 @@ func main() {
 	version := flag.Bool("version", false, "print version")
 	theme := flag.String("theme", "", "theme for this launch (T opens the saved theme picker)")
 	listThemes := flag.Bool("list-themes", false, "list built-in themes")
+	backgroundSync := flag.Bool("background-sync", false, "run the background Gmail cache worker")
+	installBackground := flag.Bool("install-background", false, "install and start background Gmail sync")
+	removeBackground := flag.Bool("remove-background", false, "stop and remove background Gmail sync")
+	backgroundStatus := flag.Bool("background-status", false, "show background Gmail sync status")
 	flag.Parse()
 	if *version {
-		fmt.Println("poste 0.8.10")
+		fmt.Println("poste 0.9.0")
 		return
 	}
 	if *listThemes {
 		for _, t := range ui.Themes() {
 			fmt.Printf("%-24s %s\n", t.ID, t.Name)
 		}
+		return
+	}
+	if *backgroundSync {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := background.Run(ctx, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *installBackground {
+		if err := background.InstallCurrent(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println("Background mail sync installed and started.")
+		return
+	}
+	if *removeBackground {
+		if err := background.Remove(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println("Background mail sync removed.")
+		return
+	}
+	if *backgroundStatus {
+		fmt.Println("Background mail sync:", background.Status())
 		return
 	}
 	if *clearCache {

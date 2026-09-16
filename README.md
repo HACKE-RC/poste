@@ -9,6 +9,9 @@ poste          # connect Gmail, or open your remembered account
 poste --demo   # explore sample mail, including a Kitty image preview
 poste --logout # remove the last active account and its app password
 poste --clear-cache # remove disk cache for the last active account
+poste --install-background # install and start background mail sync
+poste --background-status  # show whether background sync is running
+poste --remove-background  # stop and remove background sync
 ```
 
 The local executable is installed at `~/.local/bin/poste`. Build another copy with `go build -o poste .`. Requires Go 1.26 or newer to build; Go is not needed to run the binary.
@@ -27,6 +30,14 @@ The password is masked and remembered in your **system keyring**, never in the a
 
 IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, analytics, or hosted backend. No outgoing mail is sent until you explicitly confirm it in the composer.
 
+## Background mail sync
+
+On Linux with systemd, open **Settings → Sync & storage → Background mail sync → Install**, or run `poste --install-background`. Poste installs a private user service that starts with your user session and watches every remembered account. It caches the newest three Inbox pages and fetches recent message bodies while the TUI is closed, so most first opens come from disk. Messages over 8 MiB and bodies beyond the per-pass cache budget stay on demand. The normal per-account cache limit still applies.
+
+The worker uses Gmail's IMAP `IDLE` capability for push-style updates, performs a safety refresh every 20 minutes, reconnects before Gmail's approximate 24-hour IMAP session limit, and retries connection failures with capped exponential backoff. It uses the existing app passwords from the system keyring and never marks messages read. Check it with `poste --background-status` or `systemctl --user status poste-sync.service`; logs are available through `journalctl --user -u poste-sync.service`.
+
+The [Gmail API push mechanism](https://developers.google.com/workspace/gmail/api/guides/push) was considered, but `users.watch` requires OAuth, a Google Cloud project, a Cloud Pub/Sub topic and subscription, publish permissions, notification-history processing, and watch renewal. That would replace Poste's one-step app-password setup. IMAP `IDLE` is advertised directly by [Gmail's IMAP server](https://developers.google.com/workspace/gmail/imap/imap-extensions) and provides local push without a hosted webhook.
+
 ## Accounts and settings
 
 **Ctrl+A** opens the account picker; click the email address pinned at the bottom-left for the same menu. The address sits below the folders, or below the message list when a narrow terminal hides the sidebar. Long addresses truncate in place; the picker shows them in full. Enter switches, **+** adds an account, **r** renames it in the picker, **R** reconnects, **s** edits its signature, **d** sets the default sender, and **x** removes it after confirmation. Adding a second account preserves your existing login. Each account has independent mail caches, searches, drafts, history, and in-session reading position. Removing an account keeps its local mail and drafts and leaves other accounts connected. Cancel its pending sends first.
@@ -39,6 +50,7 @@ Choice rows show `‹ value ›`; use Left/Right or Enter to cycle them. Number 
 - **Appearance:** theme preview, list width, and compact rows.
 - **Reading:** mark read on preview (off by default), quoted history, and original HTML preference.
 - **Sync & storage:** background refresh (every two minutes by default; manual is available), last/default startup account, per-account disk-cache budget, and disk-cache clearing.
+- **Background service:** optional IMAP-push caching while Poste is closed, installed or removed from Sync & storage.
 - **Composing:** undo-send delay (10 seconds by default) and sending identities.
 
 New messages use the default sender if configured; replies and forwards stay with the account containing the original email. The composer always displays **From**. Ctrl+A in the composer saves its draft before switching accounts; returning resumes that account's editor. Startup can reopen the last active account or your default account. The old single-account file and local draft migrate automatically.
@@ -192,6 +204,8 @@ Version 0.8.8 adds find-in-message search to the focused reader with live themed
 Version 0.8.9 fetches the visible 20-message page first, then progressively warms the next two pages with one speculative request at a time. Fast page turns join an in-flight prefetch, and transient failures retry automatically with exponential backoff capped at eight seconds. Stale retries stop before reaching Gmail when the account, mailbox, search, cursor, or request generation changes.
 
 Version 0.8.10 gives cached-page refreshes and speculative page warming their own reusable read-only IMAP session. Opening an uncached message no longer queues behind Gmail page searches or metadata fetches; cached messages still open directly from the account-scoped local store.
+
+Version 0.9.0 adds an optional systemd user service that keeps the newest three Inbox pages and recent bodies cached for every saved account while Poste is closed. Gmail IMAP `IDLE` triggers updates immediately, a periodic refresh covers missed events, session and network failures reconnect automatically, and the settings screen provides install/remove controls.
 
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 

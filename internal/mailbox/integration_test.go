@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -108,6 +109,11 @@ func TestIMAPOverTLS(t *testing.T) {
 	}
 	if err = g.Move("INBOX", item, "Trash"); err == nil {
 		t.Fatalf("unsafe move fallback: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if err = g.WaitForMailboxUpdate(ctx, "INBOX", time.Hour); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("IDLE did not stop with its context: %v", err)
 	}
 	bad := &Gmail{Email: g.Email, Password: "wrong-secret", dialTLS: dial}
 	if _, err = bad.Folders(); err == nil || strings.Contains(err.Error(), bad.Password) {

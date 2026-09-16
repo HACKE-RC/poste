@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -86,6 +87,61 @@ func (g *Gmail) withSession(mu *sync.Mutex, slot **client.Client, run func(*clie
 		}
 	}
 	return err
+}
+
+func (g *Gmail) Close() {
+	g.closeSession(&g.mu, &g.client)
+	g.closeSession(&g.backgroundMu, &g.backgroundClient)
+}
+
+func (g *Gmail) closeSession(mu *sync.Mutex, slot **client.Client) {
+	mu.Lock()
+	defer mu.Unlock()
+	if *slot != nil {
+		_ = (*slot).Terminate()
+		*slot = nil
+	}
+}
+
+// WaitForMailboxUpdate uses IMAP IDLE and returns after Gmail reports a change
+// or maxWait elapses. The caller should refresh the cache after either event.
+func (g *Gmail) WaitForMailboxUpdate(ctx context.Context, folder string, maxWait time.Duration) error {
+	if maxWait <= 0 {
+		maxWait = 20 * time.Minute
+	}
+	return g.withClient(func(c *client.Client) error {
+		if _, err := selectMailbox(c, folder, true); err != nil {
+			return err
+		}
+		updates := make(chan client.Update, 64)
+		c.Updates = updates
+		defer func() { c.Updates = nil }()
+		stop := make(chan struct{})
+		done := make(chan error, 1)
+		go func() { done <- c.Idle(stop, nil) }()
+		timer := time.NewTimer(maxWait)
+		defer timer.Stop()
+		var reason error
+		select {
+		case <-updates:
+		case reason = <-done:
+			return reason
+		case <-timer.C:
+		case <-ctx.Done():
+			reason = ctx.Err()
+		}
+		close(stop)
+		for {
+			select {
+			case err := <-done:
+				if reason != nil {
+					return reason
+				}
+				return err
+			case <-updates:
+			}
+		}
+	})
 }
 
 func (g *Gmail) Folders() ([]Folder, error) {
