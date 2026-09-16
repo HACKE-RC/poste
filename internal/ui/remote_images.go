@@ -38,6 +38,7 @@ type remoteImageView struct {
 	rendered            map[string]string
 	protocol            string
 	loading, loadedOnce bool
+	cancel              context.CancelFunc
 }
 
 type remoteImageResult struct {
@@ -84,6 +85,9 @@ func (m *Model) prepareRemoteImages(l *mailbox.Letter, width int, refs []remoteI
 		m.remoteImages.refs = append([]remoteImageRef(nil), refs...)
 		return
 	}
+	if m.remoteImages.cancel != nil {
+		m.remoteImages.cancel()
+	}
 	token := m.remoteImages.token + 1
 	m.remoteImages = remoteImageView{
 		token:      token,
@@ -95,6 +99,9 @@ func (m *Model) prepareRemoteImages(l *mailbox.Letter, width int, refs []remoteI
 }
 
 func (m *Model) resetRemoteImages() {
+	if m.remoteImages.cancel != nil {
+		m.remoteImages.cancel()
+	}
 	token := m.remoteImages.token + 1
 	m.remoteImages = remoteImageView{token: token}
 }
@@ -121,6 +128,12 @@ func (m *Model) reloadRemoteImages(loadedBeforeResize bool) tea.Cmd {
 }
 
 func (m *Model) startRemoteImageLoad(manual, force bool) tea.Cmd {
+	if !m.prefs.RenderImages {
+		if manual {
+			m.setStatus("Enable Image rendering in Settings → Reading first", false)
+		}
+		return nil
+	}
 	l := m.visibleLetter()
 	if l == nil || len(m.remoteImages.refs) == 0 || m.html.original {
 		if manual {
@@ -154,8 +167,11 @@ func (m *Model) startRemoteImageLoad(manual, force bool) tea.Cmd {
 	if manual {
 		m.setStatus(fmt.Sprintf("Loading %d remote image%s…", len(refs), plural(len(refs))), false)
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.remoteImages.cancel = cancel
 	return func() tea.Msg {
-		return loadRemoteImageResult(context.Background(), token, refs, store, folder, letter, width)
+		defer cancel()
+		return loadRemoteImageResult(ctx, token, refs, store, folder, letter, width)
 	}
 }
 
@@ -343,6 +359,10 @@ func unsafeRemoteIP(ip net.IP) bool {
 }
 
 func (m *Model) toggleTrustedImageSender() tea.Cmd {
+	if !m.prefs.RenderImages {
+		m.setStatus("Enable Image rendering in Settings → Reading first", false)
+		return nil
+	}
 	l := m.visibleLetter()
 	if l == nil || len(m.remoteImages.refs) == 0 {
 		m.setStatus("This email has no remote images", false)

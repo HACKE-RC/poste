@@ -79,7 +79,7 @@ func (m *Model) loadAttachment() tea.Cmd {
 	m.imageProtocol = ClearImages()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	a.cancel = cancel
-	part, token, page, width, height, kitty := a.parts[a.selected], a.token, a.page, a.viewport.Width, a.viewport.Height, kittyEnabled()
+	part, token, page, width, height, kitty := a.parts[a.selected], a.token, a.page, a.viewport.Width, a.viewport.Height, m.imagesEnabled()
 	if a.textOnly && attachmentIsPDF(part) {
 		kitty = false
 	}
@@ -168,7 +168,7 @@ func (m *Model) attachmentKey(k tea.KeyMsg) tea.Cmd {
 		part := a.parts[a.selected]
 		return func() tea.Msg { return saveAttachments([]mailbox.Attachment{part}) }
 	case "v":
-		if attachmentIsPDF(a.parts[a.selected]) && kittyEnabled() {
+		if attachmentIsPDF(a.parts[a.selected]) && m.imagesEnabled() {
 			a.textOnly = !a.textOnly
 			return m.loadAttachment()
 		}
@@ -242,7 +242,7 @@ func (m Model) attachmentReader(w, h int) string {
 	}
 	if attachmentIsPDF(a.parts[a.selected]) && a.pages > 0 {
 		label += fmt.Sprintf(" · page %d/%d", a.page, a.pages)
-		if kittyEnabled() {
+		if m.imagesEnabled() {
 			label += " · v text/image"
 		}
 	}

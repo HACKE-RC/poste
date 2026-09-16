@@ -23,10 +23,10 @@ func TestSettingsCyclePlainValuesAndEditNumbers(t *testing.T) {
 		t.Fatal("right arrow did not cycle selected option")
 	}
 	m.openMenu("reading")
-	m.menu.cursor = 3
+	m.menu.cursor = 4
 	for _, want := range []string{"Trusted senders", "Never", "Ask"} {
 		m, _ = key(m, "right")
-		if got := m.menuItems()[3].key; got != want {
+		if got := m.menuItems()[4].key; got != want {
 			t.Fatalf("remote image mode = %q want %q", got, want)
 		}
 	}

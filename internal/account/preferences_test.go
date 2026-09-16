@@ -46,3 +46,24 @@ func TestRemoteImageTrustPreferencesRoundTrip(t *testing.T) {
 		t.Fatalf("remote image preferences: %+v %v", loaded, err)
 	}
 }
+
+func TestImageRenderingRequiresExplicitOptIn(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if p, err := LoadPreferences(); err != nil || p.RenderImages {
+		t.Fatalf("image rendering enabled by default: %+v %v", p, err)
+	}
+	if err := write("preferences.json", []byte(`{"remote_images":"trusted","original_html":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	p, err := LoadPreferences()
+	if err != nil || p.RenderImages {
+		t.Fatalf("legacy settings bypassed opt-in: %+v %v", p, err)
+	}
+	p.RenderImages = true
+	if err = SavePreferences(p); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = LoadPreferences(); err != nil || !p.RenderImages {
+		t.Fatalf("opt-in was not saved: %+v %v", p, err)
+	}
+}

@@ -56,6 +56,10 @@ func (m *Model) styledBody(l *mailbox.Letter) string {
 }
 
 func (m *Model) toggleHTML() tea.Cmd {
+	if !m.prefs.RenderImages {
+		m.setStatus("Enable Image rendering in Settings → Reading first", false)
+		return nil
+	}
 	if m.html.original {
 		offset := m.html.textOffset
 		m.resetHTML()
@@ -89,7 +93,7 @@ func (m *Model) toggleHTML() tea.Cmd {
 
 func (m *Model) renderHTML() tea.Cmd {
 	l := m.visibleLetter()
-	if l == nil || !m.html.original || m.attachments.open {
+	if !m.imagesEnabled() || l == nil || !m.html.original || m.attachments.open {
 		return nil
 	}
 	if m.html.cancel != nil {
@@ -125,7 +129,7 @@ func (m *Model) renderHTML() tea.Cmd {
 }
 
 func (m *Model) acceptHTML(v htmlResult) tea.Cmd {
-	if !m.html.original || v.token != m.html.token || m.attachments.open {
+	if !m.imagesEnabled() || !m.html.original || v.token != m.html.token || m.attachments.open {
 		return nil
 	}
 	m.html.loading = false

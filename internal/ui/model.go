@@ -304,7 +304,7 @@ func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
 	m.updateBody()
 	render := m.renderImages()
 	remote := m.loadRemoteImages(false)
-	if m.prefs.OriginalHTML && m.letter.HTML != "" && kittyEnabled() {
+	if m.prefs.OriginalHTML && m.letter.HTML != "" && m.imagesEnabled() {
 		render = m.toggleHTML()
 		remote = nil
 	}
@@ -479,7 +479,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.with(m.showLetter(v.letter))
 	case imageResult:
-		if v.token != m.imageToken {
+		if !m.prefs.RenderImages || v.token != m.imageToken {
 			return m, nil
 		}
 		m.imageContent = v.content
@@ -490,7 +490,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case remoteImageResult:
-		if v.token != m.remoteImages.token {
+		if !m.prefs.RenderImages || v.token != m.remoteImages.token {
 			return m, nil
 		}
 		m.remoteImages.loading = false

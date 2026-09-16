@@ -59,7 +59,14 @@ func ClearImages() string {
 	}
 	return b.String()
 }
+func (m Model) imagesEnabled() bool {
+	return m.prefs.RenderImages && kittyEnabled()
+}
+
 func (m *Model) renderImages() tea.Cmd {
+	if !m.imagesEnabled() {
+		return nil
+	}
 	if m.attachments.open {
 		return nil
 	}

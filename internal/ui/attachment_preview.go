@@ -52,7 +52,7 @@ func previewAttachment(ctx context.Context, a mailbox.Attachment, token, page, w
 	}
 	if _, _, err := image.DecodeConfig(bytes.NewReader(a.Data)); err == nil {
 		if !kitty {
-			r.body = "Image preview needs Kitty.\nPress D to save this file."
+			r.body = "Image preview requires Image rendering in Settings → Reading and a Kitty terminal.\nPress D to save this file."
 			return r
 		}
 		img := renderImagePartsSized(ctx, []mailbox.Attachment{{Data: a.Data}}, token, width, height)

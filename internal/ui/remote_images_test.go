@@ -100,6 +100,7 @@ func TestRemoteImageShortcutsLoadOnceAndTrustSender(t *testing.T) {
 	t.Setenv("TMUX", "")
 	t.Setenv("POSTE_NO_IMAGES", "")
 	m := fixture(t)
+	m.prefs.RenderImages = true
 	m.letter.HTML = `<p>Hello</p><img src="https://cdn.example.com/logo.png" alt="Logo">`
 	m.updateBody()
 	if len(m.remoteImages.refs) != 1 {
@@ -111,6 +112,7 @@ func TestRemoteImageShortcutsLoadOnceAndTrustSender(t *testing.T) {
 	}
 
 	m = fixture(t)
+	m.prefs.RenderImages = true
 	m.letter.HTML = `<img src="https://cdn.example.com/logo.png" alt="Logo">`
 	m.updateBody()
 	m, cmd = key(m, "I")

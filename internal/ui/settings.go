@@ -47,7 +47,13 @@ func (m Model) settingItems() []menuItem {
 		}
 		return []menuItem{action("theme", "Theme", "Open the theme picker.", themeStyles().theme.Name), number("width", "Message list width", width, "0 = automatic, or 25–50 percent"), option("density", "Compact message rows", onOff(p.Compact))}
 	case "reading":
-		return []menuItem{option("mark", "Mark read when previewed", onOff(p.MarkRead)), option("quotes", "Expand quoted history", onOff(p.ExpandQuotes)), option("html", "Prefer original HTML in Kitty", onOff(p.OriginalHTML)), {"images", "", "Remote images", "Ask keeps tracking blocked until i; trusted senders load automatically.", remoteImageMode(p.RemoteImages)}}
+		return []menuItem{
+			option("mark", "Mark read when previewed", onOff(p.MarkRead)),
+			option("quotes", "Expand quoted history", onOff(p.ExpandQuotes)),
+			option("render-images", "Image rendering", onOff(p.RenderImages)),
+			option("html", "Prefer original HTML in Kitty", onOff(p.OriginalHTML)),
+			{"images", "", "Remote images", "Requires Image rendering. Ask loads with i; trusted senders load automatically.", remoteImageMode(p.RemoteImages)},
+		}
 	case "sync":
 		refresh := fmt.Sprintf("%d sec", p.RefreshSeconds)
 		if p.RefreshSeconds == 0 {
@@ -90,7 +96,7 @@ func (m Model) numberSetting(id string) (numberSetting, bool) {
 
 func isCycleSetting(id string) bool {
 	switch id {
-	case "density", "mark", "quotes", "html", "images", "startup":
+	case "density", "mark", "quotes", "html", "images", "render-images", "startup":
 		return true
 	}
 	return false
@@ -178,6 +184,8 @@ func (m *Model) changeSetting(id string) tea.Cmd {
 		m.prefs.ExpandQuotes = !m.prefs.ExpandQuotes
 	case "html":
 		m.prefs.OriginalHTML = !m.prefs.OriginalHTML
+	case "render-images":
+		m.prefs.RenderImages = !m.prefs.RenderImages
 	case "images":
 		switch m.prefs.RemoteImages {
 		case "ask":
@@ -236,6 +244,13 @@ func (m *Model) persistSettings(before account.Preferences, id string) tea.Cmd {
 	if m.store != nil {
 		m.store.SetBudget(m.prefs.CacheMB)
 	}
+	if id == "render-images" && !m.prefs.RenderImages {
+		m.resetHTML()
+		m.resetRemoteImages()
+		m.imageToken++
+		m.imageContent = ""
+		m.imageProtocol = ClearImages()
+	}
 	if id == "quotes" {
 		m.showQuotes = m.prefs.ExpandQuotes
 	}
@@ -252,6 +267,12 @@ func (m *Model) persistSettings(before account.Preferences, id string) tea.Cmd {
 	if id == "refresh" {
 		m.refreshEpoch++
 		return m.refreshTimer()
+	}
+	if id == "render-images" {
+		if m.attachments.open {
+			return m.loadAttachment()
+		}
+		return tea.Batch(m.renderImages(), m.loadRemoteImages(false))
 	}
 	if id == "images" && m.prefs.RemoteImages == "trusted" {
 		return m.loadRemoteImages(false)

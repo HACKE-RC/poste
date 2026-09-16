@@ -12,6 +12,7 @@ type Preferences struct {
 	Compact             bool                `json:"compact"`
 	MarkRead            bool                `json:"mark_read_on_preview"`
 	ExpandQuotes        bool                `json:"expand_quotes"`
+	RenderImages        bool                `json:"render_images"`
 	OriginalHTML        bool                `json:"original_html"`
 	RemoteImages        string              `json:"remote_images"`
 	TrustedImageSenders map[string][]string `json:"trusted_image_senders,omitempty"`
