@@ -48,7 +48,7 @@ func (m *Model) styledBody(l *mailbox.Letter) string {
 		if strings.TrimSpace(m.html.styledContent) != "" {
 			m.readerLinks = append([]string(nil), m.html.styledLinks...)
 			m.prepareRemoteImages(l, width, m.html.styledImages)
-			return resolveRemoteImageTokens(m.html.styledContent, m.html.styledImages, m.remoteImages.rendered, width, m.prefs.RemoteImages)
+			return resolveRemoteImageTokens(m.html.styledContent, m.html.styledImages, m.remoteImages.rendered)
 		}
 	}
 	m.prepareRemoteImages(l, width, nil)

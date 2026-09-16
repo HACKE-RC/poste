@@ -34,7 +34,7 @@ func styledHTML(raw string, width int, folded bool) string {
 
 func styledHTMLWithLinks(raw string, width int, folded bool) (string, []string) {
 	doc := renderStyledHTML(raw, width, folded)
-	return resolveRemoteImageTokens(doc.text, doc.images, nil, width, "ask"), doc.links
+	return resolveRemoteImageTokens(doc.text, doc.images, nil), doc.links
 }
 
 func renderStyledHTML(raw string, width int, folded bool) styledTextDocument {
@@ -260,10 +260,7 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 				return "\n\n" + remoteImageToken(idx) + "\n\n"
 			}
 		}
-		if alt == "" {
-			return ""
-		}
-		return themeStyles().quiet.Render("[" + alt + "]")
+		return ""
 	case "p", "div", "section", "article", "header", "footer", "main", "center", "tr", "dl", "dt", "dd":
 		return block(r.children(n, width, depth))
 	case "td", "th":

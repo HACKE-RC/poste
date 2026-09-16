@@ -63,23 +63,12 @@ func remoteImageURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
 }
 
-func resolveRemoteImageTokens(text string, refs []remoteImageRef, rendered map[string]string, width int, mode string) string {
+func resolveRemoteImageTokens(text string, refs []remoteImageRef, rendered map[string]string) string {
 	for i, ref := range refs {
-		replacement := rendered[ref.URL]
-		if replacement == "" {
-			label := ref.Alt
-			if label == "" {
-				label = "remote image"
-			}
-			hint := "blocked · i load once"
-			if mode == "never" {
-				hint = "blocked in Settings"
-			}
-			replacement = themeStyles().quiet.Render(clip("▧ "+label+" · "+hint, max(1, width)))
-		}
-		text = strings.ReplaceAll(text, remoteImageToken(i), replacement)
+		text = strings.ReplaceAll(text, remoteImageToken(i), rendered[ref.URL])
 	}
-	return text
+	// Hidden images should not leave tall blank gaps in the message.
+	return compactHTML(text)
 }
 
 func remoteMessageKey(l *mailbox.Letter) string {
@@ -216,7 +205,7 @@ func loadRemoteImageResult(parent context.Context, token int, refs []remoteImage
 		}
 		imageWidth := min(max(2, (cfg.Width+9)/10), max(2, width))
 		imageHeight := min(10, max(1, (cfg.Height+19)/20))
-		part := renderImagePart(ctx, mailbox.Attachment{Name: ref.Alt, Data: asset.Data, ContentType: asset.ContentType}, graphicsID+8+uint32(index), imageWidth, imageHeight)
+		part := renderImagePart(ctx, mailbox.Attachment{Data: asset.Data, ContentType: asset.ContentType}, graphicsID+8+uint32(index), imageWidth, imageHeight)
 		if part.err != nil {
 			result.err = part.err
 			result.blocked++

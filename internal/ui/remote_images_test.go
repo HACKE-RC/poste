@@ -28,19 +28,28 @@ func testRemotePNG(t *testing.T, width, height int) []byte {
 	return output.Bytes()
 }
 
-func TestRemoteImageHTMLUsesInlinePlaceholderAndKeepsLink(t *testing.T) {
+func TestRemoteImageHTMLHidesInformationAndKeepsLink(t *testing.T) {
 	raw := `<p>Before</p><a href="https://example.com/product"><img src="https://cdn.example.com/logo.png" alt="ASUS logo"></a><p>After</p>`
 	doc := renderStyledHTML(raw, 80, false)
 	if len(doc.images) != 1 || doc.images[0].URL != "https://cdn.example.com/logo.png" || len(doc.links) != 1 {
 		t.Fatalf("remote assets were not extracted: images=%#v links=%#v", doc.images, doc.links)
 	}
-	plain := resolveRemoteImageTokens(doc.text, doc.images, nil, 80, "ask")
-	for _, want := range []string{"Before", "▧ ASUS logo · blocked · i load once", "[1]", "After"} {
+	plain := resolveRemoteImageTokens(doc.text, doc.images, nil)
+	for _, want := range []string{"Before", "[1]", "After"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("missing %q in %q", want, plain)
 		}
 	}
-	loaded := resolveRemoteImageTokens(doc.text, doc.images, map[string]string{doc.images[0].URL: "KITTY IMAGE"}, 80, "ask")
+	for _, unwanted := range []string{"ASUS logo", "blocked", "load once", remoteImageMarker, "\ue000"} {
+		if strings.Contains(plain, unwanted) {
+			t.Fatalf("hidden image information %q in %q", unwanted, plain)
+		}
+	}
+	imageOnly := styledHTML(`<p>Before</p><img src="https://cdn.example.com/logo.png" alt="Logo"><img src="cid:logo" alt="Embedded logo"><p>After</p>`, 80, false)
+	if strings.Contains(imageOnly, "Logo") || strings.Contains(imageOnly, "Embedded logo") || strings.Contains(imageOnly, "\n\n\n") {
+		t.Fatalf("hidden images left labels or excessive space: %q", imageOnly)
+	}
+	loaded := resolveRemoteImageTokens(doc.text, doc.images, map[string]string{doc.images[0].URL: "KITTY IMAGE"})
 	if !strings.Contains(loaded, "KITTY IMAGE") || strings.Contains(loaded, remoteImageMarker) || !strings.Contains(loaded, "[1]") {
 		t.Fatalf("loaded image did not replace its inline token or keep its link: %q", loaded)
 	}
