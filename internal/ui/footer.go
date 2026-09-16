@@ -62,10 +62,12 @@ func (m Model) footerView() string {
 	if m.busy {
 		status = m.spin.View() + " " + status
 	}
+	quietSync := m.syncing && !m.restoring && len(m.messages) > 0
 	if m.syncing {
-		status = m.syncBar() + fmt.Sprintf(" Refreshing page %d", m.pageIndex+1)
 		if m.restoring {
-			status = m.syncBar() + " Connecting to Gmail"
+			status = m.spin.View() + " Connecting to Gmail"
+		} else if !quietSync {
+			status = fmt.Sprintf("Loading page %d…", m.pageIndex+1)
 		}
 	}
 	if m.thread.loading {
@@ -94,9 +96,13 @@ func (m Model) footerView() string {
 	}
 	if m.readerFullscreen {
 		mode = "FULL"
-		groups = append([]hintGroup{{"VIEW", []keyHint{{"F", "split"}, {"Esc", "back"}}}}, groups...)
-	} else {
-		groups[0].keys = append(groups[0].keys, keyHint{"F", "expand"})
+		viewKeys := []keyHint{{"F", "split"}, {"Esc", "back"}}
+		if !m.attachments.open {
+			viewKeys = append(viewKeys, keyHint{"R", "refresh"})
+		}
+		groups = append([]hintGroup{{"VIEW", viewKeys}}, groups...)
+	} else if !m.attachments.open {
+		groups[0].keys = append(groups[0].keys, keyHint{"R", "refresh"}, keyHint{"F", "expand"})
 	}
 	if m.searching {
 		groups = []hintGroup{{"SEARCH", []keyHint{{"Enter", "search"}, {"Esc", "cancel"}}}}
@@ -134,6 +140,13 @@ func (m Model) footerView() string {
 		context = "Demo · " + context
 	}
 	right := bar.Foreground(p.labelColor).Render(" " + context + " ")
+	if quietSync {
+		label := "↻"
+		if m.width >= 80 {
+			label = "↻ Checking"
+		}
+		right = bar.Foreground(p.sage).Render(" "+label+" ") + bar.Foreground(p.labelColor).Render("│ "+context+" ")
+	}
 	room := max(0, m.width-lipgloss.Width(badge)-lipgloss.Width(right)-2)
 	statusStyle := bar
 	if m.failure || m.confirm == "trash" {
@@ -171,7 +184,17 @@ func (m Model) renderHints(group hintGroup) string {
 		parts = append(parts, p.label.Bold(true).Render(group.name))
 	}
 	for _, hint := range group.keys {
+		if m.width < 80 && group.name == "MOVE" && hint.key == "n/p" {
+			continue
+		}
+		if m.width < 80 && hint.action == "message" {
+			hint.action = "msg"
+		}
 		parts = append(parts, p.accent.Bold(true).Render(hint.key)+" "+p.normal.Render(hint.action))
 	}
-	return strings.Join(parts, "  ")
+	gap := "  "
+	if m.width < 80 {
+		gap = " "
+	}
+	return strings.Join(parts, gap)
 }

@@ -212,6 +212,7 @@ func TestRefreshPreferenceInvalidatesPreviousTimer(t *testing.T) {
 func TestWindowFocusRefreshesAfterBlur(t *testing.T) {
 	m := fixture(t)
 	m.displayedKey = m.pageKey()
+	m.status = "Ready"
 
 	next, cmd := m.Update(tea.FocusMsg{})
 	m = next.(Model)
@@ -227,7 +228,7 @@ func TestWindowFocusRefreshesAfterBlur(t *testing.T) {
 
 	next, cmd = m.Update(tea.FocusMsg{})
 	m = next.(Model)
-	if cmd == nil || m.windowBlurred || !m.syncing || !strings.Contains(m.status, "Refreshing page") {
+	if cmd == nil || m.windowBlurred || !m.syncing || m.status != "Ready" {
 		t.Fatalf("foreground refresh did not start: syncing=%v status=%q", m.syncing, m.status)
 	}
 }

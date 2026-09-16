@@ -3,7 +3,6 @@ package ui
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -175,7 +174,9 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 		return preview
 	}
 	m.syncing = true
-	m.setStatus(fmt.Sprintf("Refreshing page %d…", m.pageIndex+1), false)
+	if len(m.messages) == 0 {
+		m.setStatus(fmt.Sprintf("Loading page %d…", m.pageIndex+1), false)
+	}
 	f, q, a := m.folderPath(), m.effectiveQuery(), m.anchor()
 	request := pageRequest{token: token, folder: f, query: q, key: m.pendingKey, anchor: a, background: len(m.messages) > 0}
 	return tea.Batch(preview, fetchPage(m.service, request, false))
@@ -392,9 +393,4 @@ func (m *Model) turnPage(delta int) tea.Cmd {
 	m.offset = 0
 	m.nextBefore = 0
 	return m.loadPage(false)
-}
-func (m Model) syncBar() string {
-	const width = 14
-	position := m.syncFrame % (width - 3)
-	return themeStyles().accent.Render("[" + strings.Repeat("─", position) + "━━━" + strings.Repeat("─", width-position-3) + "]")
 }

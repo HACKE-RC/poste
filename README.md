@@ -209,6 +209,8 @@ Version 0.9.0 adds an optional systemd user service that keeps the newest three 
 
 Version 0.9.1 refreshes the visible mailbox automatically whenever its terminal window regains focus. The existing message list remains usable while the refresh runs, and the initial focus event does not duplicate startup loading.
 
+Version 0.9.2 keeps refresh activity quiet in the footer as a small `↻ Checking` marker beside the page number. Press **R** in the mailbox or reader to force a refresh; the shortcut remains visible in the primary footer actions.
+
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 
 Version 0.7.5 makes the search row above the list the active input for both `/` and mouse clicks. Queries and the blinking cursor stay in that field; the footer only shows search shortcuts. Enter applies the query and Esc cancels edits.

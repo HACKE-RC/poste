@@ -54,7 +54,7 @@ type Model struct {
 	prefetchingKey                          string
 	store                                   *mailbox.Store
 	online, restoring, syncing, hasSnapshot bool
-	syncFrame, loadToken, pageIndex         int
+	loadToken, pageIndex                    int
 	anchors                                 []pageAnchor
 	nextBefore, pageValidity                uint32
 	displayedKey, pendingKey                string
@@ -440,7 +440,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.with(m.renderImages())
 	case spinner.TickMsg:
-		m.syncFrame++
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd
 	case connected:
