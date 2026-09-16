@@ -3,16 +3,18 @@ package ui
 import (
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
-func TestSettingsDistinguishCyclesFromNumbers(t *testing.T) {
+func TestSettingsCyclePlainValuesAndEditNumbers(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
 
 	m.openMenu("reading")
 	for _, item := range m.menuItems() {
-		if !strings.HasPrefix(item.key, "‹ ") || !strings.HasSuffix(item.key, " ›") {
-			t.Fatalf("cycle setting lacks arrows: %q", item.key)
+		if strings.ContainsAny(item.key, "‹›") {
+			t.Fatalf("cycle setting has decorative arrows: %q", item.key)
 		}
 	}
 	before := m.prefs.MarkRead
@@ -33,6 +35,26 @@ func TestSettingsDistinguishCyclesFromNumbers(t *testing.T) {
 	m, _ = key(m, "enter")
 	if m.prefs.RefreshSeconds != 45 || m.menu.kind != "sync" || m.menu.editingNumber {
 		t.Fatal("typed numeric setting was not saved")
+	}
+}
+
+func TestSettingsShareOneValueColumn(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.width, m.height = 100, 30
+	m.openMenu("appearance")
+	view := ansi.Strip(m.menuView())
+	rows := strings.Split(view, "\n")
+	positions := map[string]int{}
+	for _, row := range rows {
+		for _, value := range []string{themeStyles().theme.Name, "automatic", "Off"} {
+			if index := strings.Index(row, value); index >= 0 {
+				positions[value] = ansi.StringWidth(row[:index])
+			}
+		}
+	}
+	if len(positions) != 3 || positions[themeStyles().theme.Name] != positions["automatic"] || positions["automatic"] != positions["Off"] {
+		t.Fatalf("settings values do not share a column: %#v\n%s", positions, view)
 	}
 }
 

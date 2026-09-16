@@ -98,6 +98,22 @@ func (m Model) menuView() string {
 		context = p.accent.Render("● ") + p.strong.Render(clip(m.email, max(1, w-2)))
 	}
 	rows := []string{header, context, input.View(), ""}
+	values := make([]string, len(items))
+	valueWidth := 10
+	for i, item := range items {
+		value := item.key
+		if m.menu.editingNumber && item.id == m.menu.target {
+			numberInput := m.menu.numberInput
+			numberInput.Width = max(1, max(len(numberInput.Value()), len(numberInput.Placeholder)))
+			value = numberInput.View()
+			if spec, ok := m.numberSetting(item.id); ok && spec.unit != "" {
+				value += p.quiet.Render(" " + spec.unit)
+			}
+		}
+		values[i] = value
+		valueWidth = max(valueWidth, lipgloss.Width(value))
+	}
+	valueWidth = min(valueWidth, max(10, w/2))
 	visible := m.menuRows(items, m.menuCapacity(h))
 	for _, r := range visible {
 		if r.item < 0 {
@@ -109,21 +125,13 @@ func (m Model) menuView() string {
 		if r.item == cursor {
 			prefix = "› "
 		}
-		value := item.key
-		if m.menu.editingNumber && item.id == m.menu.target {
-			input := m.menu.numberInput
-			input.Width = max(1, max(len(input.Value()), len(input.Placeholder)))
-			value = input.View()
-			if spec, ok := m.numberSetting(item.id); ok && spec.unit != "" {
-				value += p.quiet.Render(" " + spec.unit)
-			}
-		}
-		keyWidth := max(10, lipgloss.Width(value))
-		label := p.normal.Render(clip(item.title, w-keyWidth-4))
+		value := clip(values[r.item], valueWidth)
+		label := p.normal.Render(clip(item.title, w-valueWidth-4))
 		if r.item == cursor {
-			label = p.strong.Render(clip(item.title, w-keyWidth-4))
+			label = p.strong.Render(clip(item.title, w-valueWidth-4))
 		}
-		line := prefix + label + strings.Repeat(" ", max(1, w-keyWidth-lipgloss.Width(prefix+label))) + p.accent.Render(value)
+		value += strings.Repeat(" ", max(0, valueWidth-lipgloss.Width(value)))
+		line := prefix + label + strings.Repeat(" ", max(1, w-valueWidth-lipgloss.Width(prefix+label))) + p.accent.Render(value)
 		if r.item == cursor {
 			line = fillSurface(line, p.selectedBG, w)
 		}

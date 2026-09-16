@@ -21,7 +21,7 @@ func onOff(v bool) string {
 func (m Model) settingItems() []menuItem {
 	p := m.prefs
 	option := func(id, title, value string) menuItem {
-		return menuItem{id, "", title, "Use Left/Right or Enter to change this option.", "‹ " + value + " ›"}
+		return menuItem{id, "", title, "Use Left/Right or Enter to change this option.", value}
 	}
 	number := func(id, title, value, limits string) menuItem {
 		return menuItem{id, "", title, "Enter a number · " + limits, value}

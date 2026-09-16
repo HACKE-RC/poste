@@ -20,7 +20,7 @@ Poste is a calm, keyboard-first reading room for Gmail. It should feel compact a
 - Show 20 messages per page. After the visible page arrives, prefetch the next two pages one at a time. Retry transient page failures with capped exponential backoff and discard responses whose account, mailbox, query, cursor, or generation is stale.
 - `/` edits the visible search field for the focused area: mailbox search above the list and find-in-message in the reader spacer row. `n` and `N` move through reader matches after a query exists.
 - `V` starts or finishes range selection in the message list. Selected rows show checkboxes and expose the selection action bar immediately; checkboxes stay hidden outside selection mode.
-- Settings distinguish control types without button-like prose. Numeric rows show only their value and become validated inline inputs with Enter; theme rows show only the theme name; enumerated choices render as `‹ value ›` and advertise Left/Right cycling.
+- Settings use one left-aligned value column without button-like prose or cycling chevrons. Numeric rows become validated inline inputs with Enter; theme rows show only the theme name; Left/Right and Enter still change enumerated values.
 - Account switching always anchors identity: show `● email@example.com` in the picker header, mark its row with only `●`, and place the opening cursor on that row.
 - The footer has three jobs: state or mode on the left, page/theme context on the right, and grouped shortcuts beneath. Avoid repeating the mailbox name or account address in the content header; the active account belongs at the bottom-left of the mailbox rail.
 
