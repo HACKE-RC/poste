@@ -42,15 +42,35 @@ func TestLargeHeadingLayoutAndSplitWrites(t *testing.T) {
 	}
 }
 
-func TestEmojiSubjectsDoNotUseKittyTextScaling(t *testing.T) {
+func TestEmojiSubjectsScaleTextWithoutScalingEmoji(t *testing.T) {
+	Enable(true)
+	defer Enable(false)
 	for _, subject := range []string{"⚡Discover hidden performance", "Hello 👩🏽‍💻", "Flight ✈️ update"} {
-		if CanScaleHeading(subject) {
-			t.Fatalf("emoji subject was considered safe to scale: %q", subject)
+		prepared := Large(subject)
+		if Plain(prepared) != subject || !HasLarge(prepared) {
+			t.Fatalf("mixed heading lost text scaling: %q", subject)
+		}
+		var output bytes.Buffer
+		writer := NewWriter(&output)
+		writer.Write([]byte(prepared + "\n"))
+		writer.Flush()
+		if !strings.Contains(output.String(), "\x1b]66;") {
+			t.Fatalf("text was not emitted through the sizing protocol: %q", subject)
+		}
+		if !strings.Contains(output.String(), firstEmoji(subject)) {
+			t.Fatalf("emoji was hidden inside a scaled span: %q", subject)
 		}
 	}
-	for _, subject := range []string{"Weekly updates", "कृपया अपना अनुभव साझा करें", "世界のニュース"} {
-		if !CanScaleHeading(subject) {
-			t.Fatalf("plain subject lost large heading support: %q", subject)
+	if HasScalableHeadingText("⚡👩🏽‍💻") {
+		t.Fatal("emoji-only subject should not reserve a two-row heading")
+	}
+}
+
+func firstEmoji(subject string) string {
+	for _, emoji := range []string{"⚡", "👩🏽‍💻", "✈️"} {
+		if strings.Contains(subject, emoji) {
+			return emoji
 		}
 	}
+	return ""
 }

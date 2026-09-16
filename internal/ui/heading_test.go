@@ -53,7 +53,7 @@ func TestLargeSubjectGeometrySelectionAndRedraw(t *testing.T) {
 	}
 }
 
-func TestEmojiSubjectFallsBackToNormalHeading(t *testing.T) {
+func TestEmojiSubjectKeepsLargeTextHeading(t *testing.T) {
 	terminaltext.Enable(true)
 	defer terminaltext.Enable(false)
 	m := fixture(t)
@@ -61,14 +61,16 @@ func TestEmojiSubjectFallsBackToNormalHeading(t *testing.T) {
 	m.letter.Subject = "⚡Discover the Performance Hidden in Your ASUS & ROG Laptop"
 	m.updateBody()
 
-	if m.largeSubject() || terminaltext.HasLarge(m.subjectHeading()) {
-		t.Fatal("emoji subject was sent through Kitty text sizing")
+	if !m.largeSubject() || !terminaltext.HasLarge(m.subjectHeading()) {
+		t.Fatal("text around the emoji did not retain Kitty text sizing")
 	}
-	if got := terminaltext.Plain(m.subjectHeading()); got != m.letter.Subject {
+	if got := strings.Join(strings.Fields(terminaltext.Plain(m.subjectHeading())), " "); got != m.letter.Subject {
 		t.Fatalf("emoji subject changed during fallback: %q", got)
 	}
-	if m.subjectHeight() != 1 {
-		t.Fatalf("emoji fallback reserved %d title rows, want 1", m.subjectHeight())
+	emojiHeight := m.subjectHeight()
+	m.letter.Subject = strings.TrimPrefix(m.letter.Subject, "⚡")
+	if emojiHeight <= 1 || emojiHeight != m.subjectHeight() {
+		t.Fatalf("emoji changed enlarged title geometry: emoji=%d plain=%d", emojiHeight, m.subjectHeight())
 	}
 }
 
@@ -86,6 +88,15 @@ func TestReaderTimestampIsRightAligned(t *testing.T) {
 	}
 	if !strings.HasPrefix(plain, "a-very-long") {
 		t.Fatalf("address disappeared: %q", plain)
+	}
+}
+
+func TestReaderUsesLowercaseRecipientLabel(t *testing.T) {
+	m := fixture(t)
+	m.width, m.height = 100, 30
+	view := terminaltext.Plain(m.reader(m.readerWidth(), m.contentHeight()))
+	if !strings.Contains(view, "to "+m.letter.To) || strings.Contains(view, "To "+m.letter.To) {
+		t.Fatal("reader recipient label is not lowercase")
 	}
 }
 

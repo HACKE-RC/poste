@@ -45,6 +45,7 @@ type Model struct {
 	themeBefore                             string
 	selection                               readerSelection
 	readerFind                              readerFind
+	readerLinks                             []string
 	html                                    htmlView
 	htmlRenderer                            *htmlmail.Renderer
 	attachments                             attachmentView
@@ -604,6 +605,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			n := next.(Model)
 			return n, tea.Batch(cmd, n.autosaveTimer())
 		}
+		if m.mode == "mail" && !m.readerFind.editing && !m.searching && m.confirm == "" {
+			if href, label, matched := m.readerLinkForKey(v); matched {
+				if href == "" {
+					m.setStatus("No link ["+label+"] in this email", false)
+					return m, nil
+				}
+				m.setStatus("Opening link ["+label+"]", false)
+				return m.with(openLink(href))
+			}
+		}
 		if m.readerFind.editing {
 			return m.with(m.readerFindKey(v))
 		}
@@ -709,7 +720,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.String() == "f" {
 			return m.with(m.startForward())
 		}
-		if v.String() == "alt+r" {
+		if v.String() == "alt+R" {
 			return m.with(m.replyAll())
 		}
 		if v.String() == "Z" {

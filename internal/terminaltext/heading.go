@@ -6,21 +6,33 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/rivo/uniseg"
 )
 
 const headingMarker = "\x1b]777;poste-heading;"
 
-// CanScaleHeading reports whether Kitty's text-sizing protocol can safely
-// render the subject. Kitty may replace emoji glyph runs with placeholder
-// cells when they are embedded in a scaled OSC 66 span, so those subjects use
-// the normal bold heading instead.
-func CanScaleHeading(text string) bool {
+// headingChunkCanScale reports whether Kitty's text-sizing protocol can safely
+// render a grapheme. Color emoji stay at native size because Kitty may replace
+// them with placeholder cells when they are embedded in a scaled OSC 66 span.
+func headingChunkCanScale(text string) bool {
 	for _, r := range text {
 		if unicode.Is(unicode.So, r) || r == '\ufe0f' || r == '\u20e3' || r >= '\U0001f3fb' && r <= '\U0001f3ff' {
 			return false
 		}
 	}
 	return true
+}
+
+func HasScalableHeadingText(text string) bool {
+	graphemes := uniseg.NewGraphemes(text)
+	for graphemes.Next() {
+		group := graphemes.Str()
+		if strings.TrimSpace(group) != "" && headingChunkCanScale(group) {
+			return true
+		}
+	}
+	return false
 }
 
 // Large prepares a 1.5x heading. Each line must be drawn on the SECOND row of
@@ -50,6 +62,11 @@ func Large(text string) string {
 		if plain == " " {
 			flush()
 			out.WriteByte(' ')
+			continue
+		}
+		if !headingChunkCanScale(plain) {
+			flush()
+			out.WriteString(plain)
 			continue
 		}
 		if cells+w > 4 {

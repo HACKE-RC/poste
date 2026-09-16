@@ -230,7 +230,7 @@ func (m Model) reader(w, h int) string {
 		sender = themeStyles().sender.Bold(true).Render(clip(oneLine(l.From), w-7-len(position))) + themeStyles().quiet.Render(position)
 	}
 	meta := m.readerMetaLine(l.Address, l.Date, w-6)
-	recipient := themeStyles().label.Bold(true).Render("To ") + themeStyles().quiet.Render(clip(oneLine(l.To), w-9))
+	recipient := themeStyles().label.Bold(true).Render("to ") + themeStyles().quiet.Render(clip(oneLine(l.To), w-9))
 	if m.thread.open {
 		recipient += "\n" + themeStyles().accent.Bold(true).Render(clip(m.replySummary(m.thread.active), w-6))
 	}
@@ -358,7 +358,7 @@ func (m Model) subjectHeading() string {
 }
 func (m Model) largeSubject() bool {
 	l := m.visibleLetter()
-	return l != nil && terminaltext.Enabled() && terminaltext.CanScaleHeading(l.Subject) && m.readerWidth() >= 50 && m.height >= 24
+	return l != nil && terminaltext.Enabled() && terminaltext.HasScalableHeadingText(l.Subject) && m.readerWidth() >= 50 && m.height >= 24
 }
 func (m Model) subjectHeight() int {
 	lines := strings.Count(m.subjectHeading(), "\n") + 1

@@ -79,7 +79,7 @@ New messages use the default sender if configured; replies and forwards stay wit
 | R | Refresh |
 | n / p, Right / Left | Next / previous 20-message page |
 | g / G | First / last loaded message |
-| c / r / Alt+R / f | Compose / reply / reply all / forward |
+| c / r / Alt+Shift+R / f | Compose / reply / reply all / forward |
 | s / u | Star / mark read when selected; toggle the current email otherwise |
 | e | Archive from Inbox |
 | # / Delete | Move to Trash, with confirmation |
@@ -91,6 +91,7 @@ New messages use the default sender if configured; replies and forwards stay wit
 | a / Shift+A | Browse attachments; fullscreen keeps the email visible beside the preview |
 | Shift+V | Select an email range; j/k or arrows extend, V keeps, Enter opens actions, Esc clears |
 | H | Toggle styled reader / original HTML design in Kitty |
+| Alt+1…9,0,a…z | Open the link with the matching marker in the email |
 | y | Copy the opened message to the clipboard |
 | d | Browse this account's local drafts |
 | PgUp / PgDn | Change pages in the message list; scroll in the reader |
@@ -223,7 +224,7 @@ Version 0.9.7 keeps read, unread, and star changes immediate while a mailbox ref
 
 Version 0.10.0 promotes the executable command palette to Ctrl+K. It opens with search focused, ranks commands for the message list, reader, attachments, or composer, favors action-name matches, exposes only safe actions while composing, and remains visible in the compact footer without hiding manual refresh.
 
-Version 0.10.1 keeps emoji subjects out of Kitty's enlarged-text protocol, avoiding broken glyph blocks while retaining the normal bold title. Reader timestamps are right-aligned, with the sender address using the remaining metadata width.
+Version 0.10.2 keeps surrounding subject text enlarged while rendering emoji graphemes at their safe native size. Reader timestamps are right-aligned, the recipient label is lowercase, and HTML link references now open directly with their matching `Alt+1…9,0,a…z` chord. Reply All moves to `Alt+Shift+R` so link `[r]` remains reachable.
 
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 

@@ -50,6 +50,65 @@ func TestStyledHTMLStructureAndSanitization(t *testing.T) {
 	}
 }
 
+func TestHTMLLinkMarkersMatchAltShortcuts(t *testing.T) {
+	var raw strings.Builder
+	for i := 0; i < 12; i++ {
+		raw.WriteString(`<a href="https://example.com/` + string(rune('a'+i)) + `">link</a> `)
+	}
+	text, links := styledHTMLWithLinks(raw.String(), 100, false)
+	plain := ansi.Strip(text)
+	for _, marker := range []string{"[1]", "[9]", "[0]", "[a]", "[b]"} {
+		if !strings.Contains(plain, marker) {
+			t.Fatalf("missing shortcut marker %s: %s", marker, plain)
+		}
+	}
+	if strings.Contains(plain, "[10]") || len(links) != 12 || !strings.Contains(plain, "Alt+key opens") {
+		t.Fatalf("link legend or destinations are wrong: links=%d text=%s", len(links), plain)
+	}
+
+	cases := []struct {
+		index int
+		key   rune
+		label string
+	}{
+		{0, '1', "1"}, {8, '9', "9"}, {9, '0', "0"}, {10, 'a', "a"}, {35, 'z', "z"},
+	}
+	for _, tc := range cases {
+		if got := readerLinkKey(tc.index); got != tc.label {
+			t.Fatalf("shortcut %d = %q want %q", tc.index, got, tc.label)
+		}
+		got, ok := readerLinkIndex(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{tc.key}, Alt: true})
+		if !ok || got != tc.index {
+			t.Fatalf("Alt+%c = %d,%v want %d,true", tc.key, got, ok, tc.index)
+		}
+	}
+	if _, ok := readerLinkIndex(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}}); ok {
+		t.Fatal("plain number unexpectedly opened a link")
+	}
+	if _, ok := readerLinkIndex(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'R'}, Alt: true}); ok {
+		t.Fatal("Alt+Shift+R must remain available for reply all")
+	}
+}
+
+func TestAltShortcutOpensRenderedEmailLink(t *testing.T) {
+	m := fixture(t)
+	m.letter.HTML = `<p><a href="https://example.com/first">First</a> <a href="https://example.com/second">Second</a></p>`
+	m.updateBody()
+	if len(m.readerLinks) != 2 {
+		t.Fatalf("captured links = %v", m.readerLinks)
+	}
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}, Alt: true})
+	m = next.(Model)
+	if cmd == nil || !strings.Contains(m.status, "Opening link [2]") {
+		t.Fatalf("Alt+2 did not open the second link: cmd=%v status=%q", cmd != nil, m.status)
+	}
+	next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'9'}, Alt: true})
+	m = next.(Model)
+	if cmd != nil || !strings.Contains(m.status, "No link [9]") {
+		t.Fatalf("missing shortcut was not explained: cmd=%v status=%q", cmd != nil, m.status)
+	}
+}
+
 func TestOriginalHTMLToggleAndStaleResults(t *testing.T) {
 	t.Setenv("TERM", "xterm-kitty")
 	t.Setenv("TMUX", "")

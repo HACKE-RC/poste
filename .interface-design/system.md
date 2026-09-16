@@ -29,7 +29,7 @@ Poste is a calm, keyboard-first reading room for Gmail. It should feel compact a
 ## Reader structure
 
 - Separate subject, sender details, body, attachments, and generated link references with quiet rules.
-- Keep the sender address left-aligned and anchor its timestamp to the reader's right edge. Emoji subjects use the normal bold heading because Kitty's enlarged-text protocol does not render those glyph runs reliably.
-- Render safe HTML into styled terminal text by default. Keep links selectable and clickable; never fetch remote images automatically.
+- Keep the sender address left-aligned and anchor its timestamp to the reader's right edge. In enlarged Kitty headings, leave emoji graphemes at native size while the surrounding text remains 1.5x.
+- Render safe HTML into styled terminal text by default. Keep links selectable and clickable; label the first 36 references `1` through `9`, `0`, then `a` through `z`, and open them with the matching Alt chord. Never fetch remote images automatically.
 - Render full Gmail conversations with explicit parent and child relationships. Do not infer reply relationships from chronology when headers are missing.
 - Native mouse drag selects and copies text. A click opens a link only when the gesture did not become a selection.

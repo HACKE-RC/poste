@@ -17,6 +17,7 @@ type htmlView struct {
 	content                     string
 	cancel                      context.CancelFunc
 	styledSource, styledContent string
+	styledLinks                 []string
 	styledWidth                 int
 	styledFolded                bool
 }
@@ -36,12 +37,14 @@ func (m *Model) resetHTML() {
 
 func (m *Model) styledBody(l *mailbox.Letter) string {
 	width, folded := m.viewport.Width, m.thread.open && !m.showQuotes
+	m.readerLinks = nil
 	if l.HTML != "" {
 		if m.html.styledSource != l.HTML || m.html.styledWidth != width || m.html.styledFolded != folded {
 			m.html.styledSource, m.html.styledWidth, m.html.styledFolded = l.HTML, width, folded
-			m.html.styledContent = styledHTML(l.HTML, width, folded)
+			m.html.styledContent, m.html.styledLinks = styledHTMLWithLinks(l.HTML, width, folded)
 		}
 		if strings.TrimSpace(m.html.styledContent) != "" {
+			m.readerLinks = append([]string(nil), m.html.styledLinks...)
 			return m.html.styledContent
 		}
 	}

@@ -58,7 +58,7 @@ func (m Model) commandItems() []menuItem {
 		{"B", "NAVIGATE", "Saved searches", "Open a saved Gmail query", "B"},
 		{"help", "NAVIGATE", "Shortcut reference", "Browse every key without running an action", "?"},
 		{"O", "WRITE", "Outbox", "Review queued or failed messages", "O"},
-		{"alt+r", "WRITE", "Reply all", "Reply to sender and other recipients", "Alt+R"},
+		{"alt+R", "WRITE", "Reply all", "Reply to sender and other recipients", "Alt+Shift+R"},
 		{"f", "WRITE", "Forward", "Forward body and attachments", "f"},
 		{"z", "MAIL", "Undo last action", "Restore the prior state of the last change", "z"},
 		{"Z", "MAIL", "Recent actions", "Review actions and undo a batch", "Z"},
@@ -168,6 +168,7 @@ func helpOnlyItems() []menuItem {
 		{"", "NAVIGATE", "Command palette", "Type an action or shortcut, then Enter runs it", "Ctrl+K"},
 		{"", "NAVIGATE", "First / last message", "Jump within the loaded list or conversation", "g / G"},
 		{"", "NAVIGATE", "Quit", "Pending sends require review on next launch", "q"},
+		{"", "READ", "Open referenced link", "Use the marker printed beside a link", "Alt+1…9,0,a…z"},
 		{"", "MAIL", "Select one message", "Press Space; Enter opens selection actions", "Space"},
 		{"", "MAIL", "Clear selection", "Clear selected messages before returning to navigation", "Esc"},
 		{"", "MAIL", "Manage Gmail labels", "In the label picker: + create, r rename, x delete, - remove from messages", "l"},
@@ -218,7 +219,7 @@ func (m *Model) executeCommand(id string) tea.Cmd {
 	case "O":
 		m.openDraftList(true)
 		return nil
-	case "alt+r":
+	case "alt+R":
 		return m.replyAll()
 	case "f":
 		return m.startForward()

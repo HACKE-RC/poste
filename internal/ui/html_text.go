@@ -21,9 +21,14 @@ type htmlTextRenderer struct {
 }
 
 func styledHTML(raw string, width int, folded bool) string {
+	text, _ := styledHTMLWithLinks(raw, width, folded)
+	return text
+}
+
+func styledHTMLWithLinks(raw string, width int, folded bool) (string, []string) {
 	root, err := htmlmail.Parse(raw)
 	if err != nil {
-		return ""
+		return "", nil
 	}
 	r := htmlTextRenderer{folded: folded}
 	text := compactHTML(wrap(r.node(root, max(1, width), 0), width))
@@ -31,16 +36,16 @@ func styledHTML(raw string, width int, folded bool) string {
 		text += "\n\n" + themeStyles().quiet.Render(wrap("Quoted history · v expand", width))
 	}
 	if len(r.links) > 0 {
-		text += "\n\n" + readerDivider(width) + "\n" + themeStyles().strong.Render("Links")
+		text += "\n\n" + readerDivider(width) + "\n" + themeStyles().strong.Render("Links") + themeStyles().quiet.Render("  Alt+key opens")
 		for i, link := range r.links {
-			label := fmt.Sprintf("[%d] %s", i+1, shortLink(link))
+			label := fmt.Sprintf("[%s] %s", readerLinkKey(i), shortLink(link))
 			text += "\n" + terminalLink(link, themeStyles().link.Render(wrap(label, width)))
 		}
 	}
 	// Nested emphasis resets must restore poste's paper foreground instead of
 	// leaking the terminal's configured default color into the following text.
 	base := strings.SplitN(themeStyles().normal.Render("\x00"), "\x00", 2)[0]
-	return strings.ReplaceAll(text, "\x1b[0m", "\x1b[0m"+base)
+	return strings.ReplaceAll(text, "\x1b[0m", "\x1b[0m"+base), append([]string(nil), r.links...)
 }
 
 // Lip Gloss v1 decorates individual runes for underline/strikethrough, which
@@ -208,14 +213,14 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 				break
 			}
 		}
-		if idx < 0 && len(r.links) < 50 {
+		if idx < 0 && len(r.links) < readerLinkLimit {
 			r.links = append(r.links, href)
 			idx = len(r.links) - 1
 		}
 		if idx < 0 {
 			return terminalLink(href, decorateHTML(themeStyles().link.Render(label), 4, 24))
 		}
-		return terminalLink(href, decorateHTML(themeStyles().link.Render(label), 4, 24)) + themeStyles().quiet.Render(fmt.Sprintf(" [%d]", idx+1))
+		return terminalLink(href, decorateHTML(themeStyles().link.Render(label), 4, 24)) + themeStyles().quiet.Render(fmt.Sprintf(" [%s]", readerLinkKey(idx)))
 	case "img":
 		alt := oneLine(htmlmail.Attr(n, "alt"))
 		if alt == "" {
