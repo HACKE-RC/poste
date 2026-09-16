@@ -219,6 +219,8 @@ Version 0.9.5 removes the redundant `choose` and `edit` text from settings value
 
 Version 0.9.6 aligns settings into one consistent value column and removes cycling chevrons. Left/Right and Enter still change enumerated values.
 
+Version 0.9.7 keeps read, unread, and star changes immediate while a mailbox refresh is running. Pending local flags override older refresh responses, and a flag confirmed before an older response arrives starts a new refresh generation so stale server state cannot redraw the previous marker.
+
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 
 Version 0.7.5 makes the search row above the list the active input for both `/` and mouse clicks. Queries and the blinking cursor stay in that field; the footer only shows search shortcuts. Enter applies the query and Esc cancels edits.

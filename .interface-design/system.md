@@ -17,6 +17,7 @@ Poste is a calm, keyboard-first reading room for Gmail. It should feel compact a
 - Paint cached content immediately. Network refresh, reads, prefetches, and mutations run in the background and must not freeze navigation.
 - Keep routine refresh ambient: preserve the current status, show a stationary `↻ Checking` marker beside page context, and keep `R refresh` visible in the primary footer shortcuts. Reserve animated progress for connection or blocking work.
 - Apply reversible mail actions optimistically. Roll back only the affected item when Gmail rejects an action, and keep undo available where the server supplies a stable receipt.
+- Treat pending local flags as authoritative over in-flight page refreshes. A stale refresh must never redraw an unread or star marker that the user just changed.
 - Show 20 messages per page. After the visible page arrives, prefetch the next two pages one at a time. Retry transient page failures with capped exponential backoff and discard responses whose account, mailbox, query, cursor, or generation is stale.
 - `/` edits the visible search field for the focused area: mailbox search above the list and find-in-message in the reader spacer row. `n` and `N` move through reader matches after a query exists.
 - `V` starts or finishes range selection in the message list. Selected rows show checkboxes and expose the selection action bar immediately; checkboxes stay hidden outside selection mode.

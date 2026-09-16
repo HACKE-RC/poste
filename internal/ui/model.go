@@ -303,7 +303,7 @@ func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
 	if m.prefs.OriginalHTML && m.letter.HTML != "" && kittyEnabled() {
 		render = m.toggleHTML()
 	}
-	if m.prefs.MarkRead && !m.mailRange.active && len(m.batchSelection) == 0 && m.letter.Unread && m.online && !m.syncing {
+	if m.prefs.MarkRead && !m.mailRange.active && len(m.batchSelection) == 0 && m.letter.Unread && m.online {
 		return tea.Batch(render, m.flag(`\Seen`, true))
 	}
 	return render
@@ -493,6 +493,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case undoResult:
 		return m.with(m.acceptUndo(v))
 	case actionResult:
+		refreshAfterFlag := m.syncing && v.kind == "flag" && v.err == nil
 		m.busy = false
 		if v.err != nil {
 			if v.kind == "flag" {
@@ -519,9 +520,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.setStatus(status, historyErr != nil)
 		}
-		for i, item := range m.messages {
-			if item.UID == v.uid {
-				if v.kind == "move" {
+		if v.kind == "move" {
+			for i, item := range m.messages {
+				if item.UID == v.uid {
 					m.finishPendingMove(v.uid)
 					m.messages = append(m.messages[:i], m.messages[i+1:]...)
 					m.total--
@@ -530,21 +531,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					notice("Message moved")
 					return m.with(m.preview())
 				}
-				m.setLocalFlag(v.uid, v.flag, v.value)
-				m.finishPendingFlag(v.uid, v.flag)
-				break
 			}
-		}
-		if v.kind == "move" {
 			m.finishPendingMove(v.uid)
 			m.saveVisiblePage()
 			notice("Message moved")
 			return m, nil
 		}
+		m.setLocalFlag(v.uid, v.flag, v.value)
+		m.finishPendingFlag(v.uid, v.flag)
 		m.saveVisiblePage()
 		notice("Saved")
 		if m.demo {
 			notice("Updated sample inbox")
+		}
+		if refreshAfterFlag {
+			return m.with(m.load())
 		}
 		return m, nil
 	case sent:
@@ -976,7 +977,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		return textarea.Blink
 	case "enter":
 		m.focus = 2
-		if !m.online || m.syncing {
+		if !m.online {
 			return nil
 		}
 		if item, ok := m.selected(); ok && item.Unread {
@@ -1012,7 +1013,7 @@ func (m *Model) flag(flag string, value bool) tea.Cmd {
 	if len(m.batchSelection) > 0 {
 		return m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: flag, Value: value})
 	}
-	if !m.online || m.syncing {
+	if !m.online {
 		m.setStatus("Wait for Gmail to reconnect before changing mail", false)
 		return nil
 	}

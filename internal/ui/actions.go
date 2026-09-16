@@ -149,6 +149,17 @@ func (m *Model) applyPendingFlags(letter *mailbox.Letter) {
 	}
 }
 
+func (m *Model) applyPendingFlagsToMessages() {
+	for pending, value := range m.pendingFlagValues {
+		for i := range m.messages {
+			if m.messages[i].UID == pending.uid {
+				setMessageFlag(&m.messages[i], pending.flag, value)
+				break
+			}
+		}
+	}
+}
+
 func (m *Model) beginPendingMove(selected []mailbox.Message, folder string) bool {
 	if len(selected) == 0 {
 		return false
@@ -225,7 +236,7 @@ func (m *Model) restorePendingMove(uid uint32) bool {
 
 func (m *Model) applyBatch(change mailbox.Mutation) tea.Cmd {
 	m.mailRange = mailRange{}
-	if !m.online || m.syncing {
+	if !m.online || (m.syncing && change.Kind != "flag") {
 		m.setStatus("Wait for Gmail before changing messages", true)
 		return nil
 	}
@@ -303,6 +314,7 @@ func mutationTitle(change mailbox.Mutation) string {
 	return "Update mail"
 }
 func (m *Model) acceptBatch(v batchResult) tea.Cmd {
+	refreshAfterFlags := m.syncing && v.kind == "flag" && len(v.results) > 0
 	m.busy = false
 	var receipts []mailbox.Receipt
 	for _, result := range v.results {
@@ -314,15 +326,9 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 			delete(m.batchSelection, result.uid)
 			continue
 		}
-		for _, item := range m.messages {
-			if item.UID != result.uid {
-				continue
-			}
-			if result.kind == "flag" {
-				m.setLocalFlag(result.uid, result.flag, result.value)
-				m.finishPendingFlag(result.uid, result.flag)
-			}
-			break
+		if result.kind == "flag" {
+			m.setLocalFlag(result.uid, result.flag, result.value)
+			m.finishPendingFlag(result.uid, result.flag)
 		}
 		delete(m.batchSelection, result.uid)
 	}
@@ -357,6 +363,9 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 		status += " · history not saved: " + historyErr.Error()
 	}
 	m.setStatus(status, len(v.failures) > 0 || historyErr != nil)
+	if refreshAfterFlags {
+		return m.load()
+	}
 	return nil
 }
 func (m *Model) undoAction(index int) tea.Cmd {

@@ -245,6 +245,7 @@ func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
 	}
 	m.preloaded[key] = page
 	m.applyPage(page)
+	m.applyPendingFlagsToMessages()
 	m.hasSnapshot = true
 	if m.pendingKey != "" {
 		m.displayedKey = m.pendingKey

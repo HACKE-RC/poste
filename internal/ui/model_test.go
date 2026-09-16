@@ -177,6 +177,80 @@ func TestFlagFailureRestoresOptimisticState(t *testing.T) {
 		t.Fatal("failed flag left stale optimistic state")
 	}
 }
+
+func TestRefreshCannotRestoreUnreadWhileReadIsPending(t *testing.T) {
+	m := fixture(t)
+	m.messages[0].Unread = true
+	m.letter.Message = m.messages[0]
+	m.displayedKey = m.pageKey()
+	m.pendingKey = m.displayedKey
+	m.loadToken = 7
+	m.syncing = true
+	stale := append([]mailbox.Message(nil), m.messages...)
+
+	m, save := key(m, "enter")
+	if save == nil || m.messages[0].Unread || m.letter.Unread {
+		t.Fatal("opening mail during refresh did not mark it read immediately")
+	}
+	refreshToken := m.loadToken
+	next, _ := m.Update(loaded{
+		token:   refreshToken,
+		request: pageRequest{token: refreshToken, folder: m.folderPath(), key: m.pendingKey},
+		page:    mailbox.Page{Messages: stale, Total: len(stale)},
+	})
+	m = next.(Model)
+	if m.syncing || m.messages[0].Unread || m.letter.Unread {
+		t.Fatal("stale refresh restored unread state while the read was pending")
+	}
+
+	next, _ = m.Update(save())
+	m = next.(Model)
+	if m.messages[0].Unread || m.letter.Unread || len(m.pendingFlagValues) != 0 {
+		t.Fatal("confirmed read did not preserve the optimistic state")
+	}
+}
+
+func TestConfirmedReadInvalidatesOlderRefresh(t *testing.T) {
+	m := fixture(t)
+	m.messages[0].Unread = true
+	m.letter.Message = m.messages[0]
+	m.displayedKey = m.pageKey()
+	m.pendingKey = m.displayedKey
+	m.loadToken = 11
+	m.syncing = true
+	stale := append([]mailbox.Message(nil), m.messages...)
+
+	m, save := key(m, "enter")
+	oldToken := m.loadToken
+	next, refresh := m.Update(save())
+	m = next.(Model)
+	if refresh == nil || m.loadToken <= oldToken || !m.syncing {
+		t.Fatalf("confirmed read did not replace the older refresh: refresh=%v token=%d old=%d syncing=%v status=%q", refresh != nil, m.loadToken, oldToken, m.syncing, m.status)
+	}
+	next, _ = m.Update(loaded{
+		token:   oldToken,
+		request: pageRequest{token: oldToken, folder: m.folderPath(), key: m.pendingKey},
+		page:    mailbox.Page{Messages: stale, Total: len(stale)},
+	})
+	m = next.(Model)
+	if m.messages[0].Unread {
+		t.Fatal("invalidated refresh restored unread state")
+	}
+}
+
+func TestPreviewMarksReadDuringRefresh(t *testing.T) {
+	m := fixture(t)
+	m.prefs.MarkRead = true
+	m.syncing = true
+	m.messages[0].Unread = true
+	letter := *m.letter
+	letter.Unread = true
+
+	cmd := m.showLetter(letter)
+	if cmd == nil || m.messages[0].Unread || m.letter.Unread || len(m.pendingFlagValues) != 1 {
+		t.Fatal("preview did not mark unread mail immediately during refresh")
+	}
+}
 func TestComposeRetainsDraftAndRequiresSendConfirmation(t *testing.T) {
 	m := fixture(t)
 	m, _ = key(m, "r")
