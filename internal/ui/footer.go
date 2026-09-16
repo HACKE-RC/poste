@@ -105,7 +105,7 @@ func (m Model) footerView() string {
 		groups[0].keys = append(groups[0].keys, keyHint{"R", "refresh"}, keyHint{"F", "expand"})
 	}
 	if m.searching {
-		groups = []hintGroup{{"SEARCH", []keyHint{{"Enter", "search"}, {"Esc", "cancel"}}}}
+		groups = []hintGroup{{"SEARCH", []keyHint{{"↑/↓", "choose"}, {"Tab", "complete"}, {"Enter", "search"}, {"Esc", "cancel"}}}}
 	}
 	if m.readerFind.editing {
 		mode, status = "FIND", m.readerFindNotice()

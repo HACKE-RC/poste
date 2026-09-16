@@ -20,6 +20,7 @@ Poste is a calm, keyboard-first reading room for Gmail. It should feel compact a
 - Treat pending local flags as authoritative over in-flight page refreshes. A stale refresh must never redraw an unread or star marker that the user just changed.
 - Show 20 messages per page. After the visible page arrives, prefetch the next two pages one at a time. Retry transient page failures with capped exponential backoff and discard responses whose account, mailbox, query, cursor, or generation is stale.
 - `/` edits the visible search field for the focused area: mailbox search above the list and find-in-message in the reader spacer row. `n` and `N` move through reader matches after a query exists.
+- Mailbox search shows up to five filter completions directly below its input. Up/Down selects; Tab or click completes the token at the cursor; Enter applies the query. Use cached account labels and addresses without network requests while typing.
 - `V` starts or finishes range selection in the message list. Selected rows show checkboxes and expose the selection action bar immediately; checkboxes stay hidden outside selection mode.
 - Settings use one left-aligned value column without button-like prose or cycling chevrons. Numeric rows become validated inline inputs with Enter; theme rows show only the theme name; Left/Right and Enter still change enumerated values.
 - Account switching always anchors identity: show `● email@example.com` in the picker header, mark its row with only `●`, and place the opening cursor on that row.

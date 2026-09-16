@@ -22,6 +22,9 @@ func (m *Model) startSearch() tea.Cmd {
 	m.search.SetValue(m.query)
 	m.search.CursorEnd()
 	m.search.Focus()
+	m.searchAddresses = m.recipientCandidates()
+	m.refreshSearchCompletions()
+	m.ensureVisible()
 	return tea.Batch(resize, textinput.Blink)
 }
 

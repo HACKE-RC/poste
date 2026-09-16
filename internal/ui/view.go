@@ -143,7 +143,9 @@ func (m Model) messageList(w, h int) string {
 	if m.searching {
 		divider = themeStyles().accent.Render(strings.Repeat("─", max(0, w-5)))
 	}
-	rows = append(rows, "  "+divider, "")
+	rows = append(rows, "  "+divider)
+	rows = append(rows, m.searchCompletionRows(w)...)
+	rows = append(rows, "")
 	capacity := m.listCapacity()
 	start := min(m.offset, max(0, len(m.messages)-capacity))
 	if len(m.messages) == 0 {
@@ -312,7 +314,8 @@ func (m Model) helpView() string { m.openMenu("help"); return m.menuView() }
 func (m Model) contentHeight() int         { return m.height - 3 - mailTopPadding }
 func (m Model) sidebarFolderCapacity() int { return max(1, m.contentHeight()-8) }
 func (m Model) listHeaderHeight() int {
-	return 3
+	start, end := m.searchChoiceRange()
+	return 3 + end - start
 }
 func (m Model) accountSwitcher(w int) string {
 	return themeStyles().quiet.Render("  " + clip(m.email, w-6) + " ▾")

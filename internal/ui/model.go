@@ -84,6 +84,9 @@ type Model struct {
 	query                                   string
 	search                                  textinput.Model
 	searching                               bool
+	searchChoices                           []searchCompletion
+	searchChoice                            int
+	searchAddresses                         []string
 	letter                                  *mailbox.Letter
 	viewport                                viewport.Model
 	previewToken                            int
@@ -689,6 +692,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.searching {
 			switch v.String() {
+			case "tab":
+				m.completeSearch()
+				return m, nil
+			case "up", "down", "shift+tab":
+				if count := len(m.searchChoices); count > 0 {
+					delta := 1
+					if v.String() != "down" {
+						delta = -1
+					}
+					m.searchChoice = (m.searchChoice + delta + count) % count
+				}
+				return m, nil
 			case "esc":
 				m.searching = false
 				m.search.Blur()
@@ -704,6 +719,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 			m.search, cmd = m.search.Update(v)
+			m.refreshSearchCompletions()
+			m.ensureVisible()
 			return m, cmd
 		}
 		if m.readerFullscreen && (v.String() == "esc" || v.String() == "tab" || v.String() == "shift+tab") {
@@ -814,6 +831,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.with(m.mailKey(v))
 	case tea.MouseMsg:
+		if m.mode == "mail" && m.searching && m.menu.kind == "" {
+			m.searchCompletionMouse(v)
+			return m, nil
+		}
 		if m.menu.kind != "" {
 			return m.with(m.menuMouse(v))
 		}

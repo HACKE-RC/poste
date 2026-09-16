@@ -121,6 +121,8 @@ Conversation headers and opened replies are cached locally for offline revisits.
 
 At widths below 110 columns, the mailbox rail hides to preserve the left/right reading layout. Use `b` to pick a folder, or focus folders with Shift+Tab from the message list and use arrows; the list title shows the selected folder. The app needs at least 60 × 18 cells; 110 × 32 or larger is more comfortable.
 
+While editing mailbox search, filter suggestions appear below the field. Use **↑/↓** to choose, **Tab** or a click to complete, and **Enter** to search. Suggestions include Gmail operators, status and attachment filters, mailbox names, your account's labels, and known sender/recipient addresses. Completing one filter preserves the rest of the query, including quoted label names and excluded filters.
+
 ## HTML mail
 
 HTML messages open in a styled terminal reader: headings, bold and italic text, lists, simple data tables, quote rails, numbered links, and optional inline images. Link labels and the compact link list retain full destinations as terminal hyperlinks (OSC 8), without printing long tracking tokens; use your terminal's link-opening gesture or the matching `Alt+key` marker. It follows poste's colors and keeps text selectable. Plain-text messages continue to use the normal reader. The raw HTML alternative and embedded-image references are retained in the private mail cache; older cached messages stay readable and upgrade on their next successful read. Startup refresh also upgrades the currently selected cached message.
