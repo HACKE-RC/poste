@@ -229,7 +229,7 @@ func (m Model) reader(w, h int) string {
 		position := fmt.Sprintf("  %d/%d", m.thread.active+1, len(m.thread.entries))
 		sender = themeStyles().sender.Bold(true).Render(clip(oneLine(l.From), w-7-len(position))) + themeStyles().quiet.Render(position)
 	}
-	meta := themeStyles().quiet.Render(clip(oneLine(l.Address)+"  ·  "+l.Date.Local().Format("Jan 2, 15:04 MST"), w-6))
+	meta := m.readerMetaLine(l.Address, l.Date, w-6)
 	recipient := themeStyles().label.Bold(true).Render("To ") + themeStyles().quiet.Render(clip(oneLine(l.To), w-9))
 	if m.thread.open {
 		recipient += "\n" + themeStyles().accent.Bold(true).Render(clip(m.replySummary(m.thread.active), w-6))
@@ -244,6 +244,18 @@ func (m Model) reader(w, h int) string {
 	}
 	content := heading + "\n" + divider + "\n\n" + sender + "\n" + meta + "\n" + recipient + "\n" + divider + "\n" + bodyLead + themeStyles().normal.Render(vp.View())
 	return panel(lipgloss.NewStyle().Padding(0, 3).Render(content), w, h)
+}
+
+func (m Model) readerMetaLine(address string, date time.Time, width int) string {
+	width = max(1, width)
+	stamp := date.Local().Format("Jan 2, 15:04 MST")
+	stampWidth := ansi.StringWidth(stamp)
+	if stampWidth >= width {
+		return themeStyles().quiet.Render(clip(stamp, width))
+	}
+	address = clip(oneLine(address), max(0, width-stampWidth-2))
+	gap := strings.Repeat(" ", max(1, width-terminaltext.Width(address)-stampWidth))
+	return themeStyles().quiet.Render(address + gap + stamp)
 }
 func (m Model) setupView() string {
 	w := min(66, m.width-8)
@@ -345,7 +357,8 @@ func (m Model) subjectHeading() string {
 	return strings.Join(lines, "\n")
 }
 func (m Model) largeSubject() bool {
-	return terminaltext.Enabled() && m.readerWidth() >= 50 && m.height >= 24
+	l := m.visibleLetter()
+	return l != nil && terminaltext.Enabled() && terminaltext.CanScaleHeading(l.Subject) && m.readerWidth() >= 50 && m.height >= 24
 }
 func (m Model) subjectHeight() int {
 	lines := strings.Count(m.subjectHeading(), "\n") + 1

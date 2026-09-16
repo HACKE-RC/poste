@@ -41,3 +41,16 @@ func TestLargeHeadingLayoutAndSplitWrites(t *testing.T) {
 		}
 	}
 }
+
+func TestEmojiSubjectsDoNotUseKittyTextScaling(t *testing.T) {
+	for _, subject := range []string{"⚡Discover hidden performance", "Hello 👩🏽‍💻", "Flight ✈️ update"} {
+		if CanScaleHeading(subject) {
+			t.Fatalf("emoji subject was considered safe to scale: %q", subject)
+		}
+	}
+	for _, subject := range []string{"Weekly updates", "कृपया अपना अनुभव साझा करें", "世界のニュース"} {
+		if !CanScaleHeading(subject) {
+			t.Fatalf("plain subject lost large heading support: %q", subject)
+		}
+	}
+}

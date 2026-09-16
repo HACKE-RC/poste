@@ -53,6 +53,42 @@ func TestLargeSubjectGeometrySelectionAndRedraw(t *testing.T) {
 	}
 }
 
+func TestEmojiSubjectFallsBackToNormalHeading(t *testing.T) {
+	terminaltext.Enable(true)
+	defer terminaltext.Enable(false)
+	m := fixture(t)
+	m.width, m.height = 160, 36
+	m.letter.Subject = "⚡Discover the Performance Hidden in Your ASUS & ROG Laptop"
+	m.updateBody()
+
+	if m.largeSubject() || terminaltext.HasLarge(m.subjectHeading()) {
+		t.Fatal("emoji subject was sent through Kitty text sizing")
+	}
+	if got := terminaltext.Plain(m.subjectHeading()); got != m.letter.Subject {
+		t.Fatalf("emoji subject changed during fallback: %q", got)
+	}
+	if m.subjectHeight() != 1 {
+		t.Fatalf("emoji fallback reserved %d title rows, want 1", m.subjectHeight())
+	}
+}
+
+func TestReaderTimestampIsRightAligned(t *testing.T) {
+	m := fixture(t)
+	const width = 72
+	line := m.readerMetaLine("a-very-long-address-for-layout@example.com", m.letter.Date, width)
+	plain := terminaltext.Plain(line)
+	stamp := m.letter.Date.Local().Format("Jan 2, 15:04 MST")
+	if terminaltext.Width(line) != width {
+		t.Fatalf("metadata width=%d want %d", terminaltext.Width(line), width)
+	}
+	if !strings.HasSuffix(plain, stamp) {
+		t.Fatalf("timestamp is not anchored right: %q", plain)
+	}
+	if !strings.HasPrefix(plain, "a-very-long") {
+		t.Fatalf("address disappeared: %q", plain)
+	}
+}
+
 func TestMessageSearchHeaderClick(t *testing.T) {
 	m := fixture(t)
 	m.width = 140

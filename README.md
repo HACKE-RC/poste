@@ -223,6 +223,8 @@ Version 0.9.7 keeps read, unread, and star changes immediate while a mailbox ref
 
 Version 0.10.0 promotes the executable command palette to Ctrl+K. It opens with search focused, ranks commands for the message list, reader, attachments, or composer, favors action-name matches, exposes only safe actions while composing, and remains visible in the compact footer without hiding manual refresh.
 
+Version 0.10.1 keeps emoji subjects out of Kitty's enlarged-text protocol, avoiding broken glyph blocks while retaining the normal bold title. Reader timestamps are right-aligned, with the sender address using the remaining metadata width.
+
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 
 Version 0.7.5 makes the search row above the list the active input for both `/` and mouse clicks. Queries and the blinking cursor stay in that field; the footer only shows search shortcuts. Enter applies the query and Esc cancels edits.
