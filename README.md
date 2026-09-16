@@ -213,6 +213,8 @@ Version 0.9.2 keeps refresh activity quiet in the footer as a small `↻ Checkin
 
 Version 0.9.3 makes account switching explicit: Ctrl+A opens on the active account, shows its full address at the top, and marks its row with `● CURRENT`.
 
+Version 0.9.4 simplifies that identity marker to `●`: the active address remains at the top and its row stays selected without repeating a text label.
+
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 
 Version 0.7.5 makes the search row above the list the active input for both `/` and mouse clicks. Queries and the blinking cursor stay in that field; the footer only shows search shortcuts. Enter applies the query and Esc cancels edits.

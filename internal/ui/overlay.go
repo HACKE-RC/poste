@@ -66,7 +66,7 @@ func (m Model) menuItems() []menuItem {
 			detail := a.Email
 			key := ""
 			if strings.EqualFold(a.Email, m.email) {
-				key = "● CURRENT"
+				key = "●"
 			}
 			if strings.EqualFold(a.Email, registry.Default) {
 				detail += " · default sender"
