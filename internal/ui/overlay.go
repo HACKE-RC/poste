@@ -10,11 +10,13 @@ import (
 )
 
 type overlay struct {
-	kind    string
-	cursor  int
-	filter  textinput.Model
-	editing bool
-	target  string
+	kind          string
+	cursor        int
+	filter        textinput.Model
+	numberInput   textinput.Model
+	editing       bool
+	editingNumber bool
+	target        string
 }
 type menuItem struct{ id, group, title, detail, key string }
 
@@ -124,14 +126,23 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 	if key == "ctrl+c" {
 		return tea.Quit
 	}
+	if m.menu.editingNumber {
+		switch key {
+		case "esc":
+			m.menu.editingNumber = false
+			m.menu.numberInput.Blur()
+			m.menu.target = ""
+			return nil
+		case "enter":
+			return m.saveNumberSetting()
+		}
+		var cmd tea.Cmd
+		m.menu.numberInput, cmd = m.menu.numberInput.Update(k)
+		return cmd
+	}
 	if strings.HasPrefix(m.menu.kind, "edit-") {
 		if key == "esc" {
 			parent := "accounts"
-			if m.menu.kind == "edit-number" {
-				if spec, ok := m.numberSetting(m.menu.target); ok {
-					parent = spec.parent
-				}
-			}
 			if m.menu.kind == "edit-search" {
 				parent = "searches"
 			}
@@ -142,9 +153,6 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		if key == "enter" {
-			if m.menu.kind == "edit-number" {
-				return m.saveNumberSetting()
-			}
 			if m.menu.kind == "edit-search" {
 				return m.saveSearch()
 			}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
 	"poste/internal/background"
@@ -23,7 +24,7 @@ func (m Model) settingItems() []menuItem {
 		return menuItem{id, "", title, "Use Left/Right or Enter to change this option.", "‹ " + value + " ›"}
 	}
 	number := func(id, title, value, limits string) menuItem {
-		return menuItem{id, "", title, "Enter a number · " + limits, value + "  edit"}
+		return menuItem{id, "", title, "Enter a number · " + limits, value}
 	}
 	action := func(id, title, detail, key string) menuItem {
 		return menuItem{id, "", title, detail, key}
@@ -34,7 +35,7 @@ func (m Model) settingItems() []menuItem {
 		if p.ListWidth != 0 {
 			width = fmt.Sprintf("%d%%", p.ListWidth)
 		}
-		return []menuItem{action("theme", "Theme", "Open the theme picker.", themeStyles().theme.Name+"  choose"), number("width", "Message list width", width, "0 = automatic, or 25–50 percent"), option("density", "Compact message rows", onOff(p.Compact))}
+		return []menuItem{action("theme", "Theme", "Open the theme picker.", themeStyles().theme.Name), number("width", "Message list width", width, "0 = automatic, or 25–50 percent"), option("density", "Compact message rows", onOff(p.Compact))}
 	case "reading":
 		return []menuItem{option("mark", "Mark read when previewed", onOff(p.MarkRead)), option("quotes", "Expand quoted history", onOff(p.ExpandQuotes)), option("html", "Prefer original HTML in Kitty", onOff(p.OriginalHTML))}
 	case "sync":
@@ -58,21 +59,21 @@ func (m Model) settingItems() []menuItem {
 }
 
 type numberSetting struct {
-	parent, title, unit string
-	value, min, max     int
-	allowZero           bool
+	title, unit     string
+	value, min, max int
+	allowZero       bool
 }
 
 func (m Model) numberSetting(id string) (numberSetting, bool) {
 	switch id {
 	case "width":
-		return numberSetting{"appearance", "Message list width", "%", m.prefs.ListWidth, 25, 50, true}, true
+		return numberSetting{"Message list width", "%", m.prefs.ListWidth, 25, 50, true}, true
 	case "refresh":
-		return numberSetting{"sync", "Background refresh", "seconds", m.prefs.RefreshSeconds, 0, 3600, true}, true
+		return numberSetting{"Background refresh", "seconds", m.prefs.RefreshSeconds, 0, 3600, true}, true
 	case "cache":
-		return numberSetting{"sync", "Cache budget per account", "MiB", m.prefs.CacheMB, 32, 1024, false}, true
+		return numberSetting{"Cache budget per account", "MiB", m.prefs.CacheMB, 32, 1024, false}, true
 	case "delay":
-		return numberSetting{"composing", "Undo-send delay", "seconds", m.prefs.SendDelay, 0, 30, true}, true
+		return numberSetting{"Undo-send delay", "seconds", m.prefs.SendDelay, 0, 30, true}, true
 	}
 	return numberSetting{}, false
 }
@@ -90,13 +91,18 @@ func (m *Model) openNumberSetting(id string) {
 	if !ok {
 		return
 	}
-	m.openMenu("edit-number")
+	input := textinput.New()
+	styles := themeStyles()
+	input.Prompt = ""
+	input.Placeholder = strconv.Itoa(spec.value)
+	input.CharLimit = 4
+	input.Width = max(1, len(input.Placeholder))
+	input.TextStyle, input.PlaceholderStyle = styles.strong, styles.quiet
+	input.Cursor.Style = styles.accent
+	input.Focus()
+	m.menu.numberInput = input
+	m.menu.editingNumber = true
 	m.menu.target = id
-	m.menu.filter.Prompt = ""
-	m.menu.filter.Placeholder = fmt.Sprintf("Current: %d %s", spec.value, spec.unit)
-	m.menu.filter.CharLimit = 4
-	m.menu.filter.SetValue("")
-	m.menu.filter.Focus()
 }
 
 func (m *Model) saveNumberSetting() tea.Cmd {
@@ -104,7 +110,7 @@ func (m *Model) saveNumberSetting() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	raw := strings.TrimSpace(m.menu.filter.Value())
+	raw := strings.TrimSpace(m.menu.numberInput.Value())
 	value, err := strconv.Atoi(raw)
 	if raw == "" {
 		value, err = spec.value, nil
@@ -132,12 +138,14 @@ func (m *Model) saveNumberSetting() tea.Cmd {
 	case "delay":
 		m.prefs.SendDelay = value
 	}
-	id, parent := m.menu.target, spec.parent
+	id := m.menu.target
 	cmd := m.persistSettings(before, id)
 	if m.failure {
 		return cmd
 	}
-	m.openMenu(parent)
+	m.menu.editingNumber = false
+	m.menu.numberInput.Blur()
+	m.menu.target = ""
 	m.setStatus("Saved", false)
 	return cmd
 }

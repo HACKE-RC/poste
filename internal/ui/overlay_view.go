@@ -49,6 +49,9 @@ func (m Model) menuRows(items []menuItem, capacity int) []menuRow {
 }
 
 func (m Model) menuHints() []string {
+	if m.menu.editingNumber {
+		return []string{"Type a number · Enter save · Esc cancel"}
+	}
 	switch m.menu.kind {
 	case "accounts":
 		return []string{"Enter switch · + add · r rename · x remove", "s signature · d default sender · R reconnect"}
@@ -77,11 +80,6 @@ func (m Model) menuView() string {
 	p := themeStyles()
 	_, _, w, h := m.menuGeometry()
 	title := map[string]string{"accounts": "Accounts", "settings": "Settings", "appearance": "Appearance", "reading": "Reading", "sync": "Sync & storage", "composing": "Composing", "help": "Keyboard guide", "commands": "Commands", "remove": "Remove account", "delete-draft": "Delete draft", "edit-search": "Save search", "searches": "Saved searches", "edit-label": "Label name", "delete-label": "Delete label", "drafts": "Drafts", "outbox": "Outbox", "files": "Attach a file", "composefiles": "Attachments · Enter removes", "recipients": "Recipients", "history": "Recent actions", "move": "Move to mailbox", "labels": "Labels", "edit-name": "Account name", "edit-signature": "Signature"}[m.menu.kind]
-	if m.menu.kind == "edit-number" {
-		if spec, ok := m.numberSetting(m.menu.target); ok {
-			title = spec.title
-		}
-	}
 	items := m.menuItems()
 	if m.menu.kind == "selection" {
 		title = fmt.Sprintf("%d selected · Actions", len(m.batchSelection))
@@ -111,12 +109,21 @@ func (m Model) menuView() string {
 		if r.item == cursor {
 			prefix = "› "
 		}
-		keyWidth := max(10, lipgloss.Width(item.key))
+		value := item.key
+		if m.menu.editingNumber && item.id == m.menu.target {
+			input := m.menu.numberInput
+			input.Width = max(1, max(len(input.Value()), len(input.Placeholder)))
+			value = input.View()
+			if spec, ok := m.numberSetting(item.id); ok && spec.unit != "" {
+				value += p.quiet.Render(" " + spec.unit)
+			}
+		}
+		keyWidth := max(10, lipgloss.Width(value))
 		label := p.normal.Render(clip(item.title, w-keyWidth-4))
 		if r.item == cursor {
 			label = p.strong.Render(clip(item.title, w-keyWidth-4))
 		}
-		line := prefix + label + strings.Repeat(" ", max(1, w-keyWidth-lipgloss.Width(prefix+label))) + p.accent.Render(item.key)
+		line := prefix + label + strings.Repeat(" ", max(1, w-keyWidth-lipgloss.Width(prefix+label))) + p.accent.Render(value)
 		if r.item == cursor {
 			line = fillSurface(line, p.selectedBG, w)
 		}

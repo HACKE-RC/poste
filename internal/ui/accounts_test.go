@@ -70,10 +70,10 @@ func TestSettingsAndFilteredHelpFitSmallTerminal(t *testing.T) {
 	m.openMenu("appearance")
 	m.changeSetting("density")
 	m.changeSetting("width")
-	if m.menu.kind != "edit-number" {
-		t.Fatal("numeric setting did not open an editor")
+	if m.menu.kind != "appearance" || !m.menu.editingNumber {
+		t.Fatal("numeric setting did not open inline")
 	}
-	m.menu.filter.SetValue("31")
+	m.menu.numberInput.SetValue("31")
 	m.saveNumberSetting()
 	p, err := account.LoadPreferences()
 	if err != nil || !p.Compact || p.ListWidth != 31 || p.SendDelay != 10 {
