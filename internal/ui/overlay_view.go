@@ -61,6 +61,8 @@ func (m Model) menuHints() []string {
 		return []string{"Enter apply · - remove · + create", "r rename · x delete · / filter · Esc back"}
 	case "help":
 		return []string{"↑/↓ browse · / search · Esc close"}
+	case "commands":
+		return []string{"Type to filter · ↑/↓ choose · Enter run · Esc close"}
 	case "appearance", "reading", "sync", "composing":
 		items := m.menuItems()
 		if len(items) > 0 && isCycleSetting(items[min(m.menu.cursor, len(items)-1)].id) {
@@ -79,13 +81,27 @@ func (m Model) menuCapacity(h int) int { return max(2, h-8-len(m.menuHints())) }
 func (m Model) menuView() string {
 	p := themeStyles()
 	_, _, w, h := m.menuGeometry()
-	title := map[string]string{"accounts": "Accounts", "settings": "Settings", "appearance": "Appearance", "reading": "Reading", "sync": "Sync & storage", "composing": "Composing", "help": "Keyboard guide", "commands": "Commands", "remove": "Remove account", "delete-draft": "Delete draft", "edit-search": "Save search", "searches": "Saved searches", "edit-label": "Label name", "delete-label": "Delete label", "drafts": "Drafts", "outbox": "Outbox", "files": "Attach a file", "composefiles": "Attachments · Enter removes", "recipients": "Recipients", "history": "Recent actions", "move": "Move to mailbox", "labels": "Labels", "edit-name": "Account name", "edit-signature": "Signature"}[m.menu.kind]
+	title := map[string]string{"accounts": "Accounts", "settings": "Settings", "appearance": "Appearance", "reading": "Reading", "sync": "Sync & storage", "composing": "Composing", "help": "Keyboard guide", "commands": "Command palette", "remove": "Remove account", "delete-draft": "Delete draft", "edit-search": "Save search", "searches": "Saved searches", "edit-label": "Label name", "delete-label": "Delete label", "drafts": "Drafts", "outbox": "Outbox", "files": "Attach a file", "composefiles": "Attachments · Enter removes", "recipients": "Recipients", "history": "Recent actions", "move": "Move to mailbox", "labels": "Labels", "edit-name": "Account name", "edit-signature": "Signature"}[m.menu.kind]
 	items := m.menuItems()
 	if m.menu.kind == "selection" {
 		title = fmt.Sprintf("%d selected · Actions", len(m.batchSelection))
 	}
 	cursor := min(m.menu.cursor, max(0, len(items)-1))
 	count := fmt.Sprintf("%d / %d", min(cursor+1, len(items)), len(items))
+	if m.menu.kind == "commands" {
+		noun := "actions"
+		if len(items) == 1 {
+			noun = "action"
+		}
+		count = fmt.Sprintf("%d %s", len(items), noun)
+		if m.menu.filter.Value() != "" {
+			noun = "matches"
+			if len(items) == 1 {
+				noun = "match"
+			}
+			count = fmt.Sprintf("%d %s", len(items), noun)
+		}
+	}
 	if strings.HasPrefix(m.menu.kind, "edit-") {
 		count = ""
 	}
@@ -96,6 +112,9 @@ func (m Model) menuView() string {
 	context := ""
 	if m.menu.kind == "accounts" {
 		context = p.accent.Render("● ") + p.strong.Render(clip(m.email, max(1, w-2)))
+	}
+	if m.menu.kind == "commands" {
+		context = p.label.Bold(true).Render(m.commandContextLabel())
 	}
 	rows := []string{header, context, input.View(), ""}
 	values := make([]string, len(items))

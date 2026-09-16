@@ -574,6 +574,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
+		if (v.String() == "ctrl+k" || v.String() == "ctrl+p") && (m.mode == "mail" || m.mode == "compose") {
+			if m.menu.kind == "commands" {
+				m.menu = overlay{}
+				return m.with(m.renderImages())
+			}
+			m.openMenu("commands")
+			return m, textinput.Blink
+		}
 		if m.menu.kind != "" {
 			return m.with(m.menuKey(v))
 		}
@@ -732,10 +740,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if v.String() == "ctrl+a" {
 			m.openMenu("accounts")
-			return m, nil
-		}
-		if v.String() == "ctrl+p" {
-			m.openMenu("commands")
 			return m, nil
 		}
 		if v.String() == "?" {

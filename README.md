@@ -44,7 +44,7 @@ The [Gmail API push mechanism](https://developers.google.com/workspace/gmail/api
 
 Press **,** for settings. Changes save automatically:
 
-Choice rows show `‹ value ›`; use Left/Right or Enter to cycle them. Number rows show `edit`; press Enter, type the exact value, and press Enter again. Invalid values stay in the editor with the accepted range visible.
+Choice rows show their current value; use Left/Right or Enter to cycle them. Press Enter on a number, type the exact value in place, and press Enter again. Invalid values stay in the editor with the accepted range visible.
 
 - **Accounts:** identities, credentials, signatures, and default sender.
 - **Appearance:** theme preview, list width, and compact rows.
@@ -67,7 +67,7 @@ New messages use the default sender if configured; replies and forwards stay wit
 | Ctrl+B | Hide / show the left mailbox panel |
 | Ctrl+A | Switch / manage accounts |
 | , | Settings |
-| Ctrl+P | Searchable command palette |
+| Ctrl+K | Searchable command palette |
 | Enter | Focus reader and mark message read |
 | Shift+F | Toggle fullscreen email reader; Esc returns to split view |
 | n / click “Move to next page” | Continue after the last email on the current page |
@@ -97,7 +97,7 @@ New messages use the default sender if configured; replies and forwards stay wit
 | T | Preview and save a theme |
 | ? / q | Help / quit |
 
-**?** opens grouped, searchable help with aligned shortcuts and a description of the selected action. **Ctrl+P** opens the executable command palette. In either menu, press **/** to filter, Enter to finish typing, then choose an item. Esc closes the menu.
+**Ctrl+K** opens the executable command palette from mail, attachments, conversations, or the composer. It starts ready to type, ranks commands for the focused area first, and searches action names before descriptions and shortcuts. Use Up/Down to choose, Enter to run, and Esc to close. **Ctrl+P** remains an alias. **?** opens the grouped shortcut reference; press **/** there to filter it.
 
 Compose: Tab switches To, CC, BCC, subject, and body; Shift+Tab goes back. **Ctrl+X** reviews and confirms sending, **Ctrl+S** saves and closes, and Esc offers save/discard/continue. Drafts autosave after a pause in typing, with separate files for each message. **Ctrl+O** attaches a local file, **Ctrl+D** removes an attachment, and **Ctrl+N** suggests recipients from this account's cached mail. Combined attachments are limited to 18 MiB; the encoded message must fit within 25 MiB. BCC recipients are included only in the SMTP envelope. Drafts are local, not synced to Gmail Drafts; **b → Drafts** reads Gmail's folder, while **d** opens poste drafts. In the draft picker, **x** deletes after confirmation.
 
@@ -220,6 +220,8 @@ Version 0.9.5 removes the redundant `choose` and `edit` text from settings value
 Version 0.9.6 aligns settings into one consistent value column and removes cycling chevrons. Left/Right and Enter still change enumerated values.
 
 Version 0.9.7 keeps read, unread, and star changes immediate while a mailbox refresh is running. Pending local flags override older refresh responses, and a flag confirmed before an older response arrives starts a new refresh generation so stale server state cannot redraw the previous marker.
+
+Version 0.10.0 promotes the executable command palette to Ctrl+K. It opens with search focused, ranks commands for the message list, reader, attachments, or composer, favors action-name matches, exposes only safe actions while composing, and remains visible in the compact footer without hiding manual refresh.
 
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 

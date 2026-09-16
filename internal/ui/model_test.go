@@ -50,11 +50,101 @@ func key(m Model, k string) (Model, tea.Cmd) {
 		v.Type = tea.KeyCtrlS
 	case "ctrl+b":
 		v.Type = tea.KeyCtrlB
+	case "ctrl+k":
+		v.Type = tea.KeyCtrlK
 	default:
 		v = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 	}
 	next, c := m.Update(v)
 	return next.(Model), c
+}
+
+func TestCommandPaletteStartsFocusedAndRunsFilteredAction(t *testing.T) {
+	m := fixture(t)
+	m.width, m.height = 110, 34
+	before := m.messages[0].Starred
+
+	m, blink := key(m, "ctrl+k")
+	if blink == nil || m.menu.kind != "commands" || !m.menu.editing || !m.menu.filter.Focused() {
+		t.Fatal("Ctrl+K did not open a focused command palette")
+	}
+	view := m.menuView()
+	if !strings.Contains(view, "Command palette") || !strings.Contains(view, "MESSAGE LIST") {
+		t.Fatal("command palette is missing its title or context")
+	}
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("star")})
+	m = next.(Model)
+	items := m.menuItems()
+	if len(items) == 0 || items[0].id != "s" {
+		t.Fatalf("title match was not ranked first: %#v", items)
+	}
+	m, save := key(m, "enter")
+	if m.menu.kind != "" || m.messages[0].Starred == before || save == nil {
+		t.Fatal("Enter did not run the selected command optimistically")
+	}
+}
+
+func TestCommandPaletteRanksTheFocusedWork(t *testing.T) {
+	m := fixture(t)
+	for _, test := range []struct {
+		name  string
+		setup func(*Model)
+		group string
+	}{
+		{"list", func(m *Model) { m.focus = 1 }, "MAIL"},
+		{"reader", func(m *Model) { m.focus = 2 }, "READ"},
+		{"files", func(m *Model) { m.attachments.open = true }, "FILES"},
+		{"folders", func(m *Model) { m.focus = 0 }, "NAVIGATE"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			candidate := m
+			test.setup(&candidate)
+			items := candidate.commandItems()
+			if len(items) == 0 || items[0].group != test.group {
+				t.Fatalf("first command group=%q want %q", items[0].group, test.group)
+			}
+		})
+	}
+}
+
+func TestCommandPaletteActionsIgnoreIncidentalPaneRouting(t *testing.T) {
+	m := fixture(t)
+	m.focus = 2
+	m.readerFind.query = "old find"
+	if cmd := m.executeCommand("search-mail"); cmd == nil || !m.searching || m.readerFind.query != "" {
+		t.Fatal("mail search was routed into the reader")
+	}
+	m.searching = false
+	m.search.Blur()
+	m.attachments.open = true
+	before := m.messages[0].Starred
+	if cmd := m.executeCommand("s"); cmd == nil || m.messages[0].Starred == before {
+		t.Fatal("mail action was swallowed by the attachment viewer")
+	}
+}
+
+func TestCommandPaletteWorksInsideComposer(t *testing.T) {
+	m := fixture(t)
+	m, _ = key(m, "c")
+	if m.mode != "compose" {
+		t.Fatal("composer did not open")
+	}
+	m, cmd := key(m, "ctrl+k")
+	items := m.menuItems()
+	if cmd == nil || m.menu.kind != "commands" || len(items) == 0 {
+		t.Fatal("Ctrl+K did not open from the composer")
+	}
+	for _, item := range items {
+		if item.group != "COMPOSER" {
+			t.Fatalf("composer palette exposed an unsafe mail command: %#v", item)
+		}
+	}
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("save and close")})
+	m = next.(Model)
+	m, _ = key(m, "enter")
+	if m.menu.kind != "" || m.mode != "mail" {
+		t.Fatal("composer command did not return to mail")
+	}
 }
 
 func batchResultFrom(t *testing.T, cmd tea.Cmd) batchResult {

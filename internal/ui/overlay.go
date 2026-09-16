@@ -5,6 +5,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
 	"poste/internal/mailbox"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -28,6 +29,12 @@ func (m *Model) openMenu(kind string) {
 	styles := themeStyles()
 	input.TextStyle, input.PromptStyle, input.PlaceholderStyle = styles.normal, styles.accent, styles.quiet
 	m.menu = overlay{kind: kind, filter: input}
+	if kind == "commands" {
+		m.menu.filter.Prompt = "› "
+		m.menu.filter.Placeholder = "Search actions or shortcuts…"
+		m.menu.filter.Focus()
+		m.menu.editing = true
+	}
 	if kind == "accounts" {
 		for i, identity := range m.identities {
 			if strings.EqualFold(identity.Email, m.email) {
@@ -97,11 +104,28 @@ func (m Model) menuItems() []menuItem {
 			sortCommands(items)
 		}
 	}
-	query := strings.ToLower(m.menu.filter.Value())
+	query := strings.ToLower(strings.TrimSpace(m.menu.filter.Value()))
 	if query == "" {
 		return items
 	}
 	var found []menuItem
+	if m.menu.kind == "commands" {
+		type match struct {
+			item  menuItem
+			score int
+		}
+		var matches []match
+		for _, item := range items {
+			if score := commandMatchScore(item, query); score >= 0 {
+				matches = append(matches, match{item: item, score: score})
+			}
+		}
+		sort.SliceStable(matches, func(i, j int) bool { return matches[i].score < matches[j].score })
+		for _, result := range matches {
+			found = append(found, result.item)
+		}
+		return found
+	}
 	for _, item := range items {
 		if strings.Contains(strings.ToLower(item.title+" "+item.group+" "+item.detail+" "+item.key), query) {
 			found = append(found, item)
@@ -138,6 +162,25 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 		}
 		var cmd tea.Cmd
 		m.menu.numberInput, cmd = m.menu.numberInput.Update(k)
+		return cmd
+	}
+	if m.menu.kind == "commands" && m.menu.editing {
+		switch key {
+		case "esc":
+			m.menu = overlay{}
+			return m.renderImages()
+		case "enter":
+			return m.chooseMenu()
+		case "down", "ctrl+n", "tab":
+			m.menu.cursor = min(max(0, len(m.menuItems())-1), m.menu.cursor+1)
+			return nil
+		case "up", "ctrl+p", "shift+tab":
+			m.menu.cursor = max(0, m.menu.cursor-1)
+			return nil
+		}
+		var cmd tea.Cmd
+		m.menu.filter, cmd = m.menu.filter.Update(k)
+		m.menu.cursor = 0
 		return cmd
 	}
 	if strings.HasPrefix(m.menu.kind, "edit-") {

@@ -154,9 +154,12 @@ func (m Model) footerView() string {
 	}
 	left := badge + statusStyle.Render(" "+clip(status, room))
 	statusRow := left + strings.Repeat(" ", max(0, m.width-lipgloss.Width(left)-lipgloss.Width(right))) + right
-	settings := m.renderHints(hintGroup{"", []keyHint{{",", "settings"}, {"?", "help"}}})
+	settings := m.renderHints(hintGroup{"", []keyHint{{"^K", "commands"}}})
+	if m.width >= 80 {
+		settings = m.renderHints(hintGroup{"", []keyHint{{",", "settings"}, {"^K", "commands"}}})
+	}
 	if m.width >= 100 {
-		settings = m.renderHints(hintGroup{"", []keyHint{{",", "settings"}, {"?", "help"}, {"q", "quit"}}})
+		settings = m.renderHints(hintGroup{"", []keyHint{{",", "settings"}, {"^K", "commands"}, {"q", "quit"}}})
 	}
 	if m.searching || m.confirm != "" || m.attachments.open {
 		settings = ""
