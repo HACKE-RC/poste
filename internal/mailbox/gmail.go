@@ -28,15 +28,22 @@ type Gmail struct {
 	dialTLS                  func(string) (net.Conn, error)
 	mu, backgroundMu         sync.Mutex
 	client, backgroundClient *client.Client
+	conn, backgroundConn     net.Conn
 }
 
-func (g *Gmail) connectLocked(slot **client.Client) (*client.Client, error) {
+func (g *Gmail) connectLocked(slot **client.Client, connection *net.Conn) (*client.Client, error) {
 	if *slot != nil && (*slot).State() != imap.LogoutState {
-		return *slot, nil
+		select {
+		case <-(*slot).LoggedOut():
+			// A failed reader can stop without changing the protocol state.
+		default:
+			return *slot, nil
+		}
 	}
 	if *slot != nil {
 		_ = (*slot).Terminate()
 		*slot = nil
+		*connection = nil
 	}
 	conn, err := g.dial("imap.gmail.com:993", "imap.gmail.com")
 	if err != nil {
@@ -55,6 +62,7 @@ func (g *Gmail) connectLocked(slot **client.Client) (*client.Client, error) {
 		return nil, loginFailure(err)
 	}
 	*slot = c
+	*connection = conn
 	return c, nil
 }
 
@@ -64,42 +72,50 @@ func (g *Gmail) connectLocked(slot **client.Client) (*client.Client, error) {
 // constraint. Any failed command drops the session so the next action gets a
 // clean connection.
 func (g *Gmail) withClient(run func(*client.Client) error) error {
-	return g.withSession(&g.mu, &g.client, run)
+	return g.withSession(&g.mu, &g.client, &g.conn, run)
 }
 
 // Speculative page warming has its own read-only connection. A slow Gmail
 // SEARCH/FETCH can then never sit ahead of an interactive message read.
 func (g *Gmail) withBackgroundClient(run func(*client.Client) error) error {
-	return g.withSession(&g.backgroundMu, &g.backgroundClient, run)
+	return g.withSession(&g.backgroundMu, &g.backgroundClient, &g.backgroundConn, run)
 }
 
-func (g *Gmail) withSession(mu *sync.Mutex, slot **client.Client, run func(*client.Client) error) error {
+func (g *Gmail) withSession(mu *sync.Mutex, slot **client.Client, connection *net.Conn, run func(*client.Client) error) error {
 	mu.Lock()
 	defer mu.Unlock()
-	c, err := g.connectLocked(slot)
+	c, err := g.connectLocked(slot, connection)
 	if err != nil {
 		return err
 	}
-	if err = run(c); err != nil {
+	err = run(c)
+	if err == nil {
+		// go-imap v1 leaves the last command's socket deadline armed. Clear it
+		// while the session is unused; the next command sets its own deadline.
+		err = (*connection).SetDeadline(time.Time{})
+	}
+	if err != nil {
 		_ = c.Terminate()
 		if *slot == c {
 			*slot = nil
+			*connection = nil
 		}
 	}
 	return err
 }
 
 func (g *Gmail) Close() {
-	g.closeSession(&g.mu, &g.client)
-	g.closeSession(&g.backgroundMu, &g.backgroundClient)
+	g.closeSession(&g.mu, &g.client, &g.conn)
+	g.closeSession(&g.backgroundMu, &g.backgroundClient, &g.backgroundConn)
 }
 
-func (g *Gmail) closeSession(mu *sync.Mutex, slot **client.Client) {
+func (g *Gmail) closeSession(mu *sync.Mutex, slot **client.Client, connection *net.Conn) {
 	mu.Lock()
 	defer mu.Unlock()
 	if *slot != nil {
 		_ = (*slot).Terminate()
 		*slot = nil
+		*connection = nil
 	}
 }
 
@@ -113,6 +129,15 @@ func (g *Gmail) WaitForMailboxUpdate(ctx context.Context, folder string, maxWait
 		if _, err := selectMailbox(c, folder, true); err != nil {
 			return err
 		}
+		// IDLE intentionally waits longer than an ordinary command. Keep its
+		// socket deadline beyond the watch window, then restore normal limits.
+		commandTimeout := c.Timeout
+		stopTimeout := commandTimeout
+		if stopTimeout <= 0 {
+			stopTimeout = 30 * time.Second
+		}
+		c.Timeout = maxWait + stopTimeout
+		defer func() { c.Timeout = commandTimeout }()
 		updates := make(chan client.Update, 64)
 		c.Updates = updates
 		defer func() { c.Updates = nil }()
@@ -131,6 +156,10 @@ func (g *Gmail) WaitForMailboxUpdate(ctx context.Context, folder string, maxWait
 			reason = ctx.Err()
 		}
 		close(stop)
+		// A broken peer may never acknowledge DONE. Bound cancellation without
+		// changing Client.Timeout concurrently with the IDLE goroutine.
+		stopTimer := time.NewTimer(stopTimeout)
+		defer stopTimer.Stop()
 		for {
 			select {
 			case err := <-done:
@@ -139,6 +168,8 @@ func (g *Gmail) WaitForMailboxUpdate(ctx context.Context, folder string, maxWait
 				}
 				return err
 			case <-updates:
+			case <-stopTimer.C:
+				_ = c.Terminate()
 			}
 		}
 	})

@@ -231,6 +231,8 @@ Version 0.10.2 keeps surrounding subject text enlarged while rendering emoji gra
 
 Version 0.10.3 aligns native-size emoji to the upper row of Kitty's two-row subject band, matching the visual top edge of the surrounding enlarged text without changing title wrapping or selection geometry.
 
+Version 0.11.4 fixes IMAP connections dropping after roughly 30 seconds. Long-lived IDLE watches use a separate timeout window; completed commands clear their socket deadlines; stopped readers reconnect before the next command. Ordinary commands and IDLE cancellation remain bounded.
+
 Version 0.11.0 adds privacy-gated remote images to the styled reader. Inline images load once with `i`; `Shift+I` manages exact-sender trust; Reading settings provide Ask, Trusted senders, and Never. Images use isolated HTTPS fetching, private-network and tracker blocking, account/message caching, framework-based normalization, and Kitty placeholders at their original position. Linked images retain their numbered browser shortcut.
 
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
