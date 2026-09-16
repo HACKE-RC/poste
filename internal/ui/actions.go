@@ -262,14 +262,18 @@ func (m *Model) applyBatch(change mailbox.Mutation) tea.Cmd {
 		}
 	} else if change.Kind == "move" {
 		removedCurrent := m.beginPendingMove(selected, change.Folder)
-		m.setStatus(fmt.Sprintf("%d moved locally · syncing Gmail…", len(selected)), false)
+		m.setStatus("", false)
 		render := tea.Cmd(nil)
 		if removedCurrent {
 			render = m.preview()
 		}
 		return tea.Batch(m.batchMutationCmd(s, change, selected), render)
 	}
-	m.setStatus(fmt.Sprintf("Updating %d messages in background…", len(selected)), false)
+	if change.Kind == "flag" {
+		m.setStatus("", false)
+	} else {
+		m.setStatus(fmt.Sprintf("Updating %d messages in background…", len(selected)), false)
+	}
 	return m.batchMutationCmd(s, change, selected)
 }
 

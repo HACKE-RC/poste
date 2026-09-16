@@ -19,6 +19,7 @@ type Model struct {
 	mailRange           mailRange
 	pendingFlagValues   map[pendingFlag]bool
 	pendingMoves        map[uint32]pendingMove
+	saveProgressFrame   int
 	mailboxRailHidden   bool
 	readerFullscreen    bool
 	readerPreviousFocus int
@@ -446,6 +447,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.with(tea.Batch(m.renderImages(), m.reloadRemoteImages(remoteWasLoaded)))
 	case spinner.TickMsg:
+		if m.savingMail() {
+			m.saveProgressFrame = (m.saveProgressFrame + 1) % 14
+		}
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd
 	case connected:
@@ -1066,7 +1070,7 @@ func (m *Model) flag(flag string, value bool) tea.Cmd {
 	}
 	before := messageFlagValue(item, flag)
 	m.beginPendingFlag(item.UID, flag, value)
-	m.setStatus("Saving in background…", false)
+	m.setStatus("", false)
 	s, f := m.service, m.folderPath()
 	return func() tea.Msg {
 		r, err := mailbox.Apply(s, mailbox.Mutation{Kind: "flag", Folder: f, Message: item, Flag: flag, Value: value})
