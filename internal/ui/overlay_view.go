@@ -95,7 +95,11 @@ func (m Model) menuView() string {
 	header += strings.Repeat(" ", max(1, w-lipgloss.Width(header)-len(count))) + p.quiet.Render(count)
 	input := m.menu.filter
 	input.Width = w - 2
-	rows := []string{header, "", input.View(), ""}
+	context := ""
+	if m.menu.kind == "accounts" {
+		context = p.label.Bold(true).Render("CURRENT") + p.quiet.Render(" · ") + p.strong.Render(clip(m.email, max(1, w-10)))
+	}
+	rows := []string{header, context, input.View(), ""}
 	visible := m.menuRows(items, m.menuCapacity(h))
 	for _, r := range visible {
 		if r.item < 0 {

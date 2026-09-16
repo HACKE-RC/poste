@@ -26,6 +26,14 @@ func (m *Model) openMenu(kind string) {
 	styles := themeStyles()
 	input.TextStyle, input.PromptStyle, input.PlaceholderStyle = styles.normal, styles.accent, styles.quiet
 	m.menu = overlay{kind: kind, filter: input}
+	if kind == "accounts" {
+		for i, identity := range m.identities {
+			if strings.EqualFold(identity.Email, m.email) {
+				m.menu.cursor = i
+				break
+			}
+		}
+	}
 	m.help = false
 	m.imageProtocol = ClearImages()
 }
@@ -56,13 +64,14 @@ func (m Model) menuItems() []menuItem {
 		registry, _ := account.Accounts()
 		for _, a := range m.identities {
 			detail := a.Email
+			key := ""
 			if strings.EqualFold(a.Email, m.email) {
-				detail += " · active"
+				key = "● CURRENT"
 			}
 			if strings.EqualFold(a.Email, registry.Default) {
 				detail += " · default sender"
 			}
-			items = append(items, menuItem{a.Email, "ACCOUNTS", a.Label(), detail, ""})
+			items = append(items, menuItem{a.Email, "ACCOUNTS", a.Label(), detail, key})
 		}
 		items = append(items, menuItem{"add", "ACCOUNTS", "Add account", "Gmail app password", "+"})
 	case "settings":

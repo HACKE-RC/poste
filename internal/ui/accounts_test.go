@@ -45,6 +45,25 @@ func TestCancelAddAccountRestoresInbox(t *testing.T) {
 		t.Fatal("cancel lost previous account")
 	}
 }
+
+func TestAccountPickerIdentifiesCurrentAccount(t *testing.T) {
+	m := fixture(t)
+	m.email = "work@gmail.com"
+	m.identities = []account.Identity{{Email: "you@gmail.com", Name: "Personal"}, {Email: "work@gmail.com", Name: "Work"}}
+	m.openMenu("accounts")
+	if m.menu.cursor != 1 {
+		t.Fatalf("account picker cursor=%d, want current account", m.menu.cursor)
+	}
+	items := m.menuItems()
+	if items[1].key != "● CURRENT" || items[0].key != "" {
+		t.Fatalf("current account markers are ambiguous: %#v", items)
+	}
+	view := ansi.Strip(m.menuView())
+	if !strings.Contains(view, "CURRENT · work@gmail.com") || !strings.Contains(view, "● CURRENT") {
+		t.Fatalf("current account is not explicit:\n%s", view)
+	}
+}
+
 func TestSettingsAndFilteredHelpFitSmallTerminal(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)

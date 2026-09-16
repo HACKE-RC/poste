@@ -21,6 +21,7 @@ Poste is a calm, keyboard-first reading room for Gmail. It should feel compact a
 - `/` edits the visible search field for the focused area: mailbox search above the list and find-in-message in the reader spacer row. `n` and `N` move through reader matches after a query exists.
 - `V` starts or finishes range selection in the message list. Selected rows show checkboxes and expose the selection action bar immediately; checkboxes stay hidden outside selection mode.
 - Settings distinguish control types visually. Numeric values are editable inputs with validation. Enumerated choices render as `‹ value ›` and advertise Left/Right cycling.
+- Account switching always anchors identity: show the active email in the picker header, mark its row `● CURRENT`, and place the opening cursor on that row.
 - The footer has three jobs: state or mode on the left, page/theme context on the right, and grouped shortcuts beneath. Avoid repeating the mailbox name or account address in the content header; the active account belongs at the bottom-left of the mailbox rail.
 
 ## Reader structure
