@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestStorePersistsPrivatelyAcrossInstances(t *testing.T) {
@@ -15,6 +16,7 @@ func TestStorePersistsPrivatelyAcrossInstances(t *testing.T) {
 	s.SaveFolders(folders)
 	s.SavePage("INBOX", "", 0, p)
 	s.SaveLetter("INBOX", Letter{Message: msg, Body: "cached body", Attachments: []Attachment{{Name: "note.txt", Data: []byte("hi")}}})
+	s.SaveRemoteImages("INBOX", msg, []RemoteImage{{URL: "https://cdn.example/logo.png", ContentType: "image/png", Data: []byte("png"), Saved: time.Now()}})
 	again, _ := OpenStore("you@example.com")
 	loaded, _, err := again.Page("INBOX", "", 0)
 	if err != nil || loaded.NextBefore != 42 || len(loaded.Messages) != 1 {
@@ -25,6 +27,10 @@ func TestStorePersistsPrivatelyAcrossInstances(t *testing.T) {
 	l, err := again.Letter("INBOX", fresh)
 	if err != nil || l.Unread || l.Body != "cached body" || string(l.Attachments[0].Data) != "hi" {
 		t.Fatalf("cached body/envelope: %#v %v", l, err)
+	}
+	remote, err := again.RemoteImages("INBOX", fresh)
+	if err != nil || len(remote) != 1 || remote[0].URL != "https://cdn.example/logo.png" || string(remote[0].Data) != "png" {
+		t.Fatalf("remote image cache: %#v %v", remote, err)
 	}
 	entries, _ := os.ReadDir(s.dir)
 	for _, e := range entries {

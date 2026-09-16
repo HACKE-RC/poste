@@ -54,7 +54,7 @@ func ClearImages() string {
 		return ""
 	}
 	var b strings.Builder
-	for i := uint32(0); i < 3; i++ {
+	for i := uint32(0); i < 24; i++ {
 		fmt.Fprintf(&b, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", graphicsID+i)
 	}
 	return b.String()
@@ -88,45 +88,61 @@ func renderImagePartsSized(parent context.Context, parts []mailbox.Attachment, t
 	result := imageResult{token: token, protocol: ClearImages()}
 	count := 0
 	for _, a := range parts {
-		cfg, _, err := image.DecodeConfig(bytes.NewReader(a.Data))
-		if err != nil {
-			continue
-		}
-		if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 16_000_000 {
-			result.err = fmt.Errorf("image too large to preview; use D to download")
+		if _, _, err := image.DecodeConfig(bytes.NewReader(a.Data)); err != nil {
 			continue
 		}
 		if count == 3 {
 			break
 		}
-		ctx, cancel := context.WithTimeout(parent, 8*time.Second)
 		id := graphicsID + uint32(count)
-		cmd := exec.CommandContext(ctx, "kitten", "icat", "--engine=builtin", "--unicode-placeholder", "--transfer-mode=stream", "--passthrough=none", "--stdin=yes", "--align=left", "--fit=both", "--loop=0", fmt.Sprintf("--image-id=%d", id), fmt.Sprintf("--use-window-size=%d,%d,%d,%d", width, height, width*10, height*20))
-		cmd.Stdin = bytes.NewReader(a.Data)
-		out, err := cmd.Output()
-		cancel()
-		if err != nil {
-			result.err = fmt.Errorf("Kitty preview unavailable; install kitten or use D to download")
+		part := renderImagePart(parent, a, id, width, height)
+		if part.err != nil {
+			result.err = part.err
 			continue
 		}
-		data := string(out)
-		for _, p := range graphicsEscape.FindAllString(data, -1) {
-			result.protocol += p
-		}
-		placeholders := graphicsEscape.ReplaceAllString(data, "")
-		placeholders = strings.ReplaceAll(placeholders, "\r", "")
-		placeholders = sgrEscape.ReplaceAllString(placeholders, "")
-		placeholders = strings.Trim(placeholders, "\n")
-		// Each row carries its own color so viewport scrolling preserves the image ID.
-		var rows []string
-		for _, row := range strings.Split(placeholders, "\n") {
-			rows = append(rows, fmt.Sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[39m", (id>>16)&255, (id>>8)&255, id&255, row))
-		}
-		if a.Name != "" {
-			result.content += "\n\n" + oneLine(a.Name) + "\n"
-		}
-		result.content += strings.Join(rows, "\n")
+		result.protocol += part.protocol
+		result.content += "\n\n" + part.content
 		count++
 	}
+	return result
+}
+
+func renderImagePart(parent context.Context, a mailbox.Attachment, id uint32, width, height int) imageResult {
+	result := imageResult{}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(a.Data))
+	if err != nil {
+		result.err = fmt.Errorf("unsupported image")
+		return result
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 16_000_000 {
+		result.err = fmt.Errorf("image too large to preview; use D to download")
+		return result
+	}
+	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "kitten", "icat", "--engine=builtin", "--unicode-placeholder", "--transfer-mode=stream", "--passthrough=none", "--stdin=yes", "--align=left", "--fit=both", "--loop=0", fmt.Sprintf("--image-id=%d", id), fmt.Sprintf("--use-window-size=%d,%d,%d,%d", width, height, width*10, height*20))
+	cmd.Stdin = bytes.NewReader(a.Data)
+	out, err := cmd.Output()
+	if err != nil {
+		result.err = fmt.Errorf("Kitty preview unavailable; install kitten or use D to download")
+		return result
+	}
+	data := string(out)
+	for _, p := range graphicsEscape.FindAllString(data, -1) {
+		result.protocol += p
+	}
+	placeholders := graphicsEscape.ReplaceAllString(data, "")
+	placeholders = strings.ReplaceAll(placeholders, "\r", "")
+	placeholders = sgrEscape.ReplaceAllString(placeholders, "")
+	placeholders = strings.Trim(placeholders, "\n")
+	// Each row carries its own color so viewport scrolling preserves the image ID.
+	var rows []string
+	for _, row := range strings.Split(placeholders, "\n") {
+		rows = append(rows, fmt.Sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[39m", (id>>16)&255, (id>>8)&255, id&255, row))
+	}
+	if a.Name != "" {
+		result.content = oneLine(a.Name) + "\n"
+	}
+	result.content += strings.Join(rows, "\n")
 	return result
 }

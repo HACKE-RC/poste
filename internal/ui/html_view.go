@@ -18,6 +18,7 @@ type htmlView struct {
 	cancel                      context.CancelFunc
 	styledSource, styledContent string
 	styledLinks                 []string
+	styledImages                []remoteImageRef
 	styledWidth                 int
 	styledFolded                bool
 }
@@ -41,13 +42,16 @@ func (m *Model) styledBody(l *mailbox.Letter) string {
 	if l.HTML != "" {
 		if m.html.styledSource != l.HTML || m.html.styledWidth != width || m.html.styledFolded != folded {
 			m.html.styledSource, m.html.styledWidth, m.html.styledFolded = l.HTML, width, folded
-			m.html.styledContent, m.html.styledLinks = styledHTMLWithLinks(l.HTML, width, folded)
+			doc := renderStyledHTML(l.HTML, width, folded)
+			m.html.styledContent, m.html.styledLinks, m.html.styledImages = doc.text, doc.links, doc.images
 		}
 		if strings.TrimSpace(m.html.styledContent) != "" {
 			m.readerLinks = append([]string(nil), m.html.styledLinks...)
-			return m.html.styledContent
+			m.prepareRemoteImages(l, width, m.html.styledImages)
+			return resolveRemoteImageTokens(m.html.styledContent, m.html.styledImages, m.remoteImages.rendered, width, m.prefs.RemoteImages)
 		}
 	}
+	m.prepareRemoteImages(l, width, nil)
 	return renderReply(l.Body, width, folded)
 }
 
@@ -58,7 +62,7 @@ func (m *Model) toggleHTML() tea.Cmd {
 		m.updateBody()
 		m.viewport.SetYOffset(offset)
 		m.setStatus("Styled reader · H original design", false)
-		return m.renderImages()
+		return tea.Batch(m.renderImages(), m.loadRemoteImages(false))
 	}
 	l := m.visibleLetter()
 	if l == nil || m.reading || m.thread.reading {

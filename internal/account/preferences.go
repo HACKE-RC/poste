@@ -7,20 +7,22 @@ import (
 )
 
 type Preferences struct {
-	Theme          string `json:"theme"`
-	ListWidth      int    `json:"list_width"`
-	Compact        bool   `json:"compact"`
-	MarkRead       bool   `json:"mark_read_on_preview"`
-	ExpandQuotes   bool   `json:"expand_quotes"`
-	OriginalHTML   bool   `json:"original_html"`
-	RefreshSeconds int    `json:"refresh_seconds"`
-	CacheMB        int    `json:"cache_mb"`
-	Startup        string `json:"startup"`
-	SendDelay      int    `json:"send_delay_seconds"`
+	Theme               string              `json:"theme"`
+	ListWidth           int                 `json:"list_width"`
+	Compact             bool                `json:"compact"`
+	MarkRead            bool                `json:"mark_read_on_preview"`
+	ExpandQuotes        bool                `json:"expand_quotes"`
+	OriginalHTML        bool                `json:"original_html"`
+	RemoteImages        string              `json:"remote_images"`
+	TrustedImageSenders map[string][]string `json:"trusted_image_senders,omitempty"`
+	RefreshSeconds      int                 `json:"refresh_seconds"`
+	CacheMB             int                 `json:"cache_mb"`
+	Startup             string              `json:"startup"`
+	SendDelay           int                 `json:"send_delay_seconds"`
 }
 
 func DefaultPreferences() Preferences {
-	return Preferences{Theme: "poste", RefreshSeconds: 120, CacheMB: 128, Startup: "last", SendDelay: 10}
+	return Preferences{Theme: "poste", RemoteImages: "ask", RefreshSeconds: 120, CacheMB: 128, Startup: "last", SendDelay: 10}
 }
 
 func LoadPreferences() (Preferences, error) {
@@ -39,6 +41,12 @@ func LoadPreferences() (Preferences, error) {
 	err = json.Unmarshal(b, &p)
 	if p.Theme == "" {
 		p.Theme = "poste"
+	}
+	if p.RemoteImages != "never" && p.RemoteImages != "trusted" {
+		p.RemoteImages = "ask"
+	}
+	if p.TrustedImageSenders == nil {
+		p.TrustedImageSenders = make(map[string][]string)
 	}
 	if p.ListWidth != 0 && (p.ListWidth < 25 || p.ListWidth > 50) {
 		p.ListWidth = 0

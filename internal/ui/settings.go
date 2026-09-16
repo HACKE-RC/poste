@@ -18,6 +18,16 @@ func onOff(v bool) string {
 	}
 	return "Off"
 }
+func remoteImageMode(value string) string {
+	switch value {
+	case "trusted":
+		return "Trusted senders"
+	case "never":
+		return "Never"
+	default:
+		return "Ask"
+	}
+}
 func (m Model) settingItems() []menuItem {
 	p := m.prefs
 	option := func(id, title, value string) menuItem {
@@ -37,7 +47,7 @@ func (m Model) settingItems() []menuItem {
 		}
 		return []menuItem{action("theme", "Theme", "Open the theme picker.", themeStyles().theme.Name), number("width", "Message list width", width, "0 = automatic, or 25–50 percent"), option("density", "Compact message rows", onOff(p.Compact))}
 	case "reading":
-		return []menuItem{option("mark", "Mark read when previewed", onOff(p.MarkRead)), option("quotes", "Expand quoted history", onOff(p.ExpandQuotes)), option("html", "Prefer original HTML in Kitty", onOff(p.OriginalHTML))}
+		return []menuItem{option("mark", "Mark read when previewed", onOff(p.MarkRead)), option("quotes", "Expand quoted history", onOff(p.ExpandQuotes)), option("html", "Prefer original HTML in Kitty", onOff(p.OriginalHTML)), {"images", "", "Remote images", "Ask keeps tracking blocked until i; trusted senders load automatically.", remoteImageMode(p.RemoteImages)}}
 	case "sync":
 		refresh := fmt.Sprintf("%d sec", p.RefreshSeconds)
 		if p.RefreshSeconds == 0 {
@@ -80,7 +90,7 @@ func (m Model) numberSetting(id string) (numberSetting, bool) {
 
 func isCycleSetting(id string) bool {
 	switch id {
-	case "density", "mark", "quotes", "html", "startup":
+	case "density", "mark", "quotes", "html", "images", "startup":
 		return true
 	}
 	return false
@@ -168,6 +178,15 @@ func (m *Model) changeSetting(id string) tea.Cmd {
 		m.prefs.ExpandQuotes = !m.prefs.ExpandQuotes
 	case "html":
 		m.prefs.OriginalHTML = !m.prefs.OriginalHTML
+	case "images":
+		switch m.prefs.RemoteImages {
+		case "ask":
+			m.prefs.RemoteImages = "trusted"
+		case "trusted":
+			m.prefs.RemoteImages = "never"
+		default:
+			m.prefs.RemoteImages = "ask"
+		}
 	case "startup":
 		if m.prefs.Startup == "last" {
 			m.prefs.Startup = "default"
@@ -220,12 +239,22 @@ func (m *Model) persistSettings(before account.Preferences, id string) tea.Cmd {
 	if id == "quotes" {
 		m.showQuotes = m.prefs.ExpandQuotes
 	}
+	if id == "images" && m.prefs.RemoteImages == "never" {
+		m.remoteImages.token++
+		m.remoteImages.loading = false
+		m.remoteImages.rendered = nil
+		m.remoteImages.protocol = ""
+		m.remoteImages.loadedOnce = false
+	}
 	m.ensureVisible()
 	m.updateBody()
 	m.setStatus("Saved", false)
 	if id == "refresh" {
 		m.refreshEpoch++
 		return m.refreshTimer()
+	}
+	if id == "images" && m.prefs.RemoteImages == "trusted" {
+		return m.loadRemoteImages(false)
 	}
 	return nil
 }

@@ -9,7 +9,7 @@ import (
 func TestThemePreferencesRemainSeparateFromAccount(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", root)
-	if p, err := LoadPreferences(); err != nil || p.Theme != "poste" {
+	if p, err := LoadPreferences(); err != nil || p.Theme != "poste" || p.RemoteImages != "ask" {
 		t.Fatalf("default preference: %+v %v", p, err)
 	}
 	if err := write("account.json", []byte(`{"email":"demo@example.com"}`)); err != nil {
@@ -30,5 +30,19 @@ func TestThemePreferencesRemainSeparateFromAccount(t *testing.T) {
 	account, err := os.ReadFile(filepath.Join(root, "poste", "account.json"))
 	if err != nil || string(account) != `{"email":"demo@example.com"}` {
 		t.Fatal("theme save modified account")
+	}
+}
+
+func TestRemoteImageTrustPreferencesRoundTrip(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	p := DefaultPreferences()
+	p.RemoteImages = "trusted"
+	p.TrustedImageSenders = map[string][]string{"me@gmail.com": {"news@example.com"}}
+	if err := SavePreferences(p); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadPreferences()
+	if err != nil || loaded.RemoteImages != "trusted" || len(loaded.TrustedImageSenders["me@gmail.com"]) != 1 {
+		t.Fatalf("remote image preferences: %+v %v", loaded, err)
 	}
 }

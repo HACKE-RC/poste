@@ -87,7 +87,7 @@ func (m Model) menuItems() []menuItem {
 		for _, s := range []struct{ id, title, detail string }{
 			{"accounts", "Accounts", "Switch, add, rename, reconnect, signatures"},
 			{"appearance", "Appearance", "Theme, pane width, density"},
-			{"reading", "Reading", "Read state, quoted history, HTML"},
+			{"reading", "Reading", "Read state, quoted history, HTML, remote images"},
 			{"sync", "Sync & storage", "Refresh, startup, cache"},
 			{"composing", "Composing", "Send delay and sending identity"},
 		} {

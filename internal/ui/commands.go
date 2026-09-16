@@ -81,6 +81,8 @@ func (m Model) commandItems() []menuItem {
 		{"P", "READ", "Go to parent reply", "Open the email that this reply answers", "P"},
 		{"v", "READ", "Toggle quoted history", "Expand or fold older quoted text", "v"},
 		{"H", "READ", "Toggle original HTML", "Kitty original design or selectable styled text", "H"},
+		{"load-images", "READ", "Load remote images", "Fetch image assets for this email once", "i"},
+		{"trust-images", "READ", "Trust remote images from sender", "Future messages from this address load automatically", "Shift+I"},
 		{"y", "READ", "Copy entire email", "Drag to copy a selection; click to open links", "y"},
 		{"attachments", "FILES", attachmentsTitle, "Text, PDF and image previews; fullscreen keeps files on the right", "a"},
 		{"D", "FILES", "Save attachments", "Save to Downloads/poste", "D"},
@@ -293,6 +295,10 @@ func (m *Model) executeCommand(id string) tea.Cmd {
 		return m.threadKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(id)})
 	case "H":
 		return m.toggleHTML()
+	case "load-images":
+		return m.loadRemoteImages(true)
+	case "trust-images":
+		return m.toggleTrustedImageSender()
 	case "y":
 		return m.copyMessage()
 	case "attachments":

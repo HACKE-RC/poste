@@ -16,8 +16,15 @@ import (
 
 type htmlTextRenderer struct {
 	links             []string
+	images            []remoteImageRef
 	folded, hasQuotes bool
 	nodes             int
+}
+
+type styledTextDocument struct {
+	text   string
+	links  []string
+	images []remoteImageRef
 }
 
 func styledHTML(raw string, width int, folded bool) string {
@@ -26,9 +33,14 @@ func styledHTML(raw string, width int, folded bool) string {
 }
 
 func styledHTMLWithLinks(raw string, width int, folded bool) (string, []string) {
+	doc := renderStyledHTML(raw, width, folded)
+	return resolveRemoteImageTokens(doc.text, doc.images, nil, width, "ask"), doc.links
+}
+
+func renderStyledHTML(raw string, width int, folded bool) styledTextDocument {
 	root, err := htmlmail.Parse(raw)
 	if err != nil {
-		return "", nil
+		return styledTextDocument{}
 	}
 	r := htmlTextRenderer{folded: folded}
 	text := compactHTML(wrap(r.node(root, max(1, width), 0), width))
@@ -45,7 +57,11 @@ func styledHTMLWithLinks(raw string, width int, folded bool) (string, []string) 
 	// Nested emphasis resets must restore poste's paper foreground instead of
 	// leaking the terminal's configured default color into the following text.
 	base := strings.SplitN(themeStyles().normal.Render("\x00"), "\x00", 2)[0]
-	return strings.ReplaceAll(text, "\x1b[0m", "\x1b[0m"+base), append([]string(nil), r.links...)
+	return styledTextDocument{
+		text:   strings.ReplaceAll(text, "\x1b[0m", "\x1b[0m"+base),
+		links:  append([]string(nil), r.links...),
+		images: append([]remoteImageRef(nil), r.images...),
+	}
 }
 
 // Lip Gloss v1 decorates individual runes for underline/strikethrough, which
@@ -223,6 +239,27 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 		return terminalLink(href, decorateHTML(themeStyles().link.Render(label), 4, 24)) + themeStyles().quiet.Render(fmt.Sprintf(" [%s]", readerLinkKey(idx)))
 	case "img":
 		alt := oneLine(htmlmail.Attr(n, "alt"))
+		src := mailbox.Clean(strings.TrimSpace(htmlmail.Attr(n, "src")))
+		if remoteImageURL(src) {
+			idx := -1
+			for i, image := range r.images {
+				if image.URL == src {
+					idx = i
+					break
+				}
+			}
+			if idx < 0 && len(r.images) < maxRemoteImages {
+				u, _ := url.Parse(src)
+				if alt == "" {
+					alt = "image from " + u.Hostname()
+				}
+				r.images = append(r.images, remoteImageRef{URL: src, Alt: alt})
+				idx = len(r.images) - 1
+			}
+			if idx >= 0 {
+				return "\n\n" + remoteImageToken(idx) + "\n\n"
+			}
+		}
 		if alt == "" {
 			return ""
 		}

@@ -1,0 +1,404 @@
+package ui
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"fmt"
+	"image"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/disintegration/imaging"
+	_ "golang.org/x/image/webp"
+	"poste/internal/account"
+	"poste/internal/mailbox"
+)
+
+const (
+	maxRemoteImages     = 6
+	maxRemoteImageBytes = 5 << 20
+	remoteImageMarker   = "\x1b]777;poste-remote-image;"
+)
+
+type remoteImageRef struct {
+	URL, Alt string
+}
+
+type remoteImageView struct {
+	token, width        int
+	messageKey, source  string
+	refs                []remoteImageRef
+	rendered            map[string]string
+	protocol            string
+	loading, loadedOnce bool
+}
+
+type remoteImageResult struct {
+	token            int
+	rendered         map[string]string
+	protocol, notice string
+	assets           []mailbox.RemoteImage
+	loaded, blocked  int
+	err              error
+}
+
+func remoteImageToken(index int) string {
+	// A private-use cell keeps otherwise empty image-only nodes alive through
+	// HTML whitespace compaction. It is always replaced before the reader draws.
+	return fmt.Sprintf("%s%d\a\ue000", remoteImageMarker, index)
+}
+
+func remoteImageURL(raw string) bool {
+	if len(raw) == 0 || len(raw) > 2048 {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
+}
+
+func resolveRemoteImageTokens(text string, refs []remoteImageRef, rendered map[string]string, width int, mode string) string {
+	for i, ref := range refs {
+		replacement := rendered[ref.URL]
+		if replacement == "" {
+			label := ref.Alt
+			if label == "" {
+				label = "remote image"
+			}
+			hint := "blocked · i load once"
+			if mode == "never" {
+				hint = "blocked in Settings"
+			}
+			replacement = themeStyles().quiet.Render(clip("▧ "+label+" · "+hint, max(1, width)))
+		}
+		text = strings.ReplaceAll(text, remoteImageToken(i), replacement)
+	}
+	return text
+}
+
+func remoteMessageKey(l *mailbox.Letter) string {
+	if l == nil {
+		return ""
+	}
+	return fmt.Sprintf("%d:%d:%s", l.Validity, l.UID, l.MessageID)
+}
+
+func (m *Model) prepareRemoteImages(l *mailbox.Letter, width int, refs []remoteImageRef) {
+	key := remoteMessageKey(l)
+	if m.remoteImages.messageKey == key && m.remoteImages.source == l.HTML && m.remoteImages.width == width {
+		m.remoteImages.refs = append([]remoteImageRef(nil), refs...)
+		return
+	}
+	token := m.remoteImages.token + 1
+	m.remoteImages = remoteImageView{
+		token:      token,
+		width:      width,
+		messageKey: key,
+		source:     l.HTML,
+		refs:       append([]remoteImageRef(nil), refs...),
+	}
+}
+
+func (m *Model) resetRemoteImages() {
+	token := m.remoteImages.token + 1
+	m.remoteImages = remoteImageView{token: token}
+}
+
+func (m Model) trustedImageSender(l *mailbox.Letter) bool {
+	if l == nil {
+		return false
+	}
+	sender := strings.ToLower(strings.TrimSpace(l.Address))
+	for _, trusted := range m.prefs.TrustedImageSenders[strings.ToLower(m.email)] {
+		if strings.EqualFold(trusted, sender) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Model) loadRemoteImages(manual bool) tea.Cmd {
+	return m.startRemoteImageLoad(manual, false)
+}
+
+func (m *Model) reloadRemoteImages(loadedBeforeResize bool) tea.Cmd {
+	return m.startRemoteImageLoad(false, loadedBeforeResize)
+}
+
+func (m *Model) startRemoteImageLoad(manual, force bool) tea.Cmd {
+	l := m.visibleLetter()
+	if l == nil || len(m.remoteImages.refs) == 0 || m.html.original {
+		if manual {
+			m.setStatus("This email has no remote images", false)
+		}
+		return nil
+	}
+	if !kittyEnabled() {
+		if manual {
+			m.setStatus("Remote image preview needs a direct Kitty terminal", true)
+		}
+		return nil
+	}
+	if m.prefs.RemoteImages == "never" {
+		if manual {
+			m.setStatus("Remote images are disabled in Settings → Reading", false)
+		}
+		return nil
+	}
+	if !manual && !force && (m.prefs.RemoteImages != "trusted" || !m.trustedImageSender(l)) {
+		return nil
+	}
+	if m.remoteImages.loading || len(m.remoteImages.rendered) > 0 {
+		return nil
+	}
+	m.remoteImages.token++
+	m.remoteImages.loading = true
+	token := m.remoteImages.token
+	refs := append([]remoteImageRef(nil), m.remoteImages.refs...)
+	store, folder, letter, width := m.store, m.folderPath(), *l, m.remoteImages.width
+	if manual {
+		m.setStatus(fmt.Sprintf("Loading %d remote image%s…", len(refs), plural(len(refs))), false)
+	}
+	return func() tea.Msg {
+		return loadRemoteImageResult(context.Background(), token, refs, store, folder, letter, width)
+	}
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}
+
+func loadRemoteImageResult(parent context.Context, token int, refs []remoteImageRef, store *mailbox.Store, folder string, letter mailbox.Letter, width int) remoteImageResult {
+	ctx, cancel := context.WithTimeout(parent, 35*time.Second)
+	defer cancel()
+	result := remoteImageResult{token: token, rendered: make(map[string]string)}
+	assetsByURL := make(map[string]mailbox.RemoteImage)
+	if store != nil {
+		if cached, err := store.RemoteImages(folder, letter.Message); err == nil {
+			for _, asset := range cached {
+				if remoteImageURL(asset.URL) && len(asset.Data) <= maxRemoteImageBytes {
+					assetsByURL[asset.URL] = asset
+				}
+			}
+		}
+	}
+	client := remoteImageClient()
+	defer client.CloseIdleConnections()
+	for _, ref := range refs {
+		if _, ok := assetsByURL[ref.URL]; ok {
+			continue
+		}
+		asset, err := fetchRemoteImage(ctx, client, ref.URL)
+		if err != nil {
+			result.blocked++
+			continue
+		}
+		assetsByURL[ref.URL] = asset
+	}
+	for index, ref := range refs {
+		asset, ok := assetsByURL[ref.URL]
+		if !ok {
+			continue
+		}
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(asset.Data))
+		if err != nil {
+			result.blocked++
+			continue
+		}
+		imageWidth := min(max(2, (cfg.Width+9)/10), max(2, width))
+		imageHeight := min(10, max(1, (cfg.Height+19)/20))
+		part := renderImagePart(ctx, mailbox.Attachment{Name: ref.Alt, Data: asset.Data, ContentType: asset.ContentType}, graphicsID+8+uint32(index), imageWidth, imageHeight)
+		if part.err != nil {
+			result.err = part.err
+			result.blocked++
+			continue
+		}
+		result.protocol += part.protocol
+		result.rendered[ref.URL] = part.content
+		result.assets = append(result.assets, asset)
+		result.loaded++
+	}
+	if store != nil && len(result.assets) > 0 {
+		store.SaveRemoteImages(folder, letter.Message, result.assets)
+	}
+	result.notice = fmt.Sprintf("Loaded %d remote image%s", result.loaded, plural(result.loaded))
+	if result.blocked > 0 {
+		result.notice += fmt.Sprintf(" · %d blocked", result.blocked)
+	}
+	return result
+}
+
+func fetchRemoteImage(ctx context.Context, client *http.Client, raw string) (mailbox.RemoteImage, error) {
+	if !remoteImageURL(raw) {
+		return mailbox.RemoteImage{}, fmt.Errorf("unsupported image URL")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	if err != nil {
+		return mailbox.RemoteImage{}, err
+	}
+	req.Header.Set("Accept", "image/avif,image/webp,image/png,image/jpeg,image/gif")
+	req.Header.Set("User-Agent", "Poste/remote-image")
+	response, err := client.Do(req)
+	if err != nil {
+		return mailbox.RemoteImage{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return mailbox.RemoteImage{}, fmt.Errorf("image returned %s", response.Status)
+	}
+	if response.ContentLength > maxRemoteImageBytes {
+		return mailbox.RemoteImage{}, fmt.Errorf("image exceeds 5 MiB")
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxRemoteImageBytes+1))
+	if err != nil {
+		return mailbox.RemoteImage{}, err
+	}
+	if len(data) == 0 || len(data) > maxRemoteImageBytes {
+		return mailbox.RemoteImage{}, fmt.Errorf("image exceeds 5 MiB")
+	}
+	normalized, err := normalizeRemoteImage(data)
+	if err != nil {
+		return mailbox.RemoteImage{}, err
+	}
+	return mailbox.RemoteImage{URL: raw, ContentType: "image/png", Data: normalized, Saved: time.Now()}, nil
+}
+
+// normalizeRemoteImage delegates format decoding, EXIF orientation, resizing,
+// and PNG encoding to imaging. DecodeConfig is used only as a cheap allocation
+// guard before the framework performs a full decode of untrusted bytes.
+func normalizeRemoteImage(data []byte) ([]byte, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return nil, fmt.Errorf("unsupported image")
+	}
+	if cfg.Width <= 2 && cfg.Height <= 2 {
+		return nil, fmt.Errorf("tracking pixel blocked")
+	}
+	if int64(cfg.Width)*int64(cfg.Height) > 16_000_000 {
+		return nil, fmt.Errorf("image dimensions are too large")
+	}
+	decoded, err := imaging.Decode(bytes.NewReader(data), imaging.AutoOrientation(true))
+	if err != nil {
+		return nil, fmt.Errorf("unsupported image")
+	}
+	decoded = imaging.Fit(decoded, 1600, 1600, imaging.Lanczos)
+	var output bytes.Buffer
+	if err = imaging.Encode(&output, decoded, imaging.PNG); err != nil {
+		return nil, fmt.Errorf("could not normalize image")
+	}
+	if output.Len() > maxRemoteImageBytes {
+		return nil, fmt.Errorf("normalized image exceeds 5 MiB")
+	}
+	return output.Bytes(), nil
+}
+
+func remoteImageClient() *http.Client {
+	dialer := &net.Dialer{Timeout: 8 * time.Second, KeepAlive: 15 * time.Second}
+	transport := &http.Transport{
+		Proxy:               nil,
+		ForceAttemptHTTP2:   true,
+		TLSHandshakeTimeout: 8 * time.Second,
+		TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12},
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(address)
+			if err != nil {
+				return nil, err
+			}
+			if strings.EqualFold(host, "localhost") {
+				return nil, fmt.Errorf("private image host blocked")
+			}
+			resolved, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil || len(resolved) == 0 {
+				return nil, fmt.Errorf("image host lookup failed")
+			}
+			for _, candidate := range resolved {
+				if unsafeRemoteIP(candidate.IP) {
+					return nil, fmt.Errorf("private image host blocked")
+				}
+			}
+			var lastErr error
+			for _, candidate := range resolved {
+				connection, dialErr := dialer.DialContext(ctx, network, net.JoinHostPort(candidate.IP.String(), port))
+				if dialErr == nil {
+					return connection, nil
+				}
+				lastErr = dialErr
+			}
+			return nil, lastErr
+		},
+	}
+	return &http.Client{
+		Transport: transport,
+		Timeout:   12 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			req.Header.Del("Referer")
+			if len(via) >= 3 || !remoteImageURL(req.URL.String()) {
+				return fmt.Errorf("unsafe image redirect blocked")
+			}
+			return nil
+		},
+	}
+}
+
+func unsafeRemoteIP(ip net.IP) bool {
+	return ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast()
+}
+
+func (m *Model) toggleTrustedImageSender() tea.Cmd {
+	l := m.visibleLetter()
+	if l == nil || len(m.remoteImages.refs) == 0 {
+		m.setStatus("This email has no remote images", false)
+		return nil
+	}
+	sender := strings.ToLower(strings.TrimSpace(l.Address))
+	if sender == "" {
+		m.setStatus("This sender has no usable address", true)
+		return nil
+	}
+	if m.prefs.TrustedImageSenders == nil {
+		m.prefs.TrustedImageSenders = make(map[string][]string)
+	}
+	accountKey := strings.ToLower(m.email)
+	trusted := append([]string(nil), m.prefs.TrustedImageSenders[accountKey]...)
+	removed := false
+	for i, value := range trusted {
+		if strings.EqualFold(value, sender) {
+			trusted = append(trusted[:i], trusted[i+1:]...)
+			removed = true
+			break
+		}
+	}
+	if removed {
+		m.prefs.TrustedImageSenders[accountKey] = trusted
+		m.remoteImages.token++
+		m.remoteImages.loading = false
+		m.remoteImages.rendered = nil
+		m.remoteImages.protocol = ""
+		m.remoteImages.loadedOnce = false
+		m.updateBody()
+		m.setStatus("Remote images no longer trusted for "+sender, false)
+	} else {
+		trusted = append(trusted, sender)
+		sort.Strings(trusted)
+		m.prefs.TrustedImageSenders[accountKey] = trusted
+		m.prefs.RemoteImages = "trusted"
+		m.setStatus("Trusted remote images from "+sender, false)
+	}
+	if err := account.SavePreferences(m.prefs); err != nil {
+		m.setStatus("Could not save image trust: "+err.Error(), true)
+		return nil
+	}
+	if removed {
+		return nil
+	}
+	return m.loadRemoteImages(true)
+}

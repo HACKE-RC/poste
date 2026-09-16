@@ -46,6 +46,7 @@ type Model struct {
 	selection                               readerSelection
 	readerFind                              readerFind
 	readerLinks                             []string
+	remoteImages                            remoteImageView
 	html                                    htmlView
 	htmlRenderer                            *htmlmail.Renderer
 	attachments                             attachmentView
@@ -269,6 +270,7 @@ func (m *Model) preview() tea.Cmd {
 	}
 	m.previewToken++
 	m.letter = nil
+	m.resetRemoteImages()
 	m.imageToken++
 	m.imageContent = ""
 	m.imageProtocol = ClearImages()
@@ -301,13 +303,15 @@ func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
 	m.applyPendingFlags(m.letter)
 	m.updateBody()
 	render := m.renderImages()
+	remote := m.loadRemoteImages(false)
 	if m.prefs.OriginalHTML && m.letter.HTML != "" && kittyEnabled() {
 		render = m.toggleHTML()
+		remote = nil
 	}
 	if m.prefs.MarkRead && !m.mailRange.active && len(m.batchSelection) == 0 && m.letter.Unread && m.online {
-		return tea.Batch(render, m.flag(`\Seen`, true))
+		return tea.Batch(render, remote, m.flag(`\Seen`, true))
 	}
-	return render
+	return tea.Batch(render, remote)
 }
 func (m *Model) updateBody() {
 	m.selection = readerSelection{}
@@ -430,6 +434,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.WindowSizeMsg:
+		remoteWasLoaded := m.remoteImages.loadedOnce
 		m.width = v.Width
 		m.height = v.Height
 		m.search.Width = max(1, m.listWidth()-7)
@@ -439,7 +444,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.attachments.open {
 			return m.with(m.loadAttachment())
 		}
-		return m.with(m.renderImages())
+		return m.with(tea.Batch(m.renderImages(), m.reloadRemoteImages(remoteWasLoaded)))
 	case spinner.TickMsg:
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd
@@ -482,6 +487,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.updateBody()
 		if v.err != nil {
 			m.setStatus(v.err.Error(), true)
+		}
+		return m, nil
+	case remoteImageResult:
+		if v.token != m.remoteImages.token {
+			return m, nil
+		}
+		m.remoteImages.loading = false
+		m.remoteImages.loadedOnce = v.loaded > 0
+		m.remoteImages.rendered = v.rendered
+		m.remoteImages.protocol = v.protocol
+		m.updateBody()
+		if v.err != nil {
+			m.setStatus(v.notice+" · "+v.err.Error(), true)
+		} else {
+			m.setStatus(v.notice, false)
 		}
 		return m, nil
 	case attachmentResult:
@@ -604,6 +624,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			next, cmd := m.composeKey(v)
 			n := next.(Model)
 			return n, tea.Batch(cmd, n.autosaveTimer())
+		}
+		if m.mode == "mail" && !m.readerFind.editing && !m.searching && m.confirm == "" && len(m.remoteImages.refs) > 0 {
+			switch v.String() {
+			case "i":
+				return m.with(m.loadRemoteImages(true))
+			case "I":
+				return m.with(m.toggleTrustedImageSender())
+			}
 		}
 		if m.mode == "mail" && !m.readerFind.editing && !m.searching && m.confirm == "" {
 			if href, label, matched := m.readerLinkForKey(v); matched {

@@ -1,0 +1,139 @@
+package ui
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"image/color"
+	"image/png"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func testRemotePNG(t *testing.T, width, height int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			img.Set(x, y, color.RGBA{R: uint8(20 + x), G: uint8(40 + y), B: 90, A: 255})
+		}
+	}
+	var output bytes.Buffer
+	if err := png.Encode(&output, img); err != nil {
+		t.Fatal(err)
+	}
+	return output.Bytes()
+}
+
+func TestRemoteImageHTMLUsesInlinePlaceholderAndKeepsLink(t *testing.T) {
+	raw := `<p>Before</p><a href="https://example.com/product"><img src="https://cdn.example.com/logo.png" alt="ASUS logo"></a><p>After</p>`
+	doc := renderStyledHTML(raw, 80, false)
+	if len(doc.images) != 1 || doc.images[0].URL != "https://cdn.example.com/logo.png" || len(doc.links) != 1 {
+		t.Fatalf("remote assets were not extracted: images=%#v links=%#v", doc.images, doc.links)
+	}
+	plain := resolveRemoteImageTokens(doc.text, doc.images, nil, 80, "ask")
+	for _, want := range []string{"Before", "▧ ASUS logo · blocked · i load once", "[1]", "After"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("missing %q in %q", want, plain)
+		}
+	}
+	loaded := resolveRemoteImageTokens(doc.text, doc.images, map[string]string{doc.images[0].URL: "KITTY IMAGE"}, 80, "ask")
+	if !strings.Contains(loaded, "KITTY IMAGE") || strings.Contains(loaded, remoteImageMarker) || !strings.Contains(loaded, "[1]") {
+		t.Fatalf("loaded image did not replace its inline token or keep its link: %q", loaded)
+	}
+	if doc := renderStyledHTML(`<img src="http://insecure.example/logo.png" alt="fallback">`, 80, false); len(doc.images) != 0 {
+		t.Fatal("insecure remote image was offered for loading")
+	}
+}
+
+func TestImagingFrameworkNormalizesAndRejectsTrackingPixels(t *testing.T) {
+	normalized, err := normalizeRemoteImage(testRemotePNG(t, 40, 20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(normalized))
+	if err != nil || format != "png" || cfg.Width != 40 || cfg.Height != 20 {
+		t.Fatalf("normalized image = %s %dx%d %v", format, cfg.Width, cfg.Height, err)
+	}
+	if _, err = normalizeRemoteImage(testRemotePNG(t, 1, 1)); err == nil || !strings.Contains(err.Error(), "tracking pixel") {
+		t.Fatal("tracking pixel was accepted")
+	}
+	if _, err = normalizeRemoteImage([]byte("not an image")); err == nil {
+		t.Fatal("non-image bytes were accepted")
+	}
+}
+
+func TestRemoteImageFetchHasNoEmailContextHeaders(t *testing.T) {
+	pngData := testRemotePNG(t, 8, 5)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cookie") != "" || r.Header.Get("Referer") != "" {
+			t.Errorf("private request context leaked: %#v", r.Header)
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = w.Write(pngData)
+	}))
+	defer server.Close()
+	asset, err := fetchRemoteImage(context.Background(), server.Client(), server.URL+"/logo")
+	if err != nil || asset.ContentType != "image/png" || len(asset.Data) == 0 {
+		t.Fatalf("fetch = %#v %v", asset, err)
+	}
+	if _, err = fetchRemoteImage(context.Background(), server.Client(), "http://example.com/logo.png"); err == nil {
+		t.Fatal("non-HTTPS image URL was accepted")
+	}
+}
+
+func TestRemoteImageShortcutsLoadOnceAndTrustSender(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("TERM", "xterm-kitty")
+	t.Setenv("TMUX", "")
+	t.Setenv("POSTE_NO_IMAGES", "")
+	m := fixture(t)
+	m.letter.HTML = `<p>Hello</p><img src="https://cdn.example.com/logo.png" alt="Logo">`
+	m.updateBody()
+	if len(m.remoteImages.refs) != 1 {
+		t.Fatal("remote image reference missing")
+	}
+	m, cmd := key(m, "i")
+	if cmd == nil || !m.remoteImages.loading || !strings.Contains(m.status, "Loading 1 remote image") {
+		t.Fatalf("load-once shortcut failed: cmd=%v loading=%v status=%q", cmd != nil, m.remoteImages.loading, m.status)
+	}
+
+	m = fixture(t)
+	m.letter.HTML = `<img src="https://cdn.example.com/logo.png" alt="Logo">`
+	m.updateBody()
+	m, cmd = key(m, "I")
+	if cmd == nil || m.prefs.RemoteImages != "trusted" || !m.trustedImageSender(m.letter) {
+		t.Fatalf("sender trust shortcut did not save and start loading: cmd=%v mode=%q trusted=%v status=%q refs=%d", cmd != nil, m.prefs.RemoteImages, m.trustedImageSender(m.letter), m.status, len(m.remoteImages.refs))
+	}
+	m, _ = key(m, "I")
+	if m.trustedImageSender(m.letter) || !strings.Contains(m.status, "no longer trusted") {
+		t.Fatal("sender could not be removed from trust list")
+	}
+
+	m.prefs.RemoteImages = "never"
+	m.remoteImages.loading = false
+	m, cmd = key(m, "i")
+	if cmd != nil || !strings.Contains(m.status, "disabled") {
+		t.Fatal("Never policy did not block manual fetching")
+	}
+}
+
+func TestPrivateImageAddressesAreBlocked(t *testing.T) {
+	for _, raw := range []string{"127.0.0.1", "10.0.0.1", "169.254.169.254", "::1", "fc00::1"} {
+		if !unsafeRemoteIP(netParseIP(t, raw)) {
+			t.Fatalf("private address accepted: %s", raw)
+		}
+	}
+}
+
+func netParseIP(t *testing.T, raw string) net.IP {
+	t.Helper()
+	ip := net.ParseIP(raw)
+	if ip == nil {
+		t.Fatalf("bad test IP %s", raw)
+	}
+	return ip
+}

@@ -76,7 +76,11 @@ func (m Model) viewContent() string {
 	} else {
 		content = lipgloss.JoinHorizontal(lipgloss.Top, m.messageList(m.listWidth(), h), m.reader(m.readerWidth(), h))
 	}
-	return m.imageProtocol + lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(strings.Repeat("\n", mailTopPadding)+content+"\n"+m.footerView())
+	protocol := m.imageProtocol
+	if !m.html.original && !m.attachments.open {
+		protocol += m.remoteImages.protocol
+	}
+	return protocol + lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(strings.Repeat("\n", mailTopPadding)+content+"\n"+m.footerView())
 }
 func (m Model) sidebar(w, h int) string {
 	rows := []string{themeStyles().label.Bold(true).Render("  MAILBOXES"), ""}

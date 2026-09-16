@@ -91,6 +91,7 @@ New messages use the default sender if configured; replies and forwards stay wit
 | a / Shift+A | Browse attachments; fullscreen keeps the email visible beside the preview |
 | Shift+V | Select an email range; j/k or arrows extend, V keeps, Enter opens actions, Esc clears |
 | H | Toggle styled reader / original HTML design in Kitty |
+| i / Shift+I | Load this email's remote images once / trust or untrust its sender |
 | Alt+1…9,0,a…z | Open the link with the matching marker in the email |
 | y | Copy the opened message to the clipboard |
 | d | Browse this account's local drafts |
@@ -122,7 +123,9 @@ At widths below 110 columns, the mailbox rail hides to preserve the left/right r
 
 ## HTML mail
 
-HTML messages open in a styled terminal reader: headings, bold and italic text, lists, simple data tables, quote rails, and numbered links. Link labels and the compact link list retain full destinations as terminal hyperlinks (OSC 8), without printing long tracking tokens; use your terminal's link-opening gesture. It follows poste's colors and keeps text selectable. Plain-text messages continue to use the normal reader. The raw HTML alternative and embedded-image references are retained in the private mail cache; older cached messages stay readable and upgrade on their next successful read. Startup refresh also upgrades the currently selected cached message.
+HTML messages open in a styled terminal reader: headings, bold and italic text, lists, simple data tables, quote rails, numbered links, and inline image placeholders. Link labels and the compact link list retain full destinations as terminal hyperlinks (OSC 8), without printing long tracking tokens; use your terminal's link-opening gesture or the matching `Alt+key` marker. It follows poste's colors and keeps text selectable. Plain-text messages continue to use the normal reader. The raw HTML alternative and embedded-image references are retained in the private mail cache; older cached messages stay readable and upgrade on their next successful read. Startup refresh also upgrades the currently selected cached message.
+
+Remote images remain blocked until requested. Press **i** to load them once for the open email, or **Shift+I** to trust or untrust that exact sender address; trusting switches Reading → Remote images to **Trusted senders**. The setting also offers **Ask** and **Never**. Downloads use isolated HTTPS requests without cookies or referrers, reject private-network destinations and tracking pixels, enforce byte and pixel limits, and are normalized by the `disintegration/imaging` framework before reaching Kitty. Successful images are cached with that account and message so reopening does not contact the sender again.
 
 Press **H** in a direct Kitty terminal to show the sender's HTML/CSS design as a scrollable image in the right pane. **j/k** scrolls; **H** returns to the styled reader at its previous position. In a conversation this renders the opened reply, and **v** also controls quoted history in the original-design view. Attachments remain available with **A**. Text stays visible while the browser renders; recent original previews are cached in memory.
 
@@ -158,9 +161,9 @@ The demo's first message includes an image, a two-page PDF, and a text file to t
 
 ## Kitty images
 
-In a **direct Kitty terminal**, attached and MIME-embedded PNG, JPEG and GIF images render inside the right pane. This uses Kitty's `kitten icat` and Unicode graphics placeholders. The `kitten` executable must be on PATH. No image viewer window is opened. Images move with the reading pane when scrolled.
+In a **direct Kitty terminal**, attached, MIME-embedded, and explicitly loaded remote PNG, JPEG, GIF, or WebP images render inside the right pane. This uses Kitty's `kitten icat` and Unicode graphics placeholders. The `kitten` executable must be on PATH. No image viewer window is opened. Images move with the reading pane when scrolled.
 
-The inline renderer previews up to three images per message; the attachment browser lets you select any image. It uses the first GIF frame and rejects images larger than 16 million pixels. Graphics are disabled under tmux and in other terminals; text and PDF text previews still work. `POSTE_NO_IMAGES=1 poste` disables graphics explicitly. Remote web images and tracking pixels are never fetched. Original HTML previews also remain entirely inside the terminal.
+The attachment renderer previews up to three images per message, while the styled reader can load up to six remote images. It uses the first GIF frame and rejects images larger than 16 million pixels. Graphics are disabled under tmux and in other terminals; text and PDF text previews still work. `POSTE_NO_IMAGES=1 poste` disables graphics explicitly. Remote images never load merely because an email was opened unless its exact sender was trusted. Original HTML previews still block all network access and remain entirely inside the terminal.
 
 ## Local data and boundaries
 
@@ -227,6 +230,8 @@ Version 0.10.0 promotes the executable command palette to Ctrl+K. It opens with 
 Version 0.10.2 keeps surrounding subject text enlarged while rendering emoji graphemes at their safe native size. Reader timestamps are right-aligned, the recipient label is lowercase, and HTML link references now open directly with their matching `Alt+1…9,0,a…z` chord. Reply All moves to `Alt+Shift+R` so link `[r]` remains reachable.
 
 Version 0.10.3 aligns native-size emoji to the upper row of Kitty's two-row subject band, matching the visual top edge of the surrounding enlarged text without changing title wrapping or selection geometry.
+
+Version 0.11.0 adds privacy-gated remote images to the styled reader. Inline placeholders load once with `i`; `Shift+I` manages exact-sender trust; Reading settings provide Ask, Trusted senders, and Never. Images use isolated HTTPS fetching, private-network and tracker blocking, account/message caching, framework-based normalization, and Kitty placeholders at their original position. Linked images retain their numbered browser shortcut.
 
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 

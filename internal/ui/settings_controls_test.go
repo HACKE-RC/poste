@@ -22,6 +22,14 @@ func TestSettingsCyclePlainValuesAndEditNumbers(t *testing.T) {
 	if m.prefs.MarkRead == before {
 		t.Fatal("right arrow did not cycle selected option")
 	}
+	m.openMenu("reading")
+	m.menu.cursor = 3
+	for _, want := range []string{"Trusted senders", "Never", "Ask"} {
+		m, _ = key(m, "right")
+		if got := m.menuItems()[3].key; got != want {
+			t.Fatalf("remote image mode = %q want %q", got, want)
+		}
+	}
 
 	m.openMenu("sync")
 	if value := m.menuItems()[0].key; strings.Contains(value, "edit") || value != "120 sec" {

@@ -41,6 +41,9 @@ func pageFile(folder, query string, before uint32) string {
 func letterFile(folder string, msg Message) string {
 	return "letter-" + cacheHash(fmt.Sprintf("%s\x00%d\x00%d", folder, msg.Validity, msg.UID)) + ".json"
 }
+func remoteImageFile(folder string, msg Message) string {
+	return "remote-images-" + cacheHash(fmt.Sprintf("%s\x00%d\x00%d", folder, msg.Validity, msg.UID)) + ".json"
+}
 func (s *Store) read(name string, value any) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -145,8 +148,16 @@ func (s *Store) Letter(folder string, m Message) (Letter, error) {
 	return l, err
 }
 func (s *Store) SaveLetter(folder string, l Letter) { s.write(letterFile(folder, l.Message), l) }
-func (s *Store) Warning() error                     { s.mu.Lock(); defer s.mu.Unlock(); return s.lastErr }
-func (s *Store) Clear() error                       { s.mu.Lock(); defer s.mu.Unlock(); return os.RemoveAll(s.dir) }
+func (s *Store) RemoteImages(folder string, m Message) ([]RemoteImage, error) {
+	var images []RemoteImage
+	err := s.read(remoteImageFile(folder, m), &images)
+	return images, err
+}
+func (s *Store) SaveRemoteImages(folder string, m Message, images []RemoteImage) {
+	s.write(remoteImageFile(folder, m), images)
+}
+func (s *Store) Warning() error { s.mu.Lock(); defer s.mu.Unlock(); return s.lastErr }
+func (s *Store) Clear() error   { s.mu.Lock(); defer s.mu.Unlock(); return os.RemoveAll(s.dir) }
 
 func (s *Store) SetBudget(megabytes int) {
 	s.mu.Lock()

@@ -19,6 +19,11 @@ type Attachment struct {
 	Data                   []byte
 	ContentID, ContentType string
 }
+type RemoteImage struct {
+	URL, ContentType string
+	Data             []byte
+	Saved            time.Time
+}
 type Letter struct {
 	Message
 	Body        string

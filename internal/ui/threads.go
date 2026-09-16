@@ -41,6 +41,7 @@ func (m Model) visibleLetter() *mailbox.Letter {
 func (m *Model) resetThread() {
 	m.resetHTML()
 	m.resetAttachments()
+	m.resetRemoteImages()
 	t := m.thread
 	m.thread = conversationView{token: t.token + 1, readToken: t.readToken + 1}
 	m.showQuotes = m.prefs.ExpandQuotes
@@ -90,7 +91,7 @@ func (m *Model) openThread() tea.Cmd {
 	}
 	m.updateBody()
 	m.viewport.GotoTop()
-	return m.fetchThread(false)
+	return tea.Batch(m.fetchThread(false), m.loadRemoteImages(false))
 }
 func (m *Model) fetchThread(older bool) tea.Cmd {
 	t := &m.thread
@@ -197,6 +198,7 @@ func (m *Model) threadMessage(index int) tea.Cmd {
 	t.readToken++
 	t.reading = true
 	t.letter = nil
+	m.resetRemoteImages()
 	m.imageToken++
 	m.imageContent = ""
 	m.imageProtocol = ClearImages()
@@ -215,14 +217,14 @@ func (m *Model) acceptThreadRead(v threadReadResult) tea.Cmd {
 	m.thread.letter = &v.letter
 	m.updateBody()
 	m.viewport.SetYOffset(max(0, m.thread.activeRow-4))
-	return m.renderImages()
+	return tea.Batch(m.renderImages(), m.loadRemoteImages(false))
 }
 func (m *Model) closeThread() tea.Cmd {
 	m.clearReaderFind()
 	m.resetThread()
 	m.updateBody()
 	m.viewport.GotoTop()
-	return m.renderImages()
+	return tea.Batch(m.renderImages(), m.loadRemoteImages(false))
 }
 func (m *Model) threadKey(k tea.KeyMsg) tea.Cmd {
 	switch k.String() {
