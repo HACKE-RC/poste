@@ -10,7 +10,10 @@ import (
 	"github.com/rivo/uniseg"
 )
 
-const headingMarker = "\x1b]777;poste-heading;"
+const (
+	headingMarker       = "\x1b]777;poste-heading;"
+	headingNativeMarker = "\x1b]777;poste-heading-native;"
+)
 
 // headingChunkCanScale reports whether Kitty's text-sizing protocol can safely
 // render a grapheme. Color emoji stay at native size because Kitty may replace
@@ -66,7 +69,8 @@ func Large(text string) string {
 		}
 		if !headingChunkCanScale(plain) {
 			flush()
-			out.WriteString(plain)
+			fmt.Fprintf(&out, "%s%d;%s\a%s", headingNativeMarker, w,
+				base64.RawStdEncoding.EncodeToString([]byte(plain)), strings.Repeat("\u00a0", w))
 			continue
 		}
 		if cells+w > 4 {
@@ -83,19 +87,30 @@ func Large(text string) string {
 }
 
 func decodeHeading(s string) (seq string, width, n int, plain string) {
-	if !strings.HasPrefix(s, headingMarker) {
+	return decodeHeadingMarker(s, headingMarker, 2, 14)
+}
+
+func decodeNativeHeading(s string) (seq string, width, n int, plain string) {
+	return decodeHeadingMarker(s, headingNativeMarker, 1, 14)
+}
+
+func decodeHeadingMarker(s, marker string, minWidth, maxWidth int) (seq string, width, n int, plain string) {
+	if !strings.HasPrefix(s, marker) {
 		return
 	}
 	stop := strings.IndexByte(s, '\a')
 	if stop < 0 {
 		return
 	}
-	fields := strings.Split(s[len(headingMarker):stop], ";")
+	fields := strings.Split(s[len(marker):stop], ";")
 	if len(fields) != 2 {
 		return
 	}
 	w, err := strconv.Atoi(fields[0])
-	if err != nil || w < 2 || w > 14 || w%2 != 0 {
+	if err != nil || w < minWidth || w > maxWidth {
+		return
+	}
+	if marker == headingMarker && w%2 != 0 {
 		return
 	}
 	text, err := base64.RawStdEncoding.DecodeString(fields[1])

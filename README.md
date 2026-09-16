@@ -226,6 +226,8 @@ Version 0.10.0 promotes the executable command palette to Ctrl+K. It opens with 
 
 Version 0.10.2 keeps surrounding subject text enlarged while rendering emoji graphemes at their safe native size. Reader timestamps are right-aligned, the recipient label is lowercase, and HTML link references now open directly with their matching `Alt+1…9,0,a…z` chord. Reply All moves to `Alt+Shift+R` so link `[r]` remains reachable.
 
+Version 0.10.3 aligns native-size emoji to the upper row of Kitty's two-row subject band, matching the visual top edge of the surrounding enlarged text without changing title wrapping or selection geometry.
+
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 
 Version 0.7.5 makes the search row above the list the active input for both `/` and mouse clicks. Queries and the blinking cursor stay in that field; the footer only shows search shortcuts. Enter applies the query and Esc cancels edits.

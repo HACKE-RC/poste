@@ -111,6 +111,9 @@ func Decode(s string) (seq string, width, n int, plain string) {
 	if seq, width, n, plain = decodeHeading(s); n > 0 {
 		return
 	}
+	if seq, width, n, plain = decodeNativeHeading(s); n > 0 {
+		return
+	}
 	end := runEnd(s)
 	if end > 0 && strings.HasPrefix(s[end:], marker) {
 		rest := s[end+len(marker):]
@@ -206,6 +209,18 @@ func (w *Writer) Write(p []byte) (int, error) {
 				break
 			}
 			fmt.Fprintf(&out, "\x1b[1A\x1b]66;s=2:n=3:d=4:v=2:w=%d;%s\a\x1b[1B", width/2, plain)
+			w.pending = s[n:]
+			continue
+		}
+		if strings.HasPrefix(s, headingNativeMarker) {
+			_, _, n, plain := decodeNativeHeading(s)
+			if n == 0 {
+				break
+			}
+			// Large headings are laid out on a two-row band with the cursor on
+			// its lower row. Paint native-size emoji on the upper row so their
+			// cap height aligns with the surrounding enlarged text.
+			fmt.Fprintf(&out, "\x1b[1A%s\x1b[1B", plain)
 			w.pending = s[n:]
 			continue
 		}

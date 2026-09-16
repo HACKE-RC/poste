@@ -60,6 +60,9 @@ func TestEmojiSubjectsScaleTextWithoutScalingEmoji(t *testing.T) {
 		if !strings.Contains(output.String(), firstEmoji(subject)) {
 			t.Fatalf("emoji was hidden inside a scaled span: %q", subject)
 		}
+		if !strings.Contains(output.String(), "\x1b[1A"+firstEmoji(subject)+"\x1b[1B") {
+			t.Fatalf("emoji was not aligned to the upper heading row: %q", subject)
+		}
 	}
 	if HasScalableHeadingText("⚡👩🏽‍💻") {
 		t.Fatal("emoji-only subject should not reserve a two-row heading")
