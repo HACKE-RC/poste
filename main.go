@@ -29,7 +29,7 @@ func main() {
 	backgroundStatus := flag.Bool("background-status", false, "show background Gmail sync status")
 	flag.Parse()
 	if *version {
-		fmt.Println("poste 0.9.0")
+		fmt.Println("poste 0.9.1")
 		return
 	}
 	if *listThemes {
@@ -106,7 +106,7 @@ func main() {
 	terminaltext.Enable(ui.KittyTextSizingAvailable())
 	output := terminaltext.NewWriter(os.Stdout)
 	defer output.Flush()
-	if _, err := tea.NewProgram(ui.NewApp(*demo), tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run(); err != nil {
+	if _, err := tea.NewProgram(ui.NewApp(*demo), tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus()).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

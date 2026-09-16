@@ -209,6 +209,40 @@ func TestRefreshPreferenceInvalidatesPreviousTimer(t *testing.T) {
 	}
 }
 
+func TestWindowFocusRefreshesAfterBlur(t *testing.T) {
+	m := fixture(t)
+	m.displayedKey = m.pageKey()
+
+	next, cmd := m.Update(tea.FocusMsg{})
+	m = next.(Model)
+	if cmd != nil || m.syncing {
+		t.Fatal("initial focus caused a duplicate startup refresh")
+	}
+
+	next, cmd = m.Update(tea.BlurMsg{})
+	m = next.(Model)
+	if cmd != nil || !m.windowBlurred {
+		t.Fatal("window blur was not recorded")
+	}
+
+	next, cmd = m.Update(tea.FocusMsg{})
+	m = next.(Model)
+	if cmd == nil || m.windowBlurred || !m.syncing || !strings.Contains(m.status, "Refreshing page") {
+		t.Fatalf("foreground refresh did not start: syncing=%v status=%q", m.syncing, m.status)
+	}
+}
+
+func TestWindowFocusDoesNotInterruptActiveRefresh(t *testing.T) {
+	m := fixture(t)
+	m.windowBlurred = true
+	m.syncing = true
+	next, cmd := m.Update(tea.FocusMsg{})
+	m = next.(Model)
+	if cmd != nil || m.windowBlurred {
+		t.Fatal("focus restarted an active refresh")
+	}
+}
+
 func TestBackgroundSyncSettingShowsInstallState(t *testing.T) {
 	config := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)

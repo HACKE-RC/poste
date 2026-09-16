@@ -38,6 +38,7 @@ type Model struct {
 	menu                overlay
 	prefs               account.Preferences
 	refreshEpoch        int
+	windowBlurred       bool
 
 	themePicker                             bool
 	themeChoice                             int
@@ -398,6 +399,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setStatus("Background mail sync installed and running", false)
 		} else {
 			m.setStatus("Background mail sync removed", false)
+		}
+		return m, nil
+	case tea.BlurMsg:
+		m.windowBlurred = true
+		return m, nil
+	case tea.FocusMsg:
+		if !m.windowBlurred {
+			return m, nil
+		}
+		m.windowBlurred = false
+		if m.mode == "mail" && !m.busy && !m.syncing && !m.reading && m.online {
+			return m, m.load()
 		}
 		return m, nil
 	case refreshDue:

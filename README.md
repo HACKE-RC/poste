@@ -207,6 +207,8 @@ Version 0.8.10 gives cached-page refreshes and speculative page warming their ow
 
 Version 0.9.0 adds an optional systemd user service that keeps the newest three Inbox pages and recent bodies cached for every saved account while Poste is closed. Gmail IMAP `IDLE` triggers updates immediately, a periodic refresh covers missed events, session and network failures reconnect automatically, and the settings screen provides install/remove controls.
 
+Version 0.9.1 refreshes the visible mailbox automatically whenever its terminal window regains focus. The existing message list remains usable while the refresh runs, and the initial focus event does not duplicate startup loading.
+
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 
 Version 0.7.5 makes the search row above the list the active input for both `/` and mouse clicks. Queries and the blinking cursor stay in that field; the footer only shows search shortcuts. Enter applies the query and Esc cancels edits.
