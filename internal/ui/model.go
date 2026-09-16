@@ -308,7 +308,7 @@ func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
 	m.updateBody()
 	render := m.renderImages()
 	remote := m.loadRemoteImages(false)
-	if m.prefs.OriginalHTML && m.letter.HTML != "" && m.imagesEnabled() {
+	if m.prefs.OriginalHTML && m.letter.HTML != "" && kittyEnabled() {
 		render = m.toggleHTML()
 		remote = nil
 	}

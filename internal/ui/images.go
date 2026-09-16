@@ -64,9 +64,6 @@ func (m Model) imagesEnabled() bool {
 }
 
 func (m *Model) renderImages() tea.Cmd {
-	if !m.imagesEnabled() {
-		return nil
-	}
 	if m.attachments.open {
 		return nil
 	}
@@ -76,6 +73,9 @@ func (m *Model) renderImages() tea.Cmd {
 	m.imageToken++
 	m.imageContent = ""
 	m.imageProtocol = ClearImages()
+	if !m.imagesEnabled() {
+		return nil
+	}
 	if m.attachmentSidebarWidth() > 0 {
 		return nil
 	}

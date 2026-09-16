@@ -114,7 +114,7 @@ func TestOriginalHTMLToggleAndStaleResults(t *testing.T) {
 	t.Setenv("TMUX", "")
 	t.Setenv("POSTE_NO_IMAGES", "")
 	m := fixture(t)
-	m.prefs.RenderImages = true
+	m.prefs.RenderImages = false
 	m.letter.HTML = "<h1>Current message</h1>" + strings.Repeat("<p>Long message</p>", 60)
 	m.updateBody()
 	m.viewport.SetYOffset(14)
@@ -150,7 +150,7 @@ func TestOriginalHTMLToggleAndStaleResults(t *testing.T) {
 func TestHTMLFallbackAndThreadTarget(t *testing.T) {
 	t.Setenv("POSTE_NO_IMAGES", "1")
 	m := fixture(t)
-	m.prefs.RenderImages = true
+	m.prefs.RenderImages = false
 	m.thread.open = true
 	m.thread.letter = &mailbox.Letter{HTML: "<h1>The opened reply</h1>", HTMLKnown: true}
 	m.updateBody()

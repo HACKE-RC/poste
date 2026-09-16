@@ -245,11 +245,12 @@ func (m *Model) persistSettings(before account.Preferences, id string) tea.Cmd {
 		m.store.SetBudget(m.prefs.CacheMB)
 	}
 	if id == "render-images" && !m.prefs.RenderImages {
-		m.resetHTML()
 		m.resetRemoteImages()
 		m.imageToken++
 		m.imageContent = ""
-		m.imageProtocol = ClearImages()
+		if !m.html.original || m.attachments.open {
+			m.imageProtocol = ClearImages()
+		}
 	}
 	if id == "quotes" {
 		m.showQuotes = m.prefs.ExpandQuotes
@@ -271,6 +272,9 @@ func (m *Model) persistSettings(before account.Preferences, id string) tea.Cmd {
 	if id == "render-images" {
 		if m.attachments.open {
 			return m.loadAttachment()
+		}
+		if m.html.original {
+			return nil
 		}
 		return tea.Batch(m.renderImages(), m.loadRemoteImages(false))
 	}
