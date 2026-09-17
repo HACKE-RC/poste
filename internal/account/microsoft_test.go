@@ -3,6 +3,7 @@ package account
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -57,7 +58,7 @@ func TestMicrosoftRefreshSharedAcrossClientsAndRemoval(t *testing.T) {
 	if err != nil || saved.RefreshToken != "new-refresh" {
 		t.Fatal("rotated token was not persisted", err)
 	}
-	if err = Remove(identity.Email); err != nil {
+	if err = Remove(identity.Key()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = a.Token(); !errors.Is(err, mailbox.ErrAuthentication) {
@@ -125,5 +126,87 @@ func TestMicrosoftRegistrationAndIdentityPersist(t *testing.T) {
 	}
 	if _, ok := service.(*mailbox.Microsoft); !ok {
 		t.Fatal("Microsoft account restored as Gmail")
+	}
+}
+
+func TestMicrosoftAndGmailShareAddressWithoutSharingIdentity(t *testing.T) {
+	for _, microsoftFirst := range []bool{false, true} {
+		t.Run(fmt.Sprint(microsoftFirst), func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			keyring.MockInit()
+			email := "person@example.com"
+			identity := Identity{Email: email, Provider: MicrosoftProvider, ClientID: "client"}
+			saveGmail := func() {
+				if err := Save(Config{Email: email}, "gmail-password"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			saveMicrosoft := func() {
+				if err := SaveMicrosoft(identity, &oauth2.Token{AccessToken: "access"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if microsoftFirst {
+				saveMicrosoft()
+				saveGmail()
+			} else {
+				saveGmail()
+				saveMicrosoft()
+			}
+			r, err := Accounts()
+			if err != nil || len(r.Accounts) != 2 {
+				t.Fatal("provider replaced existing account", err)
+			}
+			gmail, err := OpenService(email)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if g, ok := gmail.(*mailbox.Gmail); !ok || g.Email != email || g.Password != "gmail-password" {
+				t.Fatal("Gmail identity or credentials changed")
+			}
+			microsoft, err := OpenService(identity.Key())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if g, ok := microsoft.(*mailbox.Microsoft); !ok || g.Email != email {
+				t.Fatal("Microsoft key leaked into sender address")
+			}
+			if err := Activate(identity.Key()); err != nil {
+				t.Fatal(err)
+			}
+			active, err := Load()
+			if err != nil || active.AccountKey != identity.Key() || active.Email != email {
+				t.Fatal("active account lost provider", err)
+			}
+			draftID := NewDraftID()
+			for _, key := range []string{email, identity.Key()} {
+				if err := SaveDraftRecord(DraftRecord{ID: draftID, Email: key, Draft: mailbox.Draft{Subject: key}, State: "draft"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, key := range []string{email, identity.Key()} {
+				records, err := DraftRecords(key)
+				if err != nil || len(records) != 1 || records[0].Draft.Subject != key {
+					t.Fatal("providers shared drafts", err)
+				}
+			}
+			identity.Signature = "Microsoft signature"
+			if err := UpdateIdentity(identity); err != nil {
+				t.Fatal(err)
+			}
+			if IdentityFor(email).Signature != "" || IdentityFor(identity.Key()).Signature != identity.Signature {
+				t.Fatal("settings crossed providers")
+			}
+			if err := Remove(identity.Key()); err != nil {
+				t.Fatal(err)
+			}
+			if password, err := Password(email); err != nil || password != "gmail-password" {
+				t.Fatal("removing Microsoft affected Gmail credentials")
+			}
+			r, err = Accounts()
+			if err != nil || len(r.Accounts) != 1 || r.Accounts[0].Provider != "" {
+				t.Fatal("removed wrong provider")
+			}
+		})
 	}
 }

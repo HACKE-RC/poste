@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"os/exec"
-	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -56,10 +55,10 @@ func (m *Model) acceptMicrosoftCode(v microsoftCode) tea.Cmd {
 	}
 	m.microsoftLogin = v.login
 	m.setStatus("Enter this code in your browser, then approve Poste.", false)
-	remember, expected := m.remember, m.email
+	remember, expected := m.remember, m.mailAddress()
 	return tea.Batch(openMicrosoftSignIn, func() tea.Msg {
 		result, err := account.ConnectMicrosoft(v.ctx, v.login, remember, expected)
-		return microsoftConnected{attempt: v.attempt, connected: connected{identity: result.Identity, email: result.Identity.Email, service: result.Service, folders: result.Folders, notice: result.Notice, err: err}}
+		return microsoftConnected{attempt: v.attempt, connected: connected{identity: result.Identity, email: result.Identity.Key(), service: result.Service, folders: result.Folders, notice: result.Notice, err: err}}
 	})
 }
 func (m Model) microsoftSetupView() string {
@@ -93,10 +92,5 @@ func (m Model) microsoftSetupView() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
 }
 func (m Model) isMicrosoft() bool {
-	for _, a := range m.identities {
-		if strings.EqualFold(a.Email, m.email) {
-			return a.Provider == account.MicrosoftProvider
-		}
-	}
-	return false
+	return m.currentIdentity().Provider == account.MicrosoftProvider
 }

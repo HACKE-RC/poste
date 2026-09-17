@@ -25,6 +25,38 @@ func (a Identity) Label() string {
 	return a.Email
 }
 
+// Key separates account storage and routing from the address used for sending.
+// Gmail keeps its existing keys so caches, drafts and saved settings still work.
+func (a Identity) Key() string {
+	if a.Provider == MicrosoftProvider {
+		return "microsoft:" + strings.ToLower(a.Email)
+	}
+	return a.Email
+}
+
+func (a Identity) ProviderLabel() string {
+	if a.Provider == MicrosoftProvider {
+		return "Outlook"
+	}
+	return "Gmail"
+}
+
+func findIdentity(r Registry, key string) (Identity, bool) {
+	for _, a := range r.Accounts {
+		if strings.EqualFold(a.Key(), key) {
+			return a, true
+		}
+	}
+	// Read older Microsoft registry entries whose active/default value was the
+	// bare address. A matching Gmail key always takes precedence above.
+	for _, a := range r.Accounts {
+		if strings.EqualFold(a.Email, key) {
+			return a, true
+		}
+	}
+	return Identity{Email: key}, false
+}
+
 type Registry struct {
 	Accounts []Identity `json:"accounts"`
 	Active   string     `json:"active"`
@@ -61,13 +93,25 @@ func Accounts() (Registry, error) {
 	}
 	var r Registry
 	err = json.Unmarshal(b, &r)
+	if a, ok := findIdentity(r, r.Active); ok {
+		r.Active = a.Key()
+	}
+	if a, ok := findIdentity(r, r.Default); ok {
+		r.Default = a.Key()
+	}
 	return r, err
 }
 func SaveAccounts(r Registry) error {
+	if a, ok := findIdentity(r, r.Active); ok {
+		r.Active = a.Key()
+	}
+	if a, ok := findIdentity(r, r.Default); ok {
+		r.Default = a.Key()
+	}
 	seen := map[string]bool{}
 	for _, a := range r.Accounts {
-		key := strings.ToLower(a.Email)
-		if key == "" || seen[key] {
+		key := strings.ToLower(a.Key())
+		if a.Email == "" || seen[key] {
 			return fmt.Errorf("duplicate or empty account")
 		}
 		seen[key] = true
@@ -75,7 +119,7 @@ func SaveAccounts(r Registry) error {
 	if len(r.Accounts) == 0 {
 		r.Active, r.Default = "", ""
 	} else if !seen[strings.ToLower(r.Active)] {
-		r.Active = r.Accounts[0].Email
+		r.Active = r.Accounts[0].Key()
 	}
 	if r.Default != "" && !seen[strings.ToLower(r.Default)] {
 		r.Default = ""
@@ -92,8 +136,8 @@ func Activate(email string) error {
 		return err
 	}
 	for _, a := range r.Accounts {
-		if strings.EqualFold(a.Email, email) {
-			r.Active = a.Email
+		if strings.EqualFold(a.Key(), email) {
+			r.Active = a.Key()
 			return SaveAccounts(r)
 		}
 	}
@@ -105,7 +149,7 @@ func UpdateIdentity(identity Identity) error {
 		return err
 	}
 	for i, a := range r.Accounts {
-		if strings.EqualFold(a.Email, identity.Email) {
+		if strings.EqualFold(a.Key(), identity.Key()) {
 			identity.Email = a.Email
 			r.Accounts[i] = identity
 			return SaveAccounts(r)

@@ -6,13 +6,39 @@ import (
 	"strings"
 )
 
-func (m Model) accountLabel() string {
+func (m Model) currentIdentity() account.Identity {
 	for _, a := range m.identities {
-		if strings.EqualFold(a.Email, m.email) {
-			return a.Label()
+		if strings.EqualFold(a.Key(), m.email) {
+			return a
 		}
 	}
-	return m.email
+	if address, ok := strings.CutPrefix(m.email, "microsoft:"); ok {
+		return account.Identity{Email: address, Provider: account.MicrosoftProvider}
+	}
+	return account.Identity{Email: m.email}
+}
+func (m Model) mailAddress() string { return m.currentIdentity().Email }
+func (m Model) sharedAddress(identity account.Identity) bool {
+	for _, other := range m.identities {
+		if strings.EqualFold(identity.Email, other.Email) && !strings.EqualFold(identity.Key(), other.Key()) {
+			return true
+		}
+	}
+	return false
+}
+func (m Model) accountLabel() string {
+	a := m.currentIdentity()
+	if m.sharedAddress(a) {
+		return a.Label() + " · " + a.ProviderLabel()
+	}
+	return a.Label()
+}
+func (m Model) accountAddressLabel() string {
+	a := m.currentIdentity()
+	if m.sharedAddress(a) {
+		return a.Email + " · " + a.ProviderLabel()
+	}
+	return a.Email
 }
 func (m *Model) rememberView() {
 	if m.email == "" || m.returnAccount != "" || m.mode == "setup" {
@@ -108,13 +134,13 @@ func (m *Model) refreshIdentities(current string) {
 			return
 		}
 		for _, a := range identities {
-			if strings.EqualFold(a.Email, email) {
+			if strings.EqualFold(a.Key(), email) {
 				return
 			}
 		}
-		identity := account.Identity{Email: email}
+		identity := account.IdentityFor(email)
 		for _, a := range source {
-			if strings.EqualFold(a.Email, email) {
+			if strings.EqualFold(a.Key(), email) {
 				identity = a
 				break
 			}

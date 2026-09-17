@@ -34,6 +34,8 @@ There is no client secret. Poste requests delegated `User.Read`, `Mail.ReadWrite
 
 Outlook accounts share the existing account switching, disk cache, 20-message paging, next-two-page prefetch, MIME/HTML reader, attachments, conversations, optimistic actions, undo, and local drafts/outbox. **Archive** is Outlook's archive folder; **All folders** also includes Spam and Trash. Existing custom folders appear in the mailbox and Move pickers. Gmail label operations do not apply to Outlook folders.
 
+Gmail and Microsoft can use the same login address. Their credentials, caches, drafts, queued sends, and saved views remain separate. When addresses match, the account picker and address bar identify the provider as Gmail or Outlook.
+
 Search supports text, `from:`, `to:`, `cc:`, `bcc:`, `subject:`, `body:`, `has:attachment`, and Outlook's `received:` date syntax. `is:read`, `is:unread`, and `is:starred` work alone; combining them with text search is not supported yet. Microsoft limits message text searches to 1,000 results. MIME sending currently supports requests up to 4 MB after base64 encoding, including attachments; larger upload sessions are not implemented.
 
 The background worker polls Outlook once a minute and retains separate Gmail IMAP IDLE connections. Microsoft Graph also offers change-notification webhooks, which require a publicly reachable endpoint; Poste does not require a hosted service. No real email is sent during automated tests.

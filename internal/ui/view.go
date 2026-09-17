@@ -310,7 +310,7 @@ func (m Model) composeView() string {
 		status = "Keep this draft?   s / Enter save · d discard · Esc keep writing"
 		style = themeStyles().accent
 	}
-	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.email) + "\n" + themeStyles().quiet.Render("To      ") + m.compose[0].View() + "\n" + themeStyles().quiet.Render("Cc      ") + m.compose[2].View() + "\n" + themeStyles().quiet.Render("Bcc     ") + m.compose[3].View() + "\n" + themeStyles().quiet.Render("Subject ") + m.compose[1].View() + "\n\n" + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.body.View() + "\n" + themeStyles().link.Render(fmt.Sprintf("%d attachments · Ctrl+N recipients · Ctrl+A account", len(m.draftFiles))) + "\n" + style.Render(wrap(status, w-4)) + "\n\n" + themeStyles().quiet.Render("Ctrl+X send · Ctrl+S save · Ctrl+O attach · Ctrl+D files · Esc close")
+	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.mailAddress()) + "\n" + themeStyles().quiet.Render("To      ") + m.compose[0].View() + "\n" + themeStyles().quiet.Render("Cc      ") + m.compose[2].View() + "\n" + themeStyles().quiet.Render("Bcc     ") + m.compose[3].View() + "\n" + themeStyles().quiet.Render("Subject ") + m.compose[1].View() + "\n\n" + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.body.View() + "\n" + themeStyles().link.Render(fmt.Sprintf("%d attachments · Ctrl+N recipients · Ctrl+A account", len(m.draftFiles))) + "\n" + style.Render(wrap(status, w-4)) + "\n\n" + themeStyles().quiet.Render("Ctrl+X send · Ctrl+S save · Ctrl+O attach · Ctrl+D files · Esc close")
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Width(w).Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(text))
 }
 func (m Model) helpView() string { m.openMenu("help"); return m.menuView() }
@@ -322,7 +322,7 @@ func (m Model) listHeaderHeight() int {
 	return 3 + end - start
 }
 func (m Model) accountSwitcher(w int) string {
-	return themeStyles().quiet.Render("  " + clip(m.email, w-6) + " ▾")
+	return themeStyles().quiet.Render("  " + clip(m.accountAddressLabel(), w-6) + " ▾")
 }
 func (m Model) listWidth() int {
 	if m.prefs.ListWidth >= 25 && m.prefs.ListWidth <= 50 {

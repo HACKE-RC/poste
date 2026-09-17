@@ -159,7 +159,7 @@ func (m *Model) startCompose(reply bool) tea.Cmd {
 		if d.To == "" {
 			d.To = item.Address
 		}
-		if strings.EqualFold(item.Address, m.email) && item.To != "" {
+		if strings.EqualFold(item.Address, m.mailAddress()) && item.To != "" {
 			d.To = item.To
 		}
 		d.Subject = item.Subject
@@ -225,7 +225,7 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+s":
 		return m.with(m.saveDraft())
 	case "ctrl+x", "ctrl+enter", "alt+enter":
-		if _, _, err := mailbox.Encode(m.email, m.draft()); err != nil {
+		if _, _, err := mailbox.Encode(m.mailAddress(), m.draft()); err != nil {
 			m.setStatus(err.Error(), true)
 			return m, nil
 		}

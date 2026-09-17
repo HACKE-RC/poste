@@ -35,6 +35,7 @@ func TestMicrosoftAccountMenuAndSearch(t *testing.T) {
 	m := fixture(t)
 	m.email = "person@example.com"
 	m.identities = []account.Identity{{Email: m.email, Provider: account.MicrosoftProvider}}
+	m.email = m.identities[0].Key()
 	m.openMenu("accounts")
 	found := false
 	for _, item := range m.menuItems() {
@@ -59,5 +60,47 @@ func TestMicrosoftAccountMenuAndSearch(t *testing.T) {
 	items := m.menuItems()
 	if len(items) != 1 || items[0].id != "archive" {
 		t.Fatalf("move must offer Archive and exclude virtual folders: %+v", items)
+	}
+}
+
+func TestSameAddressProvidersKeepSeparateCachedViews(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	email := "person@example.com"
+	gmail := account.Identity{Email: email}
+	outlook := account.Identity{Email: email, Provider: account.MicrosoftProvider}
+	if err := account.SaveAccounts(account.Registry{Accounts: []account.Identity{gmail, outlook}, Active: outlook.Key()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, identity := range []account.Identity{gmail, outlook} {
+		store, err := mailbox.OpenStore(identity.Key())
+		if err != nil {
+			t.Fatal(err)
+		}
+		store.SaveFolders([]mailbox.Folder{{Name: "Inbox", Path: "INBOX", Role: "inbox"}})
+		store.SavePage("INBOX", "", 0, mailbox.Page{Messages: []mailbox.Message{{UID: 1, Validity: 1, Subject: identity.ProviderLabel()}}, Total: 1, Validity: 1})
+	}
+	m := newModel(false, "")
+	if m.email != outlook.Key() || !m.isMicrosoft() || len(m.messages) != 1 || m.messages[0].Subject != "Outlook" {
+		t.Fatal("Microsoft startup reused Gmail identity or cache")
+	}
+	if m.mailAddress() != email || strings.Contains(m.composeView(), outlook.Key()) {
+		t.Fatal("internal account key leaked into composer")
+	}
+	m.openMenu("accounts")
+	items := m.menuItems()
+	if items[0].id == items[1].id || items[0].key != "Gmail" || items[1].key != "● Outlook" {
+		t.Fatalf("same-address accounts are ambiguous: %+v", items)
+	}
+	m.switchAccount(gmail.Key())
+	if m.email != gmail.Key() || m.isMicrosoft() || len(m.messages) != 1 || m.messages[0].Subject != "Gmail" {
+		t.Fatal("switching to Gmail kept Microsoft's view")
+	}
+	m.switchAccount(outlook.Key())
+	if m.email != outlook.Key() || !m.isMicrosoft() || len(m.messages) != 1 || m.messages[0].Subject != "Outlook" {
+		t.Fatal("switching back lost Microsoft's view")
+	}
+	if !strings.Contains(m.accountAddressLabel(), "Outlook") || strings.Contains(m.accountAddressLabel(), "microsoft:") {
+		t.Fatal("address bar does not disambiguate the provider")
 	}
 }

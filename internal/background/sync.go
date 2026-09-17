@@ -47,9 +47,9 @@ func Run(ctx context.Context, output io.Writer) error {
 		}
 		wanted := make(map[string]string, len(registry.Accounts))
 		for _, identity := range registry.Accounts {
-			key := strings.ToLower(identity.Email)
+			key := strings.ToLower(identity.Key())
 			if key != "" {
-				wanted[key] = identity.Email
+				wanted[key] = identity.Key()
 			}
 		}
 		for key, worker := range workers {

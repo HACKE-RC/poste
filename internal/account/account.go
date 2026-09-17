@@ -14,7 +14,8 @@ import (
 )
 
 type Config struct {
-	Email string `json:"email"`
+	Email      string `json:"email"`
+	AccountKey string `json:"-"`
 }
 
 func dir() (string, error) { d, err := os.UserConfigDir(); return filepath.Join(d, "poste"), err }
@@ -27,11 +28,11 @@ func Load() (Config, error) {
 		return Config{}, os.ErrNotExist
 	}
 	for _, a := range r.Accounts {
-		if strings.EqualFold(a.Email, r.Active) {
-			return Config{Email: a.Email}, nil
+		if strings.EqualFold(a.Key(), r.Active) {
+			return Config{Email: a.Email, AccountKey: a.Key()}, nil
 		}
 	}
-	return Config{Email: r.Accounts[0].Email}, nil
+	return Config{Email: r.Accounts[0].Email, AccountKey: r.Accounts[0].Key()}, nil
 }
 func Save(c Config, password string) error {
 	r, err := Accounts()
@@ -40,7 +41,7 @@ func Save(c Config, password string) error {
 	}
 	found := false
 	for _, a := range r.Accounts {
-		if strings.EqualFold(a.Email, c.Email) {
+		if strings.EqualFold(a.Key(), c.Email) {
 			c.Email = a.Email
 			found = true
 		}
@@ -63,7 +64,7 @@ func Forget() error {
 	if err != nil {
 		return err
 	}
-	return Remove(c.Email)
+	return Remove(c.AccountKey)
 }
 func Remove(email string) error {
 	r, err := Accounts()
@@ -71,7 +72,7 @@ func Remove(email string) error {
 		return err
 	}
 	for i, a := range r.Accounts {
-		if strings.EqualFold(a.Email, email) {
+		if strings.EqualFold(a.Key(), email) {
 			if a.Provider == MicrosoftProvider {
 				return withMicrosoftLock(a.Email, func() error {
 					if err := keyring.Delete(microsoftKeyring, strings.ToLower(a.Email)); err != nil && !errors.Is(err, keyring.ErrNotFound) {

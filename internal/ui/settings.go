@@ -301,7 +301,7 @@ func (m *Model) accountMenuKey(key string) tea.Cmd {
 	}
 	var identity account.Identity
 	for _, a := range m.identities {
-		if a.Email == email {
+		if a.Key() == email {
 			identity = a
 		}
 	}
@@ -343,7 +343,7 @@ func (m *Model) accountMenuKey(key string) tea.Cmd {
 }
 func (m *Model) saveIdentityEdit() tea.Cmd {
 	for _, a := range m.identities {
-		if a.Email == m.menu.target {
+		if a.Key() == m.menu.target {
 			if m.menu.kind == "edit-name" {
 				a.Name = strings.TrimSpace(m.menu.filter.Value())
 			} else {

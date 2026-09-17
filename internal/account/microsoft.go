@@ -343,7 +343,7 @@ func SaveMicrosoft(identity Identity, token *oauth2.Token) error {
 		}
 		found := false
 		for i, old := range registry.Accounts {
-			if strings.EqualFold(old.Email, identity.Email) {
+			if strings.EqualFold(old.Key(), identity.Key()) {
 				identity.Name, identity.Signature = old.Name, old.Signature
 				registry.Accounts[i] = identity
 				found = true
@@ -353,34 +353,24 @@ func SaveMicrosoft(identity Identity, token *oauth2.Token) error {
 		if !found {
 			registry.Accounts = append(registry.Accounts, identity)
 		}
-		registry.Active = identity.Email
+		registry.Active = identity.Key()
 		return SaveAccounts(registry)
 	})
 }
 func IdentityFor(email string) Identity {
 	r, _ := Accounts()
-	for _, a := range r.Accounts {
-		if strings.EqualFold(a.Email, email) {
-			return a
-		}
-	}
-	return Identity{Email: email}
+	identity, _ := findIdentity(r, email)
+	return identity
 }
 func OpenService(email string) (mailbox.Service, error) {
 	r, err := Accounts()
 	if err != nil {
 		return nil, err
 	}
-	identity := Identity{Email: email}
-	for _, a := range r.Accounts {
-		if strings.EqualFold(a.Email, email) {
-			identity = a
-			break
-		}
-	}
+	identity, _ := findIdentity(r, email)
 	if identity.Provider == MicrosoftProvider {
 		var token *oauth2.Token
-		err := withMicrosoftLock(email, func() error { var err error; token, err = loadMicrosoftToken(email); return err })
+		err := withMicrosoftLock(identity.Email, func() error { var err error; token, err = loadMicrosoftToken(identity.Email); return err })
 		if err != nil {
 			return nil, err
 		}
@@ -389,11 +379,11 @@ func OpenService(email string) (mailbox.Service, error) {
 	if identity.Provider != "" && identity.Provider != "gmail" {
 		return nil, errors.New("unsupported mail provider")
 	}
-	password, err := Password(email)
+	password, err := Password(identity.Email)
 	if err != nil {
 		return nil, fmt.Errorf("%w: unlock your system keyring or enter your app password again", mailbox.ErrAuthentication)
 	}
-	return &mailbox.Gmail{Email: email, Password: password}, nil
+	return &mailbox.Gmail{Email: identity.Email, Password: password}, nil
 }
 
 type MicrosoftConnection struct {

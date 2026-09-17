@@ -71,7 +71,7 @@ func main() {
 		return
 	}
 	if *version {
-		fmt.Println("poste 0.12.1")
+		fmt.Println("poste 0.12.2")
 		return
 	}
 	if *listThemes {
@@ -115,7 +115,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "No remembered account")
 			os.Exit(1)
 		}
-		store, err := mailbox.OpenStore(c.Email)
+		store, err := mailbox.OpenStore(c.AccountKey)
 		if err == nil {
 			err = store.Clear()
 		}

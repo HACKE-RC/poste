@@ -23,7 +23,7 @@ func (m *Model) replyAll() tea.Cmd {
 	}
 	to, cc := l.To, l.CC
 	cmd := m.startCompose(true)
-	seen := map[string]bool{strings.ToLower(m.email): true}
+	seen := map[string]bool{strings.ToLower(m.mailAddress()): true}
 	if a, err := mail.ParseAddressList(m.compose[0].Value()); err == nil {
 		for _, v := range a {
 			seen[strings.ToLower(v.Address)] = true
@@ -51,7 +51,7 @@ func (m Model) recipientCandidates() []string {
 		if addresses, err := mail.ParseAddressList(raw); err == nil {
 			for _, a := range addresses {
 				key := strings.ToLower(a.Address)
-				if key != strings.ToLower(m.email) && !seen[key] {
+				if key != strings.ToLower(m.mailAddress()) && !seen[key] {
 					seen[key] = true
 					values = append(values, a.String())
 				}

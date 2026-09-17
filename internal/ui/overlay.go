@@ -40,7 +40,7 @@ func (m *Model) openMenu(kind string) {
 	}
 	if kind == "accounts" {
 		for i, identity := range m.identities {
-			if strings.EqualFold(identity.Email, m.email) {
+			if strings.EqualFold(identity.Key(), m.email) {
 				m.menu.cursor = i
 				break
 			}
@@ -78,13 +78,16 @@ func (m Model) menuItems() []menuItem {
 		for _, a := range m.identities {
 			detail := a.Email
 			key := ""
-			if strings.EqualFold(a.Email, m.email) {
-				key = "●"
+			if m.sharedAddress(a) {
+				key = a.ProviderLabel()
 			}
-			if strings.EqualFold(a.Email, registry.Default) {
+			if strings.EqualFold(a.Key(), m.email) {
+				key = strings.TrimSpace("● " + key)
+			}
+			if strings.EqualFold(a.Key(), registry.Default) {
 				detail += " · default sender"
 			}
-			items = append(items, menuItem{a.Email, "ACCOUNTS", a.Label(), detail, key})
+			items = append(items, menuItem{a.Key(), "ACCOUNTS", a.Label(), detail, key})
 		}
 		items = append(items, menuItem{"add", "ACCOUNTS", "Add account", "Gmail app password", "+"})
 		items = append(items, menuItem{"add-microsoft", "ACCOUNTS", "Add Microsoft account", "Outlook, Hotmail or Microsoft 365", ""})

@@ -150,7 +150,7 @@ func (m *Model) startForward() tea.Cmd {
 
 func (m Model) signature() string {
 	for _, a := range m.identities {
-		if strings.EqualFold(a.Email, m.email) && a.Signature != "" {
+		if strings.EqualFold(a.Key(), m.email) && a.Signature != "" {
 			return "\n\n-- \n" + a.Signature
 		}
 	}

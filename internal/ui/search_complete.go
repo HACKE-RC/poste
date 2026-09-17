@@ -106,7 +106,7 @@ func (m *Model) refreshSearchCompletions() {
 			}
 		case "from", "to", "cc", "bcc", "deliveredto":
 			if m.isMicrosoft() {
-				add(m.email, "Your address")
+				add(m.mailAddress(), "Your address")
 			} else {
 				add("me", "Your address")
 			}

@@ -41,7 +41,7 @@ func (m Model) connectingView() string {
 		hint = "r retry   q quit"
 		style = themeStyles().warning
 	}
-	content := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  a quieter inbox") + "\n\n" + themeStyles().normal.Render(oneLine(m.email)) + "\n\n" + style.Render(wrap(status, min(64, m.width-12))) + "\n\n" + themeStyles().quiet.Render(hint)
+	content := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  a quieter inbox") + "\n\n" + themeStyles().normal.Render(oneLine(m.accountAddressLabel())) + "\n\n" + style.Render(wrap(status, min(64, m.width-12))) + "\n\n" + themeStyles().quiet.Render(hint)
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, content)
 }
 
@@ -80,7 +80,7 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 		if m.mode != "connecting" || v.signInRequired {
 			m.mode = "setup"
 			m.microsoftSetup = m.microsoftSetup || account.IdentityFor(v.email).Provider == account.MicrosoftProvider
-			m.inputs[0].SetValue(v.email)
+			m.inputs[0].SetValue(account.IdentityFor(v.email).Email)
 			m.inputs[0].Blur()
 			m.field = 1
 			m.inputs[1].Focus()

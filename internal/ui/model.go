@@ -71,7 +71,7 @@ type Model struct {
 	connectionNotice                        string
 	service                                 mailbox.Service
 	demo                                    bool
-	email                                   string
+	email                                   string // account key; mailAddress supplies the sender address
 	width, height                           int
 	mode                                    string
 	status                                  string
@@ -217,20 +217,21 @@ func newModel(demo bool, accountOverride string) Model {
 	}
 	if !demo {
 		if c, err := account.Load(); err == nil && c.Email != "" {
+			key := c.AccountKey
 			if m.prefs.Startup == "default" && r.Default != "" && accountOverride == "" {
-				c.Email = r.Default
+				key = r.Default
 			}
 			if accountOverride != "" {
-				c.Email = accountOverride
+				key = accountOverride
 			}
 			m.mode = "connecting"
-			m.email = c.Email
+			m.email = key
 			m.inputs[0].Blur()
 			m.busy = true
-			m.inputs[0].SetValue(c.Email)
+			m.inputs[0].SetValue(m.mailAddress())
 			m.restoring = true
 			m.syncing = true
-			m.store, _ = mailbox.OpenStore(c.Email)
+			m.store, _ = mailbox.OpenStore(key)
 			m.setStatus("Opening your inbox…", false)
 			m.hydrate()
 		}
@@ -1039,7 +1040,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 			m.microsoftSetup = account.IdentityFor(m.email).Provider == account.MicrosoftProvider
 			m.mode = "setup"
 			m.busy = false
-			m.inputs[0].SetValue(m.email)
+			m.inputs[0].SetValue(m.mailAddress())
 			m.field = 1
 			m.inputs[0].Blur()
 			m.inputs[1].Focus()

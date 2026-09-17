@@ -111,7 +111,7 @@ func (m Model) menuView() string {
 	input.Width = w - 2
 	context := ""
 	if m.menu.kind == "accounts" {
-		context = p.accent.Render("● ") + p.strong.Render(clip(m.email, max(1, w-2)))
+		context = p.accent.Render("● ") + p.strong.Render(clip(m.accountAddressLabel(), max(1, w-2)))
 	}
 	if m.menu.kind == "commands" {
 		context = p.label.Bold(true).Render(m.commandContextLabel())
