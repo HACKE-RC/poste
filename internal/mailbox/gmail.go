@@ -21,7 +21,7 @@ const maxMessage = 25 << 20
 
 var ErrMailboxChanged = errors.New("mailbox changed; return to the first page")
 
-var ErrAuthentication = errors.New("Gmail sign-in needs attention")
+var ErrAuthentication = errors.New("mail sign-in needs attention")
 
 type Gmail struct {
 	Email, Password          string

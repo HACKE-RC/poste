@@ -3,6 +3,7 @@ package ui
 import (
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/mailbox"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -91,6 +92,15 @@ func (m Model) commandItems() []menuItem {
 		{"d", "WRITE", "Local drafts", "Resume unfinished writing", "d"},
 		{"settings", "PERSONALIZE", "Settings", "Accounts, appearance, reading, sync and composing", ","},
 		{"T", "PERSONALIZE", "Choose theme", "Preview colors; Enter saves; Esc cancels", "T"},
+	}
+	if m.isMicrosoft() {
+		items = slices.DeleteFunc(items, func(item menuItem) bool { return item.id == "l" })
+		for i := range items {
+			items[i].detail = strings.ReplaceAll(items[i].detail, "Gmail", "Outlook")
+			if items[i].id == "b" {
+				items[i].detail = "Inbox, sent, drafts and Outlook folders"
+			}
+		}
 	}
 	m.sortCommands(items)
 	return items

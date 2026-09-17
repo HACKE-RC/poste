@@ -65,7 +65,7 @@ func (m Model) settingItems() []menuItem {
 		}
 		serviceDetail, serviceAction := "Fetch recent Inbox mail even while Poste is closed", "Install…"
 		if background.Installed() {
-			serviceDetail, serviceAction = "Installed · IMAP push keeps all saved accounts warm", "Remove…"
+			serviceDetail, serviceAction = "Installed · Keeps recent mail cached for all saved accounts", "Remove…"
 		}
 		return []menuItem{number("refresh", "Background refresh", refresh, "0 = manual, up to 3600 seconds"), action("background", "Background mail sync", serviceDetail, serviceAction), option("startup", "Startup account", startup), number("cache", "Cache budget per account", fmt.Sprintf("%d MiB", p.CacheMB), "32–1024 MiB"), action("clear", "Clear this account's disk cache", "Keeps credentials, drafts and current view", "Clear…")}
 	case "composing":
@@ -285,7 +285,7 @@ func (m *Model) persistSettings(before account.Preferences, id string) tea.Cmd {
 }
 func (m *Model) accountMenuKey(key string) tea.Cmd {
 	if m.demo && key != "+" {
-		m.setStatus("Demo accounts are synthetic; connect Gmail to manage identities", false)
+		m.setStatus("Demo accounts are synthetic; connect an account to manage identities", false)
 		return nil
 	}
 	if key == "+" {
@@ -296,7 +296,7 @@ func (m *Model) accountMenuKey(key string) tea.Cmd {
 		return nil
 	}
 	email := items[min(m.menu.cursor, len(items)-1)].id
-	if email == "add" {
+	if email == "add" || email == "add-microsoft" {
 		return nil
 	}
 	var identity account.Identity

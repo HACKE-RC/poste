@@ -68,6 +68,9 @@ func (m *Model) refreshSearchCompletions() {
 	negative := strings.HasPrefix(prefix, "-")
 	prefix = strings.TrimPrefix(strings.ToLower(prefix), "-")
 	candidates := append([]searchCompletion(nil), searchOperators...)
+	if m.isMicrosoft() {
+		candidates = []searchCompletion{{"from:", "Sender address"}, {"to:", "Recipient address"}, {"subject:", "Subject contains"}, {"has:attachment", "With attachments"}, {"is:unread", "Unread messages (use alone)"}, {"is:read", "Read messages (use alone)"}, {"is:starred", "Starred messages (use alone)"}, {"received:", "Outlook received date"}, {"body:", "Body contains"}, {"cc:", "Copied recipient"}, {"bcc:", "Blind copied recipient"}}
+	}
 	op, value, hasColon := strings.Cut(prefix, ":")
 	if hasColon {
 		add := func(v, detail string) { candidates = append(candidates, searchCompletion{op + ":" + v, detail}) }
@@ -77,6 +80,9 @@ func (m *Model) refreshSearchCompletions() {
 				add(v, "Mailbox")
 			}
 		case "has":
+			if m.isMicrosoft() {
+				break
+			}
 			for _, v := range []string{"drive", "document", "spreadsheet", "presentation", "youtube", "userlabels", "nouserlabels"} {
 				add(v, "Has "+v)
 			}
@@ -99,7 +105,11 @@ func (m *Model) refreshSearchCompletions() {
 				}
 			}
 		case "from", "to", "cc", "bcc", "deliveredto":
-			add("me", "Your address")
+			if m.isMicrosoft() {
+				add(m.email, "Your address")
+			} else {
+				add("me", "Your address")
+			}
 			for _, address := range m.searchAddresses {
 				if parsed, err := mail.ParseAddress(address); err == nil {
 					add(parsed.Address, parsed.Name)

@@ -66,6 +66,9 @@ func (m Model) footerView() string {
 	if m.syncing {
 		if m.restoring {
 			status = m.spin.View() + " Connecting to Gmail"
+			if m.isMicrosoft() {
+				status = m.spin.View() + " Connecting to Outlook"
+			}
 		} else if !quietSync {
 			status = fmt.Sprintf("Loading page %d…", m.pageIndex+1)
 		}

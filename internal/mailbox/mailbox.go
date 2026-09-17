@@ -8,6 +8,7 @@ type Message struct {
 	References                                         string
 	ReplyHeadersKnown                                  bool
 	GmailID, ThreadID                                  string
+	RemoteID                                           string
 	UID, Validity                                      uint32
 	Subject, From, Address, To, CC, ReplyTo, MessageID string
 	Date                                               time.Time

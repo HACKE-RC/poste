@@ -1,0 +1,273 @@
+package mailbox
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	bolt "go.etcd.io/bbolt"
+)
+
+// Microsoft adapts Graph's immutable message IDs and opaque continuation URLs
+// to the existing cache/paging interface. The tiny index survives cache clearing
+// and is transactionally shared by the TUI and background worker.
+type Microsoft struct {
+	Email       string
+	client      *http.Client
+	base, index string
+	validity    uint32
+}
+
+type graphAPIError struct {
+	status int
+	code   string
+}
+
+func (e *graphAPIError) Error() string {
+	return fmt.Sprintf("Microsoft request failed (%d %s)", e.status, e.code)
+}
+
+func NewMicrosoft(client *http.Client, email, index string) (*Microsoft, error) {
+	g := &Microsoft{Email: email, client: client, base: "https://graph.microsoft.com/v1.0", index: index}
+	err := g.withIndex(func(tx *bolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists([]byte("meta"))
+		if err != nil {
+			return err
+		}
+		if v := b.Get([]byte("validity")); v != nil {
+			g.validity = binary.BigEndian.Uint32(v)
+			return nil
+		}
+		g.validity = uint32(time.Now().UnixNano())
+		if g.validity == 0 {
+			g.validity = 1
+		}
+		return b.Put([]byte("validity"), graphNumber(g.validity))
+	})
+	return g, err
+}
+func graphNumber(v uint32) []byte { b := make([]byte, 4); binary.BigEndian.PutUint32(b, v); return b }
+func (g *Microsoft) withIndex(fn func(*bolt.Tx) error) error {
+	if err := os.MkdirAll(filepath.Dir(g.index), 0700); err != nil {
+		return err
+	}
+	db, err := bolt.Open(g.index, 0600, &bolt.Options{Timeout: 5 * time.Second})
+	if err != nil {
+		return fmt.Errorf("open Microsoft index: %w", err)
+	}
+	defer db.Close()
+	return db.Update(fn)
+}
+func (g *Microsoft) intern(bucket, value string) (uint32, error) {
+	var id uint32
+	err := g.withIndex(func(tx *bolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists([]byte(bucket))
+		if err != nil {
+			return err
+		}
+		if v := b.Get([]byte(value)); v != nil {
+			id = binary.BigEndian.Uint32(v)
+			return nil
+		}
+		n, err := b.NextSequence()
+		if err != nil {
+			return err
+		}
+		if n > math.MaxUint32 {
+			return errors.New("Microsoft index is full")
+		}
+		id = uint32(n)
+		return b.Put([]byte(value), graphNumber(id))
+	})
+	return id, err
+}
+
+type graphCursor struct{ Scope, URL string }
+
+func (g *Microsoft) saveCursor(scope, next string) (uint32, error) {
+	if next == "" {
+		return 0, nil
+	}
+	if _, err := g.safeURL(next); err != nil {
+		return 0, err
+	}
+	var id uint32
+	err := g.withIndex(func(tx *bolt.Tx) error {
+		b, e := tx.CreateBucketIfNotExists([]byte("cursors"))
+		if e != nil {
+			return e
+		}
+		keys, e := tx.CreateBucketIfNotExists([]byte("cursor-keys"))
+		if e != nil {
+			return e
+		}
+		key := []byte(scope + "\x00" + next)
+		if existing := keys.Get(key); existing != nil {
+			id = binary.BigEndian.Uint32(existing)
+			return nil
+		}
+		n, e := b.NextSequence()
+		if e != nil {
+			return e
+		}
+		if n > math.MaxUint32 {
+			return errors.New("Microsoft cursor index is full")
+		}
+		id = uint32(n)
+		v, e := json.Marshal(graphCursor{scope, next})
+		if e != nil {
+			return e
+		}
+		if e = b.Put(graphNumber(id), v); e != nil {
+			return e
+		}
+		return keys.Put(key, graphNumber(id))
+	})
+	return id, err
+}
+func (g *Microsoft) cursor(scope string, id, validity uint32) (string, error) {
+	if validity != g.validity {
+		return "", ErrMailboxChanged
+	}
+	var c graphCursor
+	err := g.withIndex(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte("cursors"))
+		if b == nil {
+			return ErrMailboxChanged
+		}
+		v := b.Get(graphNumber(id))
+		if v == nil {
+			return ErrMailboxChanged
+		}
+		return json.Unmarshal(v, &c)
+	})
+	if err != nil {
+		return "", err
+	}
+	if c.Scope != scope {
+		return "", ErrMailboxChanged
+	}
+	return c.URL, nil
+}
+func (g *Microsoft) safeURL(path string) (string, error) {
+	if strings.HasPrefix(path, "/") {
+		path = g.base + path
+	}
+	u, err := url.Parse(path)
+	if err != nil {
+		return "", errors.New("invalid Microsoft URL")
+	}
+	base, _ := url.Parse(g.base)
+	if u.Scheme != base.Scheme || u.Host != base.Host || u.User != nil || !strings.HasPrefix(u.Path, base.Path+"/") {
+		return "", errors.New("Microsoft returned an unexpected URL")
+	}
+	return u.String(), nil
+}
+
+// Only idempotent reads are retried. Sending and moves must never be replayed
+// after an uncertain response, since that can duplicate mail or undo a later move.
+func (g *Microsoft) request(ctx context.Context, method, path, contentType string, body []byte) ([]byte, error) {
+	target, err := g.safeURL(path)
+	if err != nil {
+		return nil, err
+	}
+	for attempt := 0; attempt < 4; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Prefer", `IdType="ImmutableId"`)
+		if contentType != "" {
+			req.Header.Set("Content-Type", contentType)
+		}
+		res, err := g.client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		data, readErr := io.ReadAll(io.LimitReader(res.Body, maxMessage+1))
+		res.Body.Close()
+		if len(data) > maxMessage {
+			return nil, errors.New("Microsoft response exceeds 25 MB")
+		}
+		if res.StatusCode >= 200 && res.StatusCode < 300 {
+			return data, readErr
+		}
+		if res.StatusCode == 401 {
+			return nil, fmt.Errorf("%w: sign in to Microsoft again", ErrAuthentication)
+		}
+		if method == http.MethodGet && (res.StatusCode == 429 || res.StatusCode == 503 || res.StatusCode == 504) && attempt < 3 {
+			delay := time.Second * time.Duration(1<<attempt)
+			if n, e := strconv.Atoi(res.Header.Get("Retry-After")); e == nil && n > 0 {
+				delay = time.Duration(n) * time.Second
+			}
+			if delay > 60*time.Second {
+				return nil, fmt.Errorf("Microsoft is busy; retry after %s", delay)
+			}
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, ctx.Err()
+			case <-timer.C:
+			}
+			continue
+		}
+		var problem struct{ Error struct{ Code string } }
+		_ = json.Unmarshal(data, &problem)
+		code := Clean(problem.Error.Code)
+		if len(code) > 100 {
+			code = ""
+		}
+		if res.StatusCode == 403 {
+			return nil, fmt.Errorf("Microsoft denied access (%s); check mail permissions or your organization's consent policy", code)
+		}
+		return nil, &graphAPIError{status: res.StatusCode, code: code}
+	}
+	return nil, errors.New("Microsoft request retry limit reached")
+}
+func (g *Microsoft) json(method, path string, body, out any) error {
+	var data []byte
+	var err error
+	if body != nil {
+		data, err = json.Marshal(body)
+		if err != nil {
+			return err
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	data, err = g.request(ctx, method, path, "application/json", data)
+	if err != nil {
+		return err
+	}
+	if out != nil {
+		return json.Unmarshal(data, out)
+	}
+	return nil
+}
+func (g *Microsoft) Close() error { return nil }
+
+// Graph subscriptions require a publicly reachable webhook; a local terminal
+// instead polls in its background worker without opening a listening server.
+func (g *Microsoft) WaitForMailboxUpdate(ctx context.Context, _ string, maxWait time.Duration) error {
+	timer := time.NewTimer(min(maxWait, time.Minute))
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -91,6 +92,10 @@ type Model struct {
 	viewport                                viewport.Model
 	previewToken                            int
 	inputs                                  []textinput.Model
+	microsoftSetup                          bool
+	microsoftLogin                          *account.MicrosoftLogin
+	cancelMicrosoft                         context.CancelFunc
+	microsoftAttempt                        uint64
 	field                                   int
 	remember                                bool
 	compose                                 []textinput.Model
@@ -101,6 +106,7 @@ type Model struct {
 	help                                    bool
 }
 type connected struct {
+	identity       account.Identity
 	signInRequired bool
 	service        mailbox.Service
 	email          string
@@ -457,6 +463,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case connected:
 		return m.with(m.acceptConnection(v))
+	case microsoftCode:
+		return m.with(m.acceptMicrosoftCode(v))
+	case microsoftConnected:
+		if v.attempt != m.microsoftAttempt {
+			return m, nil
+		}
+		if m.cancelMicrosoft != nil {
+			m.cancelMicrosoft()
+			m.cancelMicrosoft = nil
+		}
+		m.microsoftLogin = nil
+		return m.with(m.acceptConnection(v.connected))
 	case loaded:
 		return m.with(m.acceptPage(v))
 	case pageRetry:
@@ -1018,6 +1036,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		return m.turnPage(1)
 	case "i":
 		if !m.online {
+			m.microsoftSetup = account.IdentityFor(m.email).Provider == account.MicrosoftProvider
 			m.mode = "setup"
 			m.busy = false
 			m.inputs[0].SetValue(m.email)

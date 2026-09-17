@@ -104,18 +104,17 @@ func runAccount(ctx context.Context, email string, logger *log.Logger) {
 }
 
 func runAccountSession(ctx context.Context, email string, logger *log.Logger) error {
-	password, err := account.Password(email)
+	syncer, err := account.OpenService(email)
 	if err != nil {
-		return fmt.Errorf("keyring: %w", err)
+		return err
 	}
+	defer closeService(syncer)
 	store, err := mailbox.OpenStore(email)
 	if err != nil {
 		return err
 	}
 	prefs, _ := account.LoadPreferences()
 	store.SetBudget(prefs.CacheMB)
-	syncer := &mailbox.Gmail{Email: email, Password: password}
-	defer syncer.Close()
 	service := mailbox.NewCache(mailbox.WithStore(syncer, store))
 	folders, err := service.Folders()
 	if err != nil {
@@ -129,7 +128,7 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 		}
 	}
 	if inbox == "" {
-		return fmt.Errorf("Gmail did not expose an Inbox")
+		return fmt.Errorf("mail provider did not expose an Inbox")
 	}
 	bodyBudget := int64(defaultBodyBudget)
 	if prefs.CacheMB > 0 {
@@ -141,20 +140,32 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 		return err
 	}
 	logger.Printf("%s: %s", email, stats.String())
-	watcher := &mailbox.Gmail{Email: email, Password: password}
-	defer func() { watcher.Close() }()
+	watcher, err := account.OpenService(email)
+	if err != nil {
+		return err
+	}
+	defer func() { closeService(watcher) }()
 	watcherStarted := time.Now()
 	for ctx.Err() == nil {
 		if time.Since(watcherStarted) >= idleReconnectWindow {
-			watcher.Close()
-			watcher = &mailbox.Gmail{Email: email, Password: password}
+			closeService(watcher)
+			watcher, err = account.OpenService(email)
+			if err != nil {
+				return err
+			}
 			watcherStarted = time.Now()
 		}
-		if err = watcher.WaitForMailboxUpdate(ctx, inbox, idleRefreshWindow); err != nil {
+		updates, ok := watcher.(interface {
+			WaitForMailboxUpdate(context.Context, string, time.Duration) error
+		})
+		if !ok {
+			return fmt.Errorf("background updates unavailable for this provider")
+		}
+		if err = updates.WaitForMailboxUpdate(ctx, inbox, idleRefreshWindow); err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return fmt.Errorf("IMAP IDLE: %w", err)
+			return fmt.Errorf("mail updates: %w", err)
 		}
 		stats, err = syncInbox(service, store, inbox, bodyBudget)
 		if err != nil {
@@ -165,6 +176,15 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 		}
 	}
 	return nil
+}
+
+func closeService(service mailbox.Service) {
+	switch s := service.(type) {
+	case interface{ Close() }:
+		s.Close()
+	case io.Closer:
+		_ = s.Close()
+	}
 }
 
 func syncInbox(service mailbox.Service, store *mailbox.Store, inbox string, bodyBudget int64) (SyncStats, error) {
@@ -198,7 +218,8 @@ func syncInbox(service mailbox.Service, store *mailbox.Store, inbox string, body
 			stats.Skipped++
 			continue
 		}
-		if _, err := service.Read(inbox, message); err != nil {
+		letter, err := service.Read(inbox, message)
+		if err != nil {
 			stats.Failed++
 			consecutiveFailures++
 			if consecutiveFailures >= 3 {
@@ -207,7 +228,7 @@ func syncInbox(service mailbox.Service, store *mailbox.Store, inbox string, body
 			continue
 		}
 		consecutiveFailures = 0
-		used += size
+		used += max(size, int64(letter.Size))
 		stats.Downloaded++
 	}
 	return stats, nil

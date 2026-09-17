@@ -1,13 +1,13 @@
 # poste
 
-A quieter Gmail client, written in Go. Messages on the left, reading room on the right. Built on [Charm Bubble Tea](https://github.com/charmbracelet/bubbletea), Bubbles and Lip Gloss, with visual inspiration from [Glow](https://github.com/charmbracelet/glow).
+A quieter Gmail and Outlook client, written in Go. Messages on the left, reading room on the right. Built on [Charm Bubble Tea](https://github.com/charmbracelet/bubbletea), Bubbles and Lip Gloss, with visual inspiration from [Glow](https://github.com/charmbracelet/glow).
 
 ## Start
 
 ```sh
 poste          # connect Gmail, or open your remembered account
 poste --demo   # explore sample mail, including a Kitty image preview
-poste --logout # remove the last active account and its app password
+poste --logout # remove the last active account and its saved credentials
 poste --clear-cache # remove disk cache for the last active account
 poste --install-background # install and start background mail sync
 poste --background-status  # show whether background sync is running
@@ -15,6 +15,30 @@ poste --remove-background  # stop and remove background sync
 ```
 
 The local executable is installed at `~/.local/bin/poste`. Build another copy with `go build -o poste .`. Requires Go 1.26 or newer to build; Go is not needed to run the binary.
+
+## Microsoft setup
+
+Outlook, Hotmail, and Microsoft 365 mail use Microsoft Graph with browser sign-in. In **Ctrl+A → Add Microsoft account**, press Enter, enter the displayed code at `microsoft.com/devicelogin`, and approve Poste. OAuth credentials stay in the system keyring and renew automatically, including when the background service is running. No IMAP or SMTP configuration is required.
+
+Poste needs one public-client Microsoft Entra app registration. Under **App registrations**, register Poste for organizational and personal Microsoft accounts, enable **Authentication → Allow public client flows**, and configure the public identifiers once. An existing single-directory registration needs `signInAudience: "AzureADandPersonalMicrosoftAccount"` and `api.requestedAccessTokenVersion: 2` in its manifest to support personal accounts:
+
+```sh
+poste --microsoft-client-id YOUR_APPLICATION_CLIENT_ID
+# If your registration needs a specific directory:
+poste --microsoft-tenant YOUR_DIRECTORY_TENANT_ID
+# Optional terminal-only sign-in instead of the account picker:
+poste --add-microsoft
+```
+
+There is no client secret. Poste requests delegated `User.Read`, `Mail.ReadWrite`, `Mail.Send`, and `offline_access`; company policies may require administrator approval. `POSTE_MICROSOFT_CLIENT_ID` and `POSTE_MICROSOFT_TENANT` can override local configuration. Existing accounts retain the registration used to authorize them.
+
+Outlook accounts share the existing account switching, disk cache, 20-message paging, next-two-page prefetch, MIME/HTML reader, attachments, conversations, optimistic actions, undo, and local drafts/outbox. **Archive** is Outlook's archive folder; **All folders** also includes Spam and Trash. Existing custom folders appear in the mailbox and Move pickers. Gmail label operations do not apply to Outlook folders.
+
+Search supports text, `from:`, `to:`, `cc:`, `bcc:`, `subject:`, `body:`, `has:attachment`, and Outlook's `received:` date syntax. `is:read`, `is:unread`, and `is:starred` work alone; combining them with text search is not supported yet. Microsoft limits message text searches to 1,000 results. MIME sending currently supports requests up to 4 MB after base64 encoding, including attachments; larger upload sessions are not implemented.
+
+The background worker polls Outlook once a minute and retains separate Gmail IMAP IDLE connections. Microsoft Graph also offers change-notification webhooks, which require a publicly reachable endpoint; Poste does not require a hosted service. No real email is sent during automated tests.
+
+References: [Microsoft app registration](https://learn.microsoft.com/en-us/graph/auth-register-app-v2), [device sign-in](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code), [mail API](https://learn.microsoft.com/en-us/graph/api/resources/mail-api-overview), [message search](https://learn.microsoft.com/en-us/graph/search-query-parameter).
 
 ## Gmail setup
 
@@ -24,7 +48,7 @@ The local executable is installed at `~/.local/bin/poste`. Build another copy wi
 
 Once an account is remembered, future launches show its cached inbox immediately and reconnect in the background. An animated progress bar shows connection and refresh activity while you keep reading. The first launch without a cache shows a brief loading view. Temporary connection failures keep cached mail visible; press R to retry or a to sign in again.
 
-No Google Cloud project, API key, configuration file, or server settings are needed. This version uses **app-password authentication**, not browser OAuth. Gmail and Google Workspace accounts with Gmail service are supported; merely using Google to sign in to another email provider does not make it compatible. Some managed accounts and Advanced Protection accounts cannot create app passwords. See [Google's requirements](https://support.google.com/accounts/answer/185833?hl=en).
+No Google Cloud project, API key, configuration file, or server settings are needed. Gmail uses **app-password authentication**; Microsoft accounts use browser OAuth. Gmail and Google Workspace accounts with Gmail service are supported; merely using Google to sign in to another email provider does not make it compatible. Some managed accounts and Advanced Protection accounts cannot create app passwords. See [Google's requirements](https://support.google.com/accounts/answer/185833?hl=en).
 
 The password is masked and remembered in your **system keyring**, never in the account JSON. On Linux this needs a working Secret Service keyring, such as GNOME Keyring or compatible KWallet. If the keyring cannot save it, the account remains usable for that session, and the UI reports that it was not remembered. Ctrl+R disables remembering. Ctrl+O on the setup screen opens Google's app-password page on Linux.
 
@@ -62,7 +86,7 @@ New messages use the default sender if configured; replies and forwards stay wit
 | Tab / Shift+Tab | Focus folders, messages, or reader |
 | j / k, arrows | Move within the focused pane |
 | [ / ] | Previous / next message while keeping reader focus |
-| t | Open / close the full Gmail conversation |
+| t | Open / close the full conversation |
 | b | Open mailbox picker |
 | Ctrl+B | Hide / show the left mailbox panel |
 | Ctrl+A | Switch / manage accounts |
@@ -71,7 +95,7 @@ New messages use the default sender if configured; replies and forwards stay wit
 | Enter | Focus reader and mark message read |
 | Shift+F | Toggle fullscreen email reader; Esc returns to split view |
 | n / click “Move to next page” | Continue after the last email on the current page |
-| / | Search the focused pane: Gmail search from the message list, or find text inside the open email from the reader |
+| / | Search the focused pane: mailbox search from the message list, or find text inside the open email from the reader |
 | n / N | Next / previous match while finding inside an email |
 | U | Toggle unread-only filter |
 | S / B | Save current search / open saved searches |

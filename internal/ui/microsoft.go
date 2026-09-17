@@ -1,0 +1,102 @@
+package ui
+
+import (
+	"context"
+	"os/exec"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"poste/internal/account"
+)
+
+type microsoftCode struct {
+	attempt uint64
+	login   *account.MicrosoftLogin
+	ctx     context.Context
+	err     error
+}
+type microsoftConnected struct {
+	attempt   uint64
+	connected connected
+}
+
+func openMicrosoftSignIn() tea.Msg {
+	_ = exec.Command("xdg-open", "https://microsoft.com/devicelogin").Run()
+	return nil
+}
+func (m *Model) startMicrosoft() tea.Cmd {
+	if m.busy {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	m.cancelMicrosoft = cancel
+	m.microsoftAttempt++
+	attempt := m.microsoftAttempt
+	m.busy = true
+	m.setStatus("Starting Microsoft sign-in…", false)
+	return func() tea.Msg {
+		login, err := account.BeginMicrosoft(ctx)
+		return microsoftCode{attempt: attempt, login: login, ctx: ctx, err: err}
+	}
+}
+func (m *Model) acceptMicrosoftCode(v microsoftCode) tea.Cmd {
+	if v.attempt != m.microsoftAttempt {
+		return nil
+	}
+	if v.err != nil {
+		if m.cancelMicrosoft != nil {
+			m.cancelMicrosoft()
+			m.cancelMicrosoft = nil
+		}
+		m.busy = false
+		m.setStatus(v.err.Error(), true)
+		return nil
+	}
+	m.microsoftLogin = v.login
+	m.setStatus("Enter this code in your browser, then approve Poste.", false)
+	remember, expected := m.remember, m.email
+	return tea.Batch(openMicrosoftSignIn, func() tea.Msg {
+		result, err := account.ConnectMicrosoft(v.ctx, v.login, remember, expected)
+		return microsoftConnected{attempt: v.attempt, connected: connected{identity: result.Identity, email: result.Identity.Email, service: result.Service, folders: result.Folders, notice: result.Notice, err: err}}
+	})
+}
+func (m Model) microsoftSetupView() string {
+	s := themeStyles()
+	w := max(24, min(66, m.width-8))
+	content := s.accent.Bold(true).Render("poste") + "\n\n" + s.strong.Render("Sign in with Microsoft") + "\n" + s.quiet.Render("Outlook · Hotmail · Microsoft 365") + "\n\n"
+	if m.microsoftLogin != nil {
+		content += s.quiet.Render("microsoft.com/devicelogin") + "\n\n" + s.accent.Bold(true).Render(m.microsoftLogin.Code.UserCode) + "\n\n"
+	} else {
+		content += s.normal.Render("Sign in in your browser. No app password needed.") + "\n\n"
+		check := "[ ]"
+		if m.remember {
+			check = "[✓]"
+		}
+		content += s.accent.Render(check+" Remember in system keyring") + s.quiet.Render("  ctrl+r") + "\n\n"
+	}
+	if m.busy {
+		content += m.spin.View() + " "
+	}
+	style := s.quiet
+	if m.failure {
+		style = s.warning
+	}
+	content += style.Render(wrap(m.status, w-4)) + "\n\n"
+	if m.busy {
+		content += s.quiet.Render("ctrl+o open browser   esc cancel")
+	} else {
+		content += s.accent.Render("enter sign in") + s.quiet.Render("   ctrl+p Gmail   esc back")
+	}
+	card := lipgloss.NewStyle().Padding(1, 2).Width(w).Border(lipgloss.RoundedBorder()).BorderForeground(s.line).Render(content)
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
+}
+func (m Model) isMicrosoft() bool {
+	for _, a := range m.identities {
+		if strings.EqualFold(a.Email, m.email) {
+			return a.Provider == account.MicrosoftProvider
+		}
+	}
+	return false
+}

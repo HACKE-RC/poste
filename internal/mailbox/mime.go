@@ -39,6 +39,9 @@ func Parse(r io.Reader, msg Message) (Letter, error) {
 	}
 	defer mr.Close()
 	out := Letter{Message: msg, HTMLKnown: true}
+	if out.Size == 0 {
+		out.Size = uint32(len(data))
+	}
 	var plain, htmlBody []string
 	for {
 		p, err := mr.NextPart()

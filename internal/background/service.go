@@ -114,7 +114,7 @@ func serviceUnit(executable string) (string, error) {
 		return "", err
 	}
 	return `[Unit]
-Description=Poste background Gmail sync
+Description=Poste background mail sync
 
 [Service]
 Type=simple

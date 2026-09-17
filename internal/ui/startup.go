@@ -2,7 +2,6 @@ package ui
 
 import (
 	"errors"
-	"fmt"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"poste/internal/account"
@@ -12,11 +11,10 @@ import (
 
 func restoreAccount(email string) tea.Cmd {
 	return func() tea.Msg {
-		password, err := account.Password(email)
+		g, err := account.OpenService(email)
 		if err != nil {
-			return connected{email: email, signInRequired: true, err: fmt.Errorf("unlock your system keyring or enter your app password again")}
+			return connected{email: email, signInRequired: true, err: err}
 		}
-		g := &mailbox.Gmail{Email: email, Password: password}
 		folders, err := g.Folders()
 		return connected{email: email, service: g, folders: folders, err: err, signInRequired: errors.Is(err, mailbox.ErrAuthentication)}
 	}
@@ -58,6 +56,9 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 		*m = fresh
 	}
 	if v.err == nil {
+		if v.identity.Provider != "" {
+			m.identities = append(m.identities, v.identity)
+		}
 		if !m.demo {
 			m.refreshIdentities(v.email)
 		}
@@ -78,6 +79,7 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 		}
 		if m.mode != "connecting" || v.signInRequired {
 			m.mode = "setup"
+			m.microsoftSetup = m.microsoftSetup || account.IdentityFor(v.email).Provider == account.MicrosoftProvider
 			m.inputs[0].SetValue(v.email)
 			m.inputs[0].Blur()
 			m.field = 1

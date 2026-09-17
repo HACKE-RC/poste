@@ -9,6 +9,10 @@ import (
 )
 
 type Identity struct {
+	Provider  string `json:"provider,omitempty"`
+	ClientID  string `json:"client_id,omitempty"`
+	Tenant    string `json:"tenant,omitempty"`
+	RemoteID  string `json:"remote_id,omitempty"`
 	Email     string `json:"email"`
 	Name      string `json:"name,omitempty"`
 	Signature string `json:"signature,omitempty"`

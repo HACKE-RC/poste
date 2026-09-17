@@ -264,6 +264,9 @@ func (m Model) readerMetaLine(address string, date time.Time, width int) string 
 	return themeStyles().quiet.Render(address + gap + stamp)
 }
 func (m Model) setupView() string {
+	if m.microsoftSetup {
+		return m.microsoftSetupView()
+	}
 	w := min(66, m.width-8)
 	check := "[ ]"
 	if m.remember {
@@ -281,6 +284,7 @@ func (m Model) setupView() string {
 		status = m.spin.View() + " " + status
 	}
 	content := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  make room for your mail") + "\n\n" + themeStyles().strong.Render("Your inbox. A little quieter.") + "\n\n" + themeStyles().normal.Render("Connect Gmail in one small step.") + "\n" + themeStyles().quiet.Render("Use your email and a Google app password.") + "\n\n" + themeStyles().quiet.Render("EMAIL ADDRESS") + "\n" + m.inputs[0].View() + "\n\n" + themeStyles().quiet.Render("APP PASSWORD") + "\n" + m.inputs[1].View() + "\n\n" + themeStyles().accent.Render(check+" Remember in system keyring") + themeStyles().quiet.Render("  ctrl+r") + "\n\n" + themeStyles().normal.Render("1. Open myaccount.google.com/apppasswords") + "\n" + themeStyles().normal.Render("2. Name it “poste”, then paste the generated code") + "\n" + themeStyles().quiet.Render("Requires 2-Step Verification. Managed accounts may restrict it.") + "\n\n" + status + "\n\n" + themeStyles().accent.Render("enter connect") + themeStyles().quiet.Render("   tab next   ctrl+o open Google   esc quit")
+	content += "\n\n" + themeStyles().accent.Render("ctrl+p  Sign in with Microsoft")
 	card := lipgloss.NewStyle().Padding(1, 2).Width(w).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(content)
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
 }

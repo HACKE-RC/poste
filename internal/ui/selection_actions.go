@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -11,7 +12,7 @@ import (
 
 func (m Model) selectionActions() []menuItem {
 	detail := fmt.Sprintf("Applies to %d selected messages on this page", len(m.batchSelection))
-	return []menuItem{
+	items := []menuItem{
 		{"e", "SELECTION", "Archive", detail, "e"},
 		{"star", "SELECTION", "Star", detail, "s"},
 		{"unstar", "SELECTION", "Remove star", detail, ""},
@@ -23,6 +24,10 @@ func (m Model) selectionActions() []menuItem {
 		{"*", "SELECTION", "Toggle entire page", "Select or deselect this page", "*"},
 		{"clear", "SELECTION", "Clear selection", "Return to reading", ""},
 	}
+	if m.isMicrosoft() {
+		items = slices.DeleteFunc(items, func(item menuItem) bool { return item.id == "l" })
+	}
+	return items
 }
 
 func (m *Model) selectionAction(id string) tea.Cmd {
@@ -73,6 +78,9 @@ func (m Model) selectionButtons() []selectionButton {
 	x := 1
 	var result []selectionButton
 	for _, button := range choices {
+		if button.id == "l" && m.isMicrosoft() {
+			continue
+		}
 		button.start, button.end = x, x+lipgloss.Width(button.text)+2
 		if button.end > m.width-1 {
 			break

@@ -22,6 +22,9 @@ type overlay struct {
 type menuItem struct{ id, group, title, detail, key string }
 
 func (m *Model) openMenu(kind string) {
+	if kind == "labels" && m.isMicrosoft() {
+		kind = "move"
+	}
 	input := textinput.New()
 	input.Prompt = "/ "
 	input.Placeholder = "Filter…"
@@ -65,7 +68,8 @@ func (m Model) menuItems() []menuItem {
 		items = m.historyItems()
 	case "move", "labels":
 		for _, f := range m.folders {
-			if m.menu.kind == "move" && moveDestination(f, m.folderPath()) || m.menu.kind == "labels" && f.Role == "label" {
+			canMove := moveDestination(f, m.folderPath()) || m.isMicrosoft() && f.Role == "all" && f.Path != m.folderPath()
+			if m.menu.kind == "move" && canMove || m.menu.kind == "labels" && f.Role == "label" {
 				items = append(items, menuItem{f.Path, "MAILBOX", f.Name, "Enter applies to selected messages", ""})
 			}
 		}
@@ -83,6 +87,7 @@ func (m Model) menuItems() []menuItem {
 			items = append(items, menuItem{a.Email, "ACCOUNTS", a.Label(), detail, key})
 		}
 		items = append(items, menuItem{"add", "ACCOUNTS", "Add account", "Gmail app password", "+"})
+		items = append(items, menuItem{"add-microsoft", "ACCOUNTS", "Add Microsoft account", "Outlook, Hotmail or Microsoft 365", ""})
 	case "settings":
 		for _, s := range []struct{ id, title, detail string }{
 			{"accounts", "Accounts", "Switch, add, rename, reconnect, signatures"},
@@ -139,7 +144,7 @@ func moveDestination(f mailbox.Folder, current string) bool {
 		return false
 	}
 	switch f.Role {
-	case "inbox", "label", "trash", "spam":
+	case "inbox", "label", "folder", "archive", "trash", "spam":
 		return true
 	}
 	return false
@@ -326,6 +331,12 @@ func (m *Model) chooseMenu() tea.Cmd {
 	case "settings":
 		m.openMenu(item.id)
 	case "accounts":
+		if item.id == "add-microsoft" {
+			cmd := m.addAccount()
+			m.microsoftSetup = true
+			m.setStatus("", false)
+			return cmd
+		}
 		if item.id == "add" {
 			return m.addAccount()
 		}

@@ -16,6 +16,19 @@ import (
 )
 
 func (m Model) setupKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if k.String() == "esc" || k.String() == "ctrl+c" {
+		if m.cancelMicrosoft != nil {
+			m.cancelMicrosoft()
+			m.cancelMicrosoft = nil
+			m.microsoftAttempt++
+			m.microsoftLogin = nil
+			m.busy = false
+			m.setStatus("Sign-in cancelled", false)
+			if k.String() == "esc" {
+				return m, nil
+			}
+		}
+	}
 	if k.String() == "esc" && m.returnAccount != "" {
 		m.busy = false
 		return m.with(m.switchAccount(m.returnAccount))
@@ -24,6 +37,23 @@ func (m Model) setupKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	if m.busy {
+		if m.microsoftLogin != nil && k.String() == "ctrl+o" {
+			return m, openMicrosoftSignIn
+		}
+		return m, nil
+	}
+	if k.String() == "ctrl+p" {
+		m.microsoftSetup = !m.microsoftSetup
+		m.setStatus("", false)
+		return m, nil
+	}
+	if m.microsoftSetup {
+		switch k.String() {
+		case "enter":
+			return m.with(m.startMicrosoft())
+		case "ctrl+r":
+			m.remember = !m.remember
+		}
 		return m, nil
 	}
 	switch k.String() {

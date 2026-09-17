@@ -72,6 +72,15 @@ func Remove(email string) error {
 	}
 	for i, a := range r.Accounts {
 		if strings.EqualFold(a.Email, email) {
+			if a.Provider == MicrosoftProvider {
+				return withMicrosoftLock(a.Email, func() error {
+					if err := keyring.Delete(microsoftKeyring, strings.ToLower(a.Email)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+						return err
+					}
+					r.Accounts = append(r.Accounts[:i], r.Accounts[i+1:]...)
+					return SaveAccounts(r)
+				})
+			}
 			if err = keyring.Delete("poste", a.Email); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 				return err
 			}

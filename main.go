@@ -17,19 +17,61 @@ import (
 )
 
 func main() {
-	demo := flag.Bool("demo", false, "explore a sample inbox without connecting to Gmail")
-	logout := flag.Bool("logout", false, "remove the last active account and its app password")
+	demo := flag.Bool("demo", false, "explore a sample inbox without connecting an account")
+	logout := flag.Bool("logout", false, "remove the last active account and its saved credentials")
 	clearCache := flag.Bool("clear-cache", false, "remove cached mail for the last active account")
 	version := flag.Bool("version", false, "print version")
+	microsoftClientID := flag.String("microsoft-client-id", "", "save the public Microsoft Application (client) ID")
+	microsoftTenant := flag.String("microsoft-tenant", "", "save the Microsoft Directory (tenant) ID, or common")
+	addMicrosoft := flag.Bool("add-microsoft", false, "sign in to a Microsoft mailbox in your browser")
 	theme := flag.String("theme", "", "theme for this launch (T opens the saved theme picker)")
 	listThemes := flag.Bool("list-themes", false, "list built-in themes")
-	backgroundSync := flag.Bool("background-sync", false, "run the background Gmail cache worker")
-	installBackground := flag.Bool("install-background", false, "install and start background Gmail sync")
-	removeBackground := flag.Bool("remove-background", false, "stop and remove background Gmail sync")
-	backgroundStatus := flag.Bool("background-status", false, "show background Gmail sync status")
+	backgroundSync := flag.Bool("background-sync", false, "run the background mail cache worker")
+	installBackground := flag.Bool("install-background", false, "install and start background mail sync")
+	removeBackground := flag.Bool("remove-background", false, "stop and remove background mail sync")
+	backgroundStatus := flag.Bool("background-status", false, "show background mail sync status")
 	flag.Parse()
+	if *microsoftTenant != "" {
+		if err := account.ConfigureMicrosoftTenant(*microsoftTenant); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if *microsoftClientID == "" && !*addMicrosoft {
+			fmt.Println("Microsoft tenant configured.")
+			return
+		}
+	}
+	if *microsoftClientID != "" {
+		if err := account.ConfigureMicrosoft(*microsoftClientID); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println("Microsoft sign-in configured. In Poste, press Ctrl+A and choose Add Microsoft account.")
+		return
+	}
+	if *addMicrosoft {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		login, err := account.BeginMicrosoft(ctx)
+		if err == nil {
+			fmt.Printf("Open https://microsoft.com/devicelogin and enter: %s\nWaiting for sign-in…\n", login.Code.UserCode)
+			var result account.MicrosoftConnection
+			result, err = account.ConnectMicrosoft(ctx, login, true, "")
+			if err == nil {
+				fmt.Println("Microsoft account connected.")
+				if result.Notice != "" {
+					fmt.Println(result.Notice)
+				}
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *version {
-		fmt.Println("poste 0.11.8")
+		fmt.Println("poste 0.12.0")
 		return
 	}
 	if *listThemes {
