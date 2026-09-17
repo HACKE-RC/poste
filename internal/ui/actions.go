@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
@@ -206,6 +207,22 @@ func (m *Model) finishPendingMove(uid uint32) {
 	delete(m.pendingMoves, uid)
 }
 
+func (m *Model) applyPendingMovesToMessages() {
+	if len(m.pendingMoves) == 0 {
+		return
+	}
+	kept := make([]mailbox.Message, 0, len(m.messages))
+	for _, item := range m.messages {
+		if pending, ok := m.pendingMoves[item.UID]; ok && pending.folder == m.folderPath() {
+			m.total = max(0, m.total-1)
+			continue
+		}
+		kept = append(kept, item)
+	}
+	m.messages = kept
+	m.cursor = min(m.cursor, max(0, len(kept)-1))
+}
+
 func (m *Model) restorePendingMove(uid uint32) bool {
 	pending, ok := m.pendingMoves[uid]
 	if !ok {
@@ -319,6 +336,8 @@ func mutationTitle(change mailbox.Mutation) string {
 }
 func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 	refreshAfterFlags := m.syncing && v.kind == "flag" && len(v.results) > 0
+	missing := 0
+	var failures []actionResult
 	m.busy = false
 	var receipts []mailbox.Receipt
 	for _, result := range v.results {
@@ -337,6 +356,15 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 		delete(m.batchSelection, result.uid)
 	}
 	for _, failure := range v.failures {
+		if failure.kind == "move" && errors.Is(failure.err, mailbox.ErrMessageGone) {
+			// The server confirms this cached row has already left the folder.
+			// Restoring it would invite the same failed operation indefinitely.
+			m.finishPendingMove(failure.uid)
+			delete(m.batchSelection, failure.uid)
+			missing++
+			continue
+		}
+		failures = append(failures, failure)
 		if failure.kind == "flag" {
 			m.setLocalFlag(failure.uid, failure.flag, failure.before)
 			m.finishPendingFlag(failure.uid, failure.flag)
@@ -353,21 +381,24 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 	m.saveVisiblePage()
 	historyErr := m.recordAction(v.title, receipts)
 	status := fmt.Sprintf("%d updated", len(v.results))
+	if missing > 0 {
+		status += fmt.Sprintf(" · %d already moved; refreshing", missing)
+	}
 	if canUndo(account.ActionRecord{Receipts: receipts}) {
 		status += " · z undo"
 	}
-	if len(v.failures) > 0 {
+	if len(failures) > 0 {
 		if v.kind == "flag" || v.kind == "move" {
-			status += fmt.Sprintf(" · %d restored: %s", len(v.failures), v.failures[0].err)
+			status += fmt.Sprintf(" · %d restored: %s", len(failures), failures[0].err)
 		} else {
-			status += fmt.Sprintf(" · %d failed: %s", len(v.failures), v.failures[0].err)
+			status += fmt.Sprintf(" · %d failed: %s", len(failures), failures[0].err)
 		}
 	}
 	if historyErr != nil {
 		status += " · history not saved: " + historyErr.Error()
 	}
-	m.setStatus(status, len(v.failures) > 0 || historyErr != nil)
-	if refreshAfterFlags {
+	m.setStatus(status, len(failures) > 0 || historyErr != nil)
+	if refreshAfterFlags || missing > 0 {
 		return m.load()
 	}
 	return nil

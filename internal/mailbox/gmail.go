@@ -355,7 +355,7 @@ func selectMessage(c *client.Client, folder string, msg Message, readonly bool) 
 		return err
 	}
 	if box.UidValidity != msg.Validity {
-		return fmt.Errorf("mailbox changed; refresh before trying again")
+		return ErrMailboxChanged
 	}
 	return nil
 }

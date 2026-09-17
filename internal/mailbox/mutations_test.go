@@ -143,3 +143,77 @@ func TestLabelsApplyUndoRenameAndDeletePreserveMail(t *testing.T) {
 		t.Fatal("system mailbox deletion allowed")
 	}
 }
+
+func TestGmailMoveResolvesStaleCachedIdentity(t *testing.T) {
+	for _, scenario := range []string{"new-uid", "already-at-destination", "gone"} {
+		t.Run(scenario, func(t *testing.T) {
+			listener, dial := testTLS(t)
+			var mu sync.Mutex
+			moved := false
+			go func() {
+				conn, err := listener.Accept()
+				if err != nil {
+					return
+				}
+				defer conn.Close()
+				fmt.Fprint(conn, "* OK [CAPABILITY IMAP4rev1 X-GM-EXT-1 MOVE] test\r\n")
+				scan := bufio.NewScanner(conn)
+				folder := ""
+				for scan.Scan() {
+					tag, command, _ := strings.Cut(scan.Text(), " ")
+					upper := strings.ToUpper(command)
+					mu.Lock()
+					switch {
+					case strings.HasPrefix(upper, "CAPABILITY"):
+						fmt.Fprint(conn, "* CAPABILITY IMAP4rev1 X-GM-EXT-1 MOVE\r\n")
+					case strings.HasPrefix(upper, "SELECT"):
+						if strings.Contains(upper, "INBOX") {
+							folder = "inbox"
+						} else {
+							folder = "trash"
+						}
+						fmt.Fprint(conn, "* FLAGS (\\Seen)\r\n* 1 EXISTS\r\n* OK [UIDVALIDITY 1] stable\r\n")
+					case strings.HasPrefix(upper, "UID SEARCH"):
+						if scenario == "new-uid" && ((folder == "inbox" && !moved) || (folder == "trash" && moved)) || scenario == "already-at-destination" && folder == "trash" {
+							fmt.Fprint(conn, "* SEARCH 99\r\n")
+						} else {
+							fmt.Fprint(conn, "* SEARCH\r\n")
+						}
+					case strings.HasPrefix(upper, "UID FETCH 6 "):
+						// Cached UID has gone away. An unrelated unsolicited response must
+						// not be mistaken for the selected message.
+						fmt.Fprint(conn, "* 2 FETCH (UID 50 FLAGS (\\Seen))\r\n")
+					case strings.HasPrefix(upper, "UID FETCH 99 "):
+						fmt.Fprint(conn, "* 1 FETCH (UID 99 FLAGS () X-GM-MSGID 123456 X-GM-LABELS (\\Inbox))\r\n")
+					case strings.HasPrefix(upper, "UID MOVE 99 "):
+						moved = true
+					case strings.HasPrefix(upper, "UID MOVE "):
+						t.Error("moved the stale or unrelated UID")
+					}
+					mu.Unlock()
+					fmt.Fprintf(conn, "%s OK completed\r\n", tag)
+				}
+			}()
+			g := &Gmail{Email: "demo", Password: "test", dialTLS: dial}
+			defer g.Close()
+			r, err := g.Apply(Mutation{Kind: "move", Folder: "INBOX", Destination: "Trash", Message: Message{UID: 6, Validity: 1, GmailID: "123456"}})
+			mu.Lock()
+			defer mu.Unlock()
+			if scenario == "gone" {
+				if err != ErrMessageGone || moved {
+					t.Fatalf("gone message: moved=%t err=%v", moved, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "new-uid" && (!moved || !r.Undoable || r.Before.Message.UID != 99) {
+				t.Fatal("did not resolve the new UID")
+			}
+			if scenario == "already-at-destination" && (moved || r.Undoable) {
+				t.Fatal("replayed somebody else's completed move")
+			}
+		})
+	}
+}

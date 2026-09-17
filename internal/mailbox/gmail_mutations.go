@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"errors"
 	"fmt"
 	"github.com/emersion/go-imap"
 	"github.com/emersion/go-imap/client"
@@ -22,6 +23,11 @@ func fetchState(c *client.Client, folder string, msg Message) (MailState, error)
 	found := false
 	var parseErr error
 	for raw := range ch {
+		// Unsolicited flag updates can accompany FETCH. They are not the row
+		// being checked and must not replace its identity or captured labels.
+		if raw.Uid != msg.UID {
+			continue
+		}
 		found = true
 		state.Message.GmailID = extensionID(raw.Items["X-GM-MSGID"])
 		state.Message.Unread = true
@@ -59,8 +65,14 @@ func fetchState(c *client.Client, folder string, msg Message) (MailState, error)
 	if err := <-done; err != nil {
 		return MailState{}, err
 	}
-	if !found || state.Message.GmailID == "" {
+	if !found {
+		return MailState{}, ErrMessageGone
+	}
+	if state.Message.GmailID == "" {
 		return MailState{}, fmt.Errorf("could not establish Gmail message identity")
+	}
+	if msg.GmailID != "" && state.Message.GmailID != msg.GmailID {
+		return MailState{}, ErrMailboxChanged
 	}
 	return state, nil
 }
@@ -82,7 +94,7 @@ func findState(c *client.Client, folder string, msg Message) (MailState, error) 
 		return MailState{}, err
 	}
 	if len(search.Ids) != 1 {
-		return MailState{}, fmt.Errorf("message moved or disappeared; undo could not locate it")
+		return MailState{}, ErrMessageGone
 	}
 	msg.UID, msg.Validity = search.Ids[0], box.UidValidity
 	return fetchState(c, folder, msg)
@@ -117,6 +129,19 @@ func (g *Gmail) Apply(change Mutation) (Receipt, error) {
 	var receipt Receipt
 	err := g.withClient(func(c *client.Client) error {
 		before, err := fetchState(c, change.Folder, change.Message)
+		if (errors.Is(err, ErrMessageGone) || errors.Is(err, ErrMailboxChanged)) && change.Message.GmailID != "" {
+			// A cached UID can become obsolete after moving a message out and
+			// back. Resolve its immutable Gmail ID within the requested folder.
+			before, err = findState(c, change.Folder, change.Message)
+			if errors.Is(err, ErrMessageGone) && change.Kind == "move" {
+				if after, destErr := findState(c, change.Destination, change.Message); destErr == nil {
+					// Already at its destination. Do not replay the move or claim
+					// an undo receipt for an action we did not perform.
+					receipt = Receipt{Mutation: change, After: after}
+					return nil
+				}
+			}
+		}
 		if err != nil {
 			return err
 		}

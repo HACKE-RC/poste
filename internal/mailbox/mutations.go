@@ -28,6 +28,7 @@ type Reversible interface {
 
 var ErrUndoUnavailable = fmt.Errorf("undo is unavailable for this operation")
 var ErrUndoConflict = fmt.Errorf("message changed since this action; refresh before retrying")
+var ErrMessageGone = fmt.Errorf("message is no longer in this mailbox")
 
 func Apply(s Service, change Mutation) (Receipt, error) {
 	if r, ok := s.(Reversible); ok {

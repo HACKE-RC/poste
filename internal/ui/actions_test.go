@@ -107,3 +107,36 @@ func TestMoveFailureRestoresOptimisticRow(t *testing.T) {
 		t.Fatal("failed move did not explain the rollback")
 	}
 }
+
+func TestGoneCachedMessageIsNotRestoredAfterTrash(t *testing.T) {
+	m := fixture(t)
+	m.displayedKey = m.pageKey()
+	uid := m.messages[0].UID
+	count := len(m.messages)
+	m.beginPendingMove([]mailbox.Message{m.messages[0]}, m.folderPath())
+	cmd := m.acceptBatch(batchResult{kind: "move", failures: []actionResult{{kind: "move", uid: uid, err: mailbox.ErrMessageGone}}})
+	if cmd == nil || len(m.messages) != count-1 || len(m.pendingMoves) != 0 || m.failure {
+		t.Fatal("stale row was restored or refresh did not start")
+	}
+	for _, item := range m.messages {
+		if item.UID == uid {
+			t.Fatal("missing row came back")
+		}
+	}
+}
+
+func TestNewRefreshCannotRestorePendingMove(t *testing.T) {
+	m := fixture(t)
+	old := mailbox.Page{Messages: append([]mailbox.Message(nil), m.messages...), Total: m.total}
+	uid := m.messages[0].UID
+	m.beginPendingMove([]mailbox.Message{m.messages[0]}, m.folderPath())
+	m.acceptPage(loaded{token: m.loadToken, page: old})
+	for _, item := range m.messages {
+		if item.UID == uid {
+			t.Fatal("new refresh brought back pending trash")
+		}
+	}
+	if m.total != old.Total-1 {
+		t.Fatal("pending move count lost")
+	}
+}
