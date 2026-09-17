@@ -167,11 +167,24 @@ func microsoftAuthError(err error) error {
 	if errors.Is(err, context.Canceled) {
 		return errors.New("Microsoft sign-in cancelled")
 	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return errors.New("Microsoft sign-in timed out; request a new code")
+	}
+	var transport *url.Error
+	if errors.As(err, &transport) {
+		return errors.New("Microsoft sign-in connection failed; check your network and retry")
+	}
+	if strings.HasPrefix(err.Error(), "oauth2: cannot fetch token: ") {
+		return errors.New("Microsoft sign-in response was interrupted; try again")
+	}
+	if err.Error() == "oauth2: server response missing access_token" {
+		return errors.New("Microsoft returned no access token; sign in again")
+	}
 	// Do not surface token endpoint bodies, which can contain credentials.
-	return errors.New("could not reach Microsoft sign-in; try again")
+	return errors.New("Microsoft returned an unexpected sign-in response; try again")
 }
 func (l *MicrosoftLogin) Complete(ctx context.Context) (Identity, *oauth2.Token, error) {
-	token, err := l.config.DeviceAccessToken(authContext(ctx), l.Code)
+	token, err := l.deviceToken(ctx)
 	if err != nil {
 		return Identity{}, nil, microsoftAuthError(err)
 	}
