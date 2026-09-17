@@ -29,7 +29,7 @@ func main() {
 	backgroundStatus := flag.Bool("background-status", false, "show background Gmail sync status")
 	flag.Parse()
 	if *version {
-		fmt.Println("poste 0.11.6")
+		fmt.Println("poste 0.11.7")
 		return
 	}
 	if *listThemes {

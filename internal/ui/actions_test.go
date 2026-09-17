@@ -6,6 +6,49 @@ import (
 	"testing"
 )
 
+func TestTrashDuringRefreshRemovesImmediatelyAndRejectsStalePage(t *testing.T) {
+	m := fixture(t)
+	m.syncing = true
+	m.loadToken = 42
+	old := mailbox.Page{Messages: append([]mailbox.Message(nil), m.messages...), Total: m.total}
+	uid := m.messages[0].UID
+	cmd := m.move("trash")
+	if cmd == nil || len(m.messages) != len(old.Messages)-1 || m.syncing {
+		t.Fatal("trash waited for refresh or left an orphaned refresh indicator")
+	}
+	m.acceptPage(loaded{token: 42, page: old})
+	for _, message := range m.messages {
+		if message.UID == uid {
+			t.Fatal("old refresh resurrected trashed mail")
+		}
+	}
+	m.acceptBatch(batchResultFrom(t, cmd))
+	if m.syncing || len(m.pendingMoves) != 0 {
+		t.Fatal("completed trash left pending work")
+	}
+	if m.undoAction(-1) == nil {
+		t.Fatal("obsolete refresh blocked undo")
+	}
+}
+
+func TestBulkMoveDuringRefreshCanRollBackFailure(t *testing.T) {
+	m := fixture(t)
+	m.syncing = true
+	m.loadToken = 42
+	uid := m.messages[0].UID
+	m.batchSelection = map[uint32]bool{uid: true, m.messages[1].UID: true}
+	m.service = &partialService{Service: m.service, failApply: uid, undoCalls: map[uint32]int{}}
+	original := len(m.messages)
+	cmd := m.applyBatch(mailbox.Mutation{Kind: "move", Destination: "Trash"})
+	if cmd == nil || len(m.messages) != original-2 {
+		t.Fatal("bulk move waited for refresh")
+	}
+	m.acceptBatch(batchResultFrom(t, cmd))
+	if len(m.messages) != original-1 || m.messages[0].UID != uid || !m.failure || m.syncing {
+		t.Fatal("failed move did not restore its row cleanly")
+	}
+}
+
 func TestBulkArchiveAndUndoRestoreMessages(t *testing.T) {
 	m := fixture(t)
 	original := m.total

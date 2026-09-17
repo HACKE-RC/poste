@@ -236,7 +236,7 @@ func (m *Model) restorePendingMove(uid uint32) bool {
 
 func (m *Model) applyBatch(change mailbox.Mutation) tea.Cmd {
 	m.mailRange = mailRange{}
-	if !m.online || (m.syncing && change.Kind != "flag") {
+	if !m.online {
 		m.setStatus("Wait for Gmail before changing messages", true)
 		return nil
 	}

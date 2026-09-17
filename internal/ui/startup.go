@@ -138,6 +138,9 @@ func (m *Model) saveVisiblePage() {
 	m.preloaded = nil
 	m.prefetchingKey = ""
 	m.loadToken++
+	// The old refresh is now obsolete; its response cannot clear this flag.
+	// Local mutations must not leave the UI stuck in a permanent refresh.
+	m.syncing = false
 	if m.store != nil && m.online {
 		m.store.SavePage(m.folderPath(), m.effectiveQuery(), m.anchor().before, mailbox.Page{Messages: m.messages, Total: m.total, Validity: m.pageValidity, NextBefore: m.nextBefore})
 	}

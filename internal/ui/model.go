@@ -1099,7 +1099,7 @@ func (m *Model) flag(flag string, value bool) tea.Cmd {
 	}
 }
 func (m *Model) move(role string) tea.Cmd {
-	if !m.online || m.syncing {
+	if !m.online {
 		m.setStatus("Wait for Gmail to reconnect before moving mail", false)
 		return nil
 	}
