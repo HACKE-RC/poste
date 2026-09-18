@@ -1,0 +1,71 @@
+{
+  "source_repository": "alusci/sms-otp-spam-dataset",
+  "source_revision": "02b19da712a39a743fe8674a80b380b6fd4b99e8",
+  "source_url": "https://huggingface.co/datasets/alusci/sms-otp-spam-dataset/resolve/02b19da712a39a743fe8674a80b380b6fd4b99e8/SMS_OTP_10000_samples.csv",
+  "source_sha256": "d90055658724a4edf2f70569517bbf996e4a0d4ed23fafd153413b1d55df8579",
+  "license": "MIT as stated by pinned dataset card",
+  "language": "en",
+  "modality": "sms",
+  "source_split": "train (only published split); not used to train any candidate in this campaign",
+  "adapted_split": "test",
+  "adapted_sha256": "42af4e414059bdf59155ff3bb6ceedb0014d1aa9170ec6518caf517175b2d0bc",
+  "adapted_rows": 10000,
+  "source_rows": 10000,
+  "excluded_rows": 0,
+  "families": {
+    "alusci:callback": 231,
+    "alusci:complete_login": 1741,
+    "alusci:fake_portal": 194,
+    "alusci:gift": 166,
+    "alusci:loan": 208,
+    "alusci:otp_login": 1838,
+    "alusci:prize": 201,
+    "alusci:security": 1807,
+    "alusci:verification": 1783,
+    "alusci:verify_account": 1831
+  },
+  "primary_direct_context_rows": 6216,
+  "eligible_rows": 9000,
+  "native_label_counts": {
+    "valid": 8100,
+    "not valid": 1900
+  },
+  "native_status_counts": {
+    "expired": 1990,
+    "failed": 1994,
+    "spam": 2053,
+    "bounced": 1974,
+    "delivered": 1989
+  },
+  "annotation": "New explicit template-level purpose/status labels authored by root and reviewed independently by training_evaluation before prediction access; not publisher extraction gold or human annotation",
+  "annotation_policy": {
+    "current": "No textual revocation/expiry; external CSV delivery status/timestamp are withheld from model and gold",
+    "conventional_verification": "Bare verification/security wording counted as auth by declared convention, separately reported because authentication/one-time purpose is underdetermined",
+    "purpose_uncertain": "Fake-portal account-threat wording does not identify the number's role; unresolved is based on missing intent evidence, not a phishing/authenticity detector",
+    "loan": "Reply code has no asserted authentication purpose; unresolved intent, no usable auth code",
+    "direct_context_primary": "Only direct_context-tagged rows; all other rows retained in separate slices and overall policy-dependent results"
+  },
+  "normalization": "Unchanged source plaintext SMS; email MIME/HTML normalization is outside this transfer benchmark",
+  "cluster_field": "family",
+  "independent_clusters_claimed": false,
+  "limitations": [
+    "Ten authored templates, not 10000 independent language examples",
+    "Synthetic SMS transfer, not real-email release accuracy",
+    "All values are six ASCII digits; no multi-code or distant-status examples",
+    "Source valid/not-valid and delivery-status labels are task-incompatible and are not extraction gold",
+    "Pretrained model exposure to this public data is unknown; paraphrase overlap is unmeasured"
+  ],
+  "training_overlap_audit": {
+    "research/otp_specialist/artifacts/dataset-v1/train.jsonl": {
+      "training_sha256": "3d2a875571b8647f05d5e0f93ce04e0a6fec264f1fb400ae066645fdf77d5b75",
+      "exact_masked_skeleton_overlap": 0,
+      "interpretation": "Not a semantic/pretraining independence check"
+    },
+    "research/otp_specialist/artifacts/dataset-v2/train.jsonl": {
+      "training_sha256": "ee5eb7262bfbd6b43ccf337065e26b0d7218ee5e06314f6a1b23f286000a6460",
+      "exact_masked_skeleton_overlap": 0,
+      "interpretation": "Not a semantic/pretraining independence check"
+    }
+  },
+  "adapter_sha256": "851244aff50b0b9150538919c1c839d17463c5c4f8d7e5e334068d43f214227b"
+}

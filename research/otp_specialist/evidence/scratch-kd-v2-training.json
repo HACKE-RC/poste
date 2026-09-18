@@ -1,0 +1,200 @@
+{
+  "schema_version": 1,
+  "kind": "controlled_purpose_distillation_run",
+  "run": "research/otp_specialist/runs/scratch192-kd-v2-seed17",
+  "scope": "Synthetic V2 training and development only; natural-development fixture is manually authored synthetic data, not a public-dataset benchmark or final test.",
+  "finding": "Purpose-only KD did not improve natural-development exact-action count:80/120 versus80/120 for matched scratch V2; the Ettin teacher scored89/120. This is one seed, not proof of no distillation benefit.",
+  "training": {
+    "train_rows": 80000,
+    "dev_rows": 1024,
+    "parameters": 3417936,
+    "model_config": {
+      "vocab_size": 8192,
+      "width": 192,
+      "hidden": 768,
+      "layers": 4,
+      "heads": 4,
+      "gated": false,
+      "byte_width": 64,
+      "dropout": 0.1,
+      "max_positions": 8192,
+      "structure_vocab_size": 8
+    },
+    "mixed_precision": "bfloat16",
+    "device_name": "NVIDIA GeForce RTX 4070 Laptop GPU",
+    "epochs": 3,
+    "batch_size": 32,
+    "seed": 17,
+    "learning_rate": 0.0003,
+    "updates": 7500,
+    "selected_checkpoint_step": 2500,
+    "selected_checkpoint_epoch": 1,
+    "selection": "development exact-action accuracy then code F1 at fixed threshold 0.5",
+    "elapsed_seconds": 504.6519801139948,
+    "peak_cuda_allocated_bytes": 513166848
+  },
+  "objective": {
+    "supervised": "Per-message mean byte BILOU cross entropy (O weight0.15) + purpose cross entropy +0.25*status cross entropy",
+    "distillation": {
+      "steps_logged": 7500,
+      "steps_with_distillation": 7500,
+      "gold_span_exposures": 339360,
+      "distilled_span_exposures": 339360,
+      "gold_agreement_fraction": 1.0,
+      "objective": "0.5 * linear ramp over first 750 updates * 2^2 * KL(teacher purpose at T=2 || student purpose at T=2), only real gold spans with teacher argmax matching gold purpose; no boundary/status/feature KD"
+    }
+  },
+  "synthetic_development": {
+    "messages": 1024,
+    "correct_actions": 1010,
+    "exact_action_accuracy": 0.986328125,
+    "true_positive_codes": 629,
+    "false_positive_codes": 19,
+    "false_negative_codes": 2,
+    "code_precision": 0.970679012345679,
+    "code_recall": 0.9968304278922345,
+    "code_f1": 0.983580922595778,
+    "no_code_messages": 485,
+    "no_code_false_positives": 12,
+    "failure_messages": 0,
+    "proposal_recall": 1.0
+  },
+  "natural_development": {
+    "ettin17m": {
+      "messages": 120,
+      "correct_actions": 89,
+      "exact_action_accuracy": 0.7416666666666667,
+      "true_positive_codes": 77,
+      "false_positive_codes": 23,
+      "false_negative_codes": 14,
+      "code_precision": 0.77,
+      "code_recall": 0.8461538461538461,
+      "code_f1": 0.806282722513089,
+      "no_code_messages": 48,
+      "no_code_false_positives": 17,
+      "failure_messages": 0,
+      "proposal_recall": 1.0
+    },
+    "scratch192": {
+      "messages": 120,
+      "correct_actions": 80,
+      "exact_action_accuracy": 0.6666666666666666,
+      "true_positive_codes": 72,
+      "false_positive_codes": 24,
+      "false_negative_codes": 19,
+      "code_precision": 0.75,
+      "code_recall": 0.7912087912087912,
+      "code_f1": 0.7700534759358288,
+      "no_code_messages": 48,
+      "no_code_false_positives": 13,
+      "failure_messages": 0,
+      "proposal_recall": 0.978021978021978
+    },
+    "scratch192_kd": {
+      "messages": 120,
+      "correct_actions": 80,
+      "exact_action_accuracy": 0.6666666666666666,
+      "true_positive_codes": 70,
+      "false_positive_codes": 22,
+      "false_negative_codes": 21,
+      "code_precision": 0.7608695652173914,
+      "code_recall": 0.7692307692307693,
+      "code_f1": 0.7650273224043715,
+      "no_code_messages": 48,
+      "no_code_false_positives": 12,
+      "failure_messages": 0,
+      "proposal_recall": 0.978021978021978
+    }
+  },
+  "paired_development_comparisons": {
+    "grouping": {
+      "requested_field": "independent_group",
+      "used_field": "family",
+      "fallback_to_family": true,
+      "clusters": 60,
+      "messages": 120,
+      "unknown_group_messages": 0,
+      "independence_established": false,
+      "note": "Requested grouping is absent/incomplete: family fallback used for the entire dataset. Families may share authors/templates; this is not evidence of independence."
+    },
+    "comparisons": [
+      {
+        "point_difference": 0.075,
+        "candidate_wins": 20,
+        "reference_wins": 11,
+        "paired_messages": 120,
+        "clusters": 60,
+        "seed": 17,
+        "bootstrap_samples": 2000,
+        "confidence_level": 0.95,
+        "interval": [
+          -0.025,
+          0.18333333333333332
+        ],
+        "interval_method": "Paired whole-cluster percentile bootstrap; linear quantiles",
+        "status": "computed",
+        "notes": [
+          "Group independence is assumed, not demonstrated; author/template correlation across groups can invalidate interval coverage.",
+          "Intervals are unadjusted descriptive comparisons; no multiple-comparison superiority claim is made."
+        ],
+        "reference": "scratch192",
+        "candidate": "ettin17m"
+      },
+      {
+        "point_difference": 0.0,
+        "candidate_wins": 6,
+        "reference_wins": 6,
+        "paired_messages": 120,
+        "clusters": 60,
+        "seed": 17,
+        "bootstrap_samples": 2000,
+        "confidence_level": 0.95,
+        "interval": [
+          -0.06666666666666667,
+          0.058333333333333334
+        ],
+        "interval_method": "Paired whole-cluster percentile bootstrap; linear quantiles",
+        "status": "computed",
+        "notes": [
+          "Group independence is assumed, not demonstrated; author/template correlation across groups can invalidate interval coverage.",
+          "Intervals are unadjusted descriptive comparisons; no multiple-comparison superiority claim is made."
+        ],
+        "reference": "scratch192",
+        "candidate": "scratch192_kd"
+      }
+    ]
+  },
+  "provenance": {
+    "code": {
+      "commit": "ab12cf57d267e05f4191b4c6b7cd09ad8b2c0ec0",
+      "dirty": true
+    },
+    "source_hashes": {
+      "train.py": "3bdf9208b2f0040ee3440bdf21b384e78b5ae1dffe438a95fb8ad9f0800db288",
+      "model.py": "72cbf33ee97bbee8f6ced15520b47b5c66157e78a82e0bbe8caee921764949cb",
+      "pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+      "tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6",
+      "decoding.py": "bd18599edafc81b6a4916d800281e866abf75a843ed75bf0211c8d2aff1ead4a",
+      "inference.py": "a419fec31ee84377abda8662124f427577ab89c0fa84f73672124e19bc7436a2",
+      "windowing.py": "873728700c9e9340d901c935b31017da15b9a09c2c6c3fdc6d151ee32c48701f",
+      "evaluation.py": "8916fafe81ad0eb4f20989c3c43ff41b4f60d093f9ed5314cd20a617e1adaf60"
+    },
+    "train_sha256": "ee5eb7262bfbd6b43ccf337065e26b0d7218ee5e06314f6a1b23f286000a6460",
+    "dev_sha256": "35fc49a204bdf5acf46b7c5102d32666db3b0b7039f1c1cdf17417a5546b4378",
+    "tokenizer_sha256": "d2c70e5d192210c517d81abdf8bbae5cc93970f6c0797606bad19e300fab2114",
+    "teacher_checkpoint_sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+    "checkpoint_sha256": "02ced33ed63e4a8693442b399b75987fe1105be3aa90dbe7b726ae24e080d6b8",
+    "natural_fixture_sha256": "47e3d4feca2753957dcc5b5ef15122c54c64eb633b74a9f477fdd1537cb63616",
+    "natural_predictions_sha256": "8829b360754ff228a0a37a49a7dc52af6e274c384fc57a0675da82d2d94b58db",
+    "comparison_report_sha256": "bbde4c0ad51a2ef363bd8eda6f4e8fa9f22c142547a0cf58d08868c826820de5",
+    "fixture_unchanged_during_evaluation": true,
+    "runtime_sources_unchanged_during_evaluation": true
+  },
+  "limitations": [
+    "KD transfers only purpose probabilities on gold spans; no status, boundary, token-feature, or broad language distillation.",
+    "Teacher loading occurs after student initialization and consumes Torch RNG; dropout sequences are not identically paired with the scratch-only arm.",
+    "Data/epochs/seed are matched, but compute is not: teacher inference adds training work. Timings here are run budgets, not controlled device-latency measurements.",
+    "Natural development contains correlated value variants from authored families; family-bootstrap intervals do not establish author independence or deployment risk.",
+    "No threshold tuning, challenge/calibration/certification inspection, or architecture changes were performed for this arm."
+  ]
+}
