@@ -41,7 +41,7 @@ def cache_fixture(text="🙂 Notice 123456. The latest status remains active."):
     positions, masks, bounds, memories = [], [], [], []
     for index, window in enumerate(windows):
         source = batch["metadata"][index]
-        tokens = int(batch["attention_mask"][index].sum())
+        tokens = max(1, int(batch["attention_mask"][index].sum()))
         mapping = batch["byte_to_token"][index, :len(source.utf8_bytes)].tolist()
         pos, mask, limits = _token_coordinates(source, mapping, tokens, window["start"], len(text))
         positions.append(pos); masks.append(mask); bounds.append(limits)
@@ -87,9 +87,11 @@ def test_coordinate_and_parity_mismatch_fail_closed():
 
 def test_empty_source_can_be_extended_without_gold_input():
     parent, tokenizer = cache_fixture("")
+    assert parent["token_mask"].shape == (1, 1)
+    assert not parent["token_mask"].any()
     values, error = encode_memories(parent, FakeCurrent(), FakeOriginal(), tokenizer)
     assert error == 0
-    assert all(value.shape[-1] == 256 for value in values.values())
+    assert all(value.shape == (1, 1, 256) for value in values.values())
 
 
 def test_immutable_canary_is_reused_without_reencoding_and_errors_stay_present(tmp_path):

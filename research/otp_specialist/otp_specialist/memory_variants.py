@@ -68,7 +68,9 @@ def encode_memories(parent, model, pretrained, tokenizer, *, device="cpu", windo
         for local, window in enumerate(part):
             index = offset + local
             source = batch["metadata"][local]
-            tokens = int(batch["attention_mask"][local].sum())
+            # encode_document retains one masked storage position for empty
+            # tokenizers without CLS/SEP, even though attention sums to zero.
+            tokens = max(1, int(batch["attention_mask"][local].sum()))
             mapping = batch["byte_to_token"][local, :len(source.utf8_bytes)].cpu().tolist()
             positions, mask, bounds = _token_coordinates(source, mapping, tokens, window["start"], len(text))
             if (not torch.equal(mask, parent["token_mask"][index, :tokens])
