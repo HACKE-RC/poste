@@ -1,0 +1,591 @@
+{
+  "purpose": "Random-weight runtime/quantization screening; no task accuracy measured",
+  "started_utc": "2026-09-18T18:37:30.262346+00:00",
+  "script_sha256": "1a273a76e5aad19007491bd38dd1eee36145bc9305e42b694de35cbea5d97782",
+  "architecture_script_sha256": "c62f1c20d000a605012c0901161d08a4f2e3eb7d241f768b0124cfc28e12bc43",
+  "environment": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 185H",
+    "affinity": [
+      1,
+      3,
+      6,
+      8
+    ],
+    "python": "3.12.11",
+    "platform": "Linux-7.1.4-zen1-1-zen-x86_64-with-glibc2.43",
+    "versions": {
+      "torch": "2.8.0+cpu",
+      "numpy": "2.5.3",
+      "onnx": "1.22.0",
+      "onnxruntime": "1.30.0"
+    },
+    "ort_available_providers": [
+      "AzureExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "load_average_at_start": [
+      5.876953125,
+      5.248046875,
+      4.49755859375
+    ],
+    "load_average_at_end": [
+      6.27783203125,
+      5.35546875,
+      4.541015625
+    ]
+  },
+  "protocol": {
+    "threads": 4,
+    "interop_threads": 1,
+    "batch": 1,
+    "seed": 1729,
+    "subword_tokens": 512,
+    "hybrid_bytes": 2048,
+    "hybrid_candidate_spans": 8,
+    "warmup": 8,
+    "requested_repeats": 40,
+    "export": "Legacy TorchScript exporter, opset17, static input/output shapes, constant folding",
+    "quantization": "Dynamic signed INT8 per-channel constant MatMul/Gemm weights; embeddings, convolution, norms, activations and attention products remain outside this weight quantization",
+    "runtime": "CPUExecutionProvider, ORT_ENABLE_ALL, sequential graph execution, session thread-pool spinning disabled",
+    "timing": "Randomized model/runtime order per round; torch forward vs session.run with precreated numpy inputs; output allocation/copy included; conversions excluded",
+    "excluded": "Tokenizer, real byte offsets, HTML/MIME, candidate decoding, extraction quality, training, package/startup/RSS and Go/IPC",
+    "fp32_check": "np.testing.assert_allclose against same PyTorch model/input: rtol=1e-4, atol=1e-5",
+    "error_scope": "One synthetic random input per architecture; INT8 argmax disagreements are not OTP errors"
+  },
+  "models": {
+    "subword_4x192_gelu768": {
+      "parameters": 3355784,
+      "runtimes": {
+        "ort_fp32": {
+          "artifact_bytes": 15068392,
+          "graph_operator_counts": {
+            "Identity": 16,
+            "Gather": 2,
+            "Add": 38,
+            "LayerNormalization": 9,
+            "MatMul": 25,
+            "Constant": 192,
+            "Reshape": 16,
+            "Transpose": 12,
+            "Split": 4,
+            "Squeeze": 12,
+            "Slice": 28,
+            "Mul": 48,
+            "Sub": 8,
+            "Unsqueeze": 16,
+            "Concat": 16,
+            "Shape": 12,
+            "Cast": 8,
+            "Sqrt": 12,
+            "Div": 8,
+            "Softmax": 4,
+            "Erf": 4,
+            "ReduceMean": 1,
+            "Gemm": 1
+          },
+          "output_comparison_vs_torch": [
+            {
+              "shape": [
+                1,
+                512,
+                5
+              ],
+              "max_abs_error": 1.5497207641601562e-06,
+              "mean_abs_error": 1.6701565641596972e-07,
+              "argmax_disagreement_fraction": 0.0
+            },
+            {
+              "shape": [
+                1,
+                3
+              ],
+              "max_abs_error": 7.450580596923828e-08,
+              "mean_abs_error": 4.967053612858763e-08,
+              "argmax_disagreement_fraction": 0.0
+            }
+          ],
+          "providers": [
+            "CPUExecutionProvider"
+          ]
+        },
+        "ort_dynamic_int8": {
+          "artifact_bytes": 9845647,
+          "graph_operator_counts": {
+            "Constant": 192,
+            "Identity": 16,
+            "Gather": 2,
+            "Add": 39,
+            "LayerNormalization": 9,
+            "DynamicQuantizeLinear": 18,
+            "Mul": 84,
+            "MatMulInteger": 18,
+            "Cast": 26,
+            "Reshape": 16,
+            "Transpose": 12,
+            "Split": 4,
+            "Squeeze": 12,
+            "Slice": 28,
+            "Sub": 8,
+            "Unsqueeze": 16,
+            "Concat": 16,
+            "Shape": 12,
+            "Sqrt": 12,
+            "Div": 8,
+            "MatMul": 8,
+            "Softmax": 4,
+            "Erf": 4,
+            "ReduceMean": 1
+          },
+          "output_comparison_vs_torch": [
+            {
+              "shape": [
+                1,
+                512,
+                5
+              ],
+              "max_abs_error": 0.02546405792236328,
+              "mean_abs_error": 0.0050615472719073296,
+              "argmax_disagreement_fraction": 0.005859375
+            },
+            {
+              "shape": [
+                1,
+                3
+              ],
+              "max_abs_error": 0.0027769654989242554,
+              "mean_abs_error": 0.00198749708943069,
+              "argmax_disagreement_fraction": 0.0
+            }
+          ],
+          "providers": [
+            "CPUExecutionProvider"
+          ]
+        }
+      }
+    },
+    "hybrid_4x256_geglu512_byte64": {
+      "parameters": 4797965,
+      "runtimes": {
+        "ort_fp32": {
+          "artifact_bytes": 21377422,
+          "graph_operator_counts": {
+            "Identity": 16,
+            "Gather": 7,
+            "Add": 52,
+            "LayerNormalization": 10,
+            "MatMul": 29,
+            "Constant": 246,
+            "Reshape": 16,
+            "Transpose": 14,
+            "Split": 4,
+            "Squeeze": 12,
+            "Slice": 36,
+            "Mul": 72,
+            "Sub": 8,
+            "Unsqueeze": 19,
+            "Concat": 18,
+            "Shape": 16,
+            "Cast": 8,
+            "Sqrt": 12,
+            "Div": 16,
+            "Softmax": 4,
+            "Erf": 8,
+            "ConstantOfShape": 4,
+            "Equal": 4,
+            "Where": 4,
+            "Expand": 4,
+            "GatherElements": 3,
+            "Conv": 4,
+            "ReduceMean": 1
+          },
+          "output_comparison_vs_torch": [
+            {
+              "shape": [
+                1,
+                2048,
+                5
+              ],
+              "max_abs_error": 1.0207295417785645e-06,
+              "mean_abs_error": 1.6279554415632447e-07,
+              "argmax_disagreement_fraction": 0.0
+            },
+            {
+              "shape": [
+                1,
+                8,
+                8
+              ],
+              "max_abs_error": 2.384185791015625e-07,
+              "mean_abs_error": 8.201459422707558e-08,
+              "argmax_disagreement_fraction": 0.0
+            }
+          ],
+          "providers": [
+            "CPUExecutionProvider"
+          ]
+        },
+        "ort_dynamic_int8": {
+          "artifact_bytes": 13513437,
+          "graph_operator_counts": {
+            "Constant": 246,
+            "Gather": 7,
+            "Identity": 16,
+            "Unsqueeze": 19,
+            "ConstantOfShape": 4,
+            "Transpose": 14,
+            "Add": 52,
+            "Mul": 114,
+            "Conv": 4,
+            "LayerNormalization": 10,
+            "Equal": 4,
+            "Div": 16,
+            "DynamicQuantizeLinear": 21,
+            "Where": 4,
+            "Erf": 8,
+            "MatMulInteger": 21,
+            "Expand": 4,
+            "Cast": 29,
+            "Reshape": 16,
+            "Split": 4,
+            "Squeeze": 12,
+            "Slice": 36,
+            "Sub": 8,
+            "Concat": 18,
+            "Shape": 16,
+            "Sqrt": 12,
+            "MatMul": 8,
+            "Softmax": 4,
+            "GatherElements": 3,
+            "ReduceMean": 1
+          },
+          "output_comparison_vs_torch": [
+            {
+              "shape": [
+                1,
+                2048,
+                5
+              ],
+              "max_abs_error": 0.040651582181453705,
+              "mean_abs_error": 0.007768251933157444,
+              "argmax_disagreement_fraction": 0.01123046875
+            },
+            {
+              "shape": [
+                1,
+                8,
+                8
+              ],
+              "max_abs_error": 0.008645854890346527,
+              "mean_abs_error": 0.0022047138772904873,
+              "argmax_disagreement_fraction": 0.0
+            }
+          ],
+          "providers": [
+            "CPUExecutionProvider"
+          ]
+        }
+      }
+    }
+  },
+  "measurements": [
+    {
+      "model": "subword_4x192_gelu768",
+      "runtime": "torch_fp32",
+      "samples_ms": [
+        14.969713,
+        17.875847,
+        28.920488,
+        15.627757,
+        15.518027,
+        19.205593,
+        16.041885,
+        20.44899,
+        27.73828,
+        17.091552,
+        15.615824,
+        12.41961,
+        24.147148,
+        9.529529,
+        29.962888,
+        61.193709,
+        24.331035,
+        27.767141,
+        13.084104,
+        26.339518,
+        127.314662,
+        21.293685,
+        23.628478,
+        14.714647,
+        10.084232,
+        10.15393,
+        14.468292,
+        12.732511,
+        40.318072,
+        16.553169,
+        18.029395,
+        9.094396,
+        18.233748,
+        77.145754,
+        21.790322,
+        23.509394,
+        15.390387,
+        15.99106,
+        10.386785,
+        96.259643
+      ],
+      "median_ms": 17.952621,
+      "p95_ms": 77.145754,
+      "repeats": 40
+    },
+    {
+      "model": "subword_4x192_gelu768",
+      "runtime": "ort_fp32",
+      "samples_ms": [
+        13.413149,
+        20.763833,
+        15.400778,
+        13.659868,
+        21.664775,
+        13.866611,
+        18.515374,
+        23.87337,
+        20.911001,
+        23.879414,
+        13.572036,
+        13.582537,
+        17.769948,
+        19.418643,
+        20.748681,
+        22.203176,
+        18.871664,
+        15.121863,
+        14.426964,
+        15.853916,
+        16.412273,
+        18.858456,
+        22.373692,
+        14.604009,
+        21.847532,
+        14.961931,
+        11.157798,
+        15.418331,
+        17.906103,
+        20.115838,
+        15.725886,
+        12.385321,
+        13.491351,
+        16.432711,
+        17.001984,
+        14.239416,
+        12.822985,
+        21.290266,
+        20.801835,
+        14.828727
+      ],
+      "median_ms": 16.422492,
+      "p95_ms": 22.373692,
+      "repeats": 40
+    },
+    {
+      "model": "subword_4x192_gelu768",
+      "runtime": "ort_dynamic_int8",
+      "samples_ms": [
+        9.108642,
+        9.604931,
+        9.517382,
+        10.670163,
+        15.437613,
+        11.38888,
+        8.771493,
+        16.894807,
+        17.02869,
+        15.365134,
+        10.10832,
+        11.586048,
+        16.402193,
+        17.136612,
+        13.828167,
+        10.99867,
+        9.961651,
+        13.950122,
+        16.202428,
+        11.626534,
+        10.387773,
+        11.778211,
+        10.978636,
+        9.715036,
+        13.660289,
+        10.134314,
+        14.854641,
+        14.221558,
+        15.224884,
+        10.49485,
+        11.705364,
+        16.657958,
+        10.263705,
+        14.899385,
+        23.482736,
+        13.762966,
+        18.274714,
+        9.818417,
+        14.13702,
+        11.051482
+      ],
+      "median_ms": 11.741787500000001,
+      "p95_ms": 17.136612,
+      "repeats": 40
+    },
+    {
+      "model": "hybrid_4x256_geglu512_byte64",
+      "runtime": "torch_fp32",
+      "samples_ms": [
+        21.85544,
+        22.45126,
+        21.617835,
+        23.285468,
+        21.46199,
+        15.200994,
+        45.259732,
+        18.671687,
+        21.716687,
+        23.587177,
+        60.09,
+        15.28265,
+        25.94347,
+        28.414925,
+        26.56072,
+        68.442329,
+        72.41363,
+        17.074936,
+        100.908305,
+        17.420113,
+        37.383386,
+        26.053755,
+        22.220209,
+        37.221473,
+        19.463664,
+        16.88312,
+        40.991207,
+        60.844092,
+        16.710999,
+        23.695762,
+        14.822666,
+        41.135724,
+        14.356121,
+        44.599382,
+        43.280604,
+        100.411033,
+        21.911171,
+        39.873983,
+        28.363073,
+        18.989632
+      ],
+      "median_ms": 23.6414695,
+      "p95_ms": 72.41363,
+      "repeats": 40
+    },
+    {
+      "model": "hybrid_4x256_geglu512_byte64",
+      "runtime": "ort_fp32",
+      "samples_ms": [
+        20.243123,
+        20.246736,
+        19.167737,
+        28.494553,
+        26.704554,
+        24.353168,
+        27.065519,
+        22.35819,
+        28.643568,
+        23.457244,
+        19.018026,
+        35.547182,
+        19.176687,
+        24.107111,
+        19.40456,
+        27.496925,
+        20.753516,
+        19.222933,
+        21.545124,
+        30.329801,
+        28.971392,
+        27.608025,
+        25.41252,
+        21.730622,
+        22.246176,
+        22.814174,
+        26.290525,
+        21.462127,
+        23.621979,
+        25.544769,
+        26.540111,
+        23.821091,
+        23.795394,
+        24.516622,
+        26.011159,
+        22.756856,
+        24.919819,
+        29.262802,
+        25.351801,
+        37.136118
+      ],
+      "median_ms": 24.2301395,
+      "p95_ms": 30.329801,
+      "repeats": 40
+    },
+    {
+      "model": "hybrid_4x256_geglu512_byte64",
+      "runtime": "ort_dynamic_int8",
+      "samples_ms": [
+        19.233549,
+        21.588738,
+        19.14598,
+        14.69005,
+        13.680697,
+        15.493093,
+        18.170746,
+        15.185734,
+        17.953901,
+        21.284543,
+        20.03307,
+        21.91733,
+        19.739045,
+        16.17191,
+        21.278333,
+        13.675765,
+        14.53283,
+        19.341717,
+        18.923295,
+        17.489381,
+        21.159351,
+        20.394926,
+        14.992547,
+        18.783819,
+        17.955092,
+        14.64554,
+        17.573853,
+        22.062432,
+        19.10759,
+        20.168081,
+        18.253839,
+        16.67927,
+        23.71714,
+        22.334648,
+        20.542409,
+        18.754688,
+        16.96269,
+        18.354955,
+        17.522956,
+        21.075562
+      ],
+      "median_ms": 18.7692535,
+      "p95_ms": 22.062432,
+      "repeats": 40
+    }
+  ],
+  "complete": true,
+  "elapsed": {
+    "wall_seconds": 8.791831391994492,
+    "process_cpu_seconds": 22.635682387
+  }
+}
