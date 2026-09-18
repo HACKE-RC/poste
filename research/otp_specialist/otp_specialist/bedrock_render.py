@@ -44,22 +44,40 @@ STYLES = (
 DOMAINS = ("an online library", "a cloud storage service", "a travel booking service", "a university portal",
            "a grocery delivery account", "a gaming account", "a community membership", "a banking service")
 PURPOSES = ("auth", "reset", "transaction", "coupon", "reference", "other", "unresolved")
+PURPOSE_CONTRACTS = {
+    "auth": "The value is entered to sign in or verify ownership of an account/email address.",
+    "reset": "The value is entered to reset a forgotten password or complete password recovery.",
+    "transaction": "The value is entered to authorize a payment or transfer that has not yet been authorized; it is not a receipt or a booking reference.",
+    "coupon": "The value redeems a shopping discount; it does not verify identity or authorize a payment.",
+    "reference": "The value identifies a support case/order/receipt; it is not entered to authorize anything.",
+    "other": "The value labels an ordinary object such as a warehouse container; it grants no access or authorization.",
+    "unresolved": "The text explicitly leaves the purpose of the value unknown; do not imply login, payment approval, password recovery or a specific non-authentication purpose.",
+}
+STATUS_CONTRACTS = {
+    "current": "The value remains usable for its stated purpose. If the purpose is unknown, continued validity must still be separately established.",
+    "old": "The value was revoked or replaced and can no longer be used.",
+    "example": "The value is explicitly illustrative and was not issued for real use.",
+    "unresolved": "The text explicitly cannot establish whether the value is still valid. Unknown purpose alone does not establish uncertain validity.",
+}
 
 
 def make_plan(index, seed):
-    rng = random.Random(f"bedrock-render-v1:{seed}:{index}")
+    rng = random.Random(f"bedrock-render-v2:{seed}:{index}")
     # Half the primary candidates are currently usable authentication codes.
     purpose = ("auth", "reset", "transaction")[index % 3] if index % 2 == 0 else PURPOSES[index % 7]
     status = "current" if index % 2 == 0 else ("old", "example", "unresolved")[(index // 2) % 3]
-    candidates = [{"value": make_value(rng, index), "purpose": purpose, "status": status}]
+    candidates = [{"value": make_value(rng, rng.randrange(7)), "purpose": purpose, "status": status}]
     if index % 3:
         extra = "reference" if index % 3 == 1 else "coupon"
-        value = make_value(rng, index + 2)
+        value = make_value(rng, rng.randrange(7))
         while value == candidates[0]["value"]:
-            value = make_value(rng, index + 2)
+            value = make_value(rng, rng.randrange(7))
         candidates.append({"value": value, "purpose": extra, "status": "current"})
-    return {"id": f"bedrock-render-v1-{seed}-{index:05d}", "domain": DOMAINS[(index // 8) % len(DOMAINS)],
-            "style": STYLES[index % len(STYLES)], "candidates": candidates}
+    for candidate in candidates:
+        candidate["purpose_contract"] = PURPOSE_CONTRACTS[candidate["purpose"]]
+        candidate["status_contract"] = STATUS_CONTRACTS[candidate["status"]]
+    return {"id": f"bedrock-render-v2-{seed}-{index:05d}", "domain": rng.choice(DOMAINS),
+            "style": rng.choice(STYLES), "candidates": candidates}
 
 
 def call_json(client, model, system, payload, max_tokens=2048):
@@ -107,10 +125,12 @@ def accept_render(plan, written, normalized, judgment):
             raise ValueError("Writer plan and blind adjudicator disagree")
         if not isinstance(item["evidence"], list) or not item["evidence"]:
             raise ValueError("Judge must supply source evidence")
+        if all(isinstance(quote, str) and quote.strip() == value for quote in item["evidence"]):
+            raise ValueError("The code alone supplies no purpose/status evidence")
         references = []
         for quote in item["evidence"]:
-            if not isinstance(quote, str) or not quote or quote not in normalized:
-                raise ValueError("Judge evidence does not match source")
+            if not isinstance(quote, str) or not quote or normalized.count(quote) != 1:
+                raise ValueError("Judge evidence must identify one unique source interval")
             start = normalized.index(quote)
             references.append({"start": start, "end": start + len(quote), "text": quote})
         start = normalized.index(value)
@@ -121,7 +141,7 @@ def accept_render(plan, written, normalized, judgment):
     if set(observed) != set(expected):
         raise ValueError("Judge did not account for every planned candidate")
     spans = sorted(observed.values(), key=lambda span: span["start"])
-    row = {"id": plan["id"], "scene_id": plan["id"], "family": "bedrock-render-v1-training-only",
+    row = {"id": plan["id"], "scene_id": plan["id"], "family": "bedrock-render-v2-training-only",
            "split": "train", "variant": "independently_adjudicated_render", "subject": written["subject"],
            "body": written["body"], "html": "", "text": normalized, "spans": spans,
            "tags": sorted(set(["english", "bedrock_weak_supervision", "synthetic_training_only", *semantic_tags(spans)]))}

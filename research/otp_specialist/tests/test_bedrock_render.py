@@ -45,3 +45,28 @@ def test_typed_plans_are_deterministic_and_cover_states():
     assert plans == [make_plan(i, 17) for i in range(64)]
     assert {p["candidates"][0]["status"] for p in plans} == {"current", "old", "example", "unresolved"}
     assert sum(p["candidates"][0]["status"] == "current" for p in plans) == 32
+
+
+def test_style_is_not_a_deterministic_eligibility_shortcut():
+    from collections import defaultdict
+    states = defaultdict(set)
+    for i in range(256):
+        plan = make_plan(i, 17)
+        states[plan["style"]].add(plan["candidates"][0]["status"] == "current")
+    assert len(states) == 8
+    assert all(observed == {False, True} for observed in states.values())
+
+
+def test_code_only_rationale_cannot_support_semantic_supervision():
+    plan, written, judgment = example()
+    judgment["candidates"][0]["evidence"] = ["雨-0042"]
+    with pytest.raises(ValueError, match="alone"):
+        accept_render(plan, written, written["body"], judgment)
+
+
+def test_ambiguous_repeated_evidence_is_not_assigned_to_first_occurrence():
+    plan, written, judgment = example()
+    text = written["body"] + " Please note. Please note."
+    judgment["candidates"][0]["evidence"] = ["Please note."]
+    with pytest.raises(ValueError, match="unique"):
+        accept_render(plan, written, text, judgment)
