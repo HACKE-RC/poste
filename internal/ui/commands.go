@@ -50,6 +50,7 @@ func (m Model) commandItems() []menuItem {
 		attachmentsTitle = "Close attachment viewer"
 	}
 	items := []menuItem{
+		{"all-accounts", "NAVIGATE", "All accounts", "Combined inboxes, newest first", ""},
 		{"accounts", "NAVIGATE", "Switch account", "Independent mailbox and reading position", "Ctrl+A"},
 		{"sidebar", "NAVIGATE", sidebarTitle, "Hide or show the left mailbox list", "Ctrl+B"},
 		{"b", "NAVIGATE", "Choose mailbox", "Inbox, sent, drafts and Gmail labels", "b"},
@@ -203,6 +204,8 @@ func helpOnlyItems() []menuItem {
 }
 func (m *Model) executeCommand(id string) tea.Cmd {
 	switch id {
+	case "all-accounts":
+		return m.openAllAccounts()
 	case "settings", "accounts":
 		m.openMenu(id)
 		return nil

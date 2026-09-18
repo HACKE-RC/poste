@@ -296,7 +296,7 @@ func (m *Model) accountMenuKey(key string) tea.Cmd {
 		return nil
 	}
 	email := items[min(m.menu.cursor, len(items)-1)].id
-	if email == "add" {
+	if email == "add" || email == allAccountsKey {
 		return nil
 	}
 	var identity account.Identity

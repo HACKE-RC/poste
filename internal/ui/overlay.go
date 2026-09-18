@@ -81,6 +81,10 @@ func (m Model) menuItems() []menuItem {
 		}
 	case "accounts":
 		registry, _ := account.Accounts()
+		marker := ""
+		if m.email == allAccountsKey {
+			marker = "●"
+		}
 		for _, a := range m.identities {
 			detail := a.Email
 			key := ""
@@ -94,6 +98,9 @@ func (m Model) menuItems() []menuItem {
 				detail += " · default sender"
 			}
 			items = append(items, menuItem{a.Key(), "ACCOUNTS", a.Label(), detail, key})
+		}
+		if m.mode != "compose" {
+			items = append(items, menuItem{allAccountsKey, "ACCOUNTS", "All accounts", "Combined inboxes", marker})
 		}
 		items = append(items, menuItem{"add", "ACCOUNTS", "Add account", "Gmail or Microsoft Outlook", "+"})
 	case "providers":

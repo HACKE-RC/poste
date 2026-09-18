@@ -89,6 +89,7 @@ type Model struct {
 	searchChoices                           []searchCompletion
 	searchChoice                            int
 	searchAddresses                         []string
+	recentSearches                          []string
 	letter                                  *mailbox.Letter
 	viewport                                viewport.Model
 	previewToken                            int
@@ -289,6 +290,11 @@ func (m *Model) preview() tea.Cmd {
 	m.reading = false
 	if !ok {
 		return nil
+	}
+	if service, ok := m.service.(*mailbox.Unified); ok {
+		if cached, err := service.CachedLetter(selected); err == nil && cached.HTMLKnown {
+			return m.showLetter(cached)
+		}
 	}
 	if m.store != nil {
 		if cached, err := m.store.Letter(m.folderPath(), selected); err == nil && cached.HTMLKnown {
@@ -735,6 +741,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.searching = false
 				m.search.Blur()
 				m.query = strings.TrimSpace(m.search.Value())
+				m.rememberSearch(m.query)
 				m.cursor = 0
 				m.resetPages()
 				return m.with(m.load())

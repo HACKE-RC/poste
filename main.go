@@ -85,7 +85,7 @@ func main() {
 		return
 	}
 	if *version {
-		fmt.Println("poste 0.13.6")
+		fmt.Println("poste 0.14.0")
 		return
 	}
 	if *listThemes {

@@ -4,6 +4,7 @@ import "time"
 
 type Folder struct{ Name, Path, Role string }
 type Message struct {
+	Source                                             *Source `json:",omitempty"`
 	InReplyTo                                          string
 	References                                         string
 	ReplyHeadersKnown                                  bool
@@ -37,6 +38,7 @@ type Draft struct {
 	Attachments                           []Attachment
 }
 type Page struct {
+	Notice               string `json:",omitempty"`
 	Messages             []Message
 	Total                int
 	NextBefore, Validity uint32

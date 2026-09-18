@@ -27,6 +27,9 @@ func (m Model) sharedAddress(identity account.Identity) bool {
 	return false
 }
 func (m Model) accountLabel() string {
+	if m.email == allAccountsKey {
+		return "All accounts"
+	}
 	a := m.currentIdentity()
 	if m.sharedAddress(a) {
 		return a.Label() + " · " + a.ProviderLabel()
@@ -34,6 +37,9 @@ func (m Model) accountLabel() string {
 	return a.Label()
 }
 func (m Model) accountAddressLabel() string {
+	if m.email == allAccountsKey {
+		return "All accounts"
+	}
 	a := m.currentIdentity()
 	if m.sharedAddress(a) {
 		return a.Email + " · " + a.ProviderLabel()
@@ -57,6 +63,9 @@ func (m *Model) rememberView() {
 }
 func (m *Model) switchAccount(email string) tea.Cmd {
 	email = strings.TrimSpace(email)
+	if email == allAccountsKey {
+		return m.openAllAccounts()
+	}
 	if m.busy && !m.restoring {
 		m.setStatus("Wait for the current operation to finish", true)
 		return nil
@@ -149,7 +158,7 @@ func (m *Model) refreshIdentities(current string) {
 		identities = append(identities, identity)
 	}
 	for _, view := range m.accountViews {
-		if !view.demo {
+		if !view.demo && view.email != allAccountsKey {
 			add(view.email, view.identities)
 		}
 	}

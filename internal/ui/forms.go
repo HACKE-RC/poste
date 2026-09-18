@@ -134,7 +134,7 @@ func (m *Model) openDraft(d mailbox.Draft) {
 	m.setStatus("Autosaves locally", false)
 }
 func (m *Model) startCompose(reply bool) tea.Cmd {
-	var switchCmd tea.Cmd
+	switchCmd := m.leaveUnifiedForCompose(reply)
 	if !reply && !m.demo {
 		r, _ := account.Accounts()
 		if r.Default != "" && !strings.EqualFold(r.Default, m.email) {

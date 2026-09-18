@@ -48,6 +48,9 @@ func (m *Model) resetThread() {
 	m.showQuotes = m.prefs.ExpandQuotes
 }
 func sameMessage(a, b mailbox.Message) bool {
+	if a.Source != nil && b.Source != nil && a.Source.Account != b.Source.Account {
+		return false
+	}
 	if a.RemoteID != "" && b.RemoteID != "" {
 		return a.RemoteID == b.RemoteID
 	}

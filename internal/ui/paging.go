@@ -108,6 +108,9 @@ func (m *Model) load() tea.Cmd {
 	return m.loadPage(true)
 }
 func (m *Model) loadPage(refresh bool) tea.Cmd {
+	if refresh && m.email == allAccountsKey && m.pageIndex > 0 {
+		m.resetPages()
+	}
 	targetKey := m.pageKey()
 	joiningPrefetch := !refresh && targetKey != "" && targetKey == m.prefetchingKey
 	if !joiningPrefetch {
@@ -267,6 +270,9 @@ func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
 		_ = account.SaveContacts(m.email, m.recipientCandidates())
 	}
 	m.setStatus("Refreshed "+time.Now().Format("15:04"), false)
+	if v.page.Notice != "" {
+		m.setStatus("Some accounts could not refresh · "+v.page.Notice, true)
+	}
 	if m.connectionNotice != "" {
 		m.setStatus(m.connectionNotice, false)
 		m.connectionNotice = ""

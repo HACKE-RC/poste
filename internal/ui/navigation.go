@@ -4,6 +4,7 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"poste/internal/account"
 	"strings"
 )
 
@@ -17,6 +18,9 @@ func (m *Model) startSearch() tea.Cmd {
 		resize = m.toggleReaderFullscreen()
 	}
 	m.searching = true
+	if !m.demo {
+		m.recentSearches = account.RecentSearches(m.email)
+	}
 	m.selection = readerSelection{}
 	m.search.Width = max(1, m.listWidth()-7)
 	m.search.SetValue(m.query)

@@ -56,7 +56,7 @@ func TestAddAccountChoosesProviderBeforeLeavingMailbox(t *testing.T) {
 			email := m.email
 			m.openMenu("accounts")
 			items := m.menuItems()
-			if len(items) != len(m.identities)+1 || items[len(items)-1].id != "add" {
+			if len(items) != len(m.identities)+2 || items[len(items)-1].id != "add" {
 				t.Fatal("account picker must have one add entry", items)
 			}
 			m.menu.cursor = len(items) - 1

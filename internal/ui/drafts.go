@@ -131,6 +131,10 @@ func (m *Model) discardDraft() error {
 	return nil
 }
 func (m *Model) startForward() tea.Cmd {
+	if m.visibleLetter() == nil {
+		return nil
+	}
+	switchCmd := m.leaveUnifiedForCompose(true)
 	l := m.visibleLetter()
 	if l == nil {
 		return nil
@@ -145,7 +149,7 @@ func (m *Model) startForward() tea.Cmd {
 	}
 	d.Body = m.signature() + d.Body
 	m.openDraft(d)
-	return m.autosaveTimer()
+	return tea.Batch(switchCmd, m.autosaveTimer())
 }
 
 func (m Model) signature() string {

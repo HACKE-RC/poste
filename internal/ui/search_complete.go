@@ -64,6 +64,12 @@ func (m *Model) refreshSearchCompletions() {
 	if !m.searching {
 		return
 	}
+	whole := strings.ToLower(strings.TrimSpace(m.search.Value()))
+	for _, query := range m.recentSearches {
+		if strings.Contains(strings.ToLower(query), whole) && query != m.search.Value() {
+			m.searchChoices = append(m.searchChoices, searchCompletion{query, "Recent search"})
+		}
+	}
 	_, _, prefix := searchToken(m.search.Value(), m.search.Position())
 	negative := strings.HasPrefix(prefix, "-")
 	prefix = strings.TrimPrefix(strings.ToLower(prefix), "-")
@@ -148,7 +154,15 @@ func (m *Model) completeSearch() {
 	if len(m.searchChoices) == 0 {
 		return
 	}
-	choice := m.searchChoices[min(m.searchChoice, len(m.searchChoices)-1)].value
+	item := m.searchChoices[min(m.searchChoice, len(m.searchChoices)-1)]
+	choice := item.value
+	if item.description == "Recent search" {
+		m.search.SetValue(choice)
+		m.search.CursorEnd()
+		m.refreshSearchCompletions()
+		m.ensureVisible()
+		return
+	}
 	start, end, _ := searchToken(m.search.Value(), m.search.Position())
 	runes := []rune(m.search.Value())
 	suffix := string(runes[end:])
@@ -177,6 +191,9 @@ func (m Model) searchCompletionRows(width int) []string {
 			bg, fg, marker = p.selectedBG, p.sage, "› "
 		}
 		text := oneLine(item.value)
+		if item.description == "Recent search" {
+			text = "↺ " + text
+		}
 		if width >= 48 && item.description != "" {
 			text += "  · " + oneLine(item.description)
 		}

@@ -17,6 +17,8 @@ type MailState struct {
 	Labels  []string
 }
 type Receipt struct {
+	SourceAccount string   `json:",omitempty"`
+	SourceReceipt *Receipt `json:",omitempty"`
 	Mutation      Mutation
 	Before, After MailState
 	Undoable      bool

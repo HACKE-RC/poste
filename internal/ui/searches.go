@@ -15,11 +15,24 @@ func (m Model) effectiveQuery() string {
 }
 func (m *Model) applySearch(query string) tea.Cmd {
 	m.query = query
+	m.rememberSearch(query)
 	m.unreadFilter = false
 	m.search.SetValue(query)
 	m.resetPages()
 	m.menu = overlay{}
 	return m.load()
+}
+
+func (m *Model) rememberSearch(query string) {
+	if !m.demo && m.recentSearches == nil {
+		m.recentSearches = account.RecentSearches(m.email)
+	}
+	m.recentSearches = account.WithRecentSearch(m.recentSearches, query)
+	if !m.demo && strings.TrimSpace(query) != "" {
+		if err := account.SaveRecentSearches(m.email, m.recentSearches); err != nil {
+			m.setStatus("Could not save search history: "+err.Error(), true)
+		}
+	}
 }
 func (m *Model) saveSearchPrompt() {
 	query := m.effectiveQuery()

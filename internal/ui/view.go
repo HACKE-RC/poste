@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"poste/internal/account"
 	"poste/internal/terminaltext"
 	"strings"
 	"time"
@@ -262,6 +263,15 @@ func (m Model) reader(w, h int) string {
 	}
 	meta := m.readerMetaLine(l.Address, l.Date, w-6)
 	recipient := themeStyles().label.Bold(true).Render("to ") + themeStyles().quiet.Render(clip(oneLine(l.To), w-9))
+	if l.Source != nil {
+		identity := account.IdentityFor(l.Source.Account)
+		label := identity.Email
+		if m.sharedAddress(identity) {
+			label += " · " + identity.ProviderLabel()
+		}
+		recipient = themeStyles().label.Bold(true).Render("account ") + themeStyles().quiet.Render(clip(label, w-14)) + " · " + recipient
+		recipient = clip(recipient, w-6)
+	}
 	if m.thread.open {
 		recipient += "\n" + themeStyles().accent.Bold(true).Render(clip(m.replySummary(m.thread.active), w-6))
 	}
