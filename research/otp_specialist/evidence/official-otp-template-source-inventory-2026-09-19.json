@@ -1,0 +1,365 @@
+{
+  "scope": "Primary-source inventory only: no rendered message text, injected values, source labels, model outputs or benchmark evaluation.",
+  "inspected_date": "2026-09-19",
+  "projects_admitted": 9,
+  "projects_screened": 14,
+  "projects": [
+    {
+      "project": "appwrite/appwrite",
+      "revision": "f61009be8c769ae705f6f08b6c0944fb97ab0a84",
+      "commit_date": "2026-09-18T14:29:41Z",
+      "license_declared": "BSD-3-Clause",
+      "license_file": {
+        "path": "LICENSE",
+        "sha256": "afcf20b6b9c522527dea8dd87599136509a245e36a7e1eacd969e6a21a3f5510",
+        "bytes": 1525
+      },
+      "template_files": [
+        {
+          "path": "app/config/locale/templates/email-otp.tpl",
+          "sha256": "0640dbe82b508457b6d1aa7fea1288204f4c8a647a03c519997b161eba2abd0d",
+          "bytes": 769
+        },
+        {
+          "path": "app/config/locale/templates/email-mfa-challenge.tpl",
+          "sha256": "150fdba8e586f473ffebb85b0672b4a5f5782d39f8c0913d524e26f5ba94f402",
+          "bytes": 718
+        }
+      ],
+      "support_files": [
+        {
+          "path": "app/config/locale/translations/en.json",
+          "sha256": "46ad8428370bfdb3ffbc643ae83ab158a9c5215564f6df337b261bd7922a2ebe",
+          "bytes": 15749
+        }
+      ],
+      "confirmed_otp_template_file_count": 2,
+      "confirmed_configured_message_type_count": 3,
+      "count_scope": "Conservative inspected subset, not an exhaustive repository count; locales and plain/HTML siblings are correlated.",
+      "renderability": "HTML template fragments plus English locale strings and original base wrappers; reconstruct the shipped composition, not standalone fragments.",
+      "rendered_in_this_inventory": false,
+      "source_url": "https://github.com/appwrite/appwrite/blob/f61009be8c769ae705f6f08b6c0944fb97ab0a84/app/config/locale/templates/email-otp.tpl",
+      "license_url": "https://github.com/appwrite/appwrite/blob/f61009be8c769ae705f6f08b6c0944fb97ab0a84/LICENSE"
+    },
+    {
+      "project": "pocketbase/pocketbase",
+      "revision": "5cec579da984436a258602a46a96302fbd31f77c",
+      "commit_date": "2026-09-12T12:27:58Z",
+      "license_declared": "MIT",
+      "license_file": {
+        "path": "LICENSE.md",
+        "sha256": "efa4c6c6d4e5989ce58a349f900be406368eddd7b1474757db9b6eb46afc1b43",
+        "bytes": 1090
+      },
+      "template_files": [
+        {
+          "path": "core/collection_model_auth_templates.go",
+          "sha256": "9c6276188d318603983600adf8760b51630695536f8f6d56a546687105a6da6f",
+          "bytes": 2881
+        }
+      ],
+      "support_files": [
+        {
+          "path": "mails/templates/html_content.go",
+          "sha256": "8b12a16847f5a79adc9870fcc85ecbb29faddf7617e96047feb899a3dd533110",
+          "bytes": 152
+        },
+        {
+          "path": "mails/templates/layout.go",
+          "sha256": "8ba975b26f9908dd4e53e665d7b3e60d0bbd8f4ae8c05ef90a6e7be90a721430",
+          "bytes": 2052
+        },
+        {
+          "path": "mails/record.go",
+          "sha256": "bdc57e1cf11fc29b9ee5f3fdaa657dc5f29c50ffd3a549a7565e5b254328f9fc",
+          "bytes": 7949
+        }
+      ],
+      "confirmed_otp_template_file_count": 1,
+      "confirmed_configured_message_type_count": 1,
+      "count_scope": "Conservative inspected subset, not an exhaustive repository count; locales and plain/HTML siblings are correlated.",
+      "renderability": "Go constant expressions and EmailTemplate values; original application placeholder replacement and mail layout. One OTP message; nearby reset/verification templates are links.",
+      "rendered_in_this_inventory": false,
+      "source_url": "https://github.com/pocketbase/pocketbase/blob/5cec579da984436a258602a46a96302fbd31f77c/core/collection_model_auth_templates.go",
+      "license_url": "https://github.com/pocketbase/pocketbase/blob/5cec579da984436a258602a46a96302fbd31f77c/LICENSE.md"
+    },
+    {
+      "project": "goauthentik/authentik",
+      "revision": "bafc5e1eeda12708e61228960048970c5ab3629e",
+      "commit_date": "2026-09-18T13:04:24Z",
+      "license_declared": "MIT (outside enterprise/website subtrees)",
+      "license_file": {
+        "path": "LICENSE",
+        "sha256": "bcf8a408c1e07975835399bcafa455c2d173fcd86a2dc0c79dcb88bc2bda94bc",
+        "bytes": 1870
+      },
+      "template_files": [
+        {
+          "path": "authentik/stages/authenticator_email/templates/email/email_otp.html",
+          "sha256": "4693bae9f35f1a4ba5cc22d111efa50ca6f657c1eb37d7d66d7821e04da40993",
+          "bytes": 982
+        },
+        {
+          "path": "authentik/stages/authenticator_email/templates/email/email_otp.txt",
+          "sha256": "0f895f7c7ad4fa13f6d876f382e558dd1022a1282602e7f3f95b2b5445abc053",
+          "bytes": 424
+        }
+      ],
+      "support_files": [],
+      "confirmed_otp_template_file_count": 2,
+      "confirmed_configured_message_type_count": 1,
+      "count_scope": "Conservative inspected subset, not an exhaustive repository count; locales and plain/HTML siblings are correlated.",
+      "renderability": "Django templates, email/base.html, i18n and humanize; HTML/plain are the same message lineage.",
+      "rendered_in_this_inventory": false,
+      "source_url": "https://github.com/goauthentik/authentik/blob/bafc5e1eeda12708e61228960048970c5ab3629e/authentik/stages/authenticator_email/templates/email/email_otp.html",
+      "license_url": "https://github.com/goauthentik/authentik/blob/bafc5e1eeda12708e61228960048970c5ab3629e/LICENSE"
+    },
+    {
+      "project": "authelia/authelia",
+      "revision": "294b7df73cc5babf18be60ecf13a42bd80410630",
+      "commit_date": "2026-09-18T11:41:03Z",
+      "license_declared": "Apache-2.0",
+      "license_file": {
+        "path": "LICENSE",
+        "sha256": "90afa7b9f90fc5ea93257ec4f3b7c90e1e5aa9685a20f0888812828d8b85c3da",
+        "bytes": 11338
+      },
+      "template_files": [
+        {
+          "path": "internal/templates/embed/notification/IdentityVerificationOTC.html",
+          "sha256": "d1851a485dd9847cf503bc9c2a70c0711028ce9df7cfe910649fc371c97a755b",
+          "bytes": 8161
+        },
+        {
+          "path": "internal/templates/embed/notification/IdentityVerificationOTC.txt",
+          "sha256": "2e1abb124817acb88c65feceea8d9d9015a336022735ce20be6498dabe9c41a8",
+          "bytes": 1198
+        }
+      ],
+      "support_files": [
+        {
+          "path": "internal/templates/embed/notification/IdentityVerificationOTC.html.license",
+          "sha256": "123da4fd148baf6ec8f857efa9b9d0f28fe0ec7f1a67d7927ab798525281cce0",
+          "bytes": 75
+        }
+      ],
+      "confirmed_otp_template_file_count": 2,
+      "confirmed_configured_message_type_count": 1,
+      "count_scope": "Conservative inspected subset, not an exhaustive repository count; locales and plain/HTML siblings are correlated.",
+      "renderability": "Shipped compiled Go html/template and text/template artifacts; avoid rebuilding their React/TSX authoring source.",
+      "rendered_in_this_inventory": false,
+      "source_url": "https://github.com/authelia/authelia/blob/294b7df73cc5babf18be60ecf13a42bd80410630/internal/templates/embed/notification/IdentityVerificationOTC.html",
+      "license_url": "https://github.com/authelia/authelia/blob/294b7df73cc5babf18be60ecf13a42bd80410630/LICENSE"
+    },
+    {
+      "project": "calcom/cal.com",
+      "revision": "6bc45298226f96ff79e0c070c8b2ce39727e8477",
+      "commit_date": "2026-09-14T08:35:09Z",
+      "license_declared": "MIT",
+      "license_file": {
+        "path": "LICENSE",
+        "sha256": "95f3d2c4bf316ccec41144d528fb9902de0bf91c635cc404bd94c7f7ebac321c",
+        "bytes": 1078
+      },
+      "template_files": [
+        {
+          "path": "packages/emails/src/templates/VerifyEmailByCode.tsx",
+          "sha256": "c1eadd4cf39d0cc0a021b3fa7dbc636ca8bea2c66bfdf2721f94797f60494e5a",
+          "bytes": 1962
+        }
+      ],
+      "support_files": [
+        {
+          "path": "packages/emails/templates/attendee-verify-email.ts",
+          "sha256": "4695cc9b29159b82e7110a7b8c71272af36a0ada4f48bdc8f0a6a73b3e26ad6b",
+          "bytes": 2205
+        },
+        {
+          "path": "packages/emails/package.json",
+          "sha256": "a26a000537efccef1791849eb50324f4db7815fd680eb8199b0e6363fe5cad39",
+          "bytes": 531
+        }
+      ],
+      "confirmed_otp_template_file_count": 1,
+      "confirmed_configured_message_type_count": 1,
+      "count_scope": "Conservative inspected subset, not an exhaustive repository count; locales and plain/HTML siblings are correlated.",
+      "renderability": "React component plus production mailer wrapper and original English translations/components; workspace imports make this a heavier initial collector.",
+      "rendered_in_this_inventory": false,
+      "source_url": "https://github.com/calcom/cal.com/blob/6bc45298226f96ff79e0c070c8b2ce39727e8477/packages/emails/src/templates/VerifyEmailByCode.tsx",
+      "license_url": "https://github.com/calcom/cal.com/blob/6bc45298226f96ff79e0c070c8b2ce39727e8477/LICENSE"
+    },
+    {
+      "project": "supabase/auth",
+      "revision": "2e9ce6c8e46532879ced1c6f9a7acdcde3815ea6",
+      "commit_date": "2026-09-18T18:03:37Z",
+      "license_declared": "MIT",
+      "license_file": {
+        "path": "LICENSE",
+        "sha256": "68c80ef00664ea62a2c6f38c0ef044497caacc6648a8bd92eec7fdb81e01f904",
+        "bytes": 1093
+      },
+      "template_files": [
+        {
+          "path": "internal/mailer/templatemailer/templatemailer.go",
+          "sha256": "fb666f04b5990a5adbf76cc1a01b40a12e911c8e6d65938fbd423d2d3f90089a",
+          "bytes": 17761
+        }
+      ],
+      "support_files": [
+        {
+          "path": "internal/mailer/templatemailer/template.go",
+          "sha256": "3797ffe704af81b7a46134b98e654385f1b97d7dcf2c4dcf8b4134e493f614de",
+          "bytes": 15351
+        }
+      ],
+      "confirmed_otp_template_file_count": 1,
+      "confirmed_configured_message_type_count": 1,
+      "count_scope": "Conservative inspected subset, not an exhaustive repository count; locales and plain/HTML siblings are correlated.",
+      "renderability": "Embedded Go defaultReauthenticateMail rendered by Go html/template; nearby default messages primarily use links. Extract exact source constants, not authored reconstructions.",
+      "rendered_in_this_inventory": false,
+      "source_url": "https://github.com/supabase/auth/blob/2e9ce6c8e46532879ced1c6f9a7acdcde3815ea6/internal/mailer/templatemailer/templatemailer.go",
+      "license_url": "https://github.com/supabase/auth/blob/2e9ce6c8e46532879ced1c6f9a7acdcde3815ea6/LICENSE"
+    },
+    {
+      "project": "nhost/hasura-auth",
+      "revision": "838f397d0cf53d41fdc474486fdcc554b05ec5b3",
+      "commit_date": "2025-10-10T06:47:57Z",
+      "license_declared": "MIT",
+      "license_file": {
+        "path": "LICENSE",
+        "sha256": "864d28c87e6d3dd1848200c0260bb36e58e7a887f79aaae91cb9917d36325ab5",
+        "bytes": 1057
+      },
+      "template_files": [
+        {
+          "path": "email-templates/en/signin-otp/body.html",
+          "sha256": "d9cde1657daab9389385809b330eaae232a61ca4d50e7773e9f9ec6a03fd4ea3",
+          "bytes": 2775
+        },
+        {
+          "path": "email-templates/en/signin-otp/subject.txt",
+          "sha256": "b652025a0d7a341d4f0e409abbd475eaded31a1cb510a8a57c7f29fe9dafcc3c",
+          "bytes": 36
+        }
+      ],
+      "support_files": [],
+      "confirmed_otp_template_file_count": 2,
+      "confirmed_configured_message_type_count": 1,
+      "count_scope": "Conservative inspected subset, not an exhaustive repository count; locales and plain/HTML siblings are correlated.",
+      "renderability": "Complete prebuilt English HTML plus subject with application placeholder substitution. Five locale copies are correlated translations, not five providers.",
+      "rendered_in_this_inventory": false,
+      "source_url": "https://github.com/nhost/hasura-auth/blob/838f397d0cf53d41fdc474486fdcc554b05ec5b3/email-templates/en/signin-otp/body.html",
+      "license_url": "https://github.com/nhost/hasura-auth/blob/838f397d0cf53d41fdc474486fdcc554b05ec5b3/LICENSE"
+    },
+    {
+      "project": "dani-garcia/vaultwarden",
+      "revision": "cc67d644f62605cb46f4d16c4a2eed1a861cc8bb",
+      "commit_date": "2026-09-18T18:35:11Z",
+      "license_declared": "AGPL-3.0-only",
+      "license_file": {
+        "path": "LICENSE.txt",
+        "sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+        "bytes": 34523
+      },
+      "template_files": [
+        {
+          "path": "src/static/templates/email/twofactor_email.hbs",
+          "sha256": "af49229fff4240dfc80ac215a6340c26f0393bd069afe28b0aa69abd67e458cd",
+          "bytes": 189
+        },
+        {
+          "path": "src/static/templates/email/twofactor_email.html.hbs",
+          "sha256": "d43f86f46b841a30146d33c4ecf0ad1126fe7e63e03a7f4de6eba4243ce5a666",
+          "bytes": 1630
+        }
+      ],
+      "support_files": [
+        {
+          "path": "src/mail.rs",
+          "sha256": "8cae6537a1fa60475e0a3814674f6917b6e4964752e4162782f06a448b6d9f13",
+          "bytes": 25629
+        },
+        {
+          "path": "Cargo.toml",
+          "sha256": "642e0d6814b4c035919826b56668b1682f38e43a6c8aeb3930257079fba3e54d",
+          "bytes": 11541
+        }
+      ],
+      "confirmed_otp_template_file_count": 2,
+      "confirmed_configured_message_type_count": 1,
+      "count_scope": "Conservative inspected subset, not an exhaustive repository count; locales and plain/HTML siblings are correlated.",
+      "renderability": "Handlebars with original email header/footer partials. Native subject/body separator must be respected. HTML/plain variants share one source lineage.",
+      "rendered_in_this_inventory": false,
+      "source_url": "https://github.com/dani-garcia/vaultwarden/blob/cc67d644f62605cb46f4d16c4a2eed1a861cc8bb/src/static/templates/email/twofactor_email.hbs",
+      "license_url": "https://github.com/dani-garcia/vaultwarden/blob/cc67d644f62605cb46f4d16c4a2eed1a861cc8bb/LICENSE.txt"
+    },
+    {
+      "project": "logto-io/logto",
+      "revision": "ec2ad0554bb593c784c2519c4e8de9aae07ef126",
+      "commit_date": "2026-09-18T08:43:05Z",
+      "license_declared": "MPL-2.0",
+      "license_file": {
+        "path": "LICENSE",
+        "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+        "bytes": 16725
+      },
+      "template_files": [
+        {
+          "path": "packages/connectors/connector-smtp/src/constant.ts",
+          "sha256": "22da6ed674267d8345f3d7fae32c310595e763664c9c8a09e53fc42f819a452d",
+          "bytes": 7487
+        }
+      ],
+      "support_files": [
+        {
+          "path": "packages/connectors/connector-smtp/src/index.ts",
+          "sha256": "3f76c60441296ec32869d399c168db8a726ae373c93f3cbbb634210fff464ae5",
+          "bytes": 3329
+        }
+      ],
+      "confirmed_otp_template_file_count": 1,
+      "confirmed_configured_message_type_count": 9,
+      "count_scope": "Conservative inspected subset, not an exhaustive repository count; locales and plain/HTML siblings are correlated.",
+      "renderability": "Nine shipped SMTP connector default subject/body objects, not full-inbox fixtures; preserve original content types and code interpolation. These short defaults share one provider lineage.",
+      "rendered_in_this_inventory": false,
+      "source_url": "https://github.com/logto-io/logto/blob/ec2ad0554bb593c784c2519c4e8de9aae07ef126/packages/connectors/connector-smtp/src/constant.ts",
+      "license_url": "https://github.com/logto-io/logto/blob/ec2ad0554bb593c784c2519c4e8de9aae07ef126/LICENSE"
+    }
+  ],
+  "excluded_or_deferred": [
+    {
+      "project": "toeverything/AFFiNE",
+      "revision": "368e62d895f3f4c76dfb4f28c79268260e04bcc6",
+      "reason": "Visible OTP components found, but their packages/backend subtree is governed by AFFiNE Enterprise Edition terms; excluded from the open-source candidate set."
+    },
+    {
+      "project": "formbricks/formbricks",
+      "revision": "357c7a25cf98a70d16d1042633deaad8831804ce",
+      "reason": "Inspected auth verification components are link-based. No visible-OTP template admitted from this bounded inspection; not an assertion of repository-wide absence."
+    },
+    {
+      "project": "twentyhq/twenty",
+      "revision": "8d0f5034d79087d9e6eb774aa2dbf9d8947f3ed5",
+      "reason": "Inspected email-template paths expose verification/reset links; no visible-OTP template admitted in this bounded inspection."
+    },
+    {
+      "project": "zulip/zulip",
+      "revision": "ca20338a1c3ef6937274c53316b1187a7ef8b30a",
+      "reason": "Inspected registration confirmation HTML/plain templates use an activation link, not a visible OTP."
+    },
+    {
+      "project": "casdoor/casdoor",
+      "revision": "6a635bc41df1b9d3fa8136bce0177d2295ccedde",
+      "reason": "Inspected init_data.json.template has no populated mail-provider template; sending infrastructure alone does not provide a complete shipped OTP message."
+    }
+  ],
+  "provenance": "Official GitHub API default-branch commits and untruncated recursive trees, then exact-revision raw source and applicable license files. Full source retrieval caches are ignored local artifacts.",
+  "proposed_collector": {
+    "upper_bound": "Up to two source OTP templates and two source link/no-code sibling templates per project; at most36 messages over9 projects; begin with4 simplest faithfully renderable projects.",
+    "native_rendering": "Use original template engines/compiled artifacts and pinned dependencies; preserve source words, formatting and subject. Record unsupported renderers instead of rewriting prose.",
+    "controlled_variables": "Inject deterministic inert placeholder values only after a separate prospective contract; do not count changed values, locale translations or HTML/plain views as new language families.",
+    "lineage": "Group at least by repository/provider and template family; inspect copied/forked/shared text before claiming project independence. Nine projects is not proof of nine independent language sources.",
+    "freeze": "Source selection, render contract, source and dependency hashes, normalizer hash and source-exact annotation policy must be frozen before any model predictions. Provider set stays sealed until a finalist is frozen.",
+    "claim_boundary": "Rendered official templates are public software artifacts, not real inbox messages; no pretraining-contamination-resistance claim."
+  }
+}
