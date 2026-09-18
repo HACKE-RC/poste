@@ -36,6 +36,15 @@ func panel(s string, w, h int) string {
 func readerDivider(width int) string {
 	return lipgloss.NewStyle().Foreground(themeStyles().line).Render(strings.Repeat("─", max(0, width)))
 }
+
+// Keep focus local to the pane without adding another header or changing layout.
+func focusDivider(width int, focused bool) string {
+	if !focused {
+		return readerDivider(width)
+	}
+	mark := min(3, max(0, width))
+	return themeStyles().accent.Render(strings.Repeat("━", mark)) + readerDivider(width-mark)
+}
 func (m Model) View() string {
 	return paintFrame(m.selectionView(m.viewContent()), m.width, m.height)
 }
@@ -139,7 +148,7 @@ func (m Model) messageList(w, h int) string {
 	} else {
 		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+clip(title, w-13))+themeStyles().quiet.Render("  / Search"))
 	}
-	divider := readerDivider(w - 5)
+	divider := focusDivider(w-5, m.focus == 1)
 	if m.searching {
 		divider = themeStyles().accent.Render(strings.Repeat("─", max(0, w-5)))
 	}
@@ -248,7 +257,8 @@ func (m Model) reader(w, h int) string {
 	if find := m.readerFindView(w - 6); find != "" {
 		bodyLead = find + "\n"
 	}
-	content := heading + "\n" + divider + "\n\n" + sender + "\n" + meta + "\n" + recipient + "\n" + divider + "\n" + bodyLead + themeStyles().normal.Render(vp.View())
+	headingDivider := focusDivider(w-6, m.focus == 2 && !m.searching && !m.attachments.focused)
+	content := heading + "\n" + headingDivider + "\n\n" + sender + "\n" + meta + "\n" + recipient + "\n" + divider + "\n" + bodyLead + themeStyles().normal.Render(vp.View())
 	return panel(lipgloss.NewStyle().Padding(0, 3).Render(content), w, h)
 }
 
