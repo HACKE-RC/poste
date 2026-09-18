@@ -47,45 +47,60 @@ func TestPaneFocusFollowsNavigationWithoutMovingContent(t *testing.T) {
 	}
 }
 
-func TestDividerProgressTracksWorkAndPreservesWidth(t *testing.T) {
-	for _, operation := range []string{"refresh", "read", "otp", "fullscreen refresh"} {
-		t.Run(operation, func(t *testing.T) {
-			m := fixture(t)
-			m.width, m.height = 100, 35
-			m.focus = 2
-			switch operation {
-			case "refresh":
-				m.syncing = true
-			case "fullscreen refresh":
-				m.syncing, m.readerFullscreen = true, true
-			case "read":
-				m.reading = true
-			case "otp":
-				m.otp.busy = true
-			}
-			view := func() string {
-				if operation == "refresh" {
-					return ansi.Strip(m.messageList(m.listWidth(), m.contentHeight()))
+func TestReaderMarkerTracksScrollNotBackgroundWork(t *testing.T) {
+	for _, fullscreen := range []bool{false, true} {
+		m := fixture(t)
+		m.width, m.height, m.focus = 140, 35, 2
+		m.readerFullscreen = fullscreen
+		m.updateBody()
+		m.viewport.SetContent(strings.Repeat("A line of mail\n", 200))
+		width := m.readerWidth() - 6
+		marker := func() int {
+			for _, row := range strings.Split(ansi.Strip(m.reader(m.readerWidth(), m.contentHeight())), "\n") {
+				if i := strings.Index(row, "━━━"); i >= 0 {
+					return ansi.StringWidth(row[:i]) - 3
 				}
-				return ansi.Strip(m.reader(m.readerWidth(), m.contentHeight()))
 			}
-			first := view()
-			next, _ := m.Update(spinner.TickMsg{})
-			m = next.(Model)
-			if first == view() || !strings.Contains(view(), "━━━") {
-				t.Fatal("work did not animate the pane divider")
-			}
-			if strings.Contains(ansi.Strip(m.footerView()), "━━━") {
-				t.Fatal("duplicate footer progress")
-			}
-		})
+			t.Fatal("reader marker missing")
+			return -1
+		}
+		m.viewport.GotoTop()
+		if marker() != 0 {
+			t.Fatal("start should be on the left")
+		}
+		m.viewport.SetYOffset((m.viewport.TotalLineCount() - m.readerBodyHeight()) / 2)
+		middle := marker()
+		if middle <= 0 || middle >= width-3 {
+			t.Fatal("middle should be between endpoints", middle)
+		}
+		m.syncing, m.otp.busy = true, true
+		next, _ := m.Update(spinner.TickMsg{})
+		m = next.(Model)
+		if marker() != middle {
+			t.Fatal("background work changed reading progress")
+		}
+		m.viewport.GotoBottom()
+		if marker() != width-3 {
+			t.Fatal("end should be on the right", marker(), width)
+		}
+		m.viewport.SetContent("Short message")
+		if marker() != width-3 {
+			t.Fatal("a fully visible message should be complete")
+		}
+		m.viewport.SetContent(strings.Repeat("New message\n", 200))
+		m.viewport.GotoTop()
+		if marker() != 0 {
+			t.Fatal("new long message retained previous progress")
+		}
 	}
+}
+
+func TestReadingDividerPreservesWidth(t *testing.T) {
 	m := fixture(t)
-	for frame := 0; frame < 40; frame++ {
-		m.saveProgressFrame = frame
+	for _, progress := range []float64{-1, 0, .5, 1, 2} {
 		for _, width := range []int{0, 1, 2, 10, 80} {
-			if got := ansi.StringWidth(m.focusDivider(width, true, true)); got != width {
-				t.Fatalf("frame %d: width %d became %d", frame, width, got)
+			if got := ansi.StringWidth(m.focusDivider(width, true, progress)); got != width {
+				t.Fatalf("width %d became %d", width, got)
 			}
 		}
 	}

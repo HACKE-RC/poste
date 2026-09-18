@@ -166,7 +166,7 @@ func TestFooterRetainsContextAndWholeShortcuts(t *testing.T) {
 			if mode == "trash" && (!strings.Contains(footer, "y/Enter move") || !strings.Contains(footer, "Esc cancel")) {
 				t.Fatal("confirmation actions missing")
 			}
-			if mode == "sync" && (strings.Contains(footer, "↻") || strings.Contains(footer, "━━━")) {
+			if mode == "sync" && (!strings.Contains(footer, "↻") || strings.Contains(footer, "━━━")) {
 				t.Fatalf("refresh state is not quiet: %s", footer)
 			}
 			if mode == "inbox" && !strings.Contains(footer, "R refresh") {
