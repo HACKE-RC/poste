@@ -90,8 +90,12 @@ func (m Model) menuItems() []menuItem {
 			}
 			items = append(items, menuItem{a.Key(), "ACCOUNTS", a.Label(), detail, key})
 		}
-		items = append(items, menuItem{"add", "ACCOUNTS", "Add account", "Gmail app password", "+"})
-		items = append(items, menuItem{"add-microsoft", "ACCOUNTS", "Add Microsoft account", "Outlook, Hotmail or Microsoft 365", ""})
+		items = append(items, menuItem{"add", "ACCOUNTS", "Add account", "Gmail or Microsoft Outlook", "+"})
+	case "providers":
+		items = []menuItem{
+			{"gmail", "PROVIDER", "Gmail", "Gmail or Google Workspace · Sign in with an app password", ""},
+			{account.MicrosoftProvider, "PROVIDER", "Microsoft Outlook", "Outlook, Hotmail or Microsoft 365 · Sign in in your browser", ""},
+		}
 	case "settings":
 		for _, s := range []struct{ id, title, detail string }{
 			{"accounts", "Accounts", "Switch, add, rename, reconnect, signatures"},
@@ -238,7 +242,9 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 	}
 	switch key {
 	case "esc":
-		if m.menu.kind == "appearance" || m.menu.kind == "reading" || m.menu.kind == "sync" || m.menu.kind == "composing" {
+		if m.menu.kind == "providers" {
+			m.openMenu("accounts")
+		} else if m.menu.kind == "appearance" || m.menu.kind == "reading" || m.menu.kind == "sync" || m.menu.kind == "composing" {
 			m.openMenu("settings")
 		} else {
 			m.menu = overlay{}
@@ -335,16 +341,12 @@ func (m *Model) chooseMenu() tea.Cmd {
 	case "settings":
 		m.openMenu(item.id)
 	case "accounts":
-		if item.id == "add-microsoft" {
-			cmd := m.addAccount()
-			m.microsoftSetup = true
-			m.setStatus("", false)
-			return cmd
-		}
 		if item.id == "add" {
 			return m.addAccount()
 		}
 		return m.switchAccount(item.id)
+	case "providers":
+		return m.startAccountSetup(item.id)
 	case "remove":
 		if item.id == "cancel" {
 			m.openMenu("accounts")

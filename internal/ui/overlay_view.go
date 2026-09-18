@@ -10,6 +10,9 @@ import (
 
 func (m Model) menuGeometry() (int, int, int, int) {
 	w, h := min(88, m.width-8), min(30, m.height-4)
+	if m.menu.kind == "providers" {
+		w, h = min(60, m.width-8), min(14, m.height-4)
+	}
 	return (m.width - w - 4) / 2, (m.height - h - 2) / 2, w, h
 }
 
@@ -55,6 +58,8 @@ func (m Model) menuHints() []string {
 	switch m.menu.kind {
 	case "accounts":
 		return []string{"Enter switch · + add · r rename · x remove", "s signature · d default sender · R reconnect"}
+	case "providers":
+		return []string{"↑/↓ choose · Enter continue · Esc back"}
 	case "drafts", "outbox":
 		return []string{"Enter review · x delete · / filter · Esc back"}
 	case "labels":
@@ -83,6 +88,9 @@ func (m Model) menuView() string {
 	_, _, w, h := m.menuGeometry()
 	title := map[string]string{"accounts": "Accounts", "settings": "Settings", "appearance": "Appearance", "reading": "Reading", "sync": "Sync & storage", "composing": "Composing", "help": "Keyboard guide", "commands": "Command palette", "remove": "Remove account", "delete-draft": "Delete draft", "edit-search": "Save search", "searches": "Saved searches", "edit-label": "Label name", "delete-label": "Delete label", "drafts": "Drafts", "outbox": "Outbox", "files": "Attach a file", "composefiles": "Attachments · Enter removes", "recipients": "Recipients", "history": "Recent actions", "move": "Move to mailbox", "labels": "Labels", "edit-name": "Account name", "edit-signature": "Signature"}[m.menu.kind]
 	items := m.menuItems()
+	if m.menu.kind == "providers" {
+		title = "Add account"
+	}
 	if m.menu.kind == "selection" {
 		title = fmt.Sprintf("%d selected · Actions", len(m.batchSelection))
 	}
@@ -110,6 +118,9 @@ func (m Model) menuView() string {
 	input := m.menu.filter
 	input.Width = w - 2
 	context := ""
+	if m.menu.kind == "providers" {
+		context = p.quiet.Render("Choose your email provider")
+	}
 	if m.menu.kind == "accounts" {
 		context = p.accent.Render("● ") + p.strong.Render(clip(m.accountAddressLabel(), max(1, w-2)))
 	}

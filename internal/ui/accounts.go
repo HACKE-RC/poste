@@ -156,6 +156,11 @@ func (m *Model) refreshIdentities(current string) {
 	m.identities = identities
 }
 func (m *Model) addAccount() tea.Cmd {
+	m.openMenu("providers")
+	return nil
+}
+
+func (m *Model) startAccountSetup(provider string) tea.Cmd {
 	if m.busy && !m.restoring {
 		m.setStatus("Wait for the current operation to finish", true)
 		return nil
@@ -165,7 +170,10 @@ func (m *Model) addAccount() tea.Cmd {
 	fresh.returnAccount = m.email
 	fresh.accountViews, fresh.identities = m.accountViews, m.identities
 	fresh.width, fresh.height, fresh.prefs = m.width, m.height, m.prefs
+	fresh.microsoftSetup = provider == account.MicrosoftProvider
 	*m = fresh
-	m.setStatus("Add another Gmail account · Esc returns to mail", false)
+	if !m.microsoftSetup {
+		m.setStatus("Add another Gmail account · Esc returns to mail", false)
+	}
 	return m.Init()
 }

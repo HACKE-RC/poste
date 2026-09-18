@@ -46,7 +46,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		fmt.Println("Microsoft sign-in configured. In Poste, press Ctrl+A and choose Add Microsoft account.")
+		fmt.Println("Microsoft sign-in configured. In Poste, choose Ctrl+A → Add account → Microsoft Outlook.")
 		return
 	}
 	if *addMicrosoft {
@@ -71,7 +71,7 @@ func main() {
 		return
 	}
 	if *version {
-		fmt.Println("poste 0.12.3")
+		fmt.Println("poste 0.12.4")
 		return
 	}
 	if *listThemes {

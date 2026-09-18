@@ -22,6 +22,7 @@ func TestAddingAccountDoesNotInheritOutboxOrDrafts(t *testing.T) {
 	oldEmail, id := m.email, m.draftID
 	m.unreadFilter = true
 	m.addAccount()
+	m.chooseMenu()
 	if m.email != "" || len(m.outbox) != 0 || len(m.demoDrafts) != 0 || m.unreadFilter {
 		t.Fatal("new login inherited account state")
 	}
@@ -50,7 +51,7 @@ func TestSessionOnlyAccountRemainsInPicker(t *testing.T) {
 	m.refreshIdentities("second@example.com")
 	m.openMenu("accounts")
 	items := m.menuItems()
-	if len(items) != 4 || items[0].title != "Session" {
+	if len(items) != 3 || items[0].title != "Session" {
 		t.Fatal("session connection became unreachable", items)
 	}
 }

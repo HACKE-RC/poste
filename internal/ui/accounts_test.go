@@ -40,9 +40,56 @@ func TestCancelAddAccountRestoresInbox(t *testing.T) {
 	m := fixture(t)
 	m.cursor = 3
 	m.addAccount()
+	m.chooseMenu()
 	m, _ = key(m, "esc")
 	if m.mode != "mail" || m.cursor != 3 || !m.demo {
 		t.Fatal("cancel lost previous account")
+	}
+}
+
+func TestAddAccountChoosesProviderBeforeLeavingMailbox(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, provider := range []string{"gmail", account.MicrosoftProvider} {
+		t.Run(provider, func(t *testing.T) {
+			m := fixture(t)
+			m.cursor = 3
+			email := m.email
+			m.openMenu("accounts")
+			items := m.menuItems()
+			if len(items) != len(m.identities)+1 || items[len(items)-1].id != "add" {
+				t.Fatal("account picker must have one add entry", items)
+			}
+			m.menu.cursor = len(items) - 1
+			m, _ = key(m, "enter")
+			if m.menu.kind != "providers" || m.mode != "mail" || m.email != email {
+				t.Fatal("provider choice changed the current mailbox")
+			}
+			items = m.menuItems()
+			if len(items) != 2 || items[0].title != "Gmail" || items[1].title != "Microsoft Outlook" {
+				t.Fatal("provider choices missing", items)
+			}
+			if provider == account.MicrosoftProvider {
+				m, _ = key(m, "down")
+			}
+			m, _ = key(m, "enter")
+			if m.mode != "setup" || m.email != "" || m.returnAccount != email || m.microsoftSetup != (provider == account.MicrosoftProvider) {
+				t.Fatal("provider opened the wrong sign-in flow")
+			}
+			m, _ = key(m, "esc")
+			if m.mode != "mail" || m.email != email || m.cursor != 3 {
+				t.Fatal("cancelling sign-in lost the mailbox")
+			}
+		})
+	}
+	m := fixture(t)
+	m.openMenu("accounts")
+	m, _ = key(m, "+")
+	if m.menu.kind != "providers" {
+		t.Fatal("add shortcut skipped provider choice")
+	}
+	m, _ = key(m, "esc")
+	if m.menu.kind != "accounts" || m.mode != "mail" {
+		t.Fatal("provider picker did not return to accounts")
 	}
 }
 
@@ -81,7 +128,7 @@ func TestSettingsAndFilteredHelpFitSmallTerminal(t *testing.T) {
 	}
 	for _, size := range [][2]int{{60, 18}, {100, 30}, {160, 50}} {
 		m.width, m.height = size[0], size[1]
-		for _, kind := range []string{"help", "commands", "settings", "accounts", "appearance", "reading", "sync", "composing"} {
+		for _, kind := range []string{"help", "commands", "settings", "accounts", "providers", "appearance", "reading", "sync", "composing"} {
 			m.openMenu(kind)
 			frame := m.View()
 			rows := strings.Split(frame, "\n")

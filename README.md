@@ -18,7 +18,7 @@ The local executable is installed at `~/.local/bin/poste`. Build another copy wi
 
 ## Microsoft setup
 
-Outlook, Hotmail, and Microsoft 365 mail use Microsoft Graph with browser sign-in. In **Ctrl+A → Add Microsoft account**, press Enter, enter the displayed code at `microsoft.com/devicelogin`, and approve Poste. OAuth credentials stay in the system keyring and renew automatically, including when the background service is running. No IMAP or SMTP configuration is required.
+Outlook, Hotmail, and Microsoft 365 mail use Microsoft Graph with browser sign-in. In **Ctrl+A → Add account → Microsoft Outlook**, press Enter to sign in, enter the displayed code at `microsoft.com/devicelogin`, and approve Poste. Choose **Gmail** in the same provider picker to connect a Google account with an app password. OAuth credentials stay in the system keyring and renew automatically, including when the background service is running. No IMAP or SMTP configuration is required.
 
 Poste needs one public-client Microsoft Entra app registration. Under **App registrations**, register Poste for organizational and personal Microsoft accounts, enable **Authentication → Allow public client flows**, and configure the public identifiers once. An existing single-directory registration needs `signInAudience: "AzureADandPersonalMicrosoftAccount"` and `api.requestedAccessTokenVersion: 2` in its manifest to support personal accounts:
 

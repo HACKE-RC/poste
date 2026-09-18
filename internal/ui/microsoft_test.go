@@ -39,12 +39,12 @@ func TestMicrosoftAccountMenuAndSearch(t *testing.T) {
 	m.openMenu("accounts")
 	found := false
 	for _, item := range m.menuItems() {
-		if item.id == "add-microsoft" {
+		if item.id == "add" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatal("Microsoft add entry missing")
+		t.Fatal("add account entry missing")
 	}
 	m.searching = true
 	m.search.SetValue("")
