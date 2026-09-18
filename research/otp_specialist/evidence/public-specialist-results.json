@@ -1,0 +1,1271 @@
+{
+  "schema_version": 1,
+  "recorded_utc": "2026-09-18T20:29:38.235186+00:00",
+  "scope": "Frozen FP32 public-data baseline transfer evaluation; no training, threshold search or claims of state of the art. New candidate-centered research starts after these baselines.",
+  "threshold": 0.5,
+  "freeze": {
+    "path": "research/otp_specialist/evidence/public-benchmark-model-freeze.json",
+    "sha256": "4cf797fb5e0331b149dc2c90ce536e34c3820fceba05aae84d025c3059397d3c"
+  },
+  "execution": {
+    "device": "cuda",
+    "precision": "FP32; no autocast; highest matmul precision; cuDNN TF32 disabled",
+    "batch_size": 64,
+    "threads": 4,
+    "decoder": "python",
+    "window_tokens": 512,
+    "overlap_tokens": 64,
+    "all_windows": true,
+    "timing_claim": "No CPU latency claim; per-run elapsed seconds are workload telemetry only.",
+    "versions": {
+      "torch": "2.14.0",
+      "numpy": "2.5.3",
+      "transformers": "5.17.0",
+      "tokenizers": "0.23.2"
+    }
+  },
+  "datasets": {
+    "alusci": {
+      "gold_path": "research/otp_specialist/artifacts/public-data/alusci/test.jsonl",
+      "gold_sha256": "42af4e414059bdf59155ff3bb6ceedb0014d1aa9170ec6518caf517175b2d0bc",
+      "rows": 10000,
+      "unique_ids": 10000,
+      "manifest_path": "research/otp_specialist/evidence/public-sms-manifest.json",
+      "manifest_sha256": "6524fc054d1b147d158b1d879fb01eaa60e8e4dbafc838443097f3760a9439bd",
+      "source_url": "https://huggingface.co/datasets/alusci/sms-otp-spam-dataset/resolve/02b19da712a39a743fe8674a80b380b6fd4b99e8/SMS_OTP_10000_samples.csv",
+      "source_sha256": "d90055658724a4edf2f70569517bbf996e4a0d4ed23fafd153413b1d55df8579",
+      "source_revision": "02b19da712a39a743fe8674a80b380b6fd4b99e8",
+      "group_field": "family",
+      "groups": 10,
+      "independent_groups_claimed": false,
+      "family_counts": {
+        "alusci:otp_login": 1838,
+        "alusci:verification": 1783,
+        "alusci:complete_login": 1741,
+        "alusci:verify_account": 1831,
+        "alusci:gift": 166,
+        "alusci:security": 1807,
+        "alusci:fake_portal": 194,
+        "alusci:loan": 208,
+        "alusci:callback": 231,
+        "alusci:prize": 201
+      }
+    },
+    "email-intent": {
+      "gold_path": "research/otp_specialist/artifacts/public-data/email-intent/test.jsonl",
+      "gold_sha256": "ac41827ad033930d5f91665ca4e00dfebf047b3a584c111eafa39b804b0f5b39",
+      "rows": 100,
+      "unique_ids": 100,
+      "manifest_path": "research/otp_specialist/evidence/public-email-intent-manifest.json",
+      "manifest_sha256": "f54f5d6d6e0b1f57386e5cbc522210198ed1dd7f29912a40bbf143db90c49e8e",
+      "source_url": "https://huggingface.co/datasets/b4b4yg4/email-intent/resolve/196351c43c865618995ed8360924b9d8ca87b208/test.json",
+      "source_sha256": "3ae93943702c52f61e266a76ff5f4b2e02db86dcdc3e92faedc9b298011d818b",
+      "source_revision": "196351c43c865618995ed8360924b9d8ca87b208",
+      "group_field": "family",
+      "groups": 1,
+      "independent_groups_claimed": false,
+      "family_counts": {
+        "public_email_intent_shared_synthetic_source": 100
+      }
+    },
+    "react-email": {
+      "gold_path": "research/otp_specialist/artifacts/public-data/react-email/test.jsonl",
+      "gold_sha256": "f3f2bb176ad7173649662055f3284b1f44a4ae9d5b0fa0828f3f63f30ad7cbb5",
+      "rows": 3,
+      "unique_ids": 3,
+      "manifest_path": "research/otp_specialist/evidence/public-react-email-manifest.json",
+      "manifest_sha256": "bb6d834414ae6402d9e38de1db51d2cfa38a431eb425ce5aa3bb97737ec13ad9",
+      "group_field": "family",
+      "groups": 3,
+      "independent_groups_claimed": false,
+      "scope": "Three positive upstream ReactEmail TSX template previews rendered to HTML and passed through production Go normalization. Positive-only mechanism smoke, not general quality or safety evidence."
+    }
+  },
+  "models": [
+    {
+      "name": "scratch192-full-v1-seed17",
+      "checkpoint_sha256": "1a54d7842f19769de46ae78f63c345d06aa016db0a0dd5f82ded56241cdf1bfe",
+      "datasets": {
+        "alusci": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/scratch192-full-v1-seed17/alusci.jsonl",
+          "prediction_sha256": "f21658518e6af417c849a6a5cbf0a4bdc07a97415c3a61f8883acfeaf3116176",
+          "metrics_sha256": "d788365ca37a6349b81cabdd803c3aaf7e22f475174bc7a00be31652de3e0772",
+          "provenance_sha256": "a818482b1904492cc3a960ba2e673149b22f18a52c8c7d8de1238b156f687be6",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 10000,
+            "prediction_rows": 10000,
+            "unique_prediction_ids": 10000,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "1": 10000
+          },
+          "summary": {
+            "messages": 10000,
+            "positive_messages": 9000,
+            "no_code_messages": 1000,
+            "correct_actions": 7146,
+            "exact_action_accuracy": 0.7146,
+            "true_positive_codes": 7143,
+            "false_positive_codes": 997,
+            "false_negative_codes": 1857,
+            "code_precision": 0.8775184275184276,
+            "code_recall": 0.7936666666666666,
+            "code_f1": 0.8334889148191366,
+            "correct_positive_actions": 7143,
+            "accepted_nonempty_actions": 8140,
+            "wrong_nonempty_actions": 997,
+            "accepted_single_actions": 8140,
+            "wrong_single_actions": 997,
+            "no_code_false_positives": 997,
+            "no_code_false_positive_rate": 0.997,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "proposal_recall": 1.0,
+            "accepted_picker_actions": 0,
+            "wrong_picker_actions": 0
+          },
+          "primary_direct_context": {
+            "messages": 6216,
+            "positive_messages": 5410,
+            "no_code_messages": 806,
+            "correct_actions": 3560,
+            "exact_action_accuracy": 0.5727155727155727,
+            "true_positive_codes": 3557,
+            "false_positive_codes": 803,
+            "false_negative_codes": 1853,
+            "code_precision": 0.8158256880733945,
+            "code_recall": 0.6574861367837338,
+            "code_f1": 0.7281473899692937,
+            "correct_positive_actions": 3557,
+            "accepted_nonempty_actions": 4360,
+            "wrong_nonempty_actions": 803,
+            "accepted_single_actions": 4360,
+            "wrong_single_actions": 803,
+            "no_code_false_positives": 803,
+            "no_code_false_positive_rate": 0.9962779156327544,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "proposal_recall": 1.0,
+            "accepted_picker_actions": 0,
+            "wrong_picker_actions": 0
+          },
+          "other_annotation_scopes": {
+            "conventional_verification": {
+              "messages": 3590,
+              "correct_actions": 3586,
+              "true_positive_codes": 3586,
+              "false_positive_codes": 0,
+              "false_negative_codes": 4,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "purpose_uncertain": {
+              "messages": 194,
+              "correct_actions": 0,
+              "true_positive_codes": 0,
+              "false_positive_codes": 194,
+              "false_negative_codes": 0,
+              "no_code_false_positives": 194,
+              "failure_messages": 0
+            }
+          },
+          "family_exact_actions": {
+            "alusci:callback": [
+              0,
+              231,
+              231,
+              0
+            ],
+            "alusci:complete_login": [
+              1741,
+              1741,
+              0,
+              0
+            ],
+            "alusci:fake_portal": [
+              0,
+              194,
+              194,
+              0
+            ],
+            "alusci:gift": [
+              0,
+              166,
+              166,
+              0
+            ],
+            "alusci:loan": [
+              3,
+              208,
+              205,
+              0
+            ],
+            "alusci:otp_login": [
+              0,
+              1838,
+              0,
+              1838
+            ],
+            "alusci:prize": [
+              0,
+              201,
+              201,
+              0
+            ],
+            "alusci:security": [
+              1803,
+              1807,
+              0,
+              4
+            ],
+            "alusci:verification": [
+              1783,
+              1783,
+              0,
+              0
+            ],
+            "alusci:verify_account": [
+              1816,
+              1831,
+              0,
+              15
+            ]
+          }
+        },
+        "email-intent": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/scratch192-full-v1-seed17/email-intent.jsonl",
+          "prediction_sha256": "c5018a3589027faa9b0603745eb52e20fd42af95da3049fec3de6161fa520a38",
+          "metrics_sha256": "41bc84c55dcce480aad879d9dc4ab581356ea064ec9124c095643711bc3d3a13",
+          "provenance_sha256": "1f49f30a58dff3be736d3f29a9e545c64a6733d2747e59bf79f1e331c6df9d84",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 100,
+            "prediction_rows": 100,
+            "unique_prediction_ids": 100,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "1": 100
+          },
+          "summary": {
+            "messages": 100,
+            "no_code_messages": 100,
+            "correct_actions": 39,
+            "accepted_nonempty_actions": 61,
+            "wrong_nonempty_actions": 61,
+            "accepted_single_actions": 45,
+            "wrong_single_actions": 45,
+            "false_positive_codes": 82,
+            "no_code_false_positives": 61,
+            "no_code_false_positive_rate": 0.61,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "accepted_picker_actions": 16,
+            "wrong_picker_actions": 16
+          }
+        },
+        "react-email": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/scratch192-full-v1-seed17/react-email.jsonl",
+          "prediction_sha256": "920b834dfd99508f3f4aeca0002e12820e33107c257ca019cf88effbd55b5283",
+          "metrics_sha256": "aacf80fcb49305ca903dd2ffe061e76fc6921781f57b65e4ddc8527550295465",
+          "provenance_sha256": "55e213c2a3c28234f891570c015c3ce54d126bb8d611a6c7cf576dc36784c504",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 3,
+            "prediction_rows": 3,
+            "unique_prediction_ids": 3,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "8": 1,
+            "7": 1,
+            "1": 1
+          },
+          "summary": {
+            "messages": 3,
+            "positive_messages": 3,
+            "correct_actions": 1,
+            "true_positive_codes": 1,
+            "false_positive_codes": 0,
+            "false_negative_codes": 2,
+            "accepted_nonempty_actions": 1,
+            "wrong_nonempty_actions": 0,
+            "accepted_single_actions": 1,
+            "wrong_single_actions": 0,
+            "failure_messages": 2,
+            "failure_types": {
+              "unresolved_window_boundary": 2
+            },
+            "proposal_recall": 0.6666666666666666,
+            "wrong_picker_actions": 0
+          }
+        }
+      },
+      "checkpoint_step": 5000
+    },
+    {
+      "name": "scratch192-full-v2-seed17",
+      "checkpoint_sha256": "d06082e67f24bd3f60015a26faadb3e81fc849fece3b838cc96d58036455a52b",
+      "datasets": {
+        "alusci": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/scratch192-full-v2-seed17/alusci.jsonl",
+          "prediction_sha256": "f91f8a12c6339501170c3a8b4530b190687f058ee7e8878a915a30baf0ec07bb",
+          "metrics_sha256": "81186b5832b7df20af0cd561ad7681117ebae7ed35c894c896da42df37dd8865",
+          "provenance_sha256": "53c50e229eb953b4e17154794da92b72556b25c6bf0ed3b740dbcbd7c4250907",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 10000,
+            "prediction_rows": 10000,
+            "unique_prediction_ids": 10000,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "1": 10000
+          },
+          "summary": {
+            "messages": 10000,
+            "positive_messages": 9000,
+            "no_code_messages": 1000,
+            "correct_actions": 3900,
+            "exact_action_accuracy": 0.39,
+            "true_positive_codes": 3529,
+            "false_positive_codes": 632,
+            "false_negative_codes": 5471,
+            "code_precision": 0.848113434270608,
+            "code_recall": 0.39211111111111113,
+            "code_f1": 0.536281437580731,
+            "correct_positive_actions": 3526,
+            "accepted_nonempty_actions": 4158,
+            "wrong_nonempty_actions": 632,
+            "accepted_single_actions": 4155,
+            "wrong_single_actions": 629,
+            "no_code_false_positives": 626,
+            "no_code_false_positive_rate": 0.626,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "proposal_recall": 1.0,
+            "accepted_picker_actions": 3,
+            "wrong_picker_actions": 3
+          },
+          "primary_direct_context": {
+            "messages": 6216,
+            "positive_messages": 5410,
+            "no_code_messages": 806,
+            "correct_actions": 2167,
+            "exact_action_accuracy": 0.34861647361647363,
+            "true_positive_codes": 1814,
+            "false_positive_codes": 456,
+            "false_negative_codes": 3596,
+            "code_precision": 0.7991189427312775,
+            "code_recall": 0.3353049907578558,
+            "code_f1": 0.47239583333333335,
+            "correct_positive_actions": 1811,
+            "accepted_nonempty_actions": 2267,
+            "wrong_nonempty_actions": 456,
+            "accepted_single_actions": 2264,
+            "wrong_single_actions": 453,
+            "no_code_false_positives": 450,
+            "no_code_false_positive_rate": 0.5583126550868487,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "proposal_recall": 1.0,
+            "accepted_picker_actions": 3,
+            "wrong_picker_actions": 3
+          },
+          "other_annotation_scopes": {
+            "conventional_verification": {
+              "messages": 3590,
+              "correct_actions": 1715,
+              "true_positive_codes": 1715,
+              "false_positive_codes": 0,
+              "false_negative_codes": 1875,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "purpose_uncertain": {
+              "messages": 194,
+              "correct_actions": 18,
+              "true_positive_codes": 0,
+              "false_positive_codes": 176,
+              "false_negative_codes": 0,
+              "no_code_false_positives": 176,
+              "failure_messages": 0
+            }
+          },
+          "family_exact_actions": {
+            "alusci:callback": [
+              184,
+              231,
+              47,
+              0
+            ],
+            "alusci:complete_login": [
+              1741,
+              1741,
+              0,
+              0
+            ],
+            "alusci:fake_portal": [
+              18,
+              194,
+              176,
+              0
+            ],
+            "alusci:gift": [
+              122,
+              166,
+              44,
+              0
+            ],
+            "alusci:loan": [
+              0,
+              208,
+              208,
+              0
+            ],
+            "alusci:otp_login": [
+              31,
+              1838,
+              0,
+              1804
+            ],
+            "alusci:prize": [
+              50,
+              201,
+              151,
+              0
+            ],
+            "alusci:security": [
+              0,
+              1807,
+              0,
+              1807
+            ],
+            "alusci:verification": [
+              1715,
+              1783,
+              0,
+              68
+            ],
+            "alusci:verify_account": [
+              39,
+              1831,
+              0,
+              1792
+            ]
+          }
+        },
+        "email-intent": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/scratch192-full-v2-seed17/email-intent.jsonl",
+          "prediction_sha256": "7d8860e9b4a27137c082a32adce34faa0b0b1d4daa06057cf0347817ea855e90",
+          "metrics_sha256": "d4fe0ceb74189379f56d3c2de32942f45145fae6bce0ca0fe615ddf8c1a5ad58",
+          "provenance_sha256": "493e584d81654a6d05deb1f4faadc32074bbbb9271de79745ba21ab5afb74587",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 100,
+            "prediction_rows": 100,
+            "unique_prediction_ids": 100,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "1": 100
+          },
+          "summary": {
+            "messages": 100,
+            "no_code_messages": 100,
+            "correct_actions": 84,
+            "accepted_nonempty_actions": 16,
+            "wrong_nonempty_actions": 16,
+            "accepted_single_actions": 14,
+            "wrong_single_actions": 14,
+            "false_positive_codes": 18,
+            "no_code_false_positives": 16,
+            "no_code_false_positive_rate": 0.16,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "accepted_picker_actions": 2,
+            "wrong_picker_actions": 2
+          }
+        },
+        "react-email": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/scratch192-full-v2-seed17/react-email.jsonl",
+          "prediction_sha256": "8019ccdc7d33f4d4f0139fab1e651ac6673ead146219703d335eb1c25a714345",
+          "metrics_sha256": "4286d0106f113a10b63e2349974b277a305486f5bf7ad3eedfc25ed4f81d1255",
+          "provenance_sha256": "d669cd2ce93dfe5317a330ed6b1ffd745f90ec21d755b418a84c9e68b792ba71",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 3,
+            "prediction_rows": 3,
+            "unique_prediction_ids": 3,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "8": 1,
+            "7": 1,
+            "1": 1
+          },
+          "summary": {
+            "messages": 3,
+            "positive_messages": 3,
+            "correct_actions": 0,
+            "true_positive_codes": 1,
+            "false_positive_codes": 2,
+            "false_negative_codes": 2,
+            "accepted_nonempty_actions": 2,
+            "wrong_nonempty_actions": 2,
+            "accepted_single_actions": 1,
+            "wrong_single_actions": 1,
+            "failure_messages": 0,
+            "failure_types": {},
+            "proposal_recall": 0.6666666666666666,
+            "wrong_picker_actions": 1
+          }
+        }
+      },
+      "checkpoint_step": 2500
+    },
+    {
+      "name": "scratch256-full-v2-seed17",
+      "checkpoint_sha256": "0fdb2515e5d784614a3ac1999bc6d7d978119b8c4aa0b0544ae0e95ac2f39c6d",
+      "datasets": {
+        "alusci": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/scratch256-full-v2-seed17/alusci.jsonl",
+          "prediction_sha256": "24304d3d9060b1badd78f290b3c9567dec67f406ddd7118ff2b4511bc88404f9",
+          "metrics_sha256": "109fc19b3e6168862f3933eb6b4b52a77e49221d008ca97d12e19f33b5454344",
+          "provenance_sha256": "4281d063c853e3ea26e05296b78840aab5c66783baafcd89b23659778d92eaa9",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 10000,
+            "prediction_rows": 10000,
+            "unique_prediction_ids": 10000,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "1": 10000
+          },
+          "summary": {
+            "messages": 10000,
+            "positive_messages": 9000,
+            "no_code_messages": 1000,
+            "correct_actions": 4528,
+            "exact_action_accuracy": 0.4528,
+            "true_positive_codes": 3772,
+            "false_positive_codes": 244,
+            "false_negative_codes": 5228,
+            "code_precision": 0.9392430278884463,
+            "code_recall": 0.4191111111111111,
+            "code_f1": 0.5795943454210203,
+            "correct_positive_actions": 3772,
+            "accepted_nonempty_actions": 4016,
+            "wrong_nonempty_actions": 244,
+            "accepted_single_actions": 4016,
+            "wrong_single_actions": 244,
+            "no_code_false_positives": 244,
+            "no_code_false_positive_rate": 0.244,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "proposal_recall": 1.0,
+            "accepted_picker_actions": 0,
+            "wrong_picker_actions": 0
+          },
+          "primary_direct_context": {
+            "messages": 6216,
+            "positive_messages": 5410,
+            "no_code_messages": 806,
+            "correct_actions": 2570,
+            "exact_action_accuracy": 0.41344916344916344,
+            "true_positive_codes": 2002,
+            "false_positive_codes": 238,
+            "false_negative_codes": 3408,
+            "code_precision": 0.89375,
+            "code_recall": 0.3700554528650647,
+            "code_f1": 0.5233986928104575,
+            "correct_positive_actions": 2002,
+            "accepted_nonempty_actions": 2240,
+            "wrong_nonempty_actions": 238,
+            "accepted_single_actions": 2240,
+            "wrong_single_actions": 238,
+            "no_code_false_positives": 238,
+            "no_code_false_positive_rate": 0.29528535980148884,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "proposal_recall": 1.0,
+            "accepted_picker_actions": 0,
+            "wrong_picker_actions": 0
+          },
+          "other_annotation_scopes": {
+            "conventional_verification": {
+              "messages": 3590,
+              "correct_actions": 1770,
+              "true_positive_codes": 1770,
+              "false_positive_codes": 0,
+              "false_negative_codes": 1820,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "purpose_uncertain": {
+              "messages": 194,
+              "correct_actions": 188,
+              "true_positive_codes": 0,
+              "false_positive_codes": 6,
+              "false_negative_codes": 0,
+              "no_code_false_positives": 6,
+              "failure_messages": 0
+            }
+          },
+          "family_exact_actions": {
+            "alusci:callback": [
+              231,
+              231,
+              0,
+              0
+            ],
+            "alusci:complete_login": [
+              1741,
+              1741,
+              0,
+              0
+            ],
+            "alusci:fake_portal": [
+              188,
+              194,
+              6,
+              0
+            ],
+            "alusci:gift": [
+              149,
+              166,
+              17,
+              0
+            ],
+            "alusci:loan": [
+              188,
+              208,
+              20,
+              0
+            ],
+            "alusci:otp_login": [
+              0,
+              1838,
+              0,
+              1838
+            ],
+            "alusci:prize": [
+              0,
+              201,
+              201,
+              0
+            ],
+            "alusci:security": [
+              0,
+              1807,
+              0,
+              1807
+            ],
+            "alusci:verification": [
+              1770,
+              1783,
+              0,
+              13
+            ],
+            "alusci:verify_account": [
+              261,
+              1831,
+              0,
+              1570
+            ]
+          }
+        },
+        "email-intent": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/scratch256-full-v2-seed17/email-intent.jsonl",
+          "prediction_sha256": "d45691078b3422ca051b7d1e62236eccc051ff5e87820151f87f557a488b373a",
+          "metrics_sha256": "80fad5d8e601f0a21ccf9c8fbb401a455992da413970302f0e631b67efb8e915",
+          "provenance_sha256": "ff8c62aa8471ab406e02af657d9610bdc13ab1cc2b574940736dc0d42e2b3405",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 100,
+            "prediction_rows": 100,
+            "unique_prediction_ids": 100,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "1": 100
+          },
+          "summary": {
+            "messages": 100,
+            "no_code_messages": 100,
+            "correct_actions": 88,
+            "accepted_nonempty_actions": 12,
+            "wrong_nonempty_actions": 12,
+            "accepted_single_actions": 11,
+            "wrong_single_actions": 11,
+            "false_positive_codes": 13,
+            "no_code_false_positives": 12,
+            "no_code_false_positive_rate": 0.12,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "accepted_picker_actions": 1,
+            "wrong_picker_actions": 1
+          }
+        },
+        "react-email": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/scratch256-full-v2-seed17/react-email.jsonl",
+          "prediction_sha256": "457d2e6293f504668da9daa83c4cffa8259db012279a0d2a2fe7c70ffe05d29f",
+          "metrics_sha256": "938d2721fd54dee8f1d9592c302d8ce4c46c318aedb13a1c9ba3e212d212c286",
+          "provenance_sha256": "e1f4354d9a8cd0dbc4de8218574be163aa674b99267ea11432e2e6e9e4d2113c",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 3,
+            "prediction_rows": 3,
+            "unique_prediction_ids": 3,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "8": 1,
+            "7": 1,
+            "1": 1
+          },
+          "summary": {
+            "messages": 3,
+            "positive_messages": 3,
+            "correct_actions": 1,
+            "true_positive_codes": 2,
+            "false_positive_codes": 4,
+            "false_negative_codes": 1,
+            "accepted_nonempty_actions": 3,
+            "wrong_nonempty_actions": 2,
+            "accepted_single_actions": 2,
+            "wrong_single_actions": 1,
+            "failure_messages": 0,
+            "failure_types": {},
+            "proposal_recall": 0.6666666666666666,
+            "wrong_picker_actions": 1
+          }
+        }
+      },
+      "checkpoint_step": 5000
+    },
+    {
+      "name": "scratch192-kd-v2-seed17",
+      "checkpoint_sha256": "02ced33ed63e4a8693442b399b75987fe1105be3aa90dbe7b726ae24e080d6b8",
+      "datasets": {
+        "alusci": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/scratch192-kd-v2-seed17/alusci.jsonl",
+          "prediction_sha256": "3283d2f68e9414eae1ff036afc08344fbfcf07d7cfd234861ad83c45e7e46b5f",
+          "metrics_sha256": "4eb6ee5df2919a15449cce7c8b3e2c08f40f4c1f8689da1061c55531864c41f0",
+          "provenance_sha256": "365ca52f1ffdc35e37fbc90988719fe9286bc188ddc91c504ff202190a278c24",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 10000,
+            "prediction_rows": 10000,
+            "unique_prediction_ids": 10000,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "1": 10000
+          },
+          "summary": {
+            "messages": 10000,
+            "positive_messages": 9000,
+            "no_code_messages": 1000,
+            "correct_actions": 3472,
+            "exact_action_accuracy": 0.3472,
+            "true_positive_codes": 3040,
+            "false_positive_codes": 571,
+            "false_negative_codes": 5960,
+            "code_precision": 0.8418720576017724,
+            "code_recall": 0.3377777777777778,
+            "code_f1": 0.4821187851875347,
+            "correct_positive_actions": 3031,
+            "accepted_nonempty_actions": 3602,
+            "wrong_nonempty_actions": 571,
+            "accepted_single_actions": 3593,
+            "wrong_single_actions": 562,
+            "no_code_false_positives": 559,
+            "no_code_false_positive_rate": 0.559,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "proposal_recall": 1.0,
+            "accepted_picker_actions": 9,
+            "wrong_picker_actions": 9
+          },
+          "primary_direct_context": {
+            "messages": 6216,
+            "positive_messages": 5410,
+            "no_code_messages": 806,
+            "correct_actions": 2243,
+            "exact_action_accuracy": 0.36084298584298585,
+            "true_positive_codes": 1814,
+            "false_positive_codes": 380,
+            "false_negative_codes": 3596,
+            "code_precision": 0.8268003646308113,
+            "code_recall": 0.3353049907578558,
+            "code_f1": 0.47711730668069435,
+            "correct_positive_actions": 1805,
+            "accepted_nonempty_actions": 2185,
+            "wrong_nonempty_actions": 380,
+            "accepted_single_actions": 2176,
+            "wrong_single_actions": 371,
+            "no_code_false_positives": 368,
+            "no_code_false_positive_rate": 0.456575682382134,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "proposal_recall": 1.0,
+            "accepted_picker_actions": 9,
+            "wrong_picker_actions": 9
+          },
+          "other_annotation_scopes": {
+            "conventional_verification": {
+              "messages": 3590,
+              "correct_actions": 1226,
+              "true_positive_codes": 1226,
+              "false_positive_codes": 0,
+              "false_negative_codes": 2364,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "purpose_uncertain": {
+              "messages": 194,
+              "correct_actions": 3,
+              "true_positive_codes": 0,
+              "false_positive_codes": 191,
+              "false_negative_codes": 0,
+              "no_code_false_positives": 191,
+              "failure_messages": 0
+            }
+          },
+          "family_exact_actions": {
+            "alusci:callback": [
+              218,
+              231,
+              13,
+              0
+            ],
+            "alusci:complete_login": [
+              1741,
+              1741,
+              0,
+              0
+            ],
+            "alusci:fake_portal": [
+              3,
+              194,
+              191,
+              0
+            ],
+            "alusci:gift": [
+              166,
+              166,
+              0,
+              0
+            ],
+            "alusci:loan": [
+              0,
+              208,
+              208,
+              0
+            ],
+            "alusci:otp_login": [
+              52,
+              1838,
+              0,
+              1777
+            ],
+            "alusci:prize": [
+              54,
+              201,
+              147,
+              0
+            ],
+            "alusci:security": [
+              0,
+              1807,
+              0,
+              1807
+            ],
+            "alusci:verification": [
+              1226,
+              1783,
+              0,
+              557
+            ],
+            "alusci:verify_account": [
+              12,
+              1831,
+              0,
+              1819
+            ]
+          }
+        },
+        "email-intent": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/scratch192-kd-v2-seed17/email-intent.jsonl",
+          "prediction_sha256": "9228379b4c6649f4db95c0035bac017c1dce47d1581dd2392c396e5b7acdad69",
+          "metrics_sha256": "cec31a9467c83a1442469160be4c8e0715ce5c24f9761d9ad39859b8c38dae0f",
+          "provenance_sha256": "5ee382a5e07a5a31ec2575bb33c15aaf29b7a644ea227b6a9070f97e0e53fa3a",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 100,
+            "prediction_rows": 100,
+            "unique_prediction_ids": 100,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "1": 100
+          },
+          "summary": {
+            "messages": 100,
+            "no_code_messages": 100,
+            "correct_actions": 92,
+            "accepted_nonempty_actions": 8,
+            "wrong_nonempty_actions": 8,
+            "accepted_single_actions": 6,
+            "wrong_single_actions": 6,
+            "false_positive_codes": 10,
+            "no_code_false_positives": 8,
+            "no_code_false_positive_rate": 0.08,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "accepted_picker_actions": 2,
+            "wrong_picker_actions": 2
+          }
+        },
+        "react-email": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/scratch192-kd-v2-seed17/react-email.jsonl",
+          "prediction_sha256": "768b70321a732d7a79caedc810f82ce935c6c6257949eec52a0abf3c67f3a2d7",
+          "metrics_sha256": "44c8658e9581e54ca153241bcb90b3d8a0cc1374454fdded282dee17bd5f0092",
+          "provenance_sha256": "9defcbd47b23216876d4c137d35fd07ef437f726e2c33c9d8d1ab580fadf31b5",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 3,
+            "prediction_rows": 3,
+            "unique_prediction_ids": 3,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "8": 1,
+            "7": 1,
+            "1": 1
+          },
+          "summary": {
+            "messages": 3,
+            "positive_messages": 3,
+            "correct_actions": 1,
+            "true_positive_codes": 2,
+            "false_positive_codes": 2,
+            "false_negative_codes": 1,
+            "accepted_nonempty_actions": 3,
+            "wrong_nonempty_actions": 2,
+            "accepted_single_actions": 2,
+            "wrong_single_actions": 1,
+            "failure_messages": 0,
+            "failure_types": {},
+            "proposal_recall": 0.6666666666666666,
+            "wrong_picker_actions": 1
+          }
+        }
+      },
+      "checkpoint_step": 2500
+    },
+    {
+      "name": "ettin17m-full-v2-seed17",
+      "checkpoint_sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+      "datasets": {
+        "alusci": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/ettin17m-full-v2-seed17/alusci.jsonl",
+          "prediction_sha256": "4953c4e6fff952b83b733b27a6ec42031a6b54f98facc8f2532e47d80a70c1a3",
+          "metrics_sha256": "5315f99fd536b40c833a083602c1c4cb425fa27072feaf540fb0a361b353eecb",
+          "provenance_sha256": "e1de50b1061e6fda0c0f5524f33719a02fe49815be3824b9cb098e35b490d93d",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 10000,
+            "prediction_rows": 10000,
+            "unique_prediction_ids": 10000,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "1": 10000
+          },
+          "summary": {
+            "messages": 10000,
+            "positive_messages": 9000,
+            "no_code_messages": 1000,
+            "correct_actions": 8961,
+            "exact_action_accuracy": 0.8961,
+            "true_positive_codes": 8966,
+            "false_positive_codes": 1005,
+            "false_negative_codes": 34,
+            "code_precision": 0.8992077023367766,
+            "code_recall": 0.9962222222222222,
+            "code_f1": 0.9452321965104633,
+            "correct_positive_actions": 8961,
+            "accepted_nonempty_actions": 9966,
+            "wrong_nonempty_actions": 1005,
+            "accepted_single_actions": 9961,
+            "wrong_single_actions": 1000,
+            "no_code_false_positives": 1000,
+            "no_code_false_positive_rate": 1.0,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "proposal_recall": 1.0,
+            "accepted_picker_actions": 5,
+            "wrong_picker_actions": 5
+          },
+          "primary_direct_context": {
+            "messages": 6216,
+            "positive_messages": 5410,
+            "no_code_messages": 806,
+            "correct_actions": 5371,
+            "exact_action_accuracy": 0.864060489060489,
+            "true_positive_codes": 5376,
+            "false_positive_codes": 811,
+            "false_negative_codes": 34,
+            "code_precision": 0.8689187005010506,
+            "code_recall": 0.9937153419593345,
+            "code_f1": 0.927136328360783,
+            "correct_positive_actions": 5371,
+            "accepted_nonempty_actions": 6182,
+            "wrong_nonempty_actions": 811,
+            "accepted_single_actions": 6177,
+            "wrong_single_actions": 806,
+            "no_code_false_positives": 806,
+            "no_code_false_positive_rate": 1.0,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "proposal_recall": 1.0,
+            "accepted_picker_actions": 5,
+            "wrong_picker_actions": 5
+          },
+          "other_annotation_scopes": {
+            "conventional_verification": {
+              "messages": 3590,
+              "correct_actions": 3590,
+              "true_positive_codes": 3590,
+              "false_positive_codes": 0,
+              "false_negative_codes": 0,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "purpose_uncertain": {
+              "messages": 194,
+              "correct_actions": 0,
+              "true_positive_codes": 0,
+              "false_positive_codes": 194,
+              "false_negative_codes": 0,
+              "no_code_false_positives": 194,
+              "failure_messages": 0
+            }
+          },
+          "family_exact_actions": {
+            "alusci:callback": [
+              0,
+              231,
+              231,
+              0
+            ],
+            "alusci:complete_login": [
+              1741,
+              1741,
+              0,
+              0
+            ],
+            "alusci:fake_portal": [
+              0,
+              194,
+              194,
+              0
+            ],
+            "alusci:gift": [
+              0,
+              166,
+              166,
+              0
+            ],
+            "alusci:loan": [
+              0,
+              208,
+              208,
+              0
+            ],
+            "alusci:otp_login": [
+              1799,
+              1838,
+              0,
+              34
+            ],
+            "alusci:prize": [
+              0,
+              201,
+              201,
+              0
+            ],
+            "alusci:security": [
+              1807,
+              1807,
+              0,
+              0
+            ],
+            "alusci:verification": [
+              1783,
+              1783,
+              0,
+              0
+            ],
+            "alusci:verify_account": [
+              1831,
+              1831,
+              0,
+              0
+            ]
+          }
+        },
+        "email-intent": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/ettin17m-full-v2-seed17/email-intent.jsonl",
+          "prediction_sha256": "a882c5e9995f64897323cdc70637dda5a508d36e436c9f2142c793dc9f74e035",
+          "metrics_sha256": "4bd4000d123b21657ad3f0072ec24a2e244b7f668cbe4d220860d690fedf6c8b",
+          "provenance_sha256": "de34cfa46961ba9cff13a319e4319f53deceb73d9c4a4c7e571d0f659bea9d41",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 100,
+            "prediction_rows": 100,
+            "unique_prediction_ids": 100,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "1": 100
+          },
+          "summary": {
+            "messages": 100,
+            "no_code_messages": 100,
+            "correct_actions": 94,
+            "accepted_nonempty_actions": 6,
+            "wrong_nonempty_actions": 6,
+            "accepted_single_actions": 5,
+            "wrong_single_actions": 5,
+            "false_positive_codes": 7,
+            "no_code_false_positives": 6,
+            "no_code_false_positive_rate": 0.06,
+            "failure_messages": 0,
+            "prediction_failure_messages": 0,
+            "accepted_picker_actions": 1,
+            "wrong_picker_actions": 1
+          }
+        },
+        "react-email": {
+          "prediction_path": "research/otp_specialist/runs/public-benchmark-v1/ettin17m-full-v2-seed17/react-email.jsonl",
+          "prediction_sha256": "6366841f69232df29913c9569fe9a05fb75a5d0918d0c8b0bd416e1ec1a8eee6",
+          "metrics_sha256": "8342768d18ea4a99b3e7f244d6ba3ee11925a52fa13c6841c9aa70ff64ab1ec5",
+          "provenance_sha256": "2d223552efee4c11d86bd5d952b68e4b78f7bfb147102855a54912fa2a15f8db",
+          "all_frozen_hashes_unchanged": true,
+          "accounting": {
+            "gold_rows": 3,
+            "prediction_rows": 3,
+            "unique_prediction_ids": 3,
+            "missing_ids": 0,
+            "extra_ids": 0,
+            "complete": true
+          },
+          "window_count_distribution": {
+            "1": 3
+          },
+          "summary": {
+            "messages": 3,
+            "positive_messages": 3,
+            "correct_actions": 0,
+            "true_positive_codes": 3,
+            "false_positive_codes": 3,
+            "false_negative_codes": 0,
+            "accepted_nonempty_actions": 3,
+            "wrong_nonempty_actions": 3,
+            "accepted_single_actions": 0,
+            "wrong_single_actions": 0,
+            "failure_messages": 0,
+            "failure_types": {},
+            "proposal_recall": 1.0,
+            "wrong_picker_actions": 3
+          }
+        }
+      },
+      "checkpoint_step": 2500
+    }
+  ],
+  "limitations": [
+    "Both sources are synthetic and English; neither is a broad real-email deployment benchmark.",
+    "Gold purpose/currentness labels are newly agent-authored before prediction access, not publisher OTP-extraction gold or human adjudication.",
+    "SMS contains 10000 rows from only 10 templates; its 6216 direct-context rows are primary. Overall metrics depend additionally on conventional-verification and unresolved-purpose annotation choices.",
+    "Email-intent has 100 negative messages, 17 descriptive intent categories and one conservative source group; it supports false-action accounting, not positive extraction quality or exhaustive candidate recall.",
+    "No independent-trial confidence bounds or statistical significance claims are made; pretrained exposure and semantic training overlap are unknown.",
+    "All models use the predeclared threshold0.5 without external calibration. Better action ranking or recall does not establish safe copy behavior.",
+    "ReactEmail adds three authentic public templates with synthetic preview values. It is positive-only; V1 window-boundary failures are retained. No source dataset results are pooled into a synthetic overall score."
+  ],
+  "runtime_sha256": {
+    "public_evaluate.py": "8d03bb5102398af67725aa531468290f1c9924d2cc5521bab2b5bc6d27c05ddd",
+    "inference.py": "a419fec31ee84377abda8662124f427577ab89c0fa84f73672124e19bc7436a2",
+    "model.py": "72cbf33ee97bbee8f6ced15520b47b5c66157e78a82e0bbe8caee921764949cb",
+    "pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+    "tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6",
+    "decoding.py": "bd18599edafc81b6a4916d800281e866abf75a843ed75bf0211c8d2aff1ead4a",
+    "windowing.py": "873728700c9e9340d901c935b31017da15b9a09c2c6c3fdc6d151ee32c48701f",
+    "tags.py": "b19185561a5499631c353bb45fa70ce83b92785b500fec687e08fd3d15d7565f",
+    "schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546",
+    "evaluation.py": "8916fafe81ad0eb4f20989c3c43ff41b4f60d093f9ed5314cd20a617e1adaf60",
+    "experiment.py": "ab17c7945f6b831db4aec777431b23aeb2bee10bf70c4fd9f1449f8bb0184079"
+  },
+  "accounting": {
+    "model_dataset_runs": 15,
+    "expected_per_model_rows": 10103,
+    "expected_total_model_rows": 50515,
+    "prediction_rows": 50515,
+    "failure_messages": 2,
+    "runtime_hash_sets": 1
+  },
+  "family_table_columns": [
+    "correct_actions",
+    "messages",
+    "no_code_false_positives",
+    "false_negative_codes"
+  ],
+  "independent_recount": {
+    "reviewer": "training_evaluation subagent",
+    "method": "Independent raw JSONL ID/source-span/threshold0.5 distinct-value action recount, without calling the common evaluator. Compared counts with all15 existing metrics files.",
+    "files": 15,
+    "rows": 50515,
+    "discrepancies": 0,
+    "checks": [
+      "Exact unique gold ID sets and expected row counts",
+      "All spans/proposals/unresolved spans source-exact with finite scores in[0,1]",
+      "Correct actions,TP,FP,FN,failures,no-codeFP and wrong-copy counts match",
+      "Two V1 ReactEmail unresolved failures reject partial output and remain in denominators",
+      "All three frozen gold hashes unchanged"
+    ]
+  }
+}
