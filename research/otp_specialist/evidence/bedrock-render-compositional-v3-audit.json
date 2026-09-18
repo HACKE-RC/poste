@@ -1,0 +1,680 @@
+{
+  "scope": "Root-agent semantic and rationale audit of all54 model-admitted training-only V3 renders; not a human review or benchmark result.",
+  "reviewed_utc": "2026-09-18T21:44:05.479305+00:00",
+  "input_directory": "artifacts/bedrock-render-compositional-v3-pilot",
+  "source_artifact_sha256": {
+    "config.json": "39a75e31356af3a30b98f920672f01ae670b24326d06cd9a31819badb744e39c",
+    "plans.jsonl": "342b8a155206caa92ffb1bd1047570cb3f8fb95d15f5eb6a01b208efa5f8fcbc",
+    "attempts.jsonl": "987218c5395921074142df1fc8f5d8bbbe1eb173166dcf475a8fc0de70997dfd",
+    "train.jsonl": "ec991a42ed56078ce3917983272aac0906c7b83e3a8818b212a709aae2e17177",
+    "train.evidence.jsonl": "3e32830d5d639d3df531245a832f280c84c35bf451ac445eb54c913c027d23de",
+    "completion.json": "d55d518ce1e218ea276c22a1efb8ad2948b9476cd8758b7b9c154a0f35fa8be1"
+  },
+  "generator_sha256": "b96c5c5f7dcc62f0a2ae562ff485a0d567123d4b10159a4db2028359596ac040",
+  "normalizer_sha256": "3c165c764b4ae4f3e04857e4c9c5b16039631d17c6c5935c404b56947a0f793e",
+  "collection": {
+    "attempted_scenes": 72,
+    "writer_calls": 72,
+    "judge_calls": 65,
+    "accepted_scenes": 54,
+    "rejected_scenes": 18,
+    "usage": {
+      "inputTokens": 54976,
+      "outputTokens": 38222,
+      "totalTokens": 93198
+    },
+    "train_sha256": "ec991a42ed56078ce3917983272aac0906c7b83e3a8818b212a709aae2e17177",
+    "no_benchmark_inputs": true,
+    "candidate_annotations_complete": false,
+    "independent_human_audit": false
+  },
+  "counts": {
+    "attempted_scenes": 72,
+    "model_admitted": 54,
+    "semantic_quarantines": 1,
+    "labels_supported": 53,
+    "additional_rationale_quarantines": 3,
+    "jointly_supported": 50,
+    "source_exact_unique_evidence_quotes": 124,
+    "no_opaque_rows": 6,
+    "annotation_like_rows": 6
+  },
+  "per_mode": {
+    "coupon_only": {
+      "model_admitted": 6,
+      "labels_supported": 6,
+      "jointly_supported": 6,
+      "attempted": 6
+    },
+    "illustrative": {
+      "model_admitted": 6,
+      "labels_supported": 6,
+      "jointly_supported": 6,
+      "attempted": 6
+    },
+    "no_opaque_values": {
+      "model_admitted": 6,
+      "labels_supported": 6,
+      "jointly_supported": 6,
+      "attempted": 6
+    },
+    "reference_only": {
+      "model_admitted": 3,
+      "labels_supported": 3,
+      "jointly_supported": 3,
+      "attempted": 6
+    },
+    "single_revoked": {
+      "model_admitted": 5,
+      "labels_supported": 5,
+      "jointly_supported": 5,
+      "attempted": 6
+    },
+    "single_usable": {
+      "model_admitted": 4,
+      "labels_supported": 4,
+      "jointly_supported": 3,
+      "attempted": 6
+    },
+    "two_usable": {
+      "model_admitted": 4,
+      "labels_supported": 4,
+      "jointly_supported": 4,
+      "attempted": 6
+    },
+    "uncertain_validity": {
+      "model_admitted": 3,
+      "labels_supported": 3,
+      "jointly_supported": 2,
+      "attempted": 6
+    },
+    "unknown_purpose": {
+      "model_admitted": 3,
+      "labels_supported": 3,
+      "jointly_supported": 2,
+      "attempted": 6
+    },
+    "unrelated_revocation": {
+      "model_admitted": 5,
+      "labels_supported": 5,
+      "jointly_supported": 5,
+      "attempted": 6
+    },
+    "usable_and_distractor": {
+      "model_admitted": 4,
+      "labels_supported": 3,
+      "jointly_supported": 3,
+      "attempted": 6
+    },
+    "usable_and_revoked": {
+      "model_admitted": 5,
+      "labels_supported": 5,
+      "jointly_supported": 5,
+      "attempted": 6
+    }
+  },
+  "decisions": [
+    {
+      "id": "bedrock-render-v3-41-00000",
+      "mode": "single_usable",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00001",
+      "mode": "single_revoked",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00002",
+      "mode": "illustrative",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00004",
+      "mode": "coupon_only",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00006",
+      "mode": "two_usable",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00007",
+      "mode": "usable_and_revoked",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00008",
+      "mode": "usable_and_distractor",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00009",
+      "mode": "unrelated_revocation",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00010",
+      "mode": "no_opaque_values",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": true,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00011",
+      "mode": "unknown_purpose",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00013",
+      "mode": "single_revoked",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00014",
+      "mode": "illustrative",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00016",
+      "mode": "coupon_only",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00017",
+      "mode": "reference_only",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00020",
+      "mode": "usable_and_distractor",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00022",
+      "mode": "no_opaque_values",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": true,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00025",
+      "mode": "single_revoked",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00026",
+      "mode": "illustrative",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": true,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00027",
+      "mode": "uncertain_validity",
+      "label_admission": true,
+      "rationale_admission": false,
+      "reason": "Uncertainty evidence omits the sign-in/email-verification antecedent, so it does not independently support the auth purpose.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00028",
+      "mode": "coupon_only",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00029",
+      "mode": "reference_only",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00030",
+      "mode": "two_usable",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00031",
+      "mode": "usable_and_revoked",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00033",
+      "mode": "unrelated_revocation",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00034",
+      "mode": "no_opaque_values",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": true,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00035",
+      "mode": "unknown_purpose",
+      "label_admission": true,
+      "rationale_admission": false,
+      "reason": "Selected support quotes omit the explicit statement that the exact purpose cannot be determined; keep the full-label example but exclude this incomplete rationale target.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00036",
+      "mode": "single_usable",
+      "label_admission": true,
+      "rationale_admission": false,
+      "reason": "Support quotes omit the sign-in/account antecedent; verification page and this purpose alone do not uniquely identify account authentication.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00037",
+      "mode": "single_revoked",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00038",
+      "mode": "illustrative",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00039",
+      "mode": "uncertain_validity",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00040",
+      "mode": "coupon_only",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00042",
+      "mode": "two_usable",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00043",
+      "mode": "usable_and_revoked",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00044",
+      "mode": "usable_and_distractor",
+      "label_admission": false,
+      "rationale_admission": false,
+      "reason": "The only description of the first value is transaction code; neither pending payment authorization nor another authentication use is established. The coupon/reference distinction elsewhere cannot supply this missing purpose.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00045",
+      "mode": "unrelated_revocation",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00046",
+      "mode": "no_opaque_values",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": true,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00048",
+      "mode": "single_usable",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00049",
+      "mode": "single_revoked",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00050",
+      "mode": "illustrative",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": true,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00052",
+      "mode": "coupon_only",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00055",
+      "mode": "usable_and_revoked",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00057",
+      "mode": "unrelated_revocation",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": true,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00058",
+      "mode": "no_opaque_values",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": true,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00059",
+      "mode": "unknown_purpose",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00060",
+      "mode": "single_usable",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": true,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00062",
+      "mode": "illustrative",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00063",
+      "mode": "uncertain_validity",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": true,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00064",
+      "mode": "coupon_only",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00065",
+      "mode": "reference_only",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00066",
+      "mode": "two_usable",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00067",
+      "mode": "usable_and_revoked",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00068",
+      "mode": "usable_and_distractor",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": true,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00069",
+      "mode": "unrelated_revocation",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": false,
+      "annotation_completeness_changed": false
+    },
+    {
+      "id": "bedrock-render-v3-41-00070",
+      "mode": "no_opaque_values",
+      "label_admission": true,
+      "rationale_admission": true,
+      "reason": "Source text supports the proposed purpose and final validity; selected evidence supplies the required context.",
+      "annotation_like_fields": false,
+      "no_code_full_text_review": true,
+      "annotation_completeness_changed": false
+    }
+  ],
+  "limitations": [
+    "Model agreement still admitted one unsupported transaction-purpose label.",
+    "Independent root-agent review is not independent human ground truth; renderer and labeler can share biases.",
+    "All rows remain training-only, with candidate_annotations_complete=false; six no-opaque rows provide no supervised negative proposal loss in the existing frozen-head trainer.",
+    "No raw corpus was changed, no training admission bundle was constructed, and no model has trained on these rows.",
+    "Repeated literal values and controlled cross-window relations are not covered by this pilot.",
+    "Presentation-neutral styles avoid requiring unavailable values or semantic pairs, but wording and label-like fields remain synthetic artifacts.",
+    "Counts describe typed composition coverage, not independent real-world email families."
+  ],
+  "annotation_like_ids": [
+    "bedrock-render-v3-41-00026",
+    "bedrock-render-v3-41-00050",
+    "bedrock-render-v3-41-00057",
+    "bedrock-render-v3-41-00060",
+    "bedrock-render-v3-41-00063",
+    "bedrock-render-v3-41-00068"
+  ],
+  "tests": {
+    "command": "uv run --frozen --with pytest python -m pytest tests/test_bedrock_render.py -q",
+    "passed": 15
+  },
+  "source_unchanged_after_collection": true
+}
