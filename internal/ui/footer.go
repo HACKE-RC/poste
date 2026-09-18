@@ -124,6 +124,9 @@ func (m Model) footerView() string {
 		}
 		groups = []hintGroup{{"CONFIRM", []keyHint{{"y/Enter", "move"}, {"Esc", "cancel"}}}}
 	}
+	if m.otpHintVisible() {
+		groups = append([]hintGroup{{"", []keyHint{{"Y", "Copy OTP"}}}}, groups...)
+	}
 	if pending := m.pendingNotice(); pending != "" && m.confirm == "" {
 		status = pending
 	}

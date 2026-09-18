@@ -17,6 +17,7 @@ import (
 type verificationCode struct{ code, context string }
 
 type otpState struct {
+	hint      otpHintState
 	extractor otp.Extractor
 	cancel    context.CancelFunc
 	request   uint64

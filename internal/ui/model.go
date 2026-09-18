@@ -328,6 +328,7 @@ func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
 func (m *Model) updateBody() {
 	m.selection = readerSelection{}
 	l := m.visibleLetter()
+	m.updateOTPHint(l)
 	if l == nil {
 		return
 	}
