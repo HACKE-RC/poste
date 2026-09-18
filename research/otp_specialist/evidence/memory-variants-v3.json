@@ -1,0 +1,245 @@
+{
+  "scope": "Execution validation of immutable whole-source memory cache extensions; no accuracy, deployment or latency result.",
+  "change": "Replace only memory_features with float32 V2 raw256 or original pinned pretrained raw256; preserve V2 candidate192 vectors, proposals, scores, source masks, positions, exact windows, text and all other metadata.",
+  "annotation_scope": "No rationale, status label, gold position or candidate metadata is passed to the semantic encoders. Existing parent training gold_index fields are retained as metadata; development parent candidates remain uninjected.",
+  "selection": "Canary first32 train/16 dev manifest rows selected before model load. Full first4000/400, including the immutable canary files reused without forward recomputation.",
+  "identity": {
+    "format": 1,
+    "checkpoint_sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+    "pretrained_model_id": "jhu-clsp/ettin-encoder-17m",
+    "pretrained_revision": "987607455c61e7a5bbc85f7758e0512ea6d0ae4c",
+    "pretrained_weights_sha256": "52843bdbf8baf86dda5bdb6e1d19901d95ee9075ee80347b57b85394a4eef0fd",
+    "parent_manifests": {
+      "train": "1f0f19bb8cc85bfb695754b53b1d71b0b99e5cc5d39a7c2fc7f51dd306b605ee",
+      "dev": "659cc0e78e7e9539b0a21fad8b2caad059781a8bf031ef8bb99c764942ec9b79"
+    },
+    "source_sha256": {
+      "memory_variants.py": "0c82c776da2944d503a78d9afbb54550b031d2f73cfdaea55e28461bf9f6e5c1",
+      "representation_probe.py": "08ef305f3c32ad032a5c565ea1d5798e8a552db5823ab57cc1183998a04a7385",
+      "evidence_inference.py": "dc651cd48ff15bddb40c985331a954dd8e8f90d771ed48657fd51b5cea4cec64",
+      "pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+      "model.py": "72cbf33ee97bbee8f6ced15520b47b5c66157e78a82e0bbe8caee921764949cb",
+      "inference.py": "a419fec31ee84377abda8662124f427577ab89c0fa84f73672124e19bc7436a2",
+      "tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6",
+      "source_alignment.py": "1c74adeee097cfefbd5ec4bb25fc883f6e265e4c3110fea8f6bda1dffdd64cef",
+      "experiment.py": "ab17c7945f6b831db4aec777431b23aeb2bee10bf70c4fd9f1449f8bb0184079"
+    }
+  },
+  "attempted_runs": 2,
+  "completed_runs": 2,
+  "failed_runs": 0,
+  "completed": {
+    "canary": {
+      "code_state": {
+        "commit": "8b095c304328ecaa2684d36f71fa8f1d65d95925",
+        "dirty": true
+      },
+      "selection_sha256": "1096a5aab6e503b686e4d873d67143ca92cb0d3486b7f98288f82fec9875ca10",
+      "torch_version": "2.14.0+cu130",
+      "device": "cuda",
+      "window_batch_size": 32,
+      "parity_documents_per_split": 2,
+      "reuse": null,
+      "splits": {
+        "train": {
+          "attempted_documents": 32,
+          "encoded_documents": 32,
+          "reused_documents": 0,
+          "inherited_error_documents": 0,
+          "source_windows": 48,
+          "source_tokens": 10468,
+          "encoded_windows_per_encoder": 48,
+          "forward_batches_per_encoder": 32,
+          "parent_file_bytes": 4962848,
+          "output_file_bytes": {
+            "v2_raw256": 18118176,
+            "pretrained_raw256": 18118176
+          },
+          "output_memory_tensor_bytes": {
+            "v2_raw256": 17540096,
+            "pretrained_raw256": 17540096
+          },
+          "parity_checked_documents": 2,
+          "cached64_max_abs_error": 0.0,
+          "encoding_copy_serialization_wall_seconds": 1.8232206939865137
+        },
+        "dev": {
+          "attempted_documents": 16,
+          "encoded_documents": 16,
+          "reused_documents": 0,
+          "inherited_error_documents": 0,
+          "source_windows": 24,
+          "source_tokens": 5185,
+          "encoded_windows_per_encoder": 24,
+          "forward_batches_per_encoder": 16,
+          "parent_file_bytes": 2486128,
+          "output_file_bytes": {
+            "v2_raw256": 9080944,
+            "pretrained_raw256": 9080944
+          },
+          "output_memory_tensor_bytes": {
+            "v2_raw256": 8793088,
+            "pretrained_raw256": 8793088
+          },
+          "parity_checked_documents": 2,
+          "cached64_max_abs_error": 0.0,
+          "encoding_copy_serialization_wall_seconds": 0.24069798899290618
+        }
+      },
+      "manifests": {
+        "train": {
+          "v2_raw256": {
+            "path": "runs/memory-variants-v3-canary/v2_raw256/train/manifest.json",
+            "sha256": "7ecc2b97556e45576793078d21bf8c361a70051bad7075cbc087c29446e14a66"
+          },
+          "pretrained_raw256": {
+            "path": "runs/memory-variants-v3-canary/pretrained_raw256/train/manifest.json",
+            "sha256": "7cf15e47c49b934bbe814d49d70212f63a16c66670f70d825da301b3cd1eb9d6"
+          }
+        },
+        "dev": {
+          "v2_raw256": {
+            "path": "runs/memory-variants-v3-canary/v2_raw256/dev/manifest.json",
+            "sha256": "eb616839657920aac0494ca668fc9cda25139832e7a82459380dde2244119428"
+          },
+          "pretrained_raw256": {
+            "path": "runs/memory-variants-v3-canary/pretrained_raw256/dev/manifest.json",
+            "sha256": "80a25d2e792e30e64613c61a4437e8bb018fdc593b0e26637eace46dcf3c878c"
+          }
+        }
+      },
+      "timing_scope": "Encoding, validation, disk copies and serialization after model load; not an isolated deployment benchmark",
+      "sources_and_parent_files_unchanged": true,
+      "all_nonmemory_fields_equal": true,
+      "peak_cuda_allocated_bytes": 161972224,
+      "peak_cuda_reserved_bytes": 169869312
+    },
+    "full": {
+      "code_state": {
+        "commit": "8b095c304328ecaa2684d36f71fa8f1d65d95925",
+        "dirty": true
+      },
+      "selection_sha256": "45d870a2dad2846a5260a1ec6e3465f1c587c2d69e703366f08a9267321e12cf",
+      "torch_version": "2.14.0+cu130",
+      "device": "cuda",
+      "window_batch_size": 32,
+      "parity_documents_per_split": 2,
+      "reuse": "runs/memory-variants-v3-canary",
+      "splits": {
+        "train": {
+          "attempted_documents": 4000,
+          "encoded_documents": 3968,
+          "reused_documents": 32,
+          "inherited_error_documents": 0,
+          "source_windows": 5884,
+          "source_tokens": 1315014,
+          "encoded_windows_per_encoder": 5836,
+          "forward_batches_per_encoder": 3968,
+          "parent_file_bytes": 615694176,
+          "output_file_bytes": {
+            "v2_raw256": 2238069536,
+            "pretrained_raw256": 2238069536
+          },
+          "output_memory_tensor_bytes": {
+            "v2_raw256": 2163150848,
+            "pretrained_raw256": 2163150848
+          },
+          "parity_checked_documents": 2,
+          "cached64_max_abs_error": 0.0,
+          "encoding_copy_serialization_wall_seconds": 60.69499011299922
+        },
+        "dev": {
+          "attempted_documents": 400,
+          "encoded_documents": 384,
+          "reused_documents": 16,
+          "inherited_error_documents": 0,
+          "source_windows": 597,
+          "source_tokens": 133406,
+          "encoded_windows_per_encoder": 573,
+          "forward_batches_per_encoder": 384,
+          "parent_file_bytes": 63079664,
+          "output_file_bytes": {
+            "v2_raw256": 229399344,
+            "pretrained_raw256": 229399344
+          },
+          "output_memory_tensor_bytes": {
+            "v2_raw256": 221758464,
+            "pretrained_raw256": 221758464
+          },
+          "parity_checked_documents": 2,
+          "cached64_max_abs_error": 0.0,
+          "encoding_copy_serialization_wall_seconds": 5.590118313004496
+        }
+      },
+      "manifests": {
+        "train": {
+          "v2_raw256": {
+            "path": "runs/memory-variants-v3-full/v2_raw256/train/manifest.json",
+            "sha256": "52347629063e83bf3b2dac919080b99ae06c1004b2459756a0f269061a0a0dcf"
+          },
+          "pretrained_raw256": {
+            "path": "runs/memory-variants-v3-full/pretrained_raw256/train/manifest.json",
+            "sha256": "181576e5c2cbde2c79fc3e0f17a604877e7792d76600c0f64858880b75cbfc8a"
+          }
+        },
+        "dev": {
+          "v2_raw256": {
+            "path": "runs/memory-variants-v3-full/v2_raw256/dev/manifest.json",
+            "sha256": "3c9f2798c83b79766db9884e332ef18b55e36ac45ea18034e451f069abce749c"
+          },
+          "pretrained_raw256": {
+            "path": "runs/memory-variants-v3-full/pretrained_raw256/dev/manifest.json",
+            "sha256": "5116cdf6bc82f5ac7a28664c9d848f3b5eedbee3fbf245a5bdbed3286c1e66de"
+          }
+        }
+      },
+      "timing_scope": "Encoding, validation, disk copies and serialization after model load; not an isolated deployment benchmark",
+      "sources_and_parent_files_unchanged": true,
+      "all_nonmemory_fields_equal": true,
+      "peak_cuda_allocated_bytes": 162763264,
+      "peak_cuda_reserved_bytes": 169869312
+    }
+  },
+  "full_totals": {
+    "documents": 4400,
+    "full_source_windows": 6481,
+    "reused_documents": 48,
+    "newly_encoded_documents": 4352,
+    "new_forward_window_visits_per_encoder": 6409,
+    "serialized_bytes_per_variant": 2467468880,
+    "raw_memory_tensor_bytes_per_variant": 2384909312,
+    "encoding_validation_copy_serialization_seconds": 66.28510842600372,
+    "inherited_failures": 0
+  },
+  "raw_artifacts": {
+    "canary": {
+      "path": "runs/memory-variants-v3-canary/report.json",
+      "sha256": "e70929089012c3da8a6d647ff15fde8c0e4ba4898369e261cb89f9c8e47434a0",
+      "selection_sha256": "1096a5aab6e503b686e4d873d67143ca92cb0d3486b7f98288f82fec9875ca10"
+    },
+    "full": {
+      "path": "runs/memory-variants-v3-full/report.json",
+      "sha256": "fdfa536cb6f65b850c3eb0871b4e26830ed645da202b941f1b3ab395855fff51",
+      "selection_sha256": "45d870a2dad2846a5260a1ec6e3465f1c587c2d69e703366f08a9267321e12cf"
+    }
+  },
+  "reproduction": [
+    "uv run --frozen python -m otp_specialist.memory_variants --backbone runs/ettin17m-full-v2-seed17 --cache-run runs/evidence-ettin-global-v3-seed17 --output runs/memory-variants-v3-canary --train-limit 32 --dev-limit 16 --device cuda",
+    "uv run --frozen python -m otp_specialist.memory_variants --backbone runs/ettin17m-full-v2-seed17 --cache-run runs/evidence-ettin-global-v3-seed17 --output runs/memory-variants-v3-full --reuse runs/memory-variants-v3-canary --train-limit 4000 --dev-limit 400 --device cuda"
+  ],
+  "validation": {
+    "focused_tests_passed": 4,
+    "command": "uv run --frozen --with pytest python -m pytest tests/test_memory_variants.py -q",
+    "source_coordinates_positions_masks_checked": "Every newly encoded document, every window",
+    "all_nonmemory_metadata_checked": "Every derived/reused document, recursively exact",
+    "projected64_parity": "Two newly encoded documents per split per run; 8 total, all max absolute error0; tolerance0.001 fixed before encoding",
+    "parent_hashes": "Manifest and each selected document checked; originals unchanged; reused derived files hash-validated before and after copy"
+  },
+  "limitations": [
+    "Two semantic forward passes plus the original V2 candidate path are diagnostic computation, not a proposed shipping design.",
+    "Source widths are matched256 for the two future head conditions; comparing either with64 changes readout projection parameters.",
+    "Timing excludes process/model loading and measures GPU feature extraction plus disk work; it is not a clean CPU deployment benchmark.",
+    "No encoder/task head was trained here, and no test/calibration/challenge/public examples were accessed.",
+    "Generated tensors and manifests remain ignored local artifacts; this committed file contains provenance and summary only."
+  ]
+}
