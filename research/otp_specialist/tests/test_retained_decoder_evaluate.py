@@ -5,7 +5,7 @@ import pytest
 import torch
 
 from otp_specialist.experiment import sha256, write_rows
-from otp_specialist.retained_decoder_evaluate import accounting, capture_checkpoint, capture_dataset, evaluate_dataset
+from otp_specialist.retained_decoder_evaluate import accounting, capture_checkpoint, capture_dataset, evaluate_dataset, seed_checkpoint_directory
 
 
 def gold(identifier="one", code="1234"):
@@ -15,6 +15,12 @@ def gold(identifier="one", code="1234"):
             "subject": "", "body": text, "html": "", "text": text, "tags": [],
             "spans": [{"start": start, "end": start + len(code), "text": code,
                        "purpose": "auth", "status": "current", "eligible": True}]}
+
+
+def test_registered_seed_path_already_includes_checkpoint_filename(tmp_path):
+    assert seed_checkpoint_directory(tmp_path, "runs/seed/best.pt") == tmp_path / "runs/seed"
+    with pytest.raises(ValueError, match="exact best.pt"):
+        seed_checkpoint_directory(tmp_path, "runs/seed")
 
 
 def prediction(row):

@@ -43,6 +43,13 @@ def runtime_hashes():
     return {name: sha256(Path(__file__).with_name(name)) for name in RUNTIME_FILES}
 
 
+def seed_checkpoint_directory(root, registered_path):
+    path = Path(root) / registered_path
+    if path.name != "best.pt":
+        raise ValueError("The registered seed must name its exact best.pt checkpoint")
+    return path.parent
+
+
 def verify_files(files):
     if any(not Path(path).is_file() or sha256(path) != digest for path, digest in files.items()):
         raise ValueError("A frozen model, tokenizer, dataset, or protocol artifact changed")
@@ -175,7 +182,7 @@ def run_evaluation(root, output, *, device="cuda", threads=4):
         if trained["initial_head_sha256"] != initial or trained["order_sha256"] != orders:
             raise ValueError("Adapted arms do not share initialization and sampling")
     parent_sha = protocol["initialization"]["sha256"]
-    models = {"unchanged": capture_checkpoint(root / protocol["initialization"]["checkpoint"], parent_sha)}
+    models = {"unchanged": capture_checkpoint(seed_checkpoint_directory(root, protocol["initialization"]["checkpoint"]), parent_sha)}
     for arm in ADAPTED_ARMS:
         models[arm] = capture_checkpoint(adaptation_run / arm, completion["arms"][arm]["checkpoint_sha256"],
                                          arm=arm, parent_sha=parent_sha, config_sha=sha256(config_path))
@@ -247,7 +254,17 @@ def main():
     torch.backends.cudnn.allow_tf32 = False
     if args.device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("Requested CUDA evaluation is unavailable")
-    run_evaluation(args.root, args.output, device=args.device, threads=args.threads)
+    existed_before = args.output.exists()
+    try:
+        run_evaluation(args.root, args.output, device=args.device, threads=args.threads)
+    except Exception as error:
+        if not existed_before and not (args.output / "campaign.json").exists():
+            write_json(args.output / "preflight-failure.json", {
+                "complete": False, "phase": "preflight", "model_calls": 0,
+                "error_type": type(error).__name__, "error": str(error),
+                "code_state": code_state(), "source_sha256": runtime_hashes(),
+                "expected_rows_per_model": 1624, "expected_total_rows": 4872})
+        raise
 
 
 if __name__ == "__main__":
