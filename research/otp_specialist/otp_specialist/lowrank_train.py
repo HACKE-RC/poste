@@ -275,7 +275,7 @@ def run(args):
                   "training_window_visits": sum(log["windows"] for log in logs),
                   "training_token_visits": sum(log["tokens"] for log in logs),
                   "training_and_quality_wall_seconds": time.perf_counter() - started,
-                  "timing_scope": "Training/setup/development cost only; not a CPU deployment benchmark",
+                  "timing_scope": "Initial development, training and final development after model loading/window planning/optimizer setup; not a CPU deployment benchmark",
                   "last_development": history[-1], "best_selection_key": best_key, "best_step": best_step,
                   "source_unchanged": True}
         write_json(args.output / "result.json", result)
