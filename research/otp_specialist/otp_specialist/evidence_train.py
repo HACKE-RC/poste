@@ -243,6 +243,16 @@ def load_feature_cache(directory, examples, expected_contract):
         raise ValueError("Expected an explicit supported raw256 memory variant")
     if not manifest.get("extension_identity") or len(manifest["documents"]) != len(examples):
         raise ValueError("Missing external cache provenance or wrong document count")
+    candidate_width = contract.get("candidate_width", 192)
+    if candidate_width not in (192, 256):
+        raise ValueError("Unsupported declared candidate width")
+    if candidate_width == 256:
+        from .query_variants import RECIPE, source_hashes as query_source_hashes
+        identity = manifest.get("query_extension_identity", {})
+        if (contract.get("memory_variant") != "pretrained_raw256"
+                or contract.get("query_variant") not in {"v2_raw256", "pretrained_raw256"}
+                or identity.get("recipe") != RECIPE or identity.get("source_sha256") != query_source_hashes()):
+            raise ValueError("Raw256 queries require exact source recipe and original-memory provenance")
     inspected = False
     for record, (row, _) in zip(manifest["documents"], examples, strict=True):
         if record["id"] != row["id"] or sha256(directory / record["file"]) != record["sha256"]:
@@ -257,6 +267,11 @@ def load_feature_cache(directory, examples, expected_contract):
             if (memory.shape != (*cache["token_mask"].shape, 256) or memory.dtype != torch.float32
                     or not bool(torch.isfinite(memory).all())):
                 raise ValueError("External memory tensor disagrees with declared source width/dtype")
+            if candidate_width == 256:
+                queries = cache["candidate_features"]
+                if (queries.shape != (len(cache["candidates"]), 256) or queries.dtype != torch.float32
+                        or not bool(torch.isfinite(queries).all())):
+                    raise ValueError("External query tensor disagrees with declared candidate width/dtype")
             inspected = True
     if not inspected:
         raise ValueError("External cache must contain at least one valid memory tensor")
@@ -345,11 +360,19 @@ def main():
     source_width = 64 if args.feature_cache is None else 256
     memory_variant = "projected64" if args.feature_cache is None else caches["train"][1]["contract"]["memory_variant"]
     extension_identity = None if args.feature_cache is None else caches["train"][1]["extension_identity"]
+    candidate_width = caches["train"][1]["contract"].get("candidate_width", 192)
+    query_variant = caches["train"][1]["contract"].get("query_variant", "byte192")
+    query_identity = caches["train"][1].get("query_extension_identity")
     if args.feature_cache is not None and any(
             manifest["extension_identity"] != extension_identity or manifest["contract"]["memory_variant"] != memory_variant
             for _, manifest in caches.values()):
         raise ValueError("Training/development memory extensions must share the same variant and provenance")
+    if any(manifest["contract"].get("candidate_width", 192) != candidate_width
+           or manifest["contract"].get("query_variant", "byte192") != query_variant
+           or manifest.get("query_extension_identity") != query_identity for _, manifest in caches.values()):
+        raise ValueError("Training/development query extensions must share width, source and provenance")
     config.update(source_width=source_width, memory_variant=memory_variant, memory_extension_identity=extension_identity,
+                  candidate_width=candidate_width, query_variant=query_variant, query_extension_identity=query_identity,
                   feature_cache_manifests={split: {"path": str(directory / "manifest.json"),
                                                    "sha256": sha256(directory / "manifest.json")}
                                            for split, (directory, _) in caches.items()})
@@ -370,7 +393,7 @@ def main():
     # head weights and dropout RNG, independent of cache hits.
     torch.manual_seed(args.seed)
     randomizer = random.Random(args.seed)
-    head_config = EvidenceConfig(source_width=source_width)
+    head_config = EvidenceConfig(source_width=source_width, candidate_width=candidate_width)
     head = CandidateEvidenceHead(head_config).to(args.device)
     torch.save({"head_config": asdict(head_config),
                 "head_state": {key: value.detach().cpu() for key, value in head.state_dict().items()}},
@@ -429,6 +452,7 @@ def main():
                       "head_state": {key: value.detach().cpu() for key, value in head.state_dict().items()},
                       "backbone_path": str(args.backbone.resolve()), "backbone_sha256": frozen_sha,
                       "memory_variant": memory_variant, "memory_extension_identity": extension_identity,
+                      "query_variant": query_variant, "query_extension_identity": query_identity,
                       "inference_entrypoint": "otp_specialist.evidence_inference" if source_width == 64 else "otp_specialist.memory_evidence_inference",
                       "ablation": args.ablation, "window_options": options, "epoch": epoch + 1, "step": step,
                       "config_sha256": sha256(args.output / "config.json")}
@@ -444,14 +468,20 @@ def main():
     cache_files_unchanged = all(sha256(directory / record["file"]) == record["sha256"]
                                 for directory, manifest in caches.values() for record in manifest["documents"])
     after = source_hashes()
+    query_sources_unchanged = True
+    if query_identity is not None:
+        from .query_variants import source_hashes as query_source_hashes
+        query_sources_unchanged = query_source_hashes() == query_identity["source_sha256"]
     unchanged = (after == source_before and sha256(args.backbone / "best.pt") == frozen_sha
                  and {name: sha256(path) for name, path in paths.items()} == input_hashes
                  and all(sha256(reference["path"]) == reference["sha256"]
-                         for reference in config["feature_cache_manifests"].values()) and cache_files_unchanged)
+                         for reference in config["feature_cache_manifests"].values()) and cache_files_unchanged
+                 and query_sources_unchanged)
     completion = {"complete": unchanged, "epochs": args.epochs, "steps": step,
                   "trainable_parameters": sum(p.numel() for p in head.parameters()),
                   "elapsed_seconds": time.perf_counter() - started, "source_after": after,
                   "cache_files_unchanged": cache_files_unchanged,
+                  "query_sources_unchanged": query_sources_unchanged,
                   "backbone_unchanged": True if unchanged else None,
                   "cache_manifests": {split: {"path": str(directory / "manifest.json"),
                                                "sha256": sha256(directory / "manifest.json")}

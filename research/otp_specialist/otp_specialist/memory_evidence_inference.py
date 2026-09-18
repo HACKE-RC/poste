@@ -19,11 +19,12 @@ from .evaluation import evaluate_predictions
 from .experiment import read_rows, sha256, write_json, write_rows
 from .pretrained import ETTIN_MODEL_ID, ETTIN_REVISION
 from .representation_probe import cached_pretrained_weights
+from .query_variants import RECIPE, pool_candidate_queries
 
 
 def runtime_hashes():
     return {**source_hashes(), **{name: sha256(Path(__file__).with_name(name))
-                                 for name in ("memory_evidence_inference.py", "representation_probe.py")}}
+                                 for name in ("memory_evidence_inference.py", "representation_probe.py", "query_variants.py", "memory_variants.py")}}
 
 
 @torch.no_grad()
@@ -55,15 +56,31 @@ def replace_memory(cache, source_model, tokenizer, variant, *, device="cpu", win
     return {**cache, "memory_features": memory}
 
 
-def predict_memory_documents(backbone, tokenizer, head, source_model, rows, *, variant, device="cpu", **options):
+def query_memory_cache(backbone, tokenizer, source_model, text, *, variant, query_variant="byte192", device="cpu", **options):
+    """All inputs are source text/models; labels and rationales are excluded."""
+    if query_variant not in {"byte192", "v2_raw256", "pretrained_raw256"}:
+        raise ValueError("Unsupported explicit query source")
+    if query_variant != "byte192" and variant != "pretrained_raw256":
+        raise ValueError("Raw query comparison requires fixed original memory")
+    base = encode_document(backbone, tokenizer, text, device=device, **options)
+    cache = replace_memory(base, source_model, tokenizer, variant, device=device,
+                           window_batch_size=options.get("window_batch_size", 32))
+    if query_variant != "byte192":
+        query_cache = (cache if query_variant == "pretrained_raw256" else
+                       replace_memory(base, backbone, tokenizer, "v2_raw256", device=device,
+                                      window_batch_size=options.get("window_batch_size", 32)))
+        cache = {**cache, "candidate_features": pool_candidate_queries(query_cache)}
+    return cache
+
+
+def predict_memory_documents(backbone, tokenizer, head, source_model, rows, *, variant, query_variant="byte192", device="cpu", **options):
     predictions = []
     for row in rows:
         try:
             # Deliberately pass only source text: gold spans and evidence are not
             # inputs to proposal generation or memory construction.
-            cache = encode_document(backbone, tokenizer, row["text"], device=device, **options)
-            cache = replace_memory(cache, source_model, tokenizer, variant, device=device,
-                                   window_batch_size=options.get("window_batch_size", 32))
+            cache = query_memory_cache(backbone, tokenizer, source_model, row["text"], variant=variant,
+                                       query_variant=query_variant, device=device, **options)
             predictions.append(prediction_from_cache(head, cache, row["id"], mode="evidence", device=device))
         except (ValueError, RuntimeError) as error:
             predictions.append({"id": row["id"], "spans": [], "error": type(error).__name__})
@@ -90,6 +107,16 @@ def main():
     variant = checkpoint.get("memory_variant")
     if head.config.source_width != 256 or variant not in {"v2_raw256", "pretrained_raw256"} or checkpoint["ablation"] != "evidence":
         parser.error("This entrypoint requires an explicit global raw256 memory checkpoint")
+    query_variant = checkpoint.get("query_variant", "byte192")
+    query_identity = checkpoint.get("query_extension_identity")
+    if head.config.candidate_width == 256:
+        from .query_variants import source_hashes as query_source_hashes
+        if (query_variant not in {"v2_raw256", "pretrained_raw256"} or variant != "pretrained_raw256"
+                or not query_identity or query_identity.get("recipe") != RECIPE
+                or query_identity.get("source_sha256") != query_source_hashes()):
+            raise ValueError("Raw256 query checkpoint lacks matching source recipe/provenance")
+    elif head.config.candidate_width != 192 or query_variant != "byte192":
+        raise ValueError("Checkpoint query width and source disagree")
     original_path = None
     source_model = backbone
     if variant == "pretrained_raw256":
@@ -106,11 +133,13 @@ def main():
     provenance = {"complete": False, "scope": "Whole-source quality diagnostic; fixed threshold .5; no CPU/deployment latency claim",
                   "input_sha256": input_hash, "checkpoint_sha256": checkpoint_hash, "checkpoint_file": args.checkpoint_file,
                   "memory_variant": variant, "source_sha256": before, "attempted": len(rows), "threshold": .5,
+                  "query_variant": query_variant, "query_extension_identity": query_identity,
                   "backbone_sha256": checkpoint["backbone_sha256"], "memory_extension_identity": checkpoint["memory_extension_identity"],
-                  "compute_note": "V2 candidate pass plus full-window memory pass; V2 raw memory repeats the same frozen encoder; original raw memory uses a second frozen encoder loaded once."}
+                  "compute_note": "V2 candidate pass plus full-window memory pass; task raw256 queries add a V2 semantic pass. Original query reuses original memory. This diagnostic repeats frozen encoders and makes no deployment cost claim."}
     write_json(args.output.with_suffix(".provenance.json"), provenance)
     started = time.perf_counter()
     predictions = predict_memory_documents(backbone, tokenizer, head, source_model, rows, variant=variant,
+                                           query_variant=query_variant,
                                            device=args.device, **checkpoint["window_options"])
     report = evaluate_predictions(rows, predictions, threshold=.5)
     write_rows(args.output, predictions); write_json(args.output.with_suffix(".metrics.json"), report)
