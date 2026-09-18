@@ -79,6 +79,7 @@
     },
     {
       "access": "public GitHub",
+      "adapted_gold_sha256": "f3f2bb176ad7173649662055f3284b1f44a4ae9d5b0fa0828f3f63f30ad7cbb5",
       "category": "external_email_templates",
       "files": [
         "apps/demo/emails/Community/magic-links/aws-verify-email.tsx",
@@ -86,7 +87,7 @@
         "apps/demo/emails/Community/magic-links/plaid-verify-identity.tsx"
       ],
       "id": "resend/react-email",
-      "inspected": "all three source modules and scoped license",
+      "inspected": "All three source modules and scoped license; authentic local rendering with network blocked; actual Go normalization and exact preview-code recovery.",
       "languages": [
         "en"
       ],
@@ -99,7 +100,8 @@
       "native_labels": [
         "preview verificationCode/validationCode props; no benchmark labels"
       ],
-      "recommended_use": "optional authentic JSX render plus production normalization; new declared source annotations",
+      "recommended_use": "Frozen three-message positive-only HTML/format mechanism coverage, evaluated separately from population evidence",
+      "review_ledger": "public-react-email-manifest.json",
       "revision": "629a72cdf96901463685d1aea9af21763c55c6f2",
       "size": {
         "selected_code_templates": 3

@@ -33,6 +33,16 @@ Adapted gold SHA256: `ac41827ad033930d5f91665ca4e00dfebf047b3a584c111eafa39b804b
 
 At React Email commit `629a72cdf96901463685d1aea9af21763c55c6f2`, three community examples have explicit code-valued preview props: [AWS verification](https://github.com/resend/react-email/blob/629a72cdf96901463685d1aea9af21763c55c6f2/apps/demo/emails/Community/magic-links/aws-verify-email.tsx), [Linear login](https://github.com/resend/react-email/blob/629a72cdf96901463685d1aea9af21763c55c6f2/apps/demo/emails/Community/magic-links/linear-login-code.tsx), and [Plaid identity verification](https://github.com/resend/react-email/blob/629a72cdf96901463685d1aea9af21763c55c6f2/apps/demo/emails/Community/magic-links/plaid-verify-identity.tsx). The [demo license](https://github.com/resend/react-email/blob/629a72cdf96901463685d1aea9af21763c55c6f2/apps/demo/license.md) is MIT. Render the pinned JSX locally and normalize the resulting HTML with Poste; preserve the supplied preview code exactly. Linear supplies an alphanumeric hyphenated value. These three examples offer mechanism coverage, not a real-mail population or meaningful confidence interval. Famous public templates may be present in pretraining.
 
+This rendering is now complete and frozen before model evaluation. The unchanged source modules were rendered with pinned `react-email` 6.9.5, `@react-email/render` 2.1.0, React 19.3.0 and a tracked dependency lock. Network APIs were disabled in the render process; no assets were fetched or mail sent. Poste's real normalizer preserved all three values, including Linear's 11-character code, and its long horizontal-rule text was retained. All three are eligible under the visible-message policy; their origin as preview fixtures does not make them textually labelled examples. [Manifest](../../research/otp_specialist/evidence/public-react-email-manifest.json)
+
+```sh
+uv run --project research/otp_specialist python -m otp_specialist.public_react_email_data \
+  --directory research/otp_specialist/artifacts/public-data/react-email \
+  --normalizer /home/rc/poste/research/otp_specialist/artifacts/otp-normalize --install
+```
+
+Adapted gold SHA256: `f3f2bb176ad7173649662055f3284b1f44a4ae9d5b0fa0828f3f63f30ad7cbb5`. The absolute normalizer path and its executable hash are recorded; a build with different provenance needs a separate versioned run.
+
 [Postmark templates](https://github.com/ActiveCampaign/postmark-templates/tree/fa73527acb4eb59cf673a54572d213e908f1515c) also provide MIT-licensed invoices, receipts, welcome and link-based password-reset examples. They are candidates for a later audited HTML-negative suite. Presentation variants and HTML/plaintext renderings of the same template are correlated, not distinct semantic families. No derived Postmark gold was authored in this pass.
 
 ## Other OTP-related sources and their limits

@@ -1,0 +1,77 @@
+{
+  "adapter_sha256": "fe3535ae2fa457a76a33b2d26822215e304cfb0ff66e4afa768957ed8c804df9",
+  "annotation": "Source props and authentication wording reviewed before predictions; current means textually current/unmarked, not a live valid code. One agent, no human adjudication.",
+  "checked_at": "2026-09-19",
+  "eligible_rows": 3,
+  "format": "poste.public-react-email.v1",
+  "gold_sha256": "f3f2bb176ad7173649662055f3284b1f44a4ae9d5b0fa0828f3f63f30ad7cbb5",
+  "license": "MIT",
+  "license_path": "apps/demo/license.md",
+  "limitations": "Three synthetic upstream preview examples, positive-only, shared public repository and possible pretraining exposure. No real-mail, precision, temporal-risk or population-generalization claim.",
+  "network": "Render process blocks fetch/http/https/net/tls/dgram; no images fetched, links followed or mail sent. Source/dependency retrieval precedes render.",
+  "node_executable_sha256": "e5b32498e1b7b5a82e04d23290e82fda4fcd09de9ef444c5f68e200314a5c208",
+  "node_version": "v25.4.0",
+  "normalizer": {
+    "command": [
+      "/home/rc/poste/research/otp_specialist/artifacts/otp-normalize"
+    ],
+    "equivalence_claim": "supplied command; inspect its source and digest before claiming production parity",
+    "executable_sha256": "3c165c764b4ae4f3e04857e4c9c5b16039631d17c6c5935c404b56947a0f793e",
+    "kind": "external_jsonl_command"
+  },
+  "package": {
+    "dependencies": {
+      "@react-email/render": "2.1.0",
+      "react": "19.3.0",
+      "react-dom": "19.3.0",
+      "react-email": "6.9.5",
+      "tsx": "4.23.13"
+    },
+    "name": "poste-public-email-render-audit",
+    "private": true,
+    "type": "module"
+  },
+  "package_lock_sha256": "5709aa069574298aeb079a7ca13fdad591723da29f48595c5e7c23d3fb8fcfa6",
+  "render_api_reference": "https://github.com/resend/react-email/blob/canary/packages/render/readme.md",
+  "rendered_jsonl_sha256": "327ad665b85fea137306d8f9ce9616d1e0df6cc6eee75ada7727f1a253bfaa0f",
+  "repository": "https://github.com/resend/react-email",
+  "reviewed_rows": [
+    {
+      "code": "596853",
+      "end": 279,
+      "html_sha256": "b8f92af2c82274aa47d21e9acc085a5e878fbfa1469b4752ab52a49b0914d04f",
+      "id": "public-react-email-aws-verify-email",
+      "input_sha256": "0dd3f123e82430f780390b5335713f6f6ad7ef52b391eecb532b21cf48f6e686",
+      "start": 273,
+      "template": "public_react_email_aws-verify-email"
+    },
+    {
+      "code": "tt226-5398x",
+      "end": 201,
+      "html_sha256": "320303c3f7f58cf8baa19b1c722153c8c0dafa369808c40e8a22e5cc0069559a",
+      "id": "public-react-email-linear-login-code",
+      "input_sha256": "7213ca229d2f56240863b89ec75082aae5857591637567533b21857f07ba2f00",
+      "start": 190,
+      "template": "public_react_email_linear-login-code"
+    },
+    {
+      "code": "144833",
+      "end": 80,
+      "html_sha256": "f4f30cf9adea1c31ba77a736700df4627d0c342f0bc7606718b3c5a8bfc8133e",
+      "id": "public-react-email-plaid-verify-identity",
+      "input_sha256": "b95f30adc7d0a086ad556ed9d883f92618f947ff9034c2c3d6422b72089ad8c1",
+      "start": 74,
+      "template": "public_react_email_plaid-verify-identity"
+    }
+  ],
+  "revision": "629a72cdf96901463685d1aea9af21763c55c6f2",
+  "rows": 3,
+  "source_files_sha256": {
+    "apps/demo/emails/Community/magic-links/aws-verify-email.tsx": "34f1a81c3c9ca781c6a5399f205562fa08f21191cac408a1787f33525646ed28",
+    "apps/demo/emails/Community/magic-links/linear-login-code.tsx": "ac38ef069c03655ba7cde97f0021ef2f4bd1754b7ec6955454f28199ac45bd4e",
+    "apps/demo/emails/Community/magic-links/plaid-verify-identity.tsx": "25d1b6b23e28530dead6354430c37846a198b2bb9ab2a6399694fa65a0c206df",
+    "apps/demo/emails/tailwind.config.ts": "cc03f4947f9d4cacce7ecf7d928bea9e3a3260b4ae245536650f4950c4be8d2b",
+    "apps/demo/license.md": "824a5acd4cf751b349d2f37513b94c682bceddbf6ead1d0225ff0aaa9b7eb2e4"
+  },
+  "template_families": 3
+}
