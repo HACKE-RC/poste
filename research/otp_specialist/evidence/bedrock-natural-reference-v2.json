@@ -1,0 +1,247 @@
+{
+  "scope": "Natural development only; same frozen prompt; managed models not immutable weight snapshots. Not SOTA certification.",
+  "gold_sha256": "47e3d4feca2753957dcc5b5ef15122c54c64eb633b74a9f477fdd1537cb63616",
+  "models": {
+    "gpt_oss120": {
+      "summary": {
+        "messages": 120,
+        "positive_messages": 72,
+        "no_code_messages": 48,
+        "correct_actions": 119,
+        "exact_action_accuracy": 0.9916666666666667,
+        "true_positive_codes": 91,
+        "false_positive_codes": 1,
+        "false_negative_codes": 0,
+        "code_precision": 0.9891304347826086,
+        "code_recall": 1.0,
+        "code_f1": 0.994535519125683,
+        "correct_positive_actions": 72,
+        "correct_positive_action_coverage": 1.0,
+        "accepted_nonempty_actions": 73,
+        "wrong_nonempty_actions": 1,
+        "accepted_single_actions": 56,
+        "wrong_single_actions": 1,
+        "accepted_single_action_risk": 0.017857142857142856,
+        "accepted_single_action_coverage": 0.4666666666666667,
+        "correct_single_action_coverage_of_positives": 0.7638888888888888,
+        "no_code_false_positives": 1,
+        "no_code_false_positive_rate": 0.020833333333333332,
+        "failure_messages": 0,
+        "prediction_failure_messages": 0,
+        "preprocessing_loss_messages": 0,
+        "completion_rate": 1.0,
+        "prediction_completion_rate": 1.0,
+        "failure_types": {},
+        "proposal_recall": null,
+        "proposal_reporting_messages": 0
+      },
+      "valid_responses": 120,
+      "correct_valid_responses": 119,
+      "stop_reasons": {
+        "end_turn": 120
+      },
+      "error_types": {},
+      "accounting": {
+        "scheduled": 120,
+        "attempted": 120,
+        "unattempted": 0,
+        "circuit_breaker_tripped": false
+      },
+      "usage": {
+        "inputTokens": 46758,
+        "outputTokens": 21025,
+        "totalTokens": 67783
+      },
+      "artifacts": {
+        "config.json": "a6eed28ce91c7e019d0d3372380ea4eaa0b914edc1f958ecfb852bd5b6498f70",
+        "predictions.jsonl": "716353cf4e9afae87491529dfc3e0d12f28a527c79bbf91aad8904e8375210d2",
+        "responses.jsonl": "a9e5c455b2a140b0f4ac66e9f7926a5cc8a7d84cb63ecd8d7693eff847bc78ba",
+        "completion.json": "95a3d578e312b781309387d02b62623f98b599e4d1a3ed42eee8eb4f77fca515"
+      },
+      "note": "120/120complete; reused development fixture, not a blind test."
+    },
+    "qwen3_next": {
+      "summary": {
+        "messages": 120,
+        "positive_messages": 72,
+        "no_code_messages": 48,
+        "correct_actions": 115,
+        "exact_action_accuracy": 0.9583333333333334,
+        "true_positive_codes": 89,
+        "false_positive_codes": 3,
+        "false_negative_codes": 2,
+        "code_precision": 0.967391304347826,
+        "code_recall": 0.978021978021978,
+        "code_f1": 0.9726775956284153,
+        "correct_positive_actions": 70,
+        "correct_positive_action_coverage": 0.9722222222222222,
+        "accepted_nonempty_actions": 73,
+        "wrong_nonempty_actions": 3,
+        "accepted_single_actions": 56,
+        "wrong_single_actions": 3,
+        "accepted_single_action_risk": 0.05357142857142857,
+        "accepted_single_action_coverage": 0.4666666666666667,
+        "correct_single_action_coverage_of_positives": 0.7361111111111112,
+        "no_code_false_positives": 3,
+        "no_code_false_positive_rate": 0.0625,
+        "failure_messages": 0,
+        "prediction_failure_messages": 0,
+        "preprocessing_loss_messages": 0,
+        "completion_rate": 1.0,
+        "prediction_completion_rate": 1.0,
+        "failure_types": {},
+        "proposal_recall": null,
+        "proposal_reporting_messages": 0
+      },
+      "valid_responses": 120,
+      "correct_valid_responses": 115,
+      "stop_reasons": {
+        "end_turn": 120
+      },
+      "error_types": {},
+      "accounting": {
+        "scheduled": 120,
+        "attempted": 120,
+        "unattempted": 0,
+        "circuit_breaker_tripped": false
+      },
+      "usage": {
+        "inputTokens": 40582,
+        "outputTokens": 1323,
+        "totalTokens": 41905
+      },
+      "artifacts": {
+        "config.json": "06e0d04aae0f702175fc0063abb304a8bbc641600da182b45046d4994ee044f3",
+        "predictions.jsonl": "1c21a6fd9fd9a6ffa7c2fee7c6ec4c421e10b19dc259b2cf44cfddd375b8492b",
+        "responses.jsonl": "7e5e404202081a883c0204fcd4fd810830dd3881e7a6d3ff24160366f52f1c10",
+        "completion.json": "0ad1e5b9ddc1df6fe50ba0b1cddecaa5e4fce0f68bd4f733162a62bb84762c98"
+      },
+      "note": "120/120complete; reused development fixture, not a blind test."
+    },
+    "opus5": {
+      "summary": {
+        "messages": 120,
+        "positive_messages": 72,
+        "no_code_messages": 48,
+        "correct_actions": 86,
+        "exact_action_accuracy": 0.7166666666666667,
+        "true_positive_codes": 64,
+        "false_positive_codes": 0,
+        "false_negative_codes": 27,
+        "code_precision": 1.0,
+        "code_recall": 0.7032967032967034,
+        "code_f1": 0.8258064516129032,
+        "correct_positive_actions": 50,
+        "correct_positive_action_coverage": 0.6944444444444444,
+        "accepted_nonempty_actions": 50,
+        "wrong_nonempty_actions": 0,
+        "accepted_single_actions": 38,
+        "wrong_single_actions": 0,
+        "accepted_single_action_risk": 0.0,
+        "accepted_single_action_coverage": 0.31666666666666665,
+        "correct_single_action_coverage_of_positives": 0.5277777777777778,
+        "no_code_false_positives": 0,
+        "no_code_false_positive_rate": 0.0,
+        "failure_messages": 34,
+        "prediction_failure_messages": 34,
+        "preprocessing_loss_messages": 0,
+        "completion_rate": 0.7166666666666667,
+        "prediction_completion_rate": 0.7166666666666667,
+        "failure_types": {
+          "worker_error": 34
+        },
+        "proposal_recall": null,
+        "proposal_reporting_messages": 0
+      },
+      "valid_responses": 86,
+      "correct_valid_responses": 86,
+      "stop_reasons": {
+        "end_turn": 86,
+        "content_filtered": 34
+      },
+      "error_types": {
+        "ValueError": 34
+      },
+      "accounting": {
+        "scheduled": 120,
+        "attempted": 120,
+        "unattempted": 0
+      },
+      "usage": {
+        "inputTokens": 62393,
+        "outputTokens": 1877,
+        "totalTokens": 64270
+      },
+      "artifacts": {
+        "config.json": "8218069ea4f342d783bd8a9a1ab70839ebdfeeb829adf92eb7bccd3a5506ec2d",
+        "predictions.jsonl": "20c7cc335eab4b5a3fef909a684d97ffd893cfe0276ff214b720a6e8ca4d60c8",
+        "responses.jsonl": "ad4d7530735e4d8e8e24727166990e9b2c39f0581a7e5bb8a2219f94e5a93a4d",
+        "completion.json": "be3e6a8cc469437b43a9fae4d7437474aa582c23dbeb84759163a95e6b8b9def"
+      },
+      "note": "Content-filtered rows remain unscored failures; completed-subset correctness is selection-biased."
+    },
+    "astra_transport": {
+      "summary": {
+        "messages": 120,
+        "positive_messages": 72,
+        "no_code_messages": 48,
+        "correct_actions": 0,
+        "exact_action_accuracy": 0.0,
+        "true_positive_codes": 0,
+        "false_positive_codes": 0,
+        "false_negative_codes": 91,
+        "code_precision": null,
+        "code_recall": 0.0,
+        "code_f1": 0.0,
+        "correct_positive_actions": 0,
+        "correct_positive_action_coverage": 0.0,
+        "accepted_nonempty_actions": 0,
+        "wrong_nonempty_actions": 0,
+        "accepted_single_actions": 0,
+        "wrong_single_actions": 0,
+        "accepted_single_action_risk": null,
+        "accepted_single_action_coverage": 0.0,
+        "correct_single_action_coverage_of_positives": 0.0,
+        "no_code_false_positives": 0,
+        "no_code_false_positive_rate": 0.0,
+        "failure_messages": 120,
+        "prediction_failure_messages": 120,
+        "preprocessing_loss_messages": 0,
+        "completion_rate": 0.0,
+        "prediction_completion_rate": 0.0,
+        "failure_types": {
+          "worker_error": 120
+        },
+        "proposal_recall": null,
+        "proposal_reporting_messages": 0
+      },
+      "valid_responses": 0,
+      "correct_valid_responses": 0,
+      "stop_reasons": {
+        "no_response": 120
+      },
+      "error_types": {
+        "ReadTimeoutError": 12,
+        "not_attempted_after_circuit_breaker": 108
+      },
+      "accounting": {
+        "scheduled": 120,
+        "attempted": 12,
+        "unattempted": 108,
+        "circuit_breaker_tripped": true
+      },
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 0
+      },
+      "artifacts": {
+        "config.json": "7b72418289c3c76d6c549bdd4e2f170cdb19a3ddcfb85b58a25bfa4447c7dacd",
+        "predictions.jsonl": "9275a7698e77fbd65557fe6686517fa11733f758c588062314ca3304314b295d",
+        "responses.jsonl": "12cba09a8c2225745ed788f5d4147d050d71f624bfacf8a921fc2a8da65e7034",
+        "completion.json": "4cd034844d5080c8e948b0079d0b81980617f2d9990287ac0087a4f76a4cc5d8"
+      },
+      "note": "No model accuracy estimate: all12attempts timed out,108cancelled unattempted."
+    }
+  }
+}

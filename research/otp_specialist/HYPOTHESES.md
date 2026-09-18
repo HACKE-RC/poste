@@ -13,8 +13,21 @@ The objective remains a new OTP extractor that improves the strongest tested acc
 | Selective dynamic INT8 preserves Ettin | Original, reduced-range signed, unsigned recipes | All rejected for substantial action regressions |
 | Scratch CPU export is materially cheaper | Complete persistent-worker comparison, 3 fresh rounds, all 120 dev messages | Supported for measured runtime; insufficient accuracy remains a separate failure |
 | Compress only the embedding lookup, retain FP32 arithmetic | Per-row INT8 table, Gather before dequantization | 56.9% graph storage reduction and unchanged accepted sets on 1,144 dev messages; one separate smoke decision changed, so new calibration remains necessary |
-| Per-candidate global evidence resolves distant status | Parallel local encoders plus evidence queries over the whole message | Implemented head; mathematical/gradient tests pass; integration and training in progress |
-| Decision-preserving pretraining improves tiny semantic memory | Alpha-renaming invariance, irrelevant-text invariance, status-changing counterfactuals, evidence supervision | Data and training experiment being built |
+| Per-candidate global evidence resolves distant status | Four matched frozen-feature arms: local, uniform, global, global+rationales | Rejected in this setup: all four abstain on natural development; controlled positive-action coverage is 0–5/127 despite complete candidate recall |
+| Decision-preserving pretraining improves tiny semantic memory | Alpha-renaming invariance, irrelevant-text invariance, status-changing counterfactuals, evidence supervision | Four-view corpus built; explicit response-preserving loss remains untested. Rationale-only frozen-head arm failed |
+| Rank96 embedding factors can recover the source encoder | Fifty updates of frozen-teacher feature/boundary matching | Teacher-action agreement improved 157/400 to264/400; task quality remains unusable. No500-step expansion or deployment |
+| Stronger reference models can solve the constrained decision task | Identical frozen prompt through Bedrock,120natural-development messages | GPT-OSS120B119/120,Qwen3Next115/120, all requests complete. Opus5 answered86/86 completed correctly but34were filtered; Astra transport failed, so no accuracy estimate |
+| Diverse model-written scenes supply reliable supervision | Typed plans, blind second-model adjudication, exact source checks, then independent agent review | Of64attempts,37passed model filters;33passed label review and31also had usable rationales. Four semantic ambiguities quarantined; no training yet |
+
+## Immediate diagnostic priority
+
+The task is narrowly constrained: recover source intervals, identify their purpose and current usability, and copy the original values. Boundary recovery, semantics, and deployment cost are separate measurements. The new controlled development corpus has1.0candidate recall, yet the learned frozen heads barely recover positive actions. More attention machinery is not justified until that failure is localized.
+
+The next tests therefore hold the problem fixed: (1) verify the head can fit a balanced small training-only sample; (2) measure the boundary-confidence ceiling before interpreting abstention; (3) probe whether exact evidence clauses retain validity information in the64-dimensional projection, the256-dimensional task encoder, and the original pretrained encoder; (4) fit a regularized candidate-context n-gram classifier with the same proposals. Oracle evidence is diagnostic input, never deployable accuracy. Use these results to choose the smallest representation, objective or data correction that addresses the demonstrated failure.
+
+The Bedrock comparison is recorded in [bedrock-natural-reference-v2.json](evidence/bedrock-natural-reference-v2.json). It sets a much stronger development target than the existing small-model results, but120reused examples cannot establish state of the art. Astra's aborted first batch and12timed-out follow-up attempts are infrastructure evidence, not120wrong model answers. Public SMS and email reference comparisons are being run separately.
+
+The typed-render pilot also exposed an avoidable data shortcut: its eight presentation styles were correlated with primary-candidate eligibility by index parity. Its outputs are not admitted to training. A subsequent generator version must independently randomize style/domain and semantic state before any scale-up. Exact evidence quotations alone do not prove that the quotation supports the assigned purpose/status.
 
 ## The combined candidate
 
