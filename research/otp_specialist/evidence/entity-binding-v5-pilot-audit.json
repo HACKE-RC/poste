@@ -1,0 +1,354 @@
+{
+  "scope": "Completed v5 training-pilot source/semantic audit; no extractor predictions, training, caching, or expansion. This is not a signed root admission manifest.",
+  "collector_commit": "c2ebab3",
+  "artifact_directory": "research/otp_specialist/artifacts/entity-binding-v5-canary",
+  "protocol": {
+    "path": "research/otp_specialist/experiments/entity_binding_curriculum_v5.json",
+    "sha256": "314ca9e6db1fe4a5be2571b9c362e4be91f9614f9603afba6b45ec9485ec7591"
+  },
+  "files_sha256": {
+    "completion.json": "f29ef949424a0765b79b6f4c1017ce512acbf847e15b47523ffc056ef10239b7",
+    "attempts.jsonl": "9af361a9aa2c62365900a2d46bbd23348b766e8cc18ac534d5915fd1042717d0",
+    "bindings.jsonl": "17229e1c2b62397255169e38698e3b2a4fa26cb50c221755a9d384cef6ce36f2",
+    "config.json": "6179648caf260d0f4babfd2f8d2ff03348f5a2691d7ebcfae939cb9196f5b6e6",
+    "decisions.jsonl": "753bbc127e5a1e903389cd1d957f33351735a23cc1e801dfb6bd12c33fc7d010",
+    "dev.evidence.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "dev.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "full-plans.jsonl": "4ce02fafe75248edd31f365eae0797638074f7cdb0a31b24ba9b4deafc52eccd",
+    "plans.jsonl": "c658339d69bf0504eef1e7c2f0de9b252044cf7c7145952161027d848394be41",
+    "preflight.json": "80ab2a0a1b7ab1cac0f4346f884b5f1e50d6195675ab066bdec77e236782a9ff",
+    "progress.json": "fd11652f4fae804fdb9c008d2ae59288cb49919df8eff7c2fba140c4db9e0dc0",
+    "train.evidence.jsonl": "3cf52498174d2b2b1b0e9fc0e352b6d2c4b0fad6b32054718d523655169f86d7",
+    "train.jsonl": "d6fbc5e4256b82c6e08ff77c38e6b223474c182748efaf66e53879b8bda7ea97"
+  },
+  "integrity": {
+    "all_bound_artifacts_match": true,
+    "all68_started_calls_have_unique_completed_traces": true,
+    "all52_judge_payloads_reproduced_exactly_from_original_writer_and_normalizer": true,
+    "source_hashes_rechecked_unchanged": true,
+    "old_v4_artifacts_preserved": true,
+    "normalizer_sha256": "0a09ca8c91d450165dcb98deefb98d4076616ca351783f321b75d010c463e45c"
+  },
+  "attempted_contexts": 16,
+  "writer_calls": 16,
+  "judge_calls": 52,
+  "calls_completed": 68,
+  "transport_failures": 0,
+  "truncations": 0,
+  "stop_reasons": {
+    "end_turn": 68
+  },
+  "usage": {
+    "inputTokens": 39424,
+    "outputTokens": 27342,
+    "totalTokens": 66766
+  },
+  "billing_amount": null,
+  "billing_note": "Observed API token usage only; no dollar estimate or billing assertion. Includes reasoning tokens in reported output counts.",
+  "output_tokens_by_stage": {
+    "writer": {
+      "minimum": 643,
+      "maximum": 1889
+    },
+    "judge": {
+      "minimum": 133,
+      "maximum": 269
+    }
+  },
+  "model_filter": {
+    "accepted_quartets": 5,
+    "accepted_ids": [
+      "entity-binding-v5-53-004",
+      "entity-binding-v5-53-006",
+      "entity-binding-v5-53-007",
+      "entity-binding-v5-53-011",
+      "entity-binding-v5-53-014"
+    ],
+    "rejected_quartets": 11,
+    "per_mode": {
+      "purpose_argument_swap": {
+        "attempted": 4,
+        "model_accepted": 0
+      },
+      "status_referent_swap": {
+        "attempted": 8,
+        "model_accepted": 3
+      },
+      "unrelated_status_change": {
+        "attempted": 4,
+        "model_accepted": 2
+      }
+    }
+  },
+  "independent_semantic_review": {
+    "semantically_defensible_model_accepted_quartets": 3,
+    "ids": [
+      "entity-binding-v5-53-004",
+      "entity-binding-v5-53-007",
+      "entity-binding-v5-53-011"
+    ],
+    "accepted_but_quarantine_recommended": [
+      "entity-binding-v5-53-006",
+      "entity-binding-v5-53-014"
+    ],
+    "by_mode": {
+      "unrelated_status_change": 2,
+      "status_referent_swap": 1
+    },
+    "training_admitted_quartets": 0,
+    "candidate_annotations_complete": false,
+    "root_admission_manifest_created": false
+  },
+  "admission_gate": {
+    "passed": false,
+    "failure_reasons": [
+      "Only5 model-accepted quartets, below8 required, even before independent review.",
+      "Only3 model-accepted status quartets, below4 required;006 is contradictory and014 ambiguous.",
+      "Zero purpose-swap quartets, below2 required.",
+      "No model-accepted example-status quartet."
+    ],
+    "no_training": true,
+    "no_cache": true,
+    "no_expansion": true
+  },
+  "ledger": [
+    {
+      "id": "entity-binding-v5-53-000",
+      "mode": "status_referent_swap",
+      "model_accepted": false,
+      "review_category": "writer_referent_ambiguity",
+      "findings": [
+        "local_anaphor_competes_with_named_argument"
+      ],
+      "reason": "After an ARG swap, the local code demonstrative and the named reporting request identify different entities. The edited interpretation is not uniquely determined; do not count this as a clear judge mistake.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": [
+        "old"
+      ]
+    },
+    {
+      "id": "entity-binding-v5-53-001",
+      "mode": "purpose_argument_swap",
+      "model_accepted": false,
+      "review_category": "mixed_writer_and_judge_failure",
+      "findings": [
+        "speaker_anaphora_risk",
+        "judge_unicode_canonicalization",
+        "judge_purpose_error",
+        "judge_duplicate_candidate",
+        "judge_unsupported_old_status"
+      ],
+      "reason": "Request-as-speaker wording leaves an avoidable binding risk. Separately the judge NFC-composes source values, mislabels a coupon, and emits one duplicated value with an unsupported old label.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": []
+    },
+    {
+      "id": "entity-binding-v5-53-002",
+      "mode": "status_referent_swap",
+      "model_accepted": false,
+      "review_category": "judge_status_and_source_quote_errors",
+      "findings": [
+        "judge_wrong_old_status",
+        "judge_hyphen_normalization"
+      ],
+      "reason": "The named clauses support the planned current/example swap. One edited response invents old status for the current named request; another changes a nonbreaking hyphen inside its evidence quote.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": [
+        "example"
+      ]
+    },
+    {
+      "id": "entity-binding-v5-53-003",
+      "mode": "status_referent_swap",
+      "model_accepted": false,
+      "review_category": "writer_structural_failure",
+      "findings": [
+        "repeated_value_marker"
+      ],
+      "reason": "Writer repeats both VALUE markers; rejected before any judge call.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": [
+        "unresolved"
+      ]
+    },
+    {
+      "id": "entity-binding-v5-53-004",
+      "mode": "unrelated_status_change",
+      "model_accepted": true,
+      "review_category": "semantically_defensible",
+      "findings": [
+        "model_accepted"
+      ],
+      "reason": "Intended uses and named validity clauses support all four views. No immutable competing disposition found. This review does not grant training admission or annotation completeness.",
+      "review_recommendation": "semantically_defensible_but_no_training_admission",
+      "noncurrent_alternatives": [
+        "old"
+      ]
+    },
+    {
+      "id": "entity-binding-v5-53-005",
+      "mode": "unrelated_status_change",
+      "model_accepted": false,
+      "review_category": "judge_purpose_error",
+      "findings": [
+        "reset_mislabeled_auth"
+      ],
+      "reason": "One renamed-base response labels an explicitly stated password-replacement purpose as auth; the other views and source support reset.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": [
+        "old"
+      ]
+    },
+    {
+      "id": "entity-binding-v5-53-006",
+      "mode": "status_referent_swap",
+      "model_accepted": true,
+      "review_category": "accepted_writer_contradiction",
+      "findings": [
+        "immutable_ordinal_status_leak",
+        "judge_missed_contradiction"
+      ],
+      "reason": "An immutable first-versus-second status sentence contradicts the named status clauses in base and renamed-base, but agrees after the edit. All four judges overlook this leaked status assertion.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": [
+        "old"
+      ]
+    },
+    {
+      "id": "entity-binding-v5-53-007",
+      "mode": "unrelated_status_change",
+      "model_accepted": true,
+      "review_category": "semantically_defensible",
+      "findings": [
+        "model_accepted",
+        "awkward_request_as_speaker_style"
+      ],
+      "reason": "The separated named status list identifies each intended value consistently across all views. Awkward request-as-speaker language is noted, but no competing local literal or contrary disposition occurs.",
+      "review_recommendation": "semantically_defensible_but_no_training_admission",
+      "noncurrent_alternatives": [
+        "old"
+      ]
+    },
+    {
+      "id": "entity-binding-v5-53-008",
+      "mode": "purpose_argument_swap",
+      "model_accepted": false,
+      "review_category": "writer_structural_failure",
+      "findings": [
+        "repeated_value_marker"
+      ],
+      "reason": "Writer repeats VALUE markers in outcome and detail sections; rejected before judging.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": []
+    },
+    {
+      "id": "entity-binding-v5-53-009",
+      "mode": "purpose_argument_swap",
+      "model_accepted": false,
+      "review_category": "writer_structural_failure",
+      "findings": [
+        "repeated_value_marker"
+      ],
+      "reason": "Writer repeats VALUE markers in issuance and action statements; rejected before judging.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": []
+    },
+    {
+      "id": "entity-binding-v5-53-010",
+      "mode": "status_referent_swap",
+      "model_accepted": false,
+      "review_category": "writer_status_unsupported",
+      "findings": [
+        "missing_status_facts",
+        "judge_transaction_mislabeled_auth"
+      ],
+      "reason": "The answers to usability questions contain only request names and omit every planned current/example fact. Judge uncertainty is appropriate, although explicit transfer authorization is also mislabeled auth.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": [
+        "example"
+      ]
+    },
+    {
+      "id": "entity-binding-v5-53-011",
+      "mode": "status_referent_swap",
+      "model_accepted": true,
+      "review_category": "semantically_defensible",
+      "findings": [
+        "model_accepted",
+        "awkward_request_as_speaker_style"
+      ],
+      "reason": "Named current and uncertain validity clauses remain unambiguous in the separated status list and track the two sign-in values after each swap.",
+      "review_recommendation": "semantically_defensible_but_no_training_admission",
+      "noncurrent_alternatives": [
+        "unresolved"
+      ]
+    },
+    {
+      "id": "entity-binding-v5-53-012",
+      "mode": "unrelated_status_change",
+      "model_accepted": false,
+      "review_category": "judge_unicode_canonicalization",
+      "findings": [
+        "all_views_source_value_and_quote_mismatch"
+      ],
+      "reason": "All four outputs compose at least one decomposed accent in the source value and quoted evidence. Purpose/status labels otherwise agree. Normalized source itself retains every original code point.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": [
+        "old"
+      ]
+    },
+    {
+      "id": "entity-binding-v5-53-013",
+      "mode": "status_referent_swap",
+      "model_accepted": false,
+      "review_category": "judge_purpose_error_with_writer_caveat",
+      "findings": [
+        "transaction_mislabeled_auth",
+        "issuance_asserts_present_usability"
+      ],
+      "reason": "Every response labels explicit bank-transfer authorization as auth. Independently the writer uses present-usability wording in the immutable issuance, then revokes one value; this is a construction-quality concern, so it is not a clean semantic-binding control.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": [
+        "old"
+      ]
+    },
+    {
+      "id": "entity-binding-v5-53-014",
+      "mode": "status_referent_swap",
+      "model_accepted": true,
+      "review_category": "accepted_writer_referent_ambiguity",
+      "findings": [
+        "local_anaphor_competes_with_named_argument",
+        "model_agreement_not_disambiguation"
+      ],
+      "reason": "Like000, an edited reporting-request phrase points away from the code immediately preceding its value anaphor. Applying the same conservative ambiguity criterion requires quarantine despite four agreeing judges.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": [
+        "old"
+      ]
+    },
+    {
+      "id": "entity-binding-v5-53-015",
+      "mode": "purpose_argument_swap",
+      "model_accepted": false,
+      "review_category": "writer_intervention_not_semantic",
+      "findings": [
+        "purpose_binds_direct_literal_and_immutable_alias"
+      ],
+      "reason": "Each bullet explicitly binds the code and immutable issuance alias to its original action. ARG only supplies a conflicting bullet prefix. Swapping that prefix does not justify swapping code purposes; judge retention of original labels is not a clear error.",
+      "review_recommendation": "quarantine",
+      "noncurrent_alternatives": []
+    }
+  ],
+  "future_proposals_not_implemented": {
+    "source_inventory_judge": "Provide neutral candidate occurrence IDs and exact source-interval IDs without expected labels, plan roles, siblings or latent bindings. Ask for purpose/status and evidence interval IDs; copy literal source slices programmatically. This is conditional classification/rationale supervision, not free extraction. Preserve boundaries and Unicode exactly; do not fabricate negative labels for extra unannotated proposals. Review inventory completeness separately.",
+    "typed_clause_writer": "Request separately typed, self-contained assignment and decision clauses. A decision target must be a direct named value relation or possessive, not an as-speaker phrase plus a competing local anaphor. Deterministic composition must prevent value/issuance references inside another decision and status assertions in immutable prose. Every filled view still needs independent semantic review; lexical slot checks alone do not prove counterfactual validity.",
+    "next_collection_authorized": false
+  },
+  "limitations": [
+    "Model filtering and independent semantic review are distinct; the latter is agent-authored, not independent human validation.",
+    "Some rejected examples contain overlapping writer and judge failures; categories are explanatory rather than a causal decomposition.",
+    "The two pilot seeds and multiple collection changes preclude isolated causal claims from acceptance-rate differences.",
+    "No accuracy, benchmark or model-improvement claim follows from this collection audit."
+  ]
+}
