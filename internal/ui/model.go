@@ -461,8 +461,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.with(tea.Batch(m.renderImages(), m.reloadRemoteImages(remoteWasLoaded)))
 	case spinner.TickMsg:
-		if m.savingMail() || m.otp.busy {
-			m.saveProgressFrame = (m.saveProgressFrame + 1) % 14
+		if m.listWorking() || m.readerWorking() {
+			m.saveProgressFrame = (m.saveProgressFrame + 1) % 40
 		}
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd

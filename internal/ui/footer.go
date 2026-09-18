@@ -146,16 +146,6 @@ func (m Model) footerView() string {
 		context = "Demo · " + context
 	}
 	right := bar.Foreground(p.labelColor).Render(" " + context + " ")
-	if quietSync {
-		label := "↻"
-		if m.width >= 80 {
-			label = "↻ Checking"
-		}
-		right = bar.Foreground(p.sage).Render(" "+label+" ") + bar.Foreground(p.labelColor).Render("│ "+context+" ")
-	}
-	if m.savingMail() || m.otp.busy {
-		right = bar.Foreground(p.sage).Render(" "+m.saveProgressBar()+" ") + right
-	}
 	room := max(0, m.width-lipgloss.Width(badge)-lipgloss.Width(right)-2)
 	statusStyle := bar
 	if m.failure || m.confirm == "trash" {
@@ -191,15 +181,6 @@ func (m Model) footerView() string {
 
 func (m Model) savingMail() bool {
 	return len(m.pendingFlagValues) > 0 || len(m.pendingMoves) > 0
-}
-
-// A moving segment signals work without implying a measurable percentage.
-func (m Model) saveProgressBar() string {
-	position := m.saveProgressFrame
-	if position > 7 {
-		position = 14 - position
-	}
-	return strings.Repeat("─", position) + "━━━" + strings.Repeat("─", 7-position)
 }
 
 func (m Model) renderHints(group hintGroup) string {

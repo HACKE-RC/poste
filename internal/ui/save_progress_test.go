@@ -14,18 +14,20 @@ func TestPendingSaveShowsAnimatedBarUntilCompleted(t *testing.T) {
 	if save == nil || !m.savingMail() {
 		t.Fatal("star did not start a pending save")
 	}
-	first := ansi.Strip(m.footerView())
+	m.width, m.height = 140, 35
+	view := func() string { return ansi.Strip(m.messageList(m.listWidth(), m.contentHeight())) }
+	first := view()
 	if strings.Contains(first, "Saving") || !strings.Contains(first, "━━━") {
 		t.Fatalf("pending save did not use the progress bar: %q", first)
 	}
 	next, _ := m.Update(spinner.TickMsg{})
 	m = next.(Model)
-	if first == ansi.Strip(m.footerView()) {
+	if first == view() {
 		t.Fatal("progress bar did not move on an animation tick")
 	}
 	next, _ = m.Update(save())
 	m = next.(Model)
-	if m.savingMail() || strings.Contains(ansi.Strip(m.footerView()), "━━━") {
-		t.Fatal("progress bar remained after the save completed")
+	if m.savingMail() || !strings.Contains(view(), "  ━━━─") {
+		t.Fatal("progress bar did not return to the focus marker after completion")
 	}
 }

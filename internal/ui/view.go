@@ -38,12 +38,28 @@ func readerDivider(width int) string {
 }
 
 // Keep focus local to the pane without adding another header or changing layout.
-func focusDivider(width int, focused bool) string {
-	if !focused {
+func (m Model) focusDivider(width int, focused, working bool) string {
+	if !focused && !working {
 		return readerDivider(width)
 	}
 	mark := min(3, max(0, width))
-	return themeStyles().accent.Render(strings.Repeat("━", mark)) + readerDivider(width-mark)
+	position := 0
+	if working {
+		phase := m.saveProgressFrame
+		if phase > 20 {
+			phase = 40 - phase
+		}
+		position = max(0, width-mark) * phase / 20
+	}
+	return readerDivider(position) + themeStyles().accent.Render(strings.Repeat("━", mark)) + readerDivider(width-mark-position)
+}
+
+func (m Model) listWorking() bool {
+	return m.busy || m.syncing || m.savingMail()
+}
+
+func (m Model) readerWorking() bool {
+	return m.reading || m.thread.reading || m.thread.loading || m.html.loading || m.remoteImages.loading || m.otp.busy || m.attachments.reading
 }
 func (m Model) View() string {
 	return paintFrame(m.selectionView(m.viewContent()), m.width, m.height)
@@ -148,8 +164,8 @@ func (m Model) messageList(w, h int) string {
 	} else {
 		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+clip(title, w-13))+themeStyles().quiet.Render("  / Search"))
 	}
-	divider := focusDivider(w-5, m.focus == 1)
-	if m.searching {
+	divider := m.focusDivider(w-5, m.focus == 1, m.listWorking())
+	if m.searching && !m.listWorking() {
 		divider = themeStyles().accent.Render(strings.Repeat("─", max(0, w-5)))
 	}
 	rows = append(rows, "  "+divider)
@@ -224,7 +240,7 @@ func (m Model) reader(w, h int) string {
 		return m.attachmentReader(w, h)
 	}
 	if m.reading || (m.thread.open && m.thread.reading) {
-		return panel(themeStyles().quiet.Render("\n   "+m.spin.View()+" Opening message…"), w, h)
+		return panel("   "+m.focusDivider(w-6, m.focus == 2, true)+"\n"+themeStyles().quiet.Render("   Opening message…"), w, h)
 	}
 	if m.visibleLetter() == nil {
 		return panel(themeStyles().quiet.Render("\n   YOUR READING ROOM\n\n   Select a message to settle in."), w, h)
@@ -257,7 +273,7 @@ func (m Model) reader(w, h int) string {
 	if find := m.readerFindView(w - 6); find != "" {
 		bodyLead = find + "\n"
 	}
-	headingDivider := focusDivider(w-6, m.focus == 2 && !m.searching && !m.attachments.focused)
+	headingDivider := m.focusDivider(w-6, m.focus == 2 && !m.searching && !m.attachments.focused, m.readerWorking() || (m.readerFullscreen && m.listWorking()))
 	content := heading + "\n" + headingDivider + "\n\n" + sender + "\n" + meta + "\n" + recipient + "\n" + divider + "\n" + bodyLead + themeStyles().normal.Render(vp.View())
 	return panel(lipgloss.NewStyle().Padding(0, 3).Render(content), w, h)
 }
