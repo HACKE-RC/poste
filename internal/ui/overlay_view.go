@@ -13,6 +13,9 @@ func (m Model) menuGeometry() (int, int, int, int) {
 	if m.menu.kind == "providers" {
 		w, h = min(60, m.width-8), min(14, m.height-4)
 	}
+	if m.menu.kind == "otp" {
+		w, h = min(60, m.width-8), min(20, m.height-4, max(11, len(m.menu.otpCodes)+9))
+	}
 	return (m.width - w - 4) / 2, (m.height - h - 2) / 2, w, h
 }
 
@@ -56,6 +59,8 @@ func (m Model) menuHints() []string {
 		return []string{"Type a number · Enter save · Esc cancel"}
 	}
 	switch m.menu.kind {
+	case "otp":
+		return []string{"↑/↓ choose · Enter copy · Esc cancel"}
 	case "accounts":
 		return []string{"Enter switch · + add · r rename · x remove", "s signature · d default sender · R reconnect"}
 	case "providers":
@@ -91,6 +96,9 @@ func (m Model) menuView() string {
 	if m.menu.kind == "providers" {
 		title = "Add account"
 	}
+	if m.menu.kind == "otp" {
+		title = "Copy OTP"
+	}
 	if m.menu.kind == "selection" {
 		title = fmt.Sprintf("%d selected · Actions", len(m.batchSelection))
 	}
@@ -120,6 +128,9 @@ func (m Model) menuView() string {
 	context := ""
 	if m.menu.kind == "providers" {
 		context = p.quiet.Render("Choose your email provider")
+	}
+	if m.menu.kind == "otp" {
+		context = p.quiet.Render("Choose the code to copy")
 	}
 	if m.menu.kind == "accounts" {
 		context = p.accent.Render("● ") + p.strong.Render(clip(m.accountAddressLabel(), max(1, w-2)))
@@ -192,7 +203,7 @@ func (m Model) menuView() string {
 		rows = append(rows, p.quiet.Render(clip(hint, w)))
 	}
 	status := ""
-	if m.menu.kind != "help" && m.menu.kind != "commands" {
+	if m.menu.kind != "help" && m.menu.kind != "commands" && m.menu.kind != "otp" {
 		status = m.status
 	}
 	rows = append(rows, p.quiet.Render(clip(status, w)))

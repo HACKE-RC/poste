@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
 )
 
@@ -38,7 +40,14 @@ func TestVerificationCodeDetection(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			letter := &mailbox.Letter{Message: mailbox.Message{Subject: tc.subject}, Body: tc.body, HTML: tc.html}
-			if got := verificationCodes(letter); !reflect.DeepEqual(got, tc.want) {
+			var got []string
+			for _, match := range verificationCodes(letter) {
+				got = append(got, match.code)
+				if match.context == "" || strings.ContainsAny(match.context, "\n\x1b") {
+					t.Fatalf("invalid code context %q", match.context)
+				}
+			}
+			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("codes = %v, want %v", got, tc.want)
 			}
 		})
@@ -68,11 +77,6 @@ func TestCopyOTPUsesVisibleMessageAndPreservesClipboardOnUncertainty(t *testing.
 		t.Fatal("copied a number without verification context")
 	}
 	check("A7B9C2")
-	m.thread.letter.Body = "Your OTP is 004219. Security code: 883104."
-	if m.copyOTP() != nil || !strings.Contains(m.status, "Multiple") {
-		t.Fatal("guessed between two codes")
-	}
-	check("A7B9C2")
 	m.thread.reading = true
 	if m.copyOTP() != nil {
 		t.Fatal("copied from the previous message while loading")
@@ -82,5 +86,75 @@ func TestCopyOTPUsesVisibleMessageAndPreservesClipboardOnUncertainty(t *testing.
 	m.menu.filter.SetValue("otp")
 	if items := m.menuItems(); len(items) != 1 || items[0].id != "copy-otp" {
 		t.Fatal("OTP action is not discoverable in the command palette")
+	}
+}
+
+func TestOTPPickerCopiesChosenCodeAndCancels(t *testing.T) {
+	for _, method := range []string{"keyboard", "mouse", "palette"} {
+		t.Run(method, func(t *testing.T) {
+			m, dir := actionFixture(t)
+			m.busy = true
+			m.letter = &mailbox.Letter{Body: "Login code: 004219. Security code: 883104."}
+			runReadingAction(t, copyText("keep this"))
+			checkClipboard := func(want string) {
+				t.Helper()
+				got, err := os.ReadFile(filepath.Join(dir, "clipboard"))
+				if err != nil || string(got) != want {
+					t.Fatalf("clipboard = %q, error %v", got, err)
+				}
+			}
+			var cmd tea.Cmd
+			m, cmd = key(m, "Y")
+			if cmd != nil || m.menu.kind != "otp" {
+				t.Fatal("multiple matches must open a picker before copying")
+			}
+			checkClipboard("keep this")
+			m, _ = key(m, "esc")
+			if m.menu.kind != "" || len(m.menu.otpCodes) != 0 {
+				t.Fatal("cancel did not discard the picker")
+			}
+			checkClipboard("keep this")
+			if method == "palette" {
+				m, _ = key(m, "ctrl+k")
+				m.menu.filter.SetValue("otp")
+				m, cmd = key(m, "enter")
+			} else {
+				m, cmd = key(m, "Y")
+			}
+			if cmd != nil || m.menu.kind != "otp" {
+				t.Fatal("OTP action did not open the picker")
+			}
+			items := m.menuItems()
+			if len(items) != 2 || items[0].title != "004219" || items[1].title != "883104" || items[1].detail != "Security code: 883104" {
+				t.Fatalf("missing codes or identifying context: %+v", items)
+			}
+			for _, size := range [][2]int{{60, 18}, {140, 35}} {
+				m.width, m.height = size[0], size[1]
+				frame := m.View()
+				rows := strings.Split(frame, "\n")
+				if len(rows) != m.height || !strings.Contains(ansi.Strip(frame), "Login code: 004219") {
+					t.Fatal("picker does not fit or is missing context")
+				}
+				for _, row := range rows {
+					if ansi.StringWidth(row) != m.width {
+						t.Fatal("picker exceeds the terminal width")
+					}
+				}
+			}
+			if method == "mouse" {
+				m, cmd = mouseAt(m, textPoint(t, m, "883104"), tea.MouseActionPress)
+			} else {
+				m, _ = key(m, "j")
+				if !strings.Contains(ansi.Strip(m.View()), "Security code: 883104") {
+					t.Fatal("selected code's context did not update")
+				}
+				m, cmd = key(m, "enter")
+			}
+			runReadingAction(t, cmd)
+			checkClipboard("883104")
+			if m.menu.kind != "" || len(m.menu.otpCodes) != 0 {
+				t.Fatal("copy did not return to the email and discard the picker")
+			}
+		})
 	}
 }

@@ -14,9 +14,11 @@ var otpCue = regexp.MustCompile(`(?i)\b(?:otp|one[ -]time (?:password|passcode|c
 var otpToken = regexp.MustCompile(`\b(?:[0-9]{4}[ -][0-9]{4}|[0-9]{3}[ -][0-9]{3}|[A-Za-z0-9]{3}-[A-Za-z0-9]{3}|[A-Za-z0-9]{4,10})\b`)
 var otpNotCode = regexp.MustCompile(`(?i)\b(?:order|invoice|tracking|phone|telephone|account number|customer id|reference|copyright|amount|price|discount|coupon|promo|expires?|minutes?|seconds?|hours?)\b`)
 
+type verificationCode struct{ code, context string }
+
 // Detection runs only on request, locally, and never inspects links or quoted
 // history. Keep uncertainty explicit instead of copying an arbitrary number.
-func verificationCodes(letter *mailbox.Letter) []string {
+func verificationCodes(letter *mailbox.Letter) []verificationCode {
 	const limit = 64 << 10
 	body := letter.Body[:min(len(letter.Body), limit)]
 	if letter.HTML != "" {
@@ -34,7 +36,7 @@ func verificationCodes(letter *mailbox.Letter) []string {
 	text = plainURL.ReplaceAllString(text, "")
 	cues := otpCue.FindAllStringIndex(text, -1)
 	seen := map[string]bool{}
-	var codes []string
+	var codes []verificationCode
 	for _, token := range otpToken.FindAllStringIndex(text, -1) {
 		if linkedOTPToken(text, token[0]-1) || linkedOTPToken(text, token[1]) {
 			continue
@@ -72,7 +74,9 @@ func verificationCodes(letter *mailbox.Letter) []string {
 				continue
 			}
 			if !seen[code] {
-				codes = append(codes, code)
+				context := text[min(token[0], cue[0]):max(token[1], cue[1])]
+				context = strings.Join(strings.Fields(terminaltext.Plain(context)), " ")
+				codes = append(codes, verificationCode{code: code, context: context})
 				seen[code] = true
 			}
 			break
@@ -106,9 +110,10 @@ func (m *Model) copyOTP() tea.Cmd {
 	case 0:
 		m.setStatus("No clear verification code found in this email", false)
 	case 1:
-		return copyText(codes[0])
+		return copyText(codes[0].code)
 	default:
-		m.setStatus("Multiple verification codes found · Select the code you want to copy", false)
+		m.openMenu("otp")
+		m.menu.otpCodes = codes
 	}
 	return nil
 }

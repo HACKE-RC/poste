@@ -19,6 +19,7 @@ type overlay struct {
 	editing       bool
 	editingNumber bool
 	target        string
+	otpCodes      []verificationCode
 }
 type menuItem struct{ id, group, title, detail, key string }
 
@@ -53,6 +54,10 @@ func (m *Model) openMenu(kind string) {
 func (m Model) menuItems() []menuItem {
 	var items []menuItem
 	switch m.menu.kind {
+	case "otp":
+		for _, code := range m.menu.otpCodes {
+			items = append(items, menuItem{code.code, "OTP", code.code, code.context, ""})
+		}
 	case "selection":
 		items = m.selectionActions()
 	case "searches":
@@ -305,6 +310,9 @@ func (m *Model) chooseMenu() tea.Cmd {
 	}
 	item := items[min(m.menu.cursor, len(items)-1)]
 	switch m.menu.kind {
+	case "otp":
+		m.menu = overlay{}
+		return tea.Batch(copyText(item.id), m.renderImages())
 	case "selection":
 		m.menu = overlay{}
 		return m.selectionAction(item.id)
