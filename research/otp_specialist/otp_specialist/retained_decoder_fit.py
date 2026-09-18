@@ -20,11 +20,25 @@ from .retained_decoder_train import ARMS, RetainedSpanHead
 from .schema import PURPOSES, STATUSES
 
 
+def bound_probability_roundoff(values):
+    """Summed FP32 softmax entries can exceed one by a few ulps.
+
+    Clamp only tiny numerical excursions for probability-metric validation;
+    fail on material range errors. This never changes a0.5 acceptance action.
+    """
+    tolerance = 4 * torch.finfo(values.dtype).eps
+    if (not bool(torch.isfinite(values).all()) or bool((values < -tolerance).any())
+            or bool((values > 1 + tolerance).any())):
+        raise ValueError("Materially invalid eligibility probability")
+    return values.clamp(0, 1)
+
+
 @torch.inference_mode()
 def score_cohort(head, records):
     roles, states, role_predictions, state_predictions, labels, probabilities = [], [], [], [], [], []
     documents, correct_documents, nonempty_documents = [], 0, 0
     losses = []
+    excursions, raw_extrema = 0, []
     eligible_ids = [PURPOSES.index(name) for name in ("auth", "reset", "transaction")]
     current = STATUSES.index("current")
     for row in records:
@@ -32,6 +46,9 @@ def score_cohort(head, records):
         if n:
             purpose, status = head(row["features"])
             score = purpose.softmax(-1)[:, eligible_ids].sum(-1) * status.softmax(-1)[:, current]
+            excursions += int(((score < 0) | (score > 1)).sum())
+            raw_extrema.extend((float(score.min()), float(score.max())))
+            score = bound_probability_roundoff(score)
             target = torch.tensor([int(p) in eligible_ids and int(s) == current
                                    for p, s in zip(row["purpose"], row["status"], strict=True)])
             correct = bool(((score >= .5) == target).all())
@@ -57,6 +74,8 @@ def score_cohort(head, records):
             "empty_documents_trivially_correct": len(records) - nonempty_documents,
             "all_gold_span_decisions_correct_documents": correct_documents,
             "mean_document_training_objective_in_eval_mode": sum(losses) / len(losses),
+            "probability_roundoff_clamps": excursions,
+            "raw_probability_range": [min(raw_extrema), max(raw_extrema)] if raw_extrema else None,
             "purpose": categorical_metrics(roles, role_predictions, list(range(len(PURPOSES)))),
             "status": categorical_metrics(states, state_predictions, list(range(len(STATUSES)))),
             "eligibility_without_boundary": binary_metrics(labels, probabilities),

@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from otp_specialist.retained_decoder_fit import score_cohort
+from otp_specialist.retained_decoder_fit import bound_probability_roundoff, score_cohort
 
 
 def test_oracle_uses_grouped_mass_and_marks_empty_rows_trivial():
@@ -27,3 +27,13 @@ def test_oracle_uses_grouped_mass_and_marks_empty_rows_trivial():
     expected = (-purpose[0, 0].log() - purpose[1, 0].log()
                 - .25 * (status[0, 0].log() + status[1, 1].log())) / 4
     assert result["mean_document_training_objective_in_eval_mode"] == pytest.approx(float(expected))
+
+
+def test_only_tiny_probability_roundoff_is_bounded_without_action_changes():
+    values = torch.tensor([-1e-8, .4999, .5001, 1 + 1e-7])
+    bounded = bound_probability_roundoff(values)
+    assert torch.equal(bounded >= .5, values >= .5)
+    assert float(bounded.min()) == 0 and float(bounded.max()) == 1
+    for invalid in (float("nan"), float("inf"), 1.001, -.001):
+        with pytest.raises(ValueError, match="Materially invalid"):
+            bound_probability_roundoff(torch.tensor([invalid]))
