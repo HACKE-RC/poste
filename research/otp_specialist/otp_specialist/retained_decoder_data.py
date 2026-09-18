@@ -22,6 +22,7 @@ from .train import span_targets
 
 PARENT_SHA = "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00"
 TEACHER_SHA = "ff3e0639ef06dbc5fa3b4e38b730bd902fa0e4da7030aff2066ca1a8d74d5da9"
+SIDECAR_SHA = "dd01e4c902f84dab2f0708d89b570e85df096607e8799efe82d9b99d7aeebe19"
 SOURCES = ("retained_decoder_data.py", "model.py", "pretrained.py", "inference.py", "schema.py",
            "source_alignment.py", "decoding.py", "windowing.py", "tokenization.py", "experiment.py", "train.py")
 
@@ -111,6 +112,7 @@ def main():
     parser.add_argument("--old-data", type=Path, default=Path("artifacts/dataset-v2/train.jsonl"))
     parser.add_argument("--teacher-data", type=Path, default=Path("artifacts/bedrock-render-admitted-v1/train.jsonl"))
     parser.add_argument("--backbone", type=Path, default=Path("runs/ettin17m-full-v2-seed17"))
+    parser.add_argument("--protocol", type=Path, default=Path("experiments/retained_decoder_data_v3.json"))
     parser.add_argument("--selection", type=Path, required=True)
     parser.add_argument("--cache-output", type=Path)
     parser.add_argument("--device", default="cpu")
@@ -120,18 +122,31 @@ def main():
     torch.backends.cudnn.allow_tf32 = False
     inputs = {"old_data": {"path": str(args.old_data), "sha256": sha256(args.old_data)},
               "teacher_data": {"path": str(args.teacher_data), "sha256": sha256(args.teacher_data)},
+              "teacher_sidecar": {"path": str(args.teacher_data.with_name("train.evidence.jsonl")),
+                                  "sha256": sha256(args.teacher_data.with_name("train.evidence.jsonl"))},
+              "protocol": {"path": str(args.protocol), "sha256": sha256(args.protocol)},
               "backbone": {"path": str(args.backbone / "best.pt"), "sha256": sha256(args.backbone / "best.pt")}}
-    if inputs["teacher_data"]["sha256"] != TEACHER_SHA or inputs["backbone"]["sha256"] != PARENT_SHA:
+    if (inputs["teacher_data"]["sha256"] != TEACHER_SHA or inputs["backbone"]["sha256"] != PARENT_SHA
+            or inputs["teacher_sidecar"]["sha256"] != SIDECAR_SHA):
         raise ValueError("Registered teacher or initial model hash differs")
     before = source_hashes()
-    cohorts, groups = select_cohorts(read_training(args.old_data), read_training(args.teacher_data))
-    model, tokenizer, _ = load_checkpoint(args.backbone, args.device)
+    teacher = read_training(args.teacher_data)
+    annotations = [json.loads(line) for line in Path(inputs["teacher_sidecar"]["path"]).read_text().splitlines() if line.strip()]
+    completeness = {r["id"]: r["candidate_annotations_complete"] for r in annotations}
+    if (len(completeness) != len(annotations) or set(completeness) != {r["id"] for r in teacher}
+            or any(value is not False for value in completeness.values())):
+        raise ValueError("Teacher completeness contract differs; no annotation upgrades permitted")
+    cohorts, groups = select_cohorts(read_training(args.old_data), teacher)
+    model, tokenizer, checkpoint = load_checkpoint(args.backbone, args.device)
+    for filename, expected in checkpoint["tokenizer_files"].items():
+        inputs["tokenizer:" + filename] = {"path": str(args.backbone / filename), "sha256": expected}
     token_counts = {}
     for name, rows in cohorts.items():
         lengths = [len(tokenizer.encode(row["text"]).input_ids) for row in rows]
         token_counts[name] = {"max_tokens": max(lengths), "over512": sum(n > 512 for n in lengths)}
-    selection = {"protocol": "experiments/retained_decoder_data_v3.json", "input_hashes": inputs,
+    selection = {"protocol": str(args.protocol), "input_hashes": inputs,
                  "source_sha256": before, "common_scene_ids": groups,
+                 "teacher_annotation_completeness_by_id": completeness,
                  "cohorts": {name: {**cohort_summary(rows), "ids": [r["id"] for r in rows], **token_counts[name]}
                              for name, rows in cohorts.items()},
                  "full_context_gate_passed": not any(v["over512"] for v in token_counts.values()),
