@@ -89,7 +89,7 @@ func TestSameAddressProvidersKeepSeparateCachedViews(t *testing.T) {
 	}
 	m.openMenu("accounts")
 	items := m.menuItems()
-	if items[0].id == items[1].id || items[0].key != "Gmail" || items[1].key != "● Outlook" {
+	if items[0].id == items[1].id || strings.TrimSpace(items[0].key) != "Gmail" || items[1].key != "● Outlook" {
 		t.Fatalf("same-address accounts are ambiguous: %+v", items)
 	}
 	m.switchAccount(gmail.Key())

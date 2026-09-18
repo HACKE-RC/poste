@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
@@ -78,11 +79,11 @@ func (m Model) menuItems() []menuItem {
 		for _, a := range m.identities {
 			detail := a.Email
 			key := ""
-			if m.sharedAddress(a) {
-				key = a.ProviderLabel()
-			}
 			if strings.EqualFold(a.Key(), m.email) {
-				key = strings.TrimSpace("● " + key)
+				key = "●"
+			}
+			if m.sharedAddress(a) {
+				key = fmt.Sprintf("%-2s%s", key, a.ProviderLabel())
 			}
 			if strings.EqualFold(a.Key(), registry.Default) {
 				detail += " · default sender"
