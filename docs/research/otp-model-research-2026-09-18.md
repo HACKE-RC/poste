@@ -2,6 +2,8 @@
 
 Research date: 2026-09-18. This is an architecture and experiment proposal, not a trained-model result. Public papers, official model cards, and repositories were checked live. Existing Poste measurements below were read from committed artifacts, not rerun. No private mail was accessed, no training was launched, and no cloud compute was provisioned.
 
+Follow-up: the [2026-09-19 architecture and training decision](otp-specialist-design-2026-09-19.md) refines this survey with CPU/ONNX measurements, a smaller 3.41M hybrid starting candidate, and a more detailed training and evaluation contract. Its candidate selection supersedes the initial 7.3M starting point below; neither report claims trained-model accuracy.
+
 ## Recommendation
 
 Build a task-specific, non-generative text encoder in the **3–15M parameter range**, starting around **7.3M parameters**. Predict exact source spans, code purpose, and whether to abstain using a shared encoder. Train a random-initialized student on carefully constructed email data, with supervised distillation as an experimental arm. Compare it against an OTP-fine-tuned GLiNER2.5 and a small pretrained encoder.
