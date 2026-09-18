@@ -81,12 +81,64 @@ def request_row(row, *, client, model, max_tokens=1024, response_format="prompt"
         prediction = {"id": row["id"], "spans": source_predictions(row["text"], content)}
     except Exception as error:
         # Keep the API error code; never dump environment/credential state.
-        api_error = getattr(error, "response", {}).get("Error", {})
+        api_error = (getattr(error, "response", None) or {}).get("Error", {})
         error_record = {"type": type(error).__name__, "code": api_error.get("Code"),
                         "message": str(error)[:1000]}
         prediction = {"id": row["id"], "spans": [], "error": api_error.get("Code", type(error).__name__)}
     prediction["latency_ms"] = (time.perf_counter() - started) * 1000
     return prediction, {"id": row["id"], "response": raw, "error": error_record}
+
+
+def json_metadata(value):
+    """Preserve provider timestamps without losing the original model fields."""
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {key: json_metadata(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [json_metadata(item) for item in value]
+    return value
+
+
+TRANSPORT_ERRORS = frozenset({"ReadTimeoutError", "ConnectTimeoutError", "EndpointConnectionError",
+    "ConnectionClosedError", "ExpiredTokenException", "AccessDeniedException", "ThrottlingException",
+    "ServiceUnavailableException", "InternalServerException"})
+
+
+def collect_predictions(rows, request, output, *, concurrency, circuit_breaker=8):
+    """Persist every completion, cancel pending work after repeated transport failure."""
+    predictions, responses = {}, {}
+    consecutive, tripped, attempted = 0, False, 0
+    with ThreadPoolExecutor(max_workers=concurrency) as pool:
+        futures = {pool.submit(request, row): row["id"] for row in rows}
+        for future in as_completed(futures):
+            identifier = futures[future]
+            if future.cancelled():
+                prediction = {"id": identifier, "spans": [], "error": "not_attempted_after_circuit_breaker"}
+                response = {"id": identifier, "response": None, "attempted": False}
+            else:
+                attempted += 1
+                try:
+                    prediction, response = future.result()
+                except Exception as error:
+                    prediction = {"id": identifier, "spans": [], "error": "unexpected_worker_exception"}
+                    response = {"id": identifier, "response": None, "error": {"type": type(error).__name__}}
+                    tripped = True
+                response["attempted"] = True
+                consecutive = consecutive + 1 if prediction.get("error") in TRANSPORT_ERRORS else 0
+                tripped |= consecutive >= circuit_breaker
+            predictions[identifier], responses[identifier] = prediction, response
+            # Append before printing: interruption never loses earlier results.
+            for filename, record in (("predictions.partial.jsonl", prediction), ("responses.partial.jsonl", response)):
+                with (output / filename).open("a", encoding="utf-8") as target:
+                    target.write(json.dumps(record, ensure_ascii=False) + "\n")
+            print({"accounted": len(predictions), "total": len(rows), "attempted": attempted,
+                   "latest_error": prediction.get("error"), "circuit_breaker": tripped}, flush=True)
+            if tripped:
+                for pending in futures:
+                    pending.cancel()
+    return predictions, responses, {"scheduled": len(rows), "attempted": attempted,
+        "unattempted": len(rows) - attempted, "circuit_breaker_tripped": tripped}
 
 
 def main():
@@ -101,8 +153,9 @@ def main():
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--timeout", type=float, default=120)
     parser.add_argument("--max-tokens", type=int, default=1024)
+    parser.add_argument("--circuit-breaker", type=int, default=8)
     args = parser.parse_args()
-    if args.output.exists() or min(args.concurrency, args.timeout, args.max_tokens) <= 0:
+    if args.output.exists() or min(args.concurrency, args.timeout, args.max_tokens, args.circuit_breaker) <= 0:
         parser.error("Use a new output directory and positive resource limits")
     if sha256(args.data) != args.expected_data_sha256:
         parser.error("Dataset does not match its previously frozen hash")
@@ -127,21 +180,15 @@ def main():
                 "data": str(args.data), "output": str(args.output)}, "rows": len(rows),
                 "script_sha256": sha256(Path(__file__)), "system_prompt": SYSTEM,
                 "scope": "Bedrock reference accuracy; request latency is not laptop CPU performance",
-                "provider_model": model_metadata, "boto3_version": boto3.__version__,
+                "provider_model": json_metadata(model_metadata), "boto3_version": boto3.__version__,
                 "revision_verification": "Bedrock identifies a managed model/profile; no immutable weight hash is exposed. Snapshot time and IDs are recorded.",
                 "retry_policy": "One attempt per message; failures are retained without automatic retry"}
     write_json(args.output / "config.json", metadata)
-    predictions, responses = {}, {}
-    with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
-        futures = {pool.submit(request_row, row, client=client, model=args.model,
-            max_tokens=args.max_tokens, response_format=args.response_format,
-            temperature=None if args.omit_temperature else 0.): row["id"] for row in rows}
-        for future in as_completed(futures):
-            prediction, response = future.result()
-            predictions[prediction["id"]], responses[prediction["id"]] = prediction, response
-            if len(predictions) % 25 == 0:
-                write_rows(args.output / "predictions.partial.jsonl", [predictions[row["id"]] for row in rows if row["id"] in predictions])
-                print({"completed": len(predictions), "total": len(rows)}, flush=True)
+    def request(row):
+        return request_row(row, client=client, model=args.model, max_tokens=args.max_tokens,
+                           response_format=args.response_format, temperature=None if args.omit_temperature else 0.)
+    predictions, responses, accounting = collect_predictions(rows, request, args.output,
+        concurrency=args.concurrency, circuit_breaker=args.circuit_breaker)
     ordered = [predictions[row["id"]] for row in rows]
     write_rows(args.output / "predictions.jsonl", ordered)
     write_rows(args.output / "responses.jsonl", [responses[row["id"]] for row in rows])
@@ -152,7 +199,7 @@ def main():
     write_json(args.output / "usage.json", usage)
     if sha256(args.data) != args.expected_data_sha256 or sha256(Path(__file__)) != metadata["script_sha256"]:
         raise RuntimeError("Evaluation input or script changed during the run")
-    write_json(args.output / "completion.json", {"complete": True, "messages": len(rows),
+    write_json(args.output / "completion.json", {"complete": True, "messages": len(rows), "accounting": accounting,
                "predictions_sha256": sha256(args.output / "predictions.jsonl"),
                "input_and_script_unchanged": True, "summary": report["summary"]})
     print(report["summary"], flush=True)
