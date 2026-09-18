@@ -1,9 +1,15 @@
-import math
-
 import pytest
 import torch
 
-from otp_specialist.evidence_diagnostics import binary_metrics, boundary_ceiling, summarize_attention
+from otp_specialist.evidence_diagnostics import binary_metrics, boundary_ceiling, categorical_metrics, summarize_attention
+
+
+def test_categorical_confusion_preserves_absent_classes_and_orientation():
+    result = categorical_metrics(["current", "old", "old"], ["old", "old", "current"],
+                                 ["current", "old", "unresolved"])
+    assert result["confusion_gold_rows_prediction_columns"] == [[0, 1, 0], [1, 1, 0], [0, 0, 0]]
+    assert result["accuracy"] == pytest.approx(1 / 3)
+    assert categorical_metrics([], [], ["current"])["accuracy"] is None
 
 
 def test_auc_ties_missing_classes_and_fixed_confusion():

@@ -22,6 +22,7 @@ from .evidence_train import load_examples, prepare_cache, read_cache, training_l
 from .evaluation import evaluate_predictions
 from .experiment import read_rows, sha256, write_json, write_rows
 from .inference import load_checkpoint
+from .schema import PURPOSES, STATUSES
 
 
 def binary_metrics(labels, probabilities):
@@ -46,6 +47,16 @@ def binary_metrics(labels, probabilities):
             "roc_auc": concordant / (positives * negatives) if positives and negatives else None,
             "mean_positive_probability": sum(p for label, p in pairs if label) / positives if positives else None,
             "mean_negative_probability": sum(p for label, p in pairs if not label) / negatives if negatives else None}
+
+
+def categorical_metrics(labels, predictions, classes):
+    """Confusion rows are gold and columns predicted; absent classes stay visible."""
+    matrix = [[0] * len(classes) for _ in classes]
+    for gold, predicted in zip(labels, predictions, strict=True):
+        matrix[classes.index(gold)][classes.index(predicted)] += 1
+    total = sum(map(sum, matrix)); correct = sum(matrix[index][index] for index in range(len(classes)))
+    return {"classes": list(classes), "confusion_gold_rows_prediction_columns": matrix,
+            "candidates": total, "correct": correct, "accuracy": correct / total if total else None}
 
 
 def boundary_ceiling(rows, predictions):
@@ -117,19 +128,33 @@ def summarize_attention(cache, annotation, attention, mode):
 @torch.no_grad()
 def diagnose_split(head, examples, cache_dir, manifest, *, mode, device, actual_training=False):
     labels, probabilities, observations, slot_stats, predictions = [], [], [], [], []
+    gold_purposes, predicted_purposes, gold_statuses, predicted_statuses, factorized = [], [], [], [], []
     head.eval()
     for index, (row, annotation) in enumerate(examples):
         cache = read_cache(cache_dir, manifest["documents"][index])
         output = classify_document(head, cache, mode=mode, device=device, return_attention=True)
         scores = output["eligibility_logits"].sigmoid().cpu().tolist()
+        purpose_scores = output["purpose_logits"].softmax(-1).cpu()
+        status_scores = output["status_logits"].softmax(-1).cpu()
         for candidate_index, candidate in enumerate(cache["candidates"]):
             gold_index = candidate["gold_index"]
             if gold_index < 0:
                 continue
-            label = int(row["spans"][gold_index]["eligible"])
+            gold_span = row["spans"][gold_index]
+            label = int(gold_span["eligible"])
             labels.append(label); probabilities.append(scores[candidate_index])
+            predicted_purpose = PURPOSES[int(purpose_scores[candidate_index].argmax())]
+            predicted_status = STATUSES[int(status_scores[candidate_index].argmax())]
+            gold_purposes.append(gold_span["purpose"]); predicted_purposes.append(predicted_purpose)
+            gold_statuses.append(gold_span["status"]); predicted_statuses.append(predicted_status)
+            factorized_probability = float(purpose_scores[candidate_index, :3].sum()
+                                           * status_scores[candidate_index, STATUSES.index("current")])
+            factorized.append(factorized_probability)
             observations.append({"id": row["id"], "start": candidate["start"], "end": candidate["end"],
                                  "label": label, "eligibility_probability": scores[candidate_index],
+                                 "gold_purpose": gold_span["purpose"], "predicted_purpose": predicted_purpose,
+                                 "gold_status": gold_span["status"], "predicted_status": predicted_status,
+                                 "factorized_eligibility_probability": factorized_probability,
                                  "is_boundary_proposal": candidate["is_proposal"],
                                  "boundary_score": candidate["boundary_score"] if candidate["is_proposal"] else None})
         slot_stats.extend(summarize_attention(cache, annotation, output["attention"].cpu(), mode))
@@ -141,7 +166,11 @@ def diagnose_split(head, examples, cache_dir, manifest, *, mode, device, actual_
         summaries[slot] = {"annotated_slots": len(items), "unreachable_slots": sum(item["unreachable"] for item in items),
                            **{key: _mean([item[key] for item in items]) for key in
                               ("annotated_mass", "uniform_global_mass", "uniform_allowed_mass", "entropy", "normalized_entropy")}}
-    report = {"gold_binary_before_boundary": binary_metrics(labels, probabilities), "attention": summaries}
+    report = {"gold_binary_before_boundary": binary_metrics(labels, probabilities), "attention": summaries,
+              "gold_purpose": categorical_metrics(gold_purposes, predicted_purposes, PURPOSES),
+              "gold_status": categorical_metrics(gold_statuses, predicted_statuses, STATUSES),
+              "factorized_eligibility_oracle_diagnostic_only": binary_metrics(labels, factorized),
+              "factorization_note": "P(auth/reset/transaction) * P(current), evaluated only on gold candidate occurrences before boundary confidence; not a selected deployment score or calibrated posterior."}
     if actual_training:
         report["actual_actions"] = evaluate_predictions([row for row, _ in examples], predictions, threshold=.5)["summary"]
     return report, observations, predictions

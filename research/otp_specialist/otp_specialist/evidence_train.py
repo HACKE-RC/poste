@@ -97,18 +97,57 @@ def load_examples(base_path, sidecar_path, split, limit=None):
     return [(row, indexed[row["id"]]) for row in selected]
 
 
-def training_loss(head, cache, row, sidecar, *, mode="evidence", device="cpu", rationale_weight=.2):
+def _binary_targets(cache, row, sidecar):
+    return [(index, float(row["spans"][candidate["gold_index"]]["eligible"]) if candidate["gold_index"] >= 0 else 0.)
+            for index, candidate in enumerate(cache["candidates"])
+            if candidate["gold_index"] >= 0 or sidecar["candidate_annotations_complete"]]
+
+
+def eligibility_weighting(documents, mode="unweighted"):
+    """Balance the actual document-mean loss, using training annotations only.
+
+    Each supervised document contributes one unit of unweighted BCE mass,
+    regardless of its candidate count. Normalized weights preserve total mass
+    while equalizing the two classes; they change the learned probability prior.
+    """
+    if mode not in {"unweighted", "balanced"}:
+        raise ValueError("Unknown eligibility weighting mode")
+    positive_mass, negative_mass = [], []
+    positives = negatives = empty = 0
+    for cache, row, sidecar in documents:
+        labels = [label for _, label in _binary_targets(cache, row, sidecar)]
+        if not labels:
+            empty += 1
+            continue
+        positive = int(sum(labels)); negative = len(labels) - positive
+        positives += positive; negatives += negative
+        positive_mass.append(positive / len(labels)); negative_mass.append(negative / len(labels))
+    mp, mn = math.fsum(positive_mass), math.fsum(negative_mass)
+    if mode == "balanced" and (mp <= 0 or mn <= 0):
+        raise ValueError("Balanced eligibility loss requires both positive and negative training mass")
+    wp, wn = ((mp + mn) / (2 * mp), (mp + mn) / (2 * mn)) if mode == "balanced" else (1., 1.)
+    return {"mode": mode, "positive_candidates": positives, "negative_candidates": negatives,
+            "supervised_documents": len(positive_mass), "unsupervised_documents": empty,
+            "positive_document_mass": mp, "negative_document_mass": mn,
+            "positive_weight": wp, "negative_weight": wn,
+            "positive_to_negative_weight_ratio": wp / wn,
+            "scope": "Training-only, admitted candidates; unknown proposals excluded unless annotations are complete",
+            "reduction": "Candidate mean within each document, then mean of supervised documents; normalized class weights preserve total eligibility-loss mass",
+            "probability_note": "Weighted sigmoid outputs reflect a changed class prior, not calibrated eligibility probabilities. No threshold tuning or prior correction is applied."}
+
+
+def training_loss(head, cache, row, sidecar, *, mode="evidence", device="cpu", rationale_weight=.2,
+                  eligibility_class_weights=None):
     """Global labels never supervise local crops. Empty rationale slots are ignored."""
     outputs = classify_document(head, cache, mode=mode, device=device, return_attention=True)
     gold_indices, candidate_indices = [], []
-    binary_indices, binary_labels = [], []
+    binary_targets = _binary_targets(cache, row, sidecar)
+    binary_indices = [index for index, _ in binary_targets]
+    binary_labels = [label for _, label in binary_targets]
     for index, candidate in enumerate(cache["candidates"]):
         gold_index = candidate["gold_index"]
         if gold_index >= 0:
             gold_indices.append(gold_index); candidate_indices.append(index)
-            binary_indices.append(index); binary_labels.append(float(row["spans"][gold_index]["eligible"]))
-        elif sidecar["candidate_annotations_complete"]:
-            binary_indices.append(index); binary_labels.append(0.)
     zero = outputs["eligibility_logits"].sum() * 0
     purpose_loss = status_loss = binary_loss = rationale_loss = zero
     if candidate_indices:
@@ -117,8 +156,16 @@ def training_loss(head, cache, row, sidecar, *, mode="evidence", device="cpu", r
         purpose_loss = F.cross_entropy(outputs["purpose_logits"][candidate_indices], purpose_targets)
         status_loss = F.cross_entropy(outputs["status_logits"][candidate_indices], status_targets)
     if binary_indices:
+        targets = torch.tensor(binary_labels, device=device)
+        weights = None
+        if eligibility_class_weights is not None:
+            if (len(eligibility_class_weights) != 2
+                    or any(not math.isfinite(value) or value <= 0 for value in eligibility_class_weights)):
+                raise ValueError("Eligibility class weights must be finite positive (negative, positive) values")
+            negative_weight, positive_weight = eligibility_class_weights
+            weights = torch.where(targets.bool(), targets.new_tensor(positive_weight), targets.new_tensor(negative_weight))
         binary_loss = F.binary_cross_entropy_with_logits(outputs["eligibility_logits"][binary_indices],
-                                                         torch.tensor(binary_labels, device=device))
+                                                         targets, weight=weights)
     evidence = {(item["start"], item["end"]): item for item in sidecar["evidence"]}
     rationale_losses, unreachable = [], 0
     bounds, mask = cache["token_bounds"].to(device), cache["token_mask"].to(device)
@@ -197,6 +244,7 @@ def main():
     parser.add_argument("--batch-size", type=int, default=8, help="Documents per optimizer update")
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--rationale-weight", type=float, default=.2)
+    parser.add_argument("--eligibility-weighting", choices=("unweighted", "balanced"), default="unweighted")
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--train-limit", type=int)
@@ -259,6 +307,16 @@ def main():
     del backbone, tokenizer
     if args.device.startswith("cuda"):
         torch.cuda.empty_cache()
+    directory, manifest = caches["train"]
+    weighting = eligibility_weighting(
+        ((read_cache(directory, record), row, sidecar)
+         for record, (row, sidecar) in zip(manifest["documents"], examples["train"], strict=True)),
+        args.eligibility_weighting)
+    class_weights = ((weighting["negative_weight"], weighting["positive_weight"])
+                     if args.eligibility_weighting == "balanced" else None)
+    config["eligibility_weight_calculation"] = weighting
+    write_json(args.output / "eligibility-weighting.json", weighting)
+    write_json(args.output / "config.json", config)
     # Reset after model construction/cache work: every arm starts from the same
     # head weights and dropout RNG, independent of cache hits.
     torch.manual_seed(args.seed)
@@ -283,7 +341,8 @@ def main():
             for index in order[offset:offset + args.batch_size]:
                 row, sidecar = examples["train"][index]
                 loss, counts = training_loss(head, read_cache(directory, manifest["documents"][index]), row, sidecar,
-                                             mode=args.ablation, device=args.device, rationale_weight=args.rationale_weight)
+                                             mode=args.ablation, device=args.device, rationale_weight=args.rationale_weight,
+                                             eligibility_class_weights=class_weights)
                 if not bool(torch.isfinite(loss)):
                     raise RuntimeError("Nonfinite training loss; run artifacts preserved")
                 for key in diagnostics:
