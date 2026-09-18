@@ -234,9 +234,18 @@ class CalibrationTests(unittest.TestCase):
         preds = [prediction(a, ["1234"]), prediction(b, ["9999"])]
         strict = calibrate_threshold([a, b], preds, thresholds=[.5], max_wrong_single_actions=1)
         loose = calibrate_threshold([a, b], preds, thresholds=[.5], max_wrong_single_actions=1,
-                                    max_empirical_single_action_risk=.5)
+                                    max_empirical_single_action_risk=.5, max_wrong_nonempty_actions=1)
         self.assertFalse(strict["feasible"])
         self.assertTrue(loose["feasible"])
+
+    def test_wrong_picker_is_not_a_way_around_single_copy_budget(self):
+        a = gold("a", "Use 1234", ["1234"], split="calibration")
+        b = gold("b", "References 9999 and 8888", [("9999", "reference", "current"),
+                                                  ("8888", "reference", "current")], split="calibration")
+        preds = [prediction(a, ["1234"]), prediction(b, ["9999", "8888"])]
+        report = calibrate_threshold([a, b], preds, thresholds=[.5])
+        self.assertFalse(report["feasible"])
+        self.assertIn("wrong_nonempty_action_budget_exceeded", report["candidates"][0]["reasons"])
 
     def test_invalid_grid_and_orphan_rows_cannot_hide_during_calibration(self):
         row = gold("a", "Use 1234", ["1234"], split="calibration")

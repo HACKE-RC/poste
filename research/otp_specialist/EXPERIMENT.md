@@ -19,7 +19,7 @@ The separately authored 80-message challenge has 40 phrase families and 39 no-re
 
 1. Train the tokenizer on training text only.
 2. Select checkpoints by development exact-action accuracy, then code F1, at fixed ranking-score threshold 0.5. Development is available for diagnosis. Calibration and final test data are not used for this selection.
-3. Calibration grid: `0, .1, .2, .3, .4, .5, .6, .7, .8, .85, .9, .95, .975, .99`. Select positive-action coverage subject to zero observed incorrect single-copy actions. An all-abstaining model is not a useful feasible result.
+3. Calibration grid: `0, .1, .2, .3, .4, .5, .6, .7, .8, .85, .9, .95, .975, .99`. Select positive-action coverage subject to zero observed incorrect single-copy **and nonempty** actions, including pickers. The picker constraint was added during code review before any calibration run. An all-abstaining model is not a useful feasible result.
 4. Freeze checkpoint, tokenizer, decoder, and threshold before certification and final challenge evaluation. Calibration success is not a statistical certificate. A failed certificate cannot be repaired by retuning on the same sample without a valid declared multiple-testing procedure.
 5. Preserve all invalid outputs, timeouts, and preprocessing losses in the denominator. Returning one correct code when a picker was required is an incorrect action.
 
@@ -28,6 +28,8 @@ The separately authored 80-message challenge has 40 phrase families and 39 no-re
 Use the available RTX 4070 Laptop GPU (8 GB) locally. Start with a small bounded canary before the 20,000-source-scene corpus. Three passes, seed 17 initially, AdamW learning rate 3e-4, weight decay .01, warmup5%, cosine decay, gradient clipping1.0, dropout.1, BF16 when supported. Batch size is measured against activation memory; the pilot does not pretend to match the design's larger effective token batch. Seeds29 and43 are planned for finalists.
 
 Initial objective: byte-boundary cross-entropy, purpose cross-entropy, and .25 times textual-status cross-entropy. Background boundary weight .15. Distillation, corrupted candidate boundaries, and pretrained initialization are separate declared arms. Any later data or objective changes get new versioned run directories and remain development-driven.
+
+After the first 750-step canary, code review removed an unintended subtype-argmax acceptance gate: all legal proposals are ranked by boundary confidence × summed eligible-purpose probability × current-status probability. Thresholding that score determines acceptance. This prevents mutually exclusive authentication subtypes from suppressing their combined eligibility mass. The score is not a certified probability. Tokenizer checksums are verified during checkpoint loading. Teacher targets that disagree with known gold, and intentionally corrupted spans, are excluded from distillation. These changes precede calibration and independent challenge evaluation.
 
 ## Evidence and adoption gates
 

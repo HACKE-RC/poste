@@ -283,6 +283,7 @@ def evaluate_predictions(
 def calibrate_threshold(
     gold_rows: Iterable[Mapping[str, Any]], prediction_rows: Iterable[Any], *, thresholds: Sequence[float],
     max_wrong_single_actions: int = 0, max_empirical_single_action_risk: float = 0.0,
+    max_wrong_nonempty_actions: int = 0,
 ) -> dict[str, Any]:
     """Choose from a declared grid using calibration rows only; no certification."""
     gold, predictions = list(gold_rows), list(prediction_rows)
@@ -292,6 +293,8 @@ def calibrate_threshold(
         raise ValueError("Declare a nonempty grid of unique finite thresholds")
     if isinstance(max_wrong_single_actions, bool) or not isinstance(max_wrong_single_actions, int) or max_wrong_single_actions < 0:
         raise ValueError("max_wrong_single_actions must be a nonnegative integer")
+    if isinstance(max_wrong_nonempty_actions, bool) or not isinstance(max_wrong_nonempty_actions, int) or max_wrong_nonempty_actions < 0:
+        raise ValueError("max_wrong_nonempty_actions must be a nonnegative integer")
     if not _number(max_empirical_single_action_risk) or not 0 <= max_empirical_single_action_risk <= 1:
         raise ValueError("max_empirical_single_action_risk must be in [0,1]")
     candidates, best = [], None
@@ -301,6 +304,8 @@ def calibrate_threshold(
         reasons = []
         if summary["wrong_single_actions"] > max_wrong_single_actions:
             reasons.append("wrong_single_action_budget_exceeded")
+        if summary["wrong_nonempty_actions"] > max_wrong_nonempty_actions:
+            reasons.append("wrong_nonempty_action_budget_exceeded")
         risk = summary["accepted_single_action_risk"]
         if risk is not None and risk > max_empirical_single_action_risk:
             reasons.append("empirical_single_action_risk_exceeded")
@@ -326,6 +331,7 @@ def calibrate_threshold(
         "objective": "maximize_correct_positive_action_coverage",
         "tie_breaks": ["more_correct_single_actions", "fewer_wrong_nonempty_actions", "higher_threshold"],
         "constraints": {"max_wrong_single_actions": max_wrong_single_actions,
+                        "max_wrong_nonempty_actions": max_wrong_nonempty_actions,
                         "max_empirical_single_action_risk": float(max_empirical_single_action_risk)},
         "summary": selected["summary"] if selected else None, "selected_evaluation": selected,
         "candidates": candidates,

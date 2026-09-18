@@ -10,7 +10,7 @@ import time
 import torch
 
 from .decoding import decode_spans
-from .experiment import read_rows, write_json, write_rows
+from .experiment import read_rows, sha256, write_json, write_rows
 from .model import HybridOTPModel, ModelConfig
 from .schema import PURPOSES, STATUSES
 from .tokenization import ByteBPETokenizer
@@ -22,10 +22,20 @@ ELIGIBLE_PURPOSES = {"auth", "reset", "transaction"}
 def load_checkpoint(directory: str | Path, device: str = "cpu"):
     directory = Path(directory)
     checkpoint = torch.load(directory / "best.pt", map_location="cpu", weights_only=True)
-    model = HybridOTPModel(ModelConfig(**checkpoint["model_config"]))
+    files = checkpoint.get("tokenizer_files", {"tokenizer.json": checkpoint["tokenizer_sha256"]})
+    for name, expected in files.items():
+        path = directory / name
+        if not path.is_file() or sha256(path) != expected:
+            raise ValueError("Checkpoint tokenizer hash does not match its saved tokenizer")
+    if checkpoint.get("model_kind", "scratch") == "ettin":
+        from .pretrained import EttinConfig, EttinOTPModel, EttinTokenizer
+        model = EttinOTPModel(EttinConfig(**checkpoint["model_config"]), load_pretrained=False)
+        tokenizer = EttinTokenizer.load(directory / "tokenizer")
+    else:
+        model = HybridOTPModel(ModelConfig(**checkpoint["model_config"]))
+        tokenizer = ByteBPETokenizer.load(directory / "tokenizer.json")
     model.load_state_dict(checkpoint["model_state"])
     model.to(device).eval()
-    tokenizer = ByteBPETokenizer.load(directory / "tokenizer.json")
     return model, tokenizer, checkpoint
 
 
@@ -61,8 +71,11 @@ def predict_batch(model, tokenizer, rows: list[dict], device: str = "cpu") -> li
                         "score": score, "purpose": role, "status": state,
                         "boundary_score": span.confidence}
             proposals.append(proposal)
-            if role in ELIGIBLE_PURPOSES and state == "current":
-                offered.append(proposal)
+            # Grouped eligibility mass defines ranking. The largest individual
+            # subtype need not be eligible even when their combined mass is.
+            # A declared external threshold, not an extra subtype argmax, makes
+            # the acceptance decision. Purpose/status remain diagnostics.
+            offered.append(proposal)
         predictions.append({"id": row["id"], "spans": offered, "proposals": proposals,
                             "latency_ms": elapsed_ms if len(rows) == 1 else None,
                             "batch_latency_ms": elapsed_ms, "batch_size": len(rows)})

@@ -167,8 +167,8 @@ def test_oracle_inference_uses_exact_sources_and_filters_purpose_and_status():
     predictions = predict_batch(model, tokenizer, rows)
     assert model.calls == 1
     assert len(predictions[0]["proposals"]) == 3
-    assert [span["text"] for span in predictions[0]["spans"]] == ["007421"]
-    assert [span["text"] for span in predictions[1]["spans"]] == ["٠٠١-２３", "A9Z-7Q"]
+    assert [span["text"] for span in predictions[0]["spans"] if span["score"] >= .5] == ["007421"]
+    assert [span["text"] for span in predictions[1]["spans"] if span["score"] >= .5] == ["٠٠١-２３", "A9Z-7Q"]
     assert predictions[2]["spans"] == []
     report = evaluate_predictions(rows, predictions, threshold=.5)
     assert report["summary"]["correct_actions"] == 3
@@ -202,3 +202,39 @@ def test_single_minibatch_can_learn_opposite_roles_for_the_same_value(one_cpu_th
     model.eval()
     report = evaluate_predictions(rows, predict_batch(model, tokenizer, rows), threshold=.5)
     assert report["summary"]["correct_actions"] == 2
+
+
+def test_checkpoint_rejects_a_different_tokenizer(tmp_path):
+    from dataclasses import asdict
+    from otp_specialist.experiment import sha256
+    from otp_specialist.inference import load_checkpoint
+    tokenizer = ByteBPETokenizer.train(["Login code 001234"], vocab_size=300)
+    tokenizer.save(tmp_path / "tokenizer.json")
+    config = ModelConfig(vocab_size=300, width=32, hidden=64, layers=1, heads=4)
+    model = HybridOTPModel(config)
+    torch.save({"model_config": asdict(config), "model_state": model.state_dict(),
+                "tokenizer_sha256": sha256(tmp_path / "tokenizer.json")}, tmp_path / "best.pt")
+    loaded, restored, _ = load_checkpoint(tmp_path)
+    assert restored.decode(restored.encode("001234").input_ids) == "001234"
+    assert loaded.config == config
+    with (tmp_path / "tokenizer.json").open("a") as changed:
+        changed.write(" ")
+    with pytest.raises(ValueError, match="tokenizer hash"):
+        load_checkpoint(tmp_path)
+
+
+def test_grouped_authentication_probability_is_not_suppressed_by_subtype_argmax():
+    rows = [make_row("grouped", "Enter 004219.", [("004219", "auth", "current")])]
+    tokenizer = ByteBPETokenizer.train([rows[0]["text"]], vocab_size=300)
+
+    class UncertainSubtype(OracleModel):
+        def classify(self, features, starts, ends, span_mask):
+            heads = super().classify(features, starts, ends, span_mask)
+            probabilities = torch.tensor([.24, .24, .24, .25, .01, .01, .01])
+            heads["purpose_logits"][:] = probabilities.log()
+            return heads
+
+    predictions = predict_batch(UncertainSubtype(rows), tokenizer, rows)
+    assert predictions[0]["spans"][0]["purpose"] == "coupon"
+    assert predictions[0]["spans"][0]["score"] > .5
+    assert evaluate_predictions(rows, predictions, threshold=.5)["summary"]["correct_actions"] == 1

@@ -103,6 +103,8 @@ def main():
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--learning-rate", type=float, default=3e-4)
+    parser.add_argument("--backbone-learning-rate", type=float, default=2e-5)
+    parser.add_argument("--model-kind", choices=["scratch", "ettin"], default="scratch")
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--width", type=int, default=192)
     parser.add_argument("--hidden", type=int, default=768)
@@ -148,17 +150,34 @@ def main():
         raise ValueError("Training and development rows are both required")
     if {r["family"] for r in train_rows} & {r["family"] for r in dev_rows}:
         raise ValueError("Training/development families overlap")
-    tokenizer = ByteBPETokenizer.train((row["text"] for row in train_rows), args.vocab_size)
-    tokenizer.save(args.output / "tokenizer.json")
-    config = ModelConfig(vocab_size=args.vocab_size, width=args.width, hidden=args.hidden,
-                         layers=args.layers, gated=args.gated, dropout=args.dropout)
-    model = HybridOTPModel(config).to(device)
+    if args.model_kind == "ettin":
+        from .pretrained import EttinConfig, EttinOTPModel, EttinTokenizer
+        tokenizer = EttinTokenizer()
+        tokenizer.save(args.output / "tokenizer")
+        model = EttinOTPModel(EttinConfig(dropout=args.dropout)).to(device)
+        config = model.config
+        tokenizer_files = {str(p.relative_to(args.output)): sha256(p)
+                           for p in sorted((args.output / "tokenizer").glob("*")) if p.is_file()}
+        tokenizer_sha = tokenizer_files["tokenizer/tokenizer.json"]
+    else:
+        tokenizer = ByteBPETokenizer.train((row["text"] for row in train_rows), args.vocab_size)
+        tokenizer.save(args.output / "tokenizer.json")
+        config = ModelConfig(vocab_size=args.vocab_size, width=args.width, hidden=args.hidden,
+                             layers=args.layers, gated=args.gated, dropout=args.dropout)
+        model = HybridOTPModel(config).to(device)
+        tokenizer_sha = sha256(args.output / "tokenizer.json")
+        tokenizer_files = {"tokenizer.json": tokenizer_sha}
     teacher = teacher_tokenizer = None
     if args.teacher:
         teacher, teacher_tokenizer, _ = load_checkpoint(args.teacher, str(device))
     if args.shuffle_purpose:
         train_rows = shuffled_roles(train_rows, args.seed + 1)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=.01)
+    parameters = model.parameters()
+    if args.model_kind == "ettin":
+        parameters = [{"params": model.backbone.parameters(), "lr": args.backbone_learning_rate},
+                      {"params": [p for n, p in model.named_parameters() if not n.startswith("backbone.")],
+                       "lr": args.learning_rate}]
+    optimizer = torch.optim.AdamW(parameters, lr=args.learning_rate, weight_decay=.01)
     steps_per_epoch = math.ceil(len(train_rows) / args.batch_size)
     total_steps = min(args.epochs * steps_per_epoch, args.max_steps or args.epochs * steps_per_epoch)
     warmup = max(1, int(.05 * total_steps))
@@ -174,7 +193,7 @@ def main():
         "actual_tokenizer_vocabulary": tokenizer.vocab_size,
         "train_rows": len(train_rows), "dev_rows": len(dev_rows),
         "train_sha256": sha256(train_path), "dev_sha256": sha256(dev_path),
-        "tokenizer_sha256": sha256(args.output / "tokenizer.json"),
+        "tokenizer_sha256": tokenizer_sha, "tokenizer_files": tokenizer_files,
         "selection": "development exact-action accuracy then code F1 at fixed threshold 0.5",
         "code": code_state(), "source_hashes": source_hashes(),
         "torch": str(torch.__version__), "cuda": torch.version.cuda,
@@ -199,9 +218,10 @@ def main():
         write_json(args.output / "development_history.json", dev_history)
         if key > best_key:
             best_key = key
-            checkpoint = {"model_config": asdict(config), "model_state": model.state_dict(),
+            checkpoint = {"model_kind": args.model_kind, "model_config": asdict(config), "model_state": model.state_dict(),
                           "step": step, "epoch": epoch, "seed": args.seed,
-                          "selection_summary": summary, "tokenizer_sha256": metadata["tokenizer_sha256"]}
+                          "selection_summary": summary, "tokenizer_sha256": tokenizer_sha,
+                          "tokenizer_files": tokenizer_files}
             torch.save(checkpoint, args.output / "best.pt")
             write_json(args.output / "best_dev_metrics.json", report)
             write_rows(args.output / "best_dev_predictions.jsonl", predictions)
@@ -230,12 +250,19 @@ def main():
                         teacher_features = teacher.encode(teacher_batch)
                         teacher_heads = teacher.classify(teacher_features, starts, ends, mask)
                     temperature = 2.
-                    distillation = F.kl_div(
-                        F.log_softmax(heads["purpose_logits"].float()[mask] / temperature, -1),
-                        F.softmax(teacher_heads["purpose_logits"].float()[mask] / temperature, -1),
-                        reduction="batchmean") * temperature ** 2
-                    loss = loss + args.kd_weight * min(1, (step + 1) / max(1, total_steps * .1)) * distillation
-                    parts["distillation"] = float(distillation.detach())
+                    # Known gold outranks teacher guesses. Synthetic corrupted
+                    # boundaries are supervised negatives, never KD targets.
+                    kd_mask = mask & (teacher_heads["purpose_logits"].argmax(-1) == purpose)
+                    for index, row in enumerate(rows):
+                        kd_mask[index, len(row["spans"]):] = False
+                    if kd_mask.any():
+                        distillation = F.kl_div(
+                            F.log_softmax(heads["purpose_logits"].float()[kd_mask] / temperature, -1),
+                            F.softmax(teacher_heads["purpose_logits"].float()[kd_mask] / temperature, -1),
+                            reduction="batchmean") * temperature ** 2
+                        loss = loss + args.kd_weight * min(1, (step + 1) / max(1, total_steps * .1)) * distillation
+                        parts["distillation"] = float(distillation.detach())
+                    parts["distilled_spans"] = int(kd_mask.sum())
             if not torch.isfinite(loss):
                 raise RuntimeError(f"Non-finite loss at step {step}")
             loss.backward()
