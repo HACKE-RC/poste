@@ -1,0 +1,251 @@
+{
+  "protocol": "Synthetic ASCII source, sparse forced six-byte code spans. Warm latency includes wrapper allocation/conversion. Full decode includes confidence/span construction. Concurrent batches use four persistent threads, 16 sequential decodes each; pool creation excluded. No neural model inference.",
+  "affinity": [
+    1,
+    3,
+    6,
+    8
+  ],
+  "python": "3.12.11",
+  "numpy": "2.5.3",
+  "source_hashes": {
+    "research/otp_specialist/otp_specialist/decoding.py": "bd18599edafc81b6a4916d800281e866abf75a843ed75bf0211c8d2aff1ead4a",
+    "research/otp_specialist/otp_specialist/native_decoding.py": "0f1ca8e1a57c188205e2f877ce4539432d8641b58545c03c0e08017a2a281675",
+    "/home/rc/poste/research/otp_specialist/otp_specialist/native/viterbi.cpp": "a6b20549cddcd1bb8340c0504162ccbc829623a8806847770c745861a970a8df",
+    "/home/rc/poste/research/otp_specialist/artifacts/native-decoder/a6b20549cddcd1bb8340/viterbi.so": "6291b35a408d4c716fad916e7ea66bbb671b75811c883e07dc139450e6f9bd52"
+  },
+  "elapsed_seconds": 6.731557965002139,
+  "sources_unchanged": true,
+  "raw_results_sha256": "80e2e400e4e84696a5d69dc4a6dd126df2b4b41bb015b78f53c691c9d6c10152",
+  "raw_results_local_path": "research/otp_specialist/artifacts/native-decoder/benchmark-2026-09-19.json",
+  "cases": [
+    {
+      "bytes": 256,
+      "stage": "viterbi_wrapper",
+      "backend": "python",
+      "median_ms": 0.07927000000000001,
+      "p95_ms": 0.08730795,
+      "decodes_per_batch": 64,
+      "serial_batch_ms": [
+        5.805044,
+        5.1041,
+        5.144631
+      ],
+      "four_thread_batch_ms": [
+        5.434054,
+        5.499966,
+        5.509701
+      ],
+      "four_thread_speedup": 0.9353932369763741
+    },
+    {
+      "bytes": 256,
+      "stage": "viterbi_wrapper",
+      "backend": "native",
+      "median_ms": 0.015676,
+      "p95_ms": 0.0233721,
+      "decodes_per_batch": 64,
+      "serial_batch_ms": [
+        1.045134,
+        1.137116,
+        1.046668
+      ],
+      "four_thread_batch_ms": [
+        1.782052,
+        1.490893,
+        1.610438
+      ],
+      "four_thread_speedup": 0.6499275352419652
+    },
+    {
+      "bytes": 256,
+      "stage": "full_decode_spans",
+      "backend": "python",
+      "median_ms": 0.130134,
+      "p95_ms": 0.1623171,
+      "decodes_per_batch": 64,
+      "serial_batch_ms": [
+        9.232326,
+        11.005533,
+        9.357553
+      ],
+      "four_thread_batch_ms": [
+        14.499625,
+        11.079379,
+        10.041566
+      ],
+      "four_thread_speedup": 0.8445918313652778
+    },
+    {
+      "bytes": 256,
+      "stage": "full_decode_spans",
+      "backend": "native",
+      "median_ms": 0.081607,
+      "p95_ms": 0.0880462,
+      "decodes_per_batch": 64,
+      "serial_batch_ms": [
+        5.027423,
+        5.270755,
+        4.951187
+      ],
+      "four_thread_batch_ms": [
+        6.188764,
+        6.174016,
+        6.365525
+      ],
+      "four_thread_speedup": 0.8123468595667891
+    },
+    {
+      "bytes": 2048,
+      "stage": "viterbi_wrapper",
+      "backend": "python",
+      "median_ms": 0.8019105,
+      "p95_ms": 0.85528,
+      "decodes_per_batch": 64,
+      "serial_batch_ms": [
+        57.491919,
+        61.173416,
+        52.905188
+      ],
+      "four_thread_batch_ms": [
+        53.164565,
+        55.360991,
+        53.702247
+      ],
+      "four_thread_speedup": 1.070568220357707
+    },
+    {
+      "bytes": 2048,
+      "stage": "viterbi_wrapper",
+      "backend": "native",
+      "median_ms": 0.115646,
+      "p95_ms": 0.1201055,
+      "decodes_per_batch": 64,
+      "serial_batch_ms": [
+        3.88383,
+        3.865932,
+        3.925274
+      ],
+      "four_thread_batch_ms": [
+        5.766918,
+        4.441709,
+        4.104767
+      ],
+      "four_thread_speedup": 0.8743999212915569
+    },
+    {
+      "bytes": 2048,
+      "stage": "full_decode_spans",
+      "backend": "python",
+      "median_ms": 1.1747325,
+      "p95_ms": 1.225746,
+      "decodes_per_batch": 64,
+      "serial_batch_ms": [
+        80.152827,
+        74.701001,
+        76.845734
+      ],
+      "four_thread_batch_ms": [
+        88.101236,
+        74.835238,
+        75.258609
+      ],
+      "four_thread_speedup": 1.0210889494383293
+    },
+    {
+      "bytes": 2048,
+      "stage": "full_decode_spans",
+      "backend": "native",
+      "median_ms": 0.44484250000000003,
+      "p95_ms": 0.4664695,
+      "decodes_per_batch": 64,
+      "serial_batch_ms": [
+        28.804244,
+        28.579786,
+        28.807341
+      ],
+      "four_thread_batch_ms": [
+        26.620652,
+        26.465882,
+        25.409161
+      ],
+      "four_thread_speedup": 1.0883538285253445
+    },
+    {
+      "bytes": 8192,
+      "stage": "viterbi_wrapper",
+      "backend": "python",
+      "median_ms": 3.6189489999999997,
+      "p95_ms": 4.995149449999999,
+      "decodes_per_batch": 64,
+      "serial_batch_ms": [
+        234.194291,
+        213.704987,
+        238.270179
+      ],
+      "four_thread_batch_ms": [
+        225.203709,
+        206.227384,
+        212.482446
+      ],
+      "four_thread_speedup": 1.1021818291756675
+    },
+    {
+      "bytes": 8192,
+      "stage": "viterbi_wrapper",
+      "backend": "native",
+      "median_ms": 0.211707,
+      "p95_ms": 0.2673631,
+      "decodes_per_batch": 64,
+      "serial_batch_ms": [
+        16.161257,
+        13.578846,
+        13.744828
+      ],
+      "four_thread_batch_ms": [
+        13.520893,
+        13.008215,
+        16.756006
+      ],
+      "four_thread_speedup": 1.0165621457103462
+    },
+    {
+      "bytes": 8192,
+      "stage": "full_decode_spans",
+      "backend": "python",
+      "median_ms": 4.9346295,
+      "p95_ms": 5.5431751,
+      "decodes_per_batch": 64,
+      "serial_batch_ms": [
+        308.365637,
+        286.529071,
+        340.414574
+      ],
+      "four_thread_batch_ms": [
+        305.094238,
+        303.488644,
+        294.02968
+      ],
+      "four_thread_speedup": 1.016069770966455
+    },
+    {
+      "bytes": 8192,
+      "stage": "full_decode_spans",
+      "backend": "native",
+      "median_ms": 2.193554,
+      "p95_ms": 2.7627005499999995,
+      "decodes_per_batch": 64,
+      "serial_batch_ms": [
+        142.108391,
+        111.659538,
+        128.2745
+      ],
+      "four_thread_batch_ms": [
+        99.936952,
+        99.567576,
+        100.408275
+      ],
+      "four_thread_speedup": 1.283554255286873
+    }
+  ]
+}
