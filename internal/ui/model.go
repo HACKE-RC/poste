@@ -17,6 +17,7 @@ import (
 )
 
 type Model struct {
+	otp                 otpState
 	mailRange           mailRange
 	pendingFlagValues   map[pendingFlag]bool
 	pendingMoves        map[uint32]pendingMove
@@ -444,6 +445,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setStatus(v.action, false)
 		}
 		return m, nil
+	case otpResult:
+		return m.with(m.acceptOTP(v))
 	case tea.WindowSizeMsg:
 		remoteWasLoaded := m.remoteImages.loadedOnce
 		m.width = v.Width
@@ -457,7 +460,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.with(tea.Batch(m.renderImages(), m.reloadRemoteImages(remoteWasLoaded)))
 	case spinner.TickMsg:
-		if m.savingMail() {
+		if m.savingMail() || m.otp.busy {
 			m.saveProgressFrame = (m.saveProgressFrame + 1) % 14
 		}
 		m.spin, cmd = m.spin.Update(msg)

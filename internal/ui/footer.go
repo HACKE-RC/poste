@@ -150,7 +150,7 @@ func (m Model) footerView() string {
 		}
 		right = bar.Foreground(p.sage).Render(" "+label+" ") + bar.Foreground(p.labelColor).Render("│ "+context+" ")
 	}
-	if m.savingMail() {
+	if m.savingMail() || m.otp.busy {
 		right = bar.Foreground(p.sage).Render(" "+m.saveProgressBar()+" ") + right
 	}
 	room := max(0, m.width-lipgloss.Width(badge)-lipgloss.Width(right)-2)

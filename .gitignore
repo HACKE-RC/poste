@@ -11,3 +11,5 @@ coverage.out
 /downloads/
 /drafts/
 *.log
+__pycache__/
+/internal/otp/runtime/.venv/

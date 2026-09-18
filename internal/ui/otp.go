@@ -1,32 +1,51 @@
 package ui
 
 import (
-	"regexp"
+	"context"
+	"crypto/sha256"
+	"fmt"
 	"strings"
-	"unicode"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/htmlmail"
 	"poste/internal/mailbox"
+	"poste/internal/otp"
 	"poste/internal/terminaltext"
 )
 
-var otpCue = regexp.MustCompile(`(?i)\b(?:otp|` +
-	`(?:one[\s\p{Zs}‐‑–-]+time|single[\s\p{Zs}‐‑–-]+use)[\s\p{Zs}]+(?:password|passcode|code|pin)|` +
-	`(?:verification|security|authentication|confirmation|login|log[ -]?in|sign[ -]?in|password reset|email)[ -](?:code|pin)|` +
-	`(?:verify|confirm) your (?:email|account)|code (?:to|for) (?:log[ -]?in|sign[ -]?in|verify|reset))\b`)
-var otpToken = regexp.MustCompile(`\b(?:[0-9]{4}[ -][0-9]{4}|[0-9]{3}[ -][0-9]{3}|[A-Za-z0-9]{3}-[A-Za-z0-9]{3}|[A-Za-z0-9]{4,10})\b`)
-var otpNotCode = regexp.MustCompile(`(?i)\b(?:order|invoice|tracking|phone|telephone|account number|customer id|reference|copyright|amount|price|discount|coupon|promo|expires?|minutes?|seconds?|hours?)\b`)
-
 type verificationCode struct{ code, context string }
 
-// Detection runs only on request, locally, and never inspects links or quoted
-// history. Keep uncertainty explicit instead of copying an arbitrary number.
-func verificationCodes(letter *mailbox.Letter) []verificationCode {
+type otpState struct {
+	extractor otp.Extractor
+	cancel    context.CancelFunc
+	request   uint64
+	busy      bool
+	key       [32]byte
+	cacheKey  [32]byte
+	cached    bool
+	codes     []verificationCode
+}
+
+type otpResult struct {
+	request uint64
+	key     [32]byte
+	text    string
+	matches []otp.Match
+	err     error
+}
+
+// Normalize the open message with the existing HTML and quote parsers. No
+// keywords or candidate-code patterns gate inference: GLiNER identifies spans.
+func otpText(letter *mailbox.Letter) string {
 	const limit = 64 << 10
 	body := letter.Body[:min(len(letter.Body), limit)]
 	if letter.HTML != "" {
 		raw := letter.HTML[:min(len(letter.HTML), limit)]
-		body = terminaltext.Plain(styledHTML(raw, 1000, true))
+		if root, err := htmlmail.Parse(raw); err == nil {
+			r := htmlTextRenderer{folded: true}
+			body = terminaltext.Plain(resolveRemoteImageTokens(r.node(root, 1000, 0), r.images, nil))
+		}
 	}
 	body, _ = mailbox.ReplyParts(body)
 	var lines []string
@@ -36,70 +55,22 @@ func verificationCodes(letter *mailbox.Letter) []verificationCode {
 		}
 	}
 	text := mailbox.Clean(letter.Subject) + "\n" + strings.Join(lines, "\n")
-	text = plainURL.ReplaceAllString(text, "")
-	cues := otpCue.FindAllStringIndex(text, -1)
-	seen := map[string]bool{}
-	var codes []verificationCode
-	for _, token := range otpToken.FindAllStringIndex(text, -1) {
-		if linkedOTPToken(text, token[0]-1) || linkedOTPToken(text, token[1]) {
-			continue
-		}
-		code := text[token[0]:token[1]]
-		numeric := true
-		hasDigit := false
-		for _, r := range code {
-			hasDigit = hasDigit || r >= '0' && r <= '9'
-			numeric = numeric && (r >= '0' && r <= '9' || r == ' ' || r == '-')
-		}
-		if numeric {
-			code = strings.NewReplacer(" ", "", "-", "").Replace(code)
-			if len(code) < 4 || len(code) > 8 {
-				continue
-			}
-		} else if strings.Contains(code, " ") || !hasDigit && !strings.Contains(code, "-") {
-			continue
-		}
-		for _, cue := range cues {
-			start, end := cue[1], token[0]
-			if token[1] <= cue[0] {
-				lineStart := strings.LastIndex(text[:token[0]], "\n") + 1
-				prefix := text[max(lineStart, token[0]-40):token[0]]
-				if otpNotCode.MatchString(prefix) || strings.ContainsAny(prefix, "$€£₹") {
-					continue
-				}
-				start, end = token[1], cue[0]
-			}
-			if end < start || end-start > 100 {
-				continue
-			}
-			gap := text[start:end]
-			if strings.ContainsAny(gap, ".!?$€£₹") || strings.IndexFunc(gap, unicode.IsDigit) >= 0 || otpNotCode.MatchString(gap) {
-				continue
-			}
-			if !seen[code] {
-				context := text[min(token[0], cue[0]):max(token[1], cue[1])]
-				context = strings.Join(strings.Fields(terminaltext.Plain(context)), " ")
-				codes = append(codes, verificationCode{code: code, context: context})
-				seen[code] = true
-			}
-			break
-		}
-	}
-	return codes
+	text = plainURL.ReplaceAllString(terminaltext.Plain(text), "")
+	chars := []rune(text)
+	return string(chars[:min(len(chars), otp.MaxCharacters)])
 }
 
-// Don't lift a fragment out of an address, phone number, date, ID or amount.
-func linkedOTPToken(text string, at int) bool {
-	if at < 0 || at >= len(text) {
-		return false
+func (m Model) otpKey(letter *mailbox.Letter, text string) [32]byte {
+	return sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%d:%d:%s:%s\x00%s", m.email, m.folderPath(), letter.UID, letter.Validity, letter.RemoteID, letter.MessageID, text)))
+}
+
+func (m *Model) cancelOTP() {
+	if m.otp.cancel != nil {
+		m.otp.cancel()
+		m.otp.cancel = nil
 	}
-	if strings.ContainsRune("@_/-", rune(text[at])) {
-		return true
-	}
-	if text[at] == '.' || text[at] == ',' {
-		return at > 0 && at+1 < len(text) && text[at-1] >= '0' && text[at-1] <= '9' && text[at+1] >= '0' && text[at+1] <= '9'
-	}
-	return false
+	m.otp.busy = false
+	m.otp.request++
 }
 
 func (m *Model) copyOTP() tea.Cmd {
@@ -108,10 +79,64 @@ func (m *Model) copyOTP() tea.Cmd {
 		m.setStatus("Wait for the email to open before copying its OTP", false)
 		return nil
 	}
-	codes := verificationCodes(letter)
+	text := otpText(letter)
+	key := m.otpKey(letter, text)
+	if m.otp.cached && m.otp.cacheKey == key {
+		return m.chooseOTP(m.otp.codes)
+	}
+	if m.otp.busy && m.otp.key == key {
+		return nil
+	}
+	m.cancelOTP()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	m.otp.cancel, m.otp.busy, m.otp.key = cancel, true, key
+	request := m.otp.request
+	extractor := m.otp.extractor
+	if extractor == nil {
+		extractor = otp.Default
+	}
+	return func() tea.Msg {
+		matches, err := extractor.Extract(ctx, text)
+		return otpResult{request: request, key: key, text: text, matches: matches, err: err}
+	}
+}
+
+func (m *Model) acceptOTP(result otpResult) tea.Cmd {
+	if result.request != m.otp.request || !m.otp.busy {
+		return nil
+	}
+	m.cancelOTP()
+	letter := m.visibleLetter()
+	if letter == nil || m.reading || m.thread.reading || m.mode != "mail" || m.otpKey(letter, otpText(letter)) != result.key {
+		return nil
+	}
+	if result.err != nil {
+		m.setStatus("OTP: "+result.err.Error(), true)
+		return nil
+	}
+	chars := []rune(result.text)
+	var codes []verificationCode
+	seen := make(map[string]bool)
+	for _, match := range result.matches {
+		if seen[match.Text] {
+			continue
+		}
+		seen[match.Text] = true
+		context := string(chars[max(0, match.Start-45):min(len(chars), match.End+60)])
+		codes = append(codes, verificationCode{match.Text, strings.Join(strings.Fields(context), " ")})
+	}
+	m.otp.cached, m.otp.cacheKey, m.otp.codes = true, result.key, codes
+	if m.menu.kind != "" || m.selection.active || m.searching || m.readerFind.editing || m.confirm != "" {
+		m.setStatus("OTP detection complete · Shift+Y to copy", false)
+		return nil
+	}
+	return m.chooseOTP(codes)
+}
+
+func (m *Model) chooseOTP(codes []verificationCode) tea.Cmd {
 	switch len(codes) {
 	case 0:
-		m.setStatus("No clear verification code found in this email", false)
+		m.setStatus("No verification code found in this email", false)
 	case 1:
 		return copyText(codes[0].code)
 	default:

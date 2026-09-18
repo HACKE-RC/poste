@@ -1,134 +1,148 @@
 package ui
 
 import (
-	"html"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
+	"poste/internal/otp"
 )
 
-func TestVerificationCodeDetection(t *testing.T) {
-	for _, tc := range []struct {
-		name, subject, body, html string
-		want                      []string
-	}{
-		{name: "leading zeros", body: "Your verification code is 004219. It expires in 10 minutes.", want: []string{"004219"}},
-		{name: "subject", subject: "004219 is your verification code", body: "Use it to finish signing in.", want: []string{"004219"}},
-		{name: "separate paragraph", subject: "Your sign-in code", body: "Hello there,\n\n004219\n\nDo not share this code.", want: []string{"004219"}},
-		{name: "alphanumeric", body: "Your one-time password: A7B9C2", want: []string{"A7B9C2"}},
-		{name: "single-use code", body: "Your single-use code is: 004219", want: []string{"004219"}},
-		{name: "single use with spaces", body: "Your single use code is: 004219", want: []string{"004219"}},
-		{name: "single-use wrapped line", body: "Your single-use\ncode is: 004219", want: []string{"004219"}},
-		{name: "single-use nonbreaking typography", body: "Your single‑use\u00a0code is: 004219", want: []string{"004219"}},
-		{name: "one-time nonbreaking typography", body: "Your one‑time\u00a0passcode is: 004219", want: []string{"004219"}},
-		{name: "spaced digits", body: "Your OTP: 004 219", want: []string{"004219"}},
-		{name: "spaced digits without punctuation", body: "Your OTP 004 219 expires in 10 minutes", want: []string{"004219"}},
-		{name: "hyphenated digits", body: "Security code: 004-219", want: []string{"004219"}},
-		{name: "hyphenated letters", body: "Your login code is abc-def", want: []string{"abc-def"}},
-		{name: "duplicate", subject: "Your OTP: 004219", body: "Your verification code is 004219.", want: []string{"004219"}},
-		{name: "multiple", body: "Login code: 004219. Security code: 883104.", want: []string{"004219", "883104"}},
-		{name: "ordinary number", body: "Your order 004219 is ready."},
-		{name: "promo", body: "Your discount code is SAVE20. Save on your next order."},
-		{name: "single-use discount", body: "Your single-use discount code is SAVE20."},
-		{name: "url only", body: "Verify your email: https://example.com/verify/004219"},
-		{name: "long token", body: "Your OTP is 12345678901234"},
-		{name: "date and amount", body: "Your verification code expires 2026-09-18. Amount 1234.56"},
-		{name: "invoice near cue", subject: "Your verification code", body: "Invoice 123456\nSecurity code: 004219", want: []string{"004219"}},
-		{name: "quoted only", subject: "Re: Verification code", body: "Thanks\n\n> Your OTP is 883104"},
-		{name: "original reply", body: "Your OTP is 004219\n\n-----Original Message-----\nYour OTP is 883104", want: []string{"004219"}},
-		{name: "HTML", html: "<p>Your verification code:</p><strong>004219</strong><blockquote>OTP 883104</blockquote><style>.code { width: 990011px; }</style>", want: []string{"004219"}},
-		{name: "HTML link", html: "<p>Verify your email</p><a href='https://example.com/004219'>Continue</a>"},
+type fakeOTP func(context.Context, string) ([]otp.Match, error)
+
+func (f fakeOTP) Extract(ctx context.Context, text string) ([]otp.Match, error) { return f(ctx, text) }
+
+// The UI tests inject model spans; actual model accuracy is measured separately
+// by internal/otp/runtime/evaluate.py, without network access in Go tests.
+func fixtureExtractor(codes ...string) fakeOTP {
+	return func(_ context.Context, text string) ([]otp.Match, error) {
+		var matches []otp.Match
+		for _, code := range codes {
+			pos := strings.Index(text, code)
+			if pos < 0 {
+				continue
+			}
+			start := len([]rune(text[:pos]))
+			matches = append(matches, otp.Match{Text: code, Start: start, End: start + len([]rune(code)), Confidence: 0.9})
+		}
+		return matches, nil
+	}
+}
+func finishOTP(t *testing.T, m Model, cmd tea.Cmd) (Model, tea.Cmd) {
+	t.Helper()
+	if cmd == nil {
+		t.Fatal("missing extraction command")
+	}
+	result, ok := cmd().(otpResult)
+	if !ok {
+		t.Fatal("extraction did not return asynchronously")
+	}
+	next, action := m.Update(result)
+	return next.(Model), action
+}
+func checkOTPClipboard(t *testing.T, dir, want string) {
+	t.Helper()
+	got, err := os.ReadFile(filepath.Join(dir, "clipboard"))
+	if err != nil || string(got) != want {
+		t.Fatalf("clipboard=%q err=%v want=%q", got, err, want)
+	}
+}
+
+func TestOTPPreprocessing(t *testing.T) {
+	for _, letter := range []*mailbox.Letter{
+		{Body: "Your OTP is 004219\n\n> Your OTP was 883104\nhttps://example.com/991122"},
+		{Body: "Your OTP is 004219\n\n-----Original Message-----\nYour OTP was 883104"},
+		{HTML: "<p>Your OTP is <b>004219</b></p><blockquote>Your OTP was 883104</blockquote><style>.x{width:991122px}</style><a href='https://example.com/991122'>Continue</a>"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			letter := &mailbox.Letter{Message: mailbox.Message{Subject: tc.subject}, Body: tc.body, HTML: tc.html}
-			var got []string
-			for _, match := range verificationCodes(letter) {
-				got = append(got, match.code)
-				if match.context == "" || strings.ContainsAny(match.context, "\n\x1b") {
-					t.Fatalf("invalid code context %q", match.context)
-				}
-			}
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("codes = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestCopyMicrosoftSingleUseCode(t *testing.T) {
-	// Reproduce Microsoft's wording with a synthetic recipient and code.
-	const body = `Hi person@example.com,
-
-We received your request for a single-use code to use with your Microsoft account.
-
-Your single-use code is: 004219
-
-Only enter this code on an official website or app. Don't share it with anyone. We'll never ask for it
-outside an official platform.
-
-Thanks,
-The Microsoft account team
-Privacy Statement: https://go.microsoft.com/fwlink/?LinkId=521839
-Microsoft Corporation, One Microsoft Way, Redmond, WA 98052`
-	for _, format := range []string{"plain", "html"} {
-		t.Run(format, func(t *testing.T) {
-			m, dir := actionFixture(t)
-			m.letter = &mailbox.Letter{Body: body}
-			if format == "html" {
-				m.letter.Body = ""
-				m.letter.HTML = "<p>" + strings.ReplaceAll(html.EscapeString(body), "\n\n", "</p><p>") + "</p>"
-			}
-			m, cmd := key(m, "Y")
-			if m.menu.kind != "" {
-				t.Fatal("mistook a footer number or link for another OTP")
-			}
-			runReadingAction(t, cmd)
-			got, err := os.ReadFile(filepath.Join(dir, "clipboard"))
-			if err != nil || string(got) != "004219" {
-				t.Fatalf("clipboard = %q, error %v", got, err)
-			}
-		})
-	}
-}
-
-func TestCopyOTPUsesVisibleMessageAndPreservesClipboardOnUncertainty(t *testing.T) {
-	m, dir := actionFixture(t)
-	m.letter = &mailbox.Letter{Body: "Your OTP is 004219"}
-	m.busy = true // Copying cached text must not wait for a server mutation.
-	m, cmd := key(m, "Y")
-	runReadingAction(t, cmd)
-	check := func(want string) {
-		t.Helper()
-		got, err := os.ReadFile(filepath.Join(dir, "clipboard"))
-		if err != nil || string(got) != want {
-			t.Fatalf("clipboard = %q, error %v", got, err)
+		text := otpText(letter)
+		if !strings.Contains(text, "004219") || strings.Contains(text, "883104") || strings.Contains(text, "991122") {
+			t.Fatalf("unexpected model input: %q", text)
 		}
 	}
-	check("004219")
-	m.thread.open = true
-	m.thread.letter = &mailbox.Letter{Body: "Your OTP is A7B9C2"}
-	runReadingAction(t, m.executeCommand("copy-otp"))
-	check("A7B9C2")
-	m.thread.letter.Body = "Your order 883104 shipped"
-	if m.copyOTP() != nil || !strings.Contains(m.status, "No clear") {
-		t.Fatal("copied a number without verification context")
+	if got := otpText(&mailbox.Letter{Body: strings.Repeat("é", otp.MaxCharacters+10)}); len([]rune(got)) > otp.MaxCharacters {
+		t.Fatal("input is unbounded")
 	}
-	check("A7B9C2")
-	m.thread.reading = true
+}
+
+func TestOTPAsyncCopyAndCache(t *testing.T) {
+	m, dir := actionFixture(t)
+	m.letter = &mailbox.Letter{Body: "Your single-use code is: 004219"}
+	calls := 0
+	m.otp.extractor = fakeOTP(func(ctx context.Context, text string) ([]otp.Match, error) {
+		calls++
+		return fixtureExtractor("004219").Extract(ctx, text)
+	})
+	m.busy = true // Gmail mutations never block local detection.
+	m, cmd := key(m, "Y")
+	if !m.otp.busy || m.menu.kind != "" {
+		t.Fatal("did not begin background detection")
+	}
 	if m.copyOTP() != nil {
-		t.Fatal("copied from the previous message while loading")
+		t.Fatal("duplicate extraction")
 	}
-	m.thread.reading = false
-	m.openMenu("commands")
-	m.menu.filter.SetValue("otp")
-	if items := m.menuItems(); len(items) != 1 || items[0].id != "copy-otp" {
-		t.Fatal("OTP action is not discoverable in the command palette")
+	m, cmd = finishOTP(t, m, cmd)
+	runReadingAction(t, cmd)
+	checkOTPClipboard(t, dir, "004219")
+	if m.otp.busy {
+		t.Fatal("progress never stopped")
+	}
+	runReadingAction(t, m.copyOTP())
+	if calls != 1 {
+		t.Fatal("did not reuse cached spans")
+	}
+	m.thread.open = true
+	m.thread.letter = &mailbox.Letter{Body: "Your sign-in passcode is A7B9C2"}
+	m.otp.extractor = fixtureExtractor("A7B9C2")
+	m, cmd = finishOTP(t, m, m.executeCommand("copy-otp"))
+	runReadingAction(t, cmd)
+	checkOTPClipboard(t, dir, "A7B9C2")
+	m.thread.letter.Body = "No code here"
+	m, cmd = finishOTP(t, m, m.copyOTP())
+	if cmd != nil || !strings.Contains(m.status, "No verification") {
+		t.Fatal("empty result should leave clipboard alone")
+	}
+	checkOTPClipboard(t, dir, "A7B9C2")
+}
+
+func TestOTPStaleResultsAndFailures(t *testing.T) {
+	for _, change := range []string{"message", "account", "cancel", "menu", "failure"} {
+		t.Run(change, func(t *testing.T) {
+			m, dir := actionFixture(t)
+			m.letter = &mailbox.Letter{Body: "Your OTP is 004219"}
+			m.otp.extractor = fixtureExtractor("004219")
+			if change == "failure" {
+				m.otp.extractor = fakeOTP(func(context.Context, string) ([]otp.Match, error) { return nil, errors.New("test failure") })
+			}
+			runReadingAction(t, copyText("unchanged"))
+			cmd := m.copyOTP()
+			switch change {
+			case "message":
+				m.letter = &mailbox.Letter{Body: "Another message"}
+			case "account":
+				m.email = "other@example.com"
+			case "cancel":
+				m.resetThread()
+			case "menu":
+				m.openMenu("commands")
+			}
+			m, cmd = finishOTP(t, m, cmd)
+			if cmd != nil {
+				t.Fatal("stale, deferred or failed extraction copied")
+			}
+			checkOTPClipboard(t, dir, "unchanged")
+			if change == "menu" && m.menu.kind != "commands" {
+				t.Fatal("extraction hijacked open menu")
+			}
+			if change == "failure" && !strings.Contains(m.status, "test failure") {
+				t.Fatal("failure was not surfaced")
+			}
+		})
 	}
 }
 
@@ -136,27 +150,18 @@ func TestOTPPickerCopiesChosenCodeAndCancels(t *testing.T) {
 	for _, method := range []string{"keyboard", "mouse", "palette"} {
 		t.Run(method, func(t *testing.T) {
 			m, dir := actionFixture(t)
-			m.busy = true
 			m.letter = &mailbox.Letter{Body: "Login code: 004219. Security code: 883104."}
+			m.otp.extractor = fixtureExtractor("004219", "883104", "004219")
 			runReadingAction(t, copyText("keep this"))
-			checkClipboard := func(want string) {
-				t.Helper()
-				got, err := os.ReadFile(filepath.Join(dir, "clipboard"))
-				if err != nil || string(got) != want {
-					t.Fatalf("clipboard = %q, error %v", got, err)
-				}
-			}
-			var cmd tea.Cmd
-			m, cmd = key(m, "Y")
+			m, cmd := finishOTP(t, m, m.copyOTP())
 			if cmd != nil || m.menu.kind != "otp" {
-				t.Fatal("multiple matches must open a picker before copying")
+				t.Fatal("multiple matches must open picker")
 			}
-			checkClipboard("keep this")
+			checkOTPClipboard(t, dir, "keep this")
 			m, _ = key(m, "esc")
 			if m.menu.kind != "" || len(m.menu.otpCodes) != 0 {
-				t.Fatal("cancel did not discard the picker")
+				t.Fatal("cancel did not discard picker")
 			}
-			checkClipboard("keep this")
 			if method == "palette" {
 				m, _ = key(m, "ctrl+k")
 				m.menu.filter.SetValue("otp")
@@ -164,23 +169,18 @@ func TestOTPPickerCopiesChosenCodeAndCancels(t *testing.T) {
 			} else {
 				m, cmd = key(m, "Y")
 			}
-			if cmd != nil || m.menu.kind != "otp" {
-				t.Fatal("OTP action did not open the picker")
-			}
-			items := m.menuItems()
-			if len(items) != 2 || items[0].title != "004219" || items[1].title != "883104" || items[1].detail != "Security code: 883104" {
-				t.Fatalf("missing codes or identifying context: %+v", items)
+			if cmd != nil || m.menu.kind != "otp" || len(m.menuItems()) != 2 {
+				t.Fatal("cached picker missing or duplicate spans not deduplicated")
 			}
 			for _, size := range [][2]int{{60, 18}, {140, 35}} {
 				m.width, m.height = size[0], size[1]
-				frame := m.View()
-				rows := strings.Split(frame, "\n")
-				if len(rows) != m.height || !strings.Contains(ansi.Strip(frame), "Login code: 004219") {
-					t.Fatal("picker does not fit or is missing context")
+				rows := strings.Split(m.View(), "\n")
+				if len(rows) != m.height {
+					t.Fatal("picker height")
 				}
 				for _, row := range rows {
 					if ansi.StringWidth(row) != m.width {
-						t.Fatal("picker exceeds the terminal width")
+						t.Fatal("picker width")
 					}
 				}
 			}
@@ -188,16 +188,39 @@ func TestOTPPickerCopiesChosenCodeAndCancels(t *testing.T) {
 				m, cmd = mouseAt(m, textPoint(t, m, "883104"), tea.MouseActionPress)
 			} else {
 				m, _ = key(m, "j")
-				if !strings.Contains(ansi.Strip(m.View()), "Security code: 883104") {
-					t.Fatal("selected code's context did not update")
-				}
 				m, cmd = key(m, "enter")
 			}
 			runReadingAction(t, cmd)
-			checkClipboard("883104")
-			if m.menu.kind != "" || len(m.menu.otpCodes) != 0 {
-				t.Fatal("copy did not return to the email and discard the picker")
+			checkOTPClipboard(t, dir, "883104")
+			if m.menu.kind != "" {
+				t.Fatal("picker stayed open")
 			}
 		})
 	}
+}
+
+func TestOTPAccountSwitchCancelsAndCanRestart(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m, _ := actionFixture(t)
+	m.email = "first@example.com"
+	m.letter = &mailbox.Letter{Body: "Your OTP is 004219"}
+	m.otp.extractor = fixtureExtractor("004219")
+	pending := m.copyOTP()
+	stale := pending().(otpResult)
+	m.switchAccount("second@example.com")
+	m.busy = false
+	m.switchAccount("first@example.com")
+	if m.otp.busy {
+		t.Fatal("restored a permanently pending extraction")
+	}
+	if cmd := m.acceptOTP(stale); cmd != nil {
+		t.Fatal("copied a result from before account switch")
+	}
+	// Account refresh may clear a synthetic letter that has no mailbox UID.
+	m.letter = &mailbox.Letter{Body: "Your OTP is 004219"}
+	m.reading = false
+	if cmd := m.copyOTP(); cmd == nil {
+		t.Fatalf("could not restart extraction: status=%q reading=%v letter=%v cached=%v busy=%v email=%s", m.status, m.reading, m.letter != nil, m.otp.cached, m.otp.busy, m.email)
+	}
+	m.cancelOTP()
 }

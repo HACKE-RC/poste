@@ -12,6 +12,7 @@ import (
 	"poste/internal/account"
 	"poste/internal/background"
 	"poste/internal/mailbox"
+	"poste/internal/otp"
 	"poste/internal/terminaltext"
 	"poste/internal/ui"
 )
@@ -30,7 +31,20 @@ func main() {
 	installBackground := flag.Bool("install-background", false, "install and start background mail sync")
 	removeBackground := flag.Bool("remove-background", false, "stop and remove background mail sync")
 	backgroundStatus := flag.Bool("background-status", false, "show background mail sync status")
+	prepareOTP := flag.Bool("prepare-otp", false, "prepare the local GLiNER2.5 Small OTP model")
 	flag.Parse()
+	if *prepareOTP {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		_, err := otp.Default.Extract(ctx, "")
+		otp.Default.Close()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println("GLiNER2.5 Small is ready for local OTP extraction.")
+		return
+	}
 	if *microsoftTenant != "" {
 		if err := account.ConfigureMicrosoftTenant(*microsoftTenant); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -71,7 +85,7 @@ func main() {
 		return
 	}
 	if *version {
-		fmt.Println("poste 0.12.7")
+		fmt.Println("poste 0.13.0")
 		return
 	}
 	if *listThemes {
@@ -145,10 +159,15 @@ func main() {
 		}
 	}
 	defer func() { fmt.Print(ui.ClearImages()) }()
+	defer otp.Default.Close()
+	if !*demo && otp.Installed() {
+		go func() { _, _ = otp.Default.Extract(context.Background(), "") }()
+	}
 	terminaltext.Enable(ui.KittyTextSizingAvailable())
 	output := terminaltext.NewWriter(os.Stdout)
 	defer output.Flush()
 	if _, err := tea.NewProgram(ui.NewApp(*demo), tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus()).Run(); err != nil {
+		otp.Default.Close()
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

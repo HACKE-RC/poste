@@ -39,6 +39,7 @@ func (m Model) visibleLetter() *mailbox.Letter {
 	return m.letter
 }
 func (m *Model) resetThread() {
+	m.cancelOTP()
 	m.resetHTML()
 	m.resetAttachments()
 	m.resetRemoteImages()
@@ -194,6 +195,7 @@ func (m *Model) threadMessage(index int) tea.Cmd {
 	if t.reading || (index == t.active && t.letter != nil) {
 		return nil
 	}
+	m.cancelOTP()
 	m.clearReaderFind()
 	m.resetAttachments()
 	m.resetHTML()
