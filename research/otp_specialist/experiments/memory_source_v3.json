@@ -1,0 +1,84 @@
+{
+  "experiment": "whole-message memory source by eligibility loss, v3",
+  "status": "declared before head training",
+  "motivation": "Matched oracle status probe favored original pretrained raw256 over task-trained raw256; balanced eligibility loss restored positive actions but increased false positives.",
+  "question": "Does preserving original pretrained semantic memory improve real candidate decisions when proposals, candidate vectors, context windows and readout capacity are held fixed?",
+  "arms": [
+    {"memory": "task_raw256", "eligibility_weighting": "none"},
+    {"memory": "pretrained_raw256", "eligibility_weighting": "none"},
+    {"memory": "task_raw256", "eligibility_weighting": "balanced"},
+    {"memory": "pretrained_raw256", "eligibility_weighting": "balanced"}
+  ],
+  "data": {
+    "directory": "artifacts/evidence-v3-canary-v2",
+    "train_rows": 4000,
+    "dev_rows": 400,
+    "train_sha256": "8ff6e22c16981bbb96fb5eb53bcd8926353dbf702b3613b2371de7dbca15f6b3",
+    "dev_sha256": "1fb5f2a1bda106a28db836d8289748b9e8e976f86a1b35045388d4fa3d99b717",
+    "training_gold_injection": true,
+    "evaluation_gold_injection": false,
+    "input_clause_selection": false,
+    "rationales": "training loss only; all source windows enter the encoder"
+  },
+  "fixed": {
+    "task_backbone_sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+    "pretrained_model": "jhu-clsp/ettin-encoder-17m",
+    "pretrained_revision": "987607455c61e7a5bbc85f7758e0512ea6d0ae4c",
+    "pretrained_weights_sha256": "52843bdbf8baf86dda5bdb6e1d19901d95ee9075ee80347b57b85394a4eef0fd",
+    "source_width": 256,
+    "candidate_width": 192,
+    "attention_width": 128,
+    "slots": 3,
+    "dropout": 0.1,
+    "seed": 17,
+    "learning_rate": 0.0003,
+    "epochs": 3,
+    "updates": 1500,
+    "documents_per_update": 8,
+    "rationale_weight": 0.2,
+    "status_weight": 0.25,
+    "purpose_weight": 1.0,
+    "threshold": 0.5,
+    "max_tokens": 512,
+    "overlap_tokens": 64,
+    "checkpoint": "last.pt, fixed final update; selected checkpoints are secondary only",
+    "encoder_training": false
+  },
+  "balanced_loss": {
+    "rule": "Compute positive and negative masses under the existing per-document candidate-mean reduction; weight each class by total_mass/(2*class_mass).",
+    "train_positive_mass": 779.75,
+    "train_negative_mass": 3220.25,
+    "preserve_total_task_weight": true,
+    "calibration_claim": false
+  },
+  "comparisons": {
+    "primary": "Original versus task memory within each fixed loss weighting; both have the same width and identical head initialization.",
+    "secondary": "Interaction with loss weighting; historical projected64 results are context, not an equal-parameter control.",
+    "metrics": [
+      "whole-message exact actions",
+      "positive-message exact-action coverage",
+      "wrong nonempty actions and no-code false positives",
+      "code precision, recall and F1",
+      "processing failures and proposal recall",
+      "training and held-family gold-candidate eligibility AUROC",
+      "purpose/status confusion and attention mass as diagnostics"
+    ],
+    "interpretation": "A rise in positive coverage with more wrong actions is a tradeoff, not a blanket win. Prefer Pareto improvement at the fixed operating point; otherwise retain the unresolved tradeoff. One seed and correlated phrase families do not establish statistical or real-world superiority."
+  },
+  "evaluation": {
+    "controlled_dev": "all400 rows, with actual evidence-window accessibility slices",
+    "natural_development": "all120 reused development rows, once per fixed-final arm",
+    "mechanism": "all80 rows, adjacent and distant evidence separately",
+    "locked_challenge": "not accessed",
+    "public_sets": "not accessed in this experiment",
+    "threshold_search": false
+  },
+  "integrity": [
+    "Before training, derived-cache manifests bind parent document hashes, encoder hashes and unchanged source coordinates/masks.",
+    "Only memory_features differs from the parent cache; candidate features, proposals and metadata remain identical.",
+    "A32-train/16-dev execution canary precedes full-cache construction; it cannot be used as a quality result.",
+    "All four heads share initialization and data order; verify hashes rather than assuming seed equality suffices.",
+    "Source modules and input artifacts are hashed before and after each run; retain failures and partial attempts."
+  ],
+  "deployment_limitation": "Original-memory arm currently uses two encoders: V2 for frozen proposals/candidate features and original pretrained for semantic memory. This isolates the mechanism; it is not an on-device release or latency improvement. A successful mechanism would motivate one shared frozen encoder with separately learned boundary and semantic readouts."
+}
