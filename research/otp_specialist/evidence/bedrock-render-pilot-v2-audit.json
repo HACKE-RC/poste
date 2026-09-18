@@ -1,0 +1,1038 @@
+{
+  "audit_date": "2026-09-19",
+  "auditor": "Separate Codex agent; AI semantic review, not human gold or statistical independence",
+  "counts": {
+    "accepted_by_model_agreement": 38,
+    "agent_admitted_label_rows": 37,
+    "agent_admitted_labels_and_existing_rationale_rows": 35,
+    "agent_quarantined_semantic_rows": 1,
+    "agent_reviewed_rows": 38,
+    "api_error_calls": 0,
+    "attempted_scenes": 64,
+    "explicit_annotation_field_rows": 6,
+    "judge_calls": 57,
+    "label_supported_but_rationale_rejected_rows": 2,
+    "rejected_by_existing_filter": 26,
+    "source_exact_unique_evidence_quotes": 113,
+    "training_rows_created_by_audit": 0,
+    "writer_calls": 64
+  },
+  "filter_rejections": {
+    "Judge evidence must identify one unique source interval": 3,
+    "Judge value is duplicated or not one exact source occurrence": 1,
+    "Opaque value missing, modified or duplicated by writer": 7,
+    "Writer plan and blind adjudicator disagree": 15
+  },
+  "improvements_observed": [
+    "Every planned style has both primary eligibility classes, removing the earlier deterministic parity coupling.",
+    "Transaction-positive examples explicitly describe pending authorization instead of completed receipts.",
+    "The accepted unknown-purpose/unknown-validity example states both uncertainties independently.",
+    "Every evidence quote identifies a unique exact source interval and no candidate relies solely on its opaque value."
+  ],
+  "input_directory": "research/otp_specialist/artifacts/bedrock-render-pilot-v2",
+  "input_hashes": {
+    "attempts.jsonl": "36efde00db2f8b1297d0c5bdf2549638cc5c747f472b32d6bdc8b1a337dbcdca",
+    "completion.json": "2a2c15453b7724a01540b22529db6ced38bbd8f571a9be046a28efc8b20fc07e",
+    "config.json": "5095a90167f16b676df62c0be8068b7448ed12b63a6ec4bf0a77ef99a50a15cb",
+    "plans.jsonl": "d7ff29ab02956c6ba3a4ff03e772f71a43d1a3d761e63bfa1b50f71550347974",
+    "train.evidence.jsonl": "f70f592e68f238e3077c9b60da97806f7311b05f932c5b26053a03f70f7a3db5",
+    "train.jsonl": "669a7e8e698e30f68d6a1186759c803cd2e35719cccfbd2ed3e4aa233db5c5df"
+  },
+  "judge": "qwen.qwen3-next-80b-a3b",
+  "kind": "bedrock_synthetic_render_v2_semantic_audit",
+  "plan_style_class_counts": {
+    "a concise reminder where a reference and a security value are clearly distinguished": {
+      "eligible": 2,
+      "ineligible": 4
+    },
+    "a conversational confirmation with the important detail near the end": {
+      "eligible": 4,
+      "ineligible": 3
+    },
+    "a formal security notice with compact labelled fields": {
+      "eligible": 2,
+      "ineligible": 6
+    },
+    "a friendly support follow-up with a short subject": {
+      "eligible": 4,
+      "ineligible": 3
+    },
+    "a helpdesk reply explaining an earlier request without a greeting": {
+      "eligible": 6,
+      "ineligible": 3
+    },
+    "a mobile-friendly plain email using very short paragraphs": {
+      "eligible": 6,
+      "ineligible": 7
+    },
+    "a terse automated notification with the value on its own line": {
+      "eligible": 4,
+      "ineligible": 3
+    },
+    "an account activity notice with a short bulleted list": {
+      "eligible": 4,
+      "ineligible": 3
+    }
+  },
+  "policy": "Original outputs remain immutable. No replacement labels, automatic training admission, new collection or training was performed. Keep semantic and rationale quarantines separate. Additional AI review remains weak supervision.",
+  "remaining_limits": [
+    "Other-purpose ambiguity can survive model agreement when only non-security intent is established.",
+    "Non-code-only exact quotes can still omit the semantic antecedent required to support the purpose label.",
+    "Six accepted messages expose explicit annotation-like fields; do not count these as broad natural-mail diversity.",
+    "No forced cross-window controls, repeated values, two eligible primaries, or ordinary notifications without opaque values.",
+    "Different seed and realized messages fromV1: admission counts do not establish a paired or statistically certified improvement.",
+    "An additional256scenes of the unchanged program expands wording volume, not missing semantic mechanisms. Add those mechanisms in a separately versioned plan before claiming broader coverage."
+  ],
+  "review_order": "All38 normalized messages reviewed first, then stored labels and evidence inspected; no learner predictions or frozen challenge accessed for this audit.",
+  "rows": [
+    {
+      "candidates": [
+        {
+          "end": 149,
+          "index": 0,
+          "start": 143,
+          "stored_eligible": true,
+          "stored_purpose": "auth",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00000",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "f1c92e8d1b5da1103caf3e58e9839c14312bce11f170afa9e16c641c401ad439",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 191,
+          "index": 0,
+          "start": 183,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "current"
+        },
+        {
+          "end": 357,
+          "index": 1,
+          "start": 349,
+          "stored_eligible": true,
+          "stored_purpose": "transaction",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00002",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "9c4988a471307e84d17c714246487bf0a7cb10b54b8e7e53c870b85615e6b33a",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 67,
+          "index": 0,
+          "start": 61,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "example"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00003",
+      "issues": [
+        {
+          "kind": "explicit_annotation_like_fields",
+          "reason": "Visible purpose/status/validity fields mirror annotation concepts; correct labels do not establish natural-language diversity."
+        }
+      ],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "63a34895b753b3499f52673e32b82b2f8d5bceeb0b39baf1ebfcb4b7b883e28a",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 153,
+          "index": 0,
+          "start": 149,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "current"
+        },
+        {
+          "end": 270,
+          "index": 1,
+          "start": 264,
+          "stored_eligible": true,
+          "stored_purpose": "reset",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00004",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "3d757bac679fe0c6746713da5e73f107843f617ffcc4cab41ecf5d7e9500ba1a",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 289,
+          "index": 0,
+          "start": 281,
+          "stored_eligible": true,
+          "stored_purpose": "auth",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00006",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "d6e04685a3af6fc07bc3ecfd9a3b94f2cb10836166af81cd87494dfc713668e4",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 177,
+          "index": 0,
+          "start": 168,
+          "stored_eligible": false,
+          "stored_purpose": "auth",
+          "stored_status": "old"
+        },
+        {
+          "end": 301,
+          "index": 1,
+          "start": 293,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00007",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "e559e14898ca99fa949a5ce3cdf01925c71c8e128f001b72a59180737e654c49",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 276,
+          "index": 0,
+          "start": 267,
+          "stored_eligible": true,
+          "stored_purpose": "transaction",
+          "stored_status": "current"
+        },
+        {
+          "end": 426,
+          "index": 1,
+          "start": 418,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00008",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "28cde30e73fca2373b60654f84378ee5181a47ee62ee665c66fbe62ffc53d0c8",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 191,
+          "index": 0,
+          "start": 182,
+          "stored_eligible": false,
+          "stored_purpose": "transaction",
+          "stored_status": "example"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00009",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "71a8d088bc0a556bd630d08b553a72e104a474d875320d0c637d065b53c0383b",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 195,
+          "index": 0,
+          "start": 189,
+          "stored_eligible": true,
+          "stored_purpose": "reset",
+          "stored_status": "current"
+        },
+        {
+          "end": 339,
+          "index": 1,
+          "start": 327,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00010",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "1221504f3809ab541c2235463b6da7a5663a3f666afd3089fcaab3a8f8a25fb2",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 83,
+          "index": 0,
+          "start": 75,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "unresolved"
+        },
+        {
+          "end": 261,
+          "index": 1,
+          "start": 255,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00011",
+      "issues": [
+        {
+          "kind": "explicit_annotation_like_fields",
+          "reason": "Visible purpose/status/validity fields mirror annotation concepts; correct labels do not establish natural-language diversity."
+        }
+      ],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "eac6f71e5b23e8c95307210bec631b9250aa6facc35d4bd6c59f894041e94a93",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 95,
+          "index": 0,
+          "start": 91,
+          "stored_eligible": true,
+          "stored_purpose": "auth",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00012",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "fc14d37e7f72aaa5951b60695238a1790026067a17228d4a2f0d88e83dbe595f",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 212,
+          "index": 0,
+          "start": 206,
+          "stored_eligible": true,
+          "stored_purpose": "transaction",
+          "stored_status": "current"
+        },
+        {
+          "end": 323,
+          "index": 1,
+          "start": 315,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00014",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "586bd96a0ab9705b17cbe555b420bf2f067376380bef8726c2485471f11e616b",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 58,
+          "index": 0,
+          "start": 50,
+          "stored_eligible": false,
+          "stored_purpose": "reset",
+          "stored_status": "example"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00015",
+      "issues": [
+        {
+          "kind": "explicit_annotation_like_fields",
+          "reason": "Visible purpose/status/validity fields mirror annotation concepts; correct labels do not establish natural-language diversity."
+        }
+      ],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "3a8f0a56172aa1f64a8a034e2852e298bc18de2ebf6b8cb29029a571d3943b93",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 121,
+          "index": 0,
+          "start": 112,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "current"
+        },
+        {
+          "end": 185,
+          "index": 1,
+          "start": 176,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "unresolved"
+        }
+      ],
+      "disposition": "admit_labels_only_reject_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00017",
+      "issues": [
+        {
+          "candidate_index": 1,
+          "kind": "missing_purpose_context_in_rationale",
+          "reason": "The quote supports uncertain usability but omits the heading/group context establishing a discount coupon. The full-message label is supported."
+        }
+      ],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "bd725cf132096b88268e81e90f4dad312faa6222d575cf2780fd1f8291dfd2de",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 67,
+          "index": 0,
+          "start": 55,
+          "stored_eligible": true,
+          "stored_purpose": "auth",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00018",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "58069bab51145b50ee1e1c3ff8ab81169b829490441b9523f426cbe21b52375d",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 99,
+          "index": 0,
+          "start": 91,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "current"
+        },
+        {
+          "end": 272,
+          "index": 1,
+          "start": 264,
+          "stored_eligible": false,
+          "stored_purpose": "other",
+          "stored_status": "old"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00019",
+      "issues": [
+        {
+          "kind": "explicit_annotation_like_fields",
+          "reason": "Visible purpose/status/validity fields mirror annotation concepts; correct labels do not establish natural-language diversity."
+        }
+      ],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "d52325f55dced2ddca88236e51a5931b761f658b47e9beee536bf905710ce57f",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 283,
+          "index": 0,
+          "start": 275,
+          "stored_eligible": true,
+          "stored_purpose": "transaction",
+          "stored_status": "current"
+        },
+        {
+          "end": 521,
+          "index": 1,
+          "start": 517,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00020",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "e48a1ffcaf6b3fb763145b6f4087f1882f5d9ec1cfea112211d8bddf70fd44d1",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 60,
+          "index": 0,
+          "start": 48,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "current"
+        },
+        {
+          "end": 225,
+          "index": 1,
+          "start": 217,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "old"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00025",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "d0c8f71f245cb12bf465f1b693811f20fc3bac0dffacce99747e64ed1e6d08cc",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 234,
+          "index": 0,
+          "start": 225,
+          "stored_eligible": true,
+          "stored_purpose": "transaction",
+          "stored_status": "current"
+        },
+        {
+          "end": 361,
+          "index": 1,
+          "start": 357,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00026",
+      "issues": [
+        {
+          "kind": "explicit_annotation_like_fields",
+          "reason": "Visible purpose/status/validity fields mirror annotation concepts; correct labels do not establish natural-language diversity."
+        }
+      ],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "7eb252cd73141d48c03a4c3276953d018a061e4d3f2938dbdf9f2673c3161ac8",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 96,
+          "index": 0,
+          "start": 90,
+          "stored_eligible": true,
+          "stored_purpose": "reset",
+          "stored_status": "current"
+        },
+        {
+          "end": 195,
+          "index": 1,
+          "start": 187,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00028",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "9e33c355ada07fc3168f09e48259a977b5b68e0b7811c5279fa7941cbb5d0d1c",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 199,
+          "index": 0,
+          "start": 187,
+          "stored_eligible": true,
+          "stored_purpose": "auth",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00030",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "89949a59446f6c75ab35c13b638734250876e7b9a6ce09762944db2f9d0fdaf0",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 277,
+          "index": 0,
+          "start": 269,
+          "stored_eligible": false,
+          "stored_purpose": "other",
+          "stored_status": "example"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00033",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "49912ec94402c1ab0645264f229f3a00f5d667248c5c919506e856b248e9bc0c",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 33,
+          "index": 0,
+          "start": 25,
+          "stored_eligible": true,
+          "stored_purpose": "reset",
+          "stored_status": "current"
+        },
+        {
+          "end": 61,
+          "index": 1,
+          "start": 53,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00034",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "fd7028480a94e98b1cf72de3e8b4143846ca64c52269061fc2dc8caf10fd24ae",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 165,
+          "index": 0,
+          "start": 157,
+          "stored_eligible": false,
+          "stored_purpose": "auth",
+          "stored_status": "unresolved"
+        },
+        {
+          "end": 354,
+          "index": 1,
+          "start": 348,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00035",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "45b8b8b1ec1b1c695d3d7608d12dec0c3b8d9a9309a485be2b9b2083e4deb191",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 171,
+          "index": 0,
+          "start": 162,
+          "stored_eligible": true,
+          "stored_purpose": "auth",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_only_reject_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00036",
+      "issues": [
+        {
+          "candidate_index": 0,
+          "kind": "missing_authentication_antecedent_in_rationale",
+          "reason": "Quotes describe entering the code and continued usability for that purpose, but omit the sign-in/email-verification antecedent. The full-message label is supported."
+        }
+      ],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "7b004298914efac95feda2f5b7dae9dc54028215797b5ab287c44111cf3936b0",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 251,
+          "index": 0,
+          "start": 242,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "example"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00039",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "257521d715453cca31a390cea647e7146d478d249cbd6ca02aed3655441dfcd4",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 138,
+          "index": 0,
+          "start": 132,
+          "stored_eligible": true,
+          "stored_purpose": "reset",
+          "stored_status": "current"
+        },
+        {
+          "end": 257,
+          "index": 1,
+          "start": 251,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00040",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "1dce60bd5d04a36bf4e9626320b43190197d1bd15b7a04720a20c98d838a4487",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 82,
+          "index": 0,
+          "start": 74,
+          "stored_eligible": false,
+          "stored_purpose": "unresolved",
+          "stored_status": "unresolved"
+        },
+        {
+          "end": 245,
+          "index": 1,
+          "start": 239,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00041",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "565dea283868958edc66cdb1afc435b335bd09861271ae255ab36af7dd0a3e7c",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 119,
+          "index": 0,
+          "start": 111,
+          "stored_eligible": true,
+          "stored_purpose": "auth",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00042",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "e8cf6b6b9c2c997faf3eadb538dd5075c468b1344a82555274260d403d696711",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 235,
+          "index": 0,
+          "start": 231,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "example"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00045",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "8648c07d88cf211b59a43c7c47d506cfdac67a8e2968a59fecf78fe78aba9621",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 204,
+          "index": 0,
+          "start": 192,
+          "stored_eligible": true,
+          "stored_purpose": "auth",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00048",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "f4d265683e083e762eb95afd63311c4f6167dd74878fbe22bb68e6e41bdf8d8d",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 86,
+          "index": 0,
+          "start": 82,
+          "stored_eligible": true,
+          "stored_purpose": "reset",
+          "stored_status": "current"
+        },
+        {
+          "end": 120,
+          "index": 1,
+          "start": 112,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00052",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "7205163074ff63a3bf8170fb6200d1ce2f7046cea32cfb31cc8134c48bbcbddd",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 191,
+          "index": 0,
+          "start": 185,
+          "stored_eligible": true,
+          "stored_purpose": "auth",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00054",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "155ad9f04f0ae288f032a227448b04e413d3504862c16d1882291545d041d01d",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 73,
+          "index": 0,
+          "start": 67,
+          "stored_eligible": true,
+          "stored_purpose": "transaction",
+          "stored_status": "current"
+        },
+        {
+          "end": 159,
+          "index": 1,
+          "start": 155,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00056",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "6003d4cddc05d555f92610d505e957a3b1b727877d1e2faa99ac4762c0f8c330",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 76,
+          "index": 0,
+          "start": 68,
+          "stored_eligible": false,
+          "stored_purpose": "reset",
+          "stored_status": "example"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00057",
+      "issues": [
+        {
+          "kind": "explicit_annotation_like_fields",
+          "reason": "Visible purpose/status/validity fields mirror annotation concepts; correct labels do not establish natural-language diversity."
+        }
+      ],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "4365714a0803051da840f824f5304330ca6240edcac74740b8229dc2f4499f33",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 154,
+          "index": 0,
+          "start": 146,
+          "stored_eligible": true,
+          "stored_purpose": "auth",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00060",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "46a0b28c6a194f3795ee858631429a99a73156f1e8cac0cbf91f06e047a9efc5",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 31,
+          "index": 0,
+          "start": 23,
+          "stored_eligible": false,
+          "stored_purpose": "reference",
+          "stored_status": "current"
+        },
+        {
+          "end": 82,
+          "index": 1,
+          "start": 74,
+          "stored_eligible": false,
+          "stored_purpose": "other",
+          "stored_status": "old"
+        }
+      ],
+      "disposition": "quarantine_semantics",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00061",
+      "issues": [
+        {
+          "candidate_index": 1,
+          "kind": "unsupported_fine_grained_other_role",
+          "reason": "The source establishes a revoked non-security identifier, but does not identify an ordinary object or distinguish other from a reference/coupon/unknown purpose. Eligibility is safely negative; the planned fine-grained purpose is not sufficiently supported. Quarantine without relabelling."
+        }
+      ],
+      "label_review": "unsupported_fine_grained_role",
+      "normalized_text_sha256": "c1a056c751c93660becab5675e26d2871ab8ae1da296198d995e43194788d683",
+      "source_offsets_valid": true
+    },
+    {
+      "candidates": [
+        {
+          "end": 168,
+          "index": 0,
+          "start": 160,
+          "stored_eligible": true,
+          "stored_purpose": "transaction",
+          "stored_status": "current"
+        },
+        {
+          "end": 283,
+          "index": 1,
+          "start": 275,
+          "stored_eligible": false,
+          "stored_purpose": "coupon",
+          "stored_status": "current"
+        }
+      ],
+      "disposition": "admit_labels_and_existing_rationale",
+      "evidence_quotes_unique": true,
+      "id": "bedrock-render-v2-29-00062",
+      "issues": [],
+      "label_review": "supported_by_full_message",
+      "normalized_text_sha256": "e338945f976f2920eb049bb6db7beafd1315ece2229dac0fa6487f145ce107a9",
+      "source_offsets_valid": true
+    }
+  ],
+  "schema_version": 1,
+  "source_review": {
+    "candidate_annotations_complete": false,
+    "collection_script_sha256": "6cecd034e2291d7c19d54a8ee724ed62250c0401e4b937a950548b11605db4ea",
+    "direct_plan_to_judge_leakage_found": false,
+    "normalizer_sha256": "3c165c764b4ae4f3e04857e4c9c5b16039631d17c6c5935c404b56947a0f793e",
+    "reviewed_script_sha256": "6cecd034e2291d7c19d54a8ee724ed62250c0401e4b937a950548b11605db4ea",
+    "test_scope": "Contract/source/disagreement rejection; not semantic entailment or independent language quality.",
+    "tests_passed": 12
+  },
+  "writer": "openai.gpt-oss-120b-1:0"
+}
