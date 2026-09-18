@@ -5,7 +5,7 @@ import pytest
 import torch
 
 from otp_specialist.experiment import sha256, write_rows
-from otp_specialist.retained_decoder_evaluate import accounting, capture_checkpoint, capture_dataset, evaluate_dataset, seed_checkpoint_directory
+from otp_specialist.retained_decoder_evaluate import accounting, capture_checkpoint, capture_dataset, evaluate_dataset, seed_checkpoint_directory, validate_training_recipe
 
 
 def gold(identifier="one", code="1234"):
@@ -125,3 +125,35 @@ def test_duplicate_or_unknown_predictions_cannot_satisfy_accounting():
     rows = [gold("one"), gold("two")]
     assert not accounting(rows, [{"id": "one"}, {"id": "one"}])["complete"]
     assert not accounting(rows, [{"id": "one"}, {"id": "unknown"}])["complete"]
+
+
+@pytest.mark.parametrize("steps,lr,recipe", [(250, .0001, "initial250"), (1000, .001, "strong1000")])
+def test_recipe_binds_updates_learning_rate_and_protocol_without_accepting_canary(tmp_path, steps, lr, recipe):
+    path = tmp_path / "experiments" / f"{recipe}.json"; path.parent.mkdir()
+    protocol = {"training": {"updates": steps, "learning_rate": lr}}
+    if recipe != "initial250":
+        protocol["training"]["recipe"] = recipe
+    path.write_text(json.dumps(protocol))
+    config = {"protocol": f"experiments/{recipe}.json", "steps": steps, "learning_rate": lr,
+              "threshold": .5, "execution_only_canary": False}
+    if recipe != "initial250":
+        config.update(recipe=recipe, protocol_sha256=sha256(path))
+    result = validate_training_recipe(tmp_path, path, protocol, config)
+    assert result["updates"] == steps and result["learning_rate"] == lr
+    for damage in ({"steps": 4}, {"learning_rate": lr * 2}, {"execution_only_canary": True},
+                   {"protocol": "experiments/unregistered.json"}, {"protocol_sha256": "changed"}):
+        with pytest.raises(ValueError):
+            validate_training_recipe(tmp_path, path, protocol, {**config, **damage})
+
+
+def test_thousand_step_checkpoint_requires_matching_registered_steps(tmp_path):
+    token = tmp_path / "tokenizer.json"; token.write_text("{}")
+    checkpoint = {"step": 2500, "tokenizer_files": {"tokenizer.json": sha256(token)},
+                  "retained_decoder_adaptation": {"arm": "old_auxiliary_control", "steps": 1000,
+                                                   "parent_sha256": "parent", "config_sha256": "config"}}
+    path = tmp_path / "best.pt"; torch.save(checkpoint, path)
+    with pytest.raises(ValueError, match="metadata"):
+        capture_checkpoint(tmp_path, sha256(path), arm="old_auxiliary_control", parent_sha="parent", config_sha="config")
+    result = capture_checkpoint(tmp_path, sha256(path), arm="old_auxiliary_control", parent_sha="parent",
+                                config_sha="config", expected_steps=1000)
+    assert result["adaptation_steps"] == 1000 and result["upstream_training_step"] == 2500

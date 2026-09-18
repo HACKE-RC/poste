@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 import hashlib
 from importlib.metadata import version
 import json
+import math
 import os
 from pathlib import Path
 import time
@@ -78,7 +79,7 @@ def capture_dataset(path, expected_sha, source_count, selected_count):
                       "ordered_ids_sha256": digest_json(ids), "selected_rows_sha256": digest_json(selected)}
 
 
-def capture_checkpoint(directory, expected_sha, *, arm="unchanged", parent_sha=None, config_sha=None):
+def capture_checkpoint(directory, expected_sha, *, arm="unchanged", parent_sha=None, config_sha=None, expected_steps=250):
     directory = Path(directory)
     path = directory / "best.pt"
     if sha256(path) != expected_sha:
@@ -101,9 +102,9 @@ def capture_checkpoint(directory, expected_sha, *, arm="unchanged", parent_sha=N
         steps = 0
     else:
         if (arm not in ADAPTED_ARMS or not adaptation or adaptation.get("arm") != arm
-                or adaptation.get("steps") != 250 or adaptation.get("parent_sha256") != parent_sha
+                or adaptation.get("steps") != expected_steps or adaptation.get("parent_sha256") != parent_sha
                 or adaptation.get("config_sha256") != config_sha):
-            raise ValueError("Adaptation metadata does not identify the fixed250-step arm")
+            raise ValueError("Adaptation metadata does not identify the registered fixed-step arm")
         steps = adaptation["steps"]
     return {"directory": str(directory.resolve()), "checkpoint_sha256": expected_sha, "files": files,
             "adaptation_steps": steps, "upstream_training_step": checkpoint.get("step"),
@@ -160,22 +161,43 @@ def evaluate_dataset(model, tokenizer, rows, dataset, model_record, target, froz
             "provenance_sha256": sha256(paths["provenance"]), "adaptation_steps": model_record["adaptation_steps"]}
 
 
-def run_evaluation(root, output, *, device="cuda", threads=4):
+def validate_training_recipe(root, protocol_path, protocol, config):
+    """Bind optimizer/update identity to its prospective protocol; reject canaries."""
+    expected_steps = protocol["training"]["updates"]
+    expected_lr = protocol["training"]["learning_rate"]
+    expected_recipe = protocol["training"].get("recipe", "initial250")
+    recorded_path = Path(config["protocol"])
+    if not recorded_path.is_absolute():
+        recorded_path = Path(root) / recorded_path
+    if (type(expected_steps) is not int or expected_steps <= 4
+            or not isinstance(expected_lr, (float, int)) or not math.isfinite(expected_lr) or expected_lr <= 0
+            or config["steps"] != expected_steps or config["learning_rate"] != expected_lr
+            or config["threshold"] != .5 or config["execution_only_canary"]
+            or config.get("recipe", "initial250") != expected_recipe
+            or recorded_path.resolve() != Path(protocol_path).resolve()):
+        raise ValueError("Training recipe differs from the registered update/LR/protocol or is a canary")
+    if "protocol_sha256" in config and config["protocol_sha256"] != sha256(protocol_path):
+        raise ValueError("Training protocol hash differs from the recorded contract")
+    return {"updates": expected_steps, "learning_rate": expected_lr, "recipe": expected_recipe,
+            "protocol": str(Path(protocol_path).resolve()), "protocol_sha256": sha256(protocol_path)}
+
+
+def run_evaluation(root, output, *, device="cuda", threads=4, protocol_path=None, adaptation_run=None):
     root, output = Path(root), Path(output)
     if output.exists():
         raise ValueError("Preserve previous campaign attempts; use a new output directory")
-    protocol_path = root / "experiments/retained_decoder_data_v3.json"
+    protocol_path = Path(protocol_path) if protocol_path is not None else root / "experiments/retained_decoder_data_v3.json"
     protocol = json.loads(protocol_path.read_text())
-    adaptation_run = root / "runs/retained-decoder-data-v3-seed17"
+    adaptation_run = Path(adaptation_run) if adaptation_run is not None else root / "runs/retained-decoder-data-v3-seed17"
     completion_path, config_path = adaptation_run / "completion.json", adaptation_run / "config.json"
     completion, config = json.loads(completion_path.read_text()), json.loads(config_path.read_text())
-    if (not completion["complete"] or protocol["training"]["updates"] != 250
-            or config["steps"] != 250 or config["threshold"] != .5 or config["execution_only_canary"]):
-        raise ValueError("Evaluation requires the completed registered250-step pair")
+    recipe = validate_training_recipe(root, protocol_path, protocol, config)
+    if not completion["complete"]:
+        raise ValueError("Evaluation requires a completed registered training pair")
     initial, orders = None, None
     for arm in ADAPTED_ARMS:
         trained = completion["arms"][arm]
-        if trained["steps"] != 250 or trained["trainable_parameters"] != 17163 or trained["frozen_tensors_unchanged"] != 61:
+        if trained["steps"] != recipe["updates"] or trained["trainable_parameters"] != 17163 or trained["frozen_tensors_unchanged"] != 61:
             raise ValueError("Unexpected trained/frozen parameter or update accounting")
         if initial is None:
             initial, orders = trained["initial_head_sha256"], trained["order_sha256"]
@@ -185,7 +207,7 @@ def run_evaluation(root, output, *, device="cuda", threads=4):
     models = {"unchanged": capture_checkpoint(seed_checkpoint_directory(root, protocol["initialization"]["checkpoint"]), parent_sha)}
     for arm in ADAPTED_ARMS:
         models[arm] = capture_checkpoint(adaptation_run / arm, completion["arms"][arm]["checkpoint_sha256"],
-                                         arm=arm, parent_sha=parent_sha, config_sha=sha256(config_path))
+                                         arm=arm, parent_sha=parent_sha, config_sha=sha256(config_path), expected_steps=recipe["updates"])
     datasets = {name: capture_dataset(root / filename, digest, total, selected)
                 for name, (filename, digest, total, selected) in DATASETS.items()}
     frozen_files = {str(path.resolve()): sha256(path) for path in (protocol_path, completion_path, config_path)}
@@ -200,6 +222,7 @@ def run_evaluation(root, output, *, device="cuda", threads=4):
     campaign = {"complete": False, "scope": "Three frozen models; four reused development sets; no latency claim",
                 "code_state": code_state(), "runtime_before": runtime, "frozen_artifacts": frozen_files,
                 "models": models, "datasets": {name: metadata for name, (_, metadata) in datasets.items()},
+                "training_recipe": recipe, "adaptation_run": str(adaptation_run.resolve()),
                 "expected_rows_per_model": 1624, "expected_total_rows": 4872, "threshold": .5,
                 "versions": {name: version(name) for name in ("torch", "numpy", "tokenizers", "transformers")},
                 "passes": [{"model": name, "dataset": dataset, "expected_rows": len(rows), "status": "pending"}
@@ -241,6 +264,8 @@ def run_evaluation(root, output, *, device="cuda", threads=4):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("research/otp_specialist"))
+    parser.add_argument("--protocol", type=Path, help="Explicit prospective protocol; defaults to initial250")
+    parser.add_argument("--adaptation-run", type=Path, help="Completed matched run directory; defaults to the initial250 pair")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
     parser.add_argument("--threads", type=int, default=4)
@@ -256,7 +281,8 @@ def main():
         raise RuntimeError("Requested CUDA evaluation is unavailable")
     existed_before = args.output.exists()
     try:
-        run_evaluation(args.root, args.output, device=args.device, threads=args.threads)
+        run_evaluation(args.root, args.output, device=args.device, threads=args.threads,
+                       protocol_path=args.protocol, adaptation_run=args.adaptation_run)
     except Exception as error:
         if not existed_before and not (args.output / "campaign.json").exists():
             write_json(args.output / "preflight-failure.json", {
