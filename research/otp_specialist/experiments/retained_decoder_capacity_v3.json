@@ -1,0 +1,20 @@
+{
+  "question": "Can the unchanged retained classifier architecture fit the79 audited teacher training messages when replay and dropout are removed and optimization is strengthened?",
+  "scope": "Training-only optimistic capacity diagnostic, not a generalization or release candidate. Protocol declared after observing the fixed250-step pair's poor teacher training fit, before this diagnostic run.",
+  "initialization": "Original runs/ettin17m-full-v2-seed17, SHAe95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00. Only17163 original span_hidden/purpose/status parameters train.",
+  "data": "Exactly79 audited_teacher_auxiliary cached training records in the frozen retained-decoder selection-v2;115 annotated spans. No development/public/locked/sealed examples.",
+  "optimization": {
+    "updates": 1000,
+    "seed": 17,
+    "optimizer": "AdamW",
+    "learning_rate": 0.001,
+    "weight_decay": 0.01,
+    "batch": "All79 documents each update, no replay or sampling",
+    "loss": "Purpose CE plus0.25status CE, mean spans within each document, mean79documents",
+    "dropout": "Disabled for this optimistic fit test; gradients remain enabled",
+    "checkpoint_selection": "Fixed final1000; do not evaluate externally or use as a release checkpoint"
+  },
+  "criterion": "Final correct purpose AND status on all115 labelled spans, and all79 oracle-span eligibility action sets correct at0.5. Report partial fit without changing the criterion.",
+  "interpretation": "Passing rules out an absolute expressivity obstruction on this training sample, not overfitting or limited semantic information. Failure is optimization-plus-capacity evidence under this one budget, not proof that fitting is impossible.",
+  "integrity": "Bind cache, original checkpoint, protocol, decoder and scoring source hashes; preserve incomplete annotation status; report step0 and fixed final, raw loss history, finite gradient/update checks and head hashes. No model output depends on evaluation gold."
+}
