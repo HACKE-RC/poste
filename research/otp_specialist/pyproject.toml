@@ -18,6 +18,9 @@ teacher = [
     "boto3==1.43.98",
     "botocore[crt]==1.43.98",
 ]
+baseline = [
+    "scikit-learn==1.9.1",
+]
 
 [build-system]
 requires = ["hatchling"]
