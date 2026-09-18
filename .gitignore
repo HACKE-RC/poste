@@ -13,3 +13,6 @@ coverage.out
 *.log
 __pycache__/
 /internal/otp/runtime/.venv/
+
+# Local web research cache
+.firecrawl/
