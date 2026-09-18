@@ -52,12 +52,22 @@ def extract(model, text):
         )
         matches = result.get("entities", {}).get(ENTITY, [])
         accepted = []
-        for match in sorted(matches, key=lambda span: span["start"]):
+        matches = sorted(matches, key=lambda span: span["start"])
+        contexts = [text[max(0, span["start"] - 256):span["end"] + 256] for span in matches]
+        unique = list(dict.fromkeys(contexts))
+        if len(unique) == 1:
+            results = [model.classify_text(unique[0], PURPOSE, include_confidence=True)]
+        elif unique:
+            results = model.batch_classify_text(unique, PURPOSE, batch_size=4, include_confidence=True)
+        else:
+            results = []
+        decisions = dict(zip(unique, results, strict=True))
+        for match, context in zip(matches, contexts, strict=True):
             # A second learned task can veto obvious coupons/reference numbers.
             # Ambiguous classifications do not suppress an extracted OTP.
-            context = text[max(0, match["start"] - 256):match["end"] + 256]
-            purpose = model.classify_text(context, PURPOSE, include_confidence=True)
-            decision = purpose.get("code purpose", {})
+            # Nearby codes often have identical context. Evaluate it once,
+            # keeping this cache scoped to this request (never persisted).
+            decision = decisions[context].get("code purpose", {})
             if decision.get("label") != "authentication code" and decision.get("confidence", 0) >= 0.9:
                 continue
             accepted.append(match)

@@ -29,6 +29,8 @@ func TestWorkerProcess(t *testing.T) {
 			os.Exit(4)
 		case "hang":
 			time.Sleep(time.Minute)
+		case "slow":
+			time.Sleep(150 * time.Millisecond)
 		case "malformed":
 			fmt.Println("not json")
 			continue
@@ -79,6 +81,7 @@ func TestWorkerReuseAndRetry(t *testing.T) {
 }
 func TestWorkerCancellationAndClose(t *testing.T) {
 	c, _ := testClient(t)
+	c.drainTimeout = 100 * time.Millisecond
 	if _, err := c.Extract(context.Background(), ""); err != nil {
 		t.Fatal(err)
 	}
@@ -103,6 +106,25 @@ func TestWorkerCancellationAndClose(t *testing.T) {
 	}
 	if _, err := c.Extract(context.Background(), "004219"); err == nil {
 		t.Fatal("closed client restarted")
+	}
+}
+
+func TestCanceledInferenceKeepsWarmWorkerAndDiscardsOldReply(t *testing.T) {
+	c, count := testClient(t)
+	if _, err := c.Extract(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	if _, err := c.Extract(ctx, "slow"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	matches, err := c.Extract(context.Background(), "004219")
+	if err != nil || len(matches) != 1 || matches[0].Text != "004219" {
+		t.Fatalf("stale reply: %v %v", matches, err)
+	}
+	if *count != 1 {
+		t.Fatal("navigation forced a model reload")
 	}
 }
 func TestSourceSpanValidation(t *testing.T) {

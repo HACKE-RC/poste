@@ -1,0 +1,845 @@
+{
+  "load_seconds": 4.98,
+  "repeats": 7,
+  "cases": [
+    {
+      "id": "microsoft-template",
+      "codes": [
+        "004219"
+      ],
+      "optimized_ms": [
+        68.43,
+        84.88,
+        73.57,
+        74.5,
+        83.32,
+        70.85,
+        71.1
+      ],
+      "baseline_ms": [
+        69.73,
+        78.4,
+        80.15,
+        72.87,
+        80.6,
+        77.58,
+        73.24
+      ],
+      "optimized_median_ms": 73.57,
+      "baseline_median_ms": 77.58
+    },
+    {
+      "id": "single-use",
+      "codes": [
+        "004219"
+      ],
+      "optimized_ms": [
+        45.08,
+        57.7,
+        46.67,
+        53.12,
+        54.21,
+        48.32,
+        48.75
+      ],
+      "baseline_ms": [
+        43.94,
+        61.7,
+        47.72,
+        54.62,
+        48.7,
+        46.69,
+        49.7
+      ],
+      "optimized_median_ms": 48.75,
+      "baseline_median_ms": 48.7
+    },
+    {
+      "id": "implicit",
+      "codes": [
+        "883104"
+      ],
+      "optimized_ms": [
+        45.58,
+        50.83,
+        56.24,
+        73.39,
+        51.59,
+        46.36,
+        48.39
+      ],
+      "baseline_ms": [
+        44.97,
+        47.16,
+        58.94,
+        67.53,
+        58.48,
+        45.98,
+        46.67
+      ],
+      "optimized_median_ms": 50.83,
+      "baseline_median_ms": 47.16
+    },
+    {
+      "id": "multiple",
+      "codes": [
+        "004219",
+        "883104"
+      ],
+      "optimized_ms": [
+        45.55,
+        57.55,
+        54.35,
+        51.74,
+        55.67,
+        46.32,
+        47.34
+      ],
+      "baseline_ms": [
+        64.9,
+        75.66,
+        88.22,
+        91.72,
+        80.1,
+        68.67,
+        68.4
+      ],
+      "optimized_median_ms": 51.74,
+      "baseline_median_ms": 75.66
+    },
+    {
+      "id": "alpha",
+      "codes": [
+        "A7B9C2"
+      ],
+      "optimized_ms": [
+        49.42,
+        58.96,
+        53.51,
+        75.26,
+        63.48,
+        49.09,
+        49.42
+      ],
+      "baseline_ms": [
+        47.65,
+        56.37,
+        56.02,
+        71.93,
+        52.0,
+        49.79,
+        48.67
+      ],
+      "optimized_median_ms": 53.51,
+      "baseline_median_ms": 52.0
+    },
+    {
+      "id": "spaced",
+      "codes": [
+        "004 219"
+      ],
+      "optimized_ms": [
+        48.28,
+        48.53,
+        54.57,
+        61.61,
+        48.07,
+        45.09,
+        46.62
+      ],
+      "baseline_ms": [
+        61.45,
+        58.03,
+        50.91,
+        49.54,
+        53.8,
+        45.59,
+        48.25
+      ],
+      "optimized_median_ms": 48.28,
+      "baseline_median_ms": 50.91
+    },
+    {
+      "id": "coupon",
+      "codes": [],
+      "optimized_ms": [
+        49.44,
+        75.44,
+        62.5,
+        50.78,
+        53.25,
+        51.33,
+        55.84
+      ],
+      "baseline_ms": [
+        47.69,
+        62.0,
+        54.47,
+        56.73,
+        64.32,
+        51.58,
+        50.81
+      ],
+      "optimized_median_ms": 53.25,
+      "baseline_median_ms": 54.47
+    },
+    {
+      "id": "single-use-coupon",
+      "codes": [],
+      "optimized_ms": [
+        45.37,
+        52.83,
+        47.41,
+        49.91,
+        49.16,
+        48.53,
+        46.34
+      ],
+      "baseline_ms": [
+        44.44,
+        61.64,
+        59.59,
+        49.45,
+        64.02,
+        49.11,
+        46.53
+      ],
+      "optimized_median_ms": 48.53,
+      "baseline_median_ms": 49.45
+    },
+    {
+      "id": "order",
+      "codes": [],
+      "optimized_ms": [
+        27.85,
+        27.54,
+        30.88,
+        30.45,
+        32.64,
+        28.37,
+        27.81
+      ],
+      "baseline_ms": [
+        27.99,
+        29.81,
+        31.84,
+        31.3,
+        35.14,
+        28.05,
+        27.81
+      ],
+      "optimized_median_ms": 28.37,
+      "baseline_median_ms": 29.81
+    },
+    {
+      "id": "invoice-and-otp",
+      "codes": [
+        "004219"
+      ],
+      "optimized_ms": [
+        50.57,
+        49.37,
+        62.26,
+        52.56,
+        51.31,
+        54.2,
+        50.46
+      ],
+      "baseline_ms": [
+        59.33,
+        50.22,
+        56.68,
+        55.2,
+        55.24,
+        48.48,
+        49.77
+      ],
+      "optimized_median_ms": 51.31,
+      "baseline_median_ms": 55.2
+    },
+    {
+      "id": "amount-date",
+      "codes": [
+        "1234.56"
+      ],
+      "optimized_ms": [
+        60.41,
+        57.55,
+        60.75,
+        57.2,
+        51.67,
+        49.36,
+        49.94
+      ],
+      "baseline_ms": [
+        54.05,
+        53.99,
+        57.2,
+        57.43,
+        56.28,
+        49.98,
+        51.16
+      ],
+      "optimized_median_ms": 57.2,
+      "baseline_median_ms": 54.05
+    },
+    {
+      "id": "leading-zero-new",
+      "codes": [
+        "008731"
+      ],
+      "optimized_ms": [
+        57.65,
+        56.63,
+        63.22,
+        55.6,
+        65.79,
+        52.43,
+        52.81
+      ],
+      "baseline_ms": [
+        55.03,
+        53.58,
+        64.45,
+        53.47,
+        63.71,
+        52.47,
+        53.32
+      ],
+      "optimized_median_ms": 56.63,
+      "baseline_median_ms": 53.58
+    },
+    {
+      "id": "email-verification",
+      "codes": [
+        "592804"
+      ],
+      "optimized_ms": [
+        50.74,
+        62.38,
+        69.91,
+        55.77,
+        68.13,
+        51.53,
+        52.45
+      ],
+      "baseline_ms": [
+        50.4,
+        72.3,
+        56.68,
+        55.38,
+        60.89,
+        52.67,
+        51.85
+      ],
+      "optimized_median_ms": 55.77,
+      "baseline_median_ms": 55.38
+    },
+    {
+      "id": "password-reset",
+      "codes": [
+        "713920"
+      ],
+      "optimized_ms": [
+        57.58,
+        58.41,
+        61.09,
+        60.93,
+        63.53,
+        58.51,
+        56.28
+      ],
+      "baseline_ms": [
+        54.56,
+        56.29,
+        75.31,
+        74.81,
+        65.15,
+        69.17,
+        55.85
+      ],
+      "optimized_median_ms": 58.51,
+      "baseline_median_ms": 65.15
+    },
+    {
+      "id": "two-factor",
+      "codes": [
+        "682095"
+      ],
+      "optimized_ms": [
+        50.21,
+        56.9,
+        55.73,
+        67.57,
+        57.89,
+        53.84,
+        51.12
+      ],
+      "baseline_ms": [
+        50.5,
+        62.62,
+        62.42,
+        74.02,
+        57.58,
+        54.19,
+        51.4
+      ],
+      "optimized_median_ms": 55.73,
+      "baseline_median_ms": 57.58
+    },
+    {
+      "id": "alpha-new",
+      "codes": [
+        "K9M2P7"
+      ],
+      "optimized_ms": [
+        52.59,
+        57.5,
+        56.19,
+        82.05,
+        56.71,
+        53.25,
+        50.92
+      ],
+      "baseline_ms": [
+        50.24,
+        50.54,
+        64.74,
+        54.02,
+        58.86,
+        54.41,
+        51.14
+      ],
+      "optimized_median_ms": 56.19,
+      "baseline_median_ms": 54.02
+    },
+    {
+      "id": "hyphen",
+      "codes": [
+        "582-704"
+      ],
+      "optimized_ms": [
+        49.99,
+        54.19,
+        54.2,
+        64.75,
+        54.8,
+        69.0,
+        51.59
+      ],
+      "baseline_ms": [
+        52.4,
+        52.58,
+        52.84,
+        52.7,
+        58.57,
+        56.07,
+        50.52
+      ],
+      "optimized_median_ms": 54.2,
+      "baseline_median_ms": 52.7
+    },
+    {
+      "id": "two-accounts",
+      "codes": [
+        "204986",
+        "751038"
+      ],
+      "optimized_ms": [
+        50.16,
+        54.47,
+        52.84,
+        53.69,
+        59.13,
+        53.88,
+        50.18
+      ],
+      "baseline_ms": [
+        73.9,
+        73.98,
+        79.55,
+        83.36,
+        82.14,
+        88.39,
+        73.24
+      ],
+      "optimized_median_ms": 53.69,
+      "baseline_median_ms": 79.55
+    },
+    {
+      "id": "subject-only",
+      "codes": [
+        "381607"
+      ],
+      "optimized_ms": [
+        49.51,
+        50.06,
+        52.42,
+        65.82,
+        63.6,
+        49.35,
+        50.51
+      ],
+      "baseline_ms": [
+        48.52,
+        63.55,
+        59.91,
+        59.11,
+        64.3,
+        48.59,
+        49.41
+      ],
+      "optimized_median_ms": 50.51,
+      "baseline_median_ms": 59.11
+    },
+    {
+      "id": "paragraph",
+      "codes": [
+        "920573"
+      ],
+      "optimized_ms": [
+        80.9,
+        62.22,
+        59.14,
+        55.49,
+        64.06,
+        50.31,
+        54.09
+      ],
+      "baseline_ms": [
+        58.65,
+        59.62,
+        57.67,
+        93.0,
+        60.79,
+        51.32,
+        51.55
+      ],
+      "optimized_median_ms": 59.14,
+      "baseline_median_ms": 58.65
+    },
+    {
+      "id": "unicode-prefix",
+      "codes": [
+        "471805"
+      ],
+      "optimized_ms": [
+        56.71,
+        58.31,
+        65.03,
+        62.15,
+        69.09,
+        51.3,
+        55.04
+      ],
+      "baseline_ms": [
+        54.92,
+        55.59,
+        55.81,
+        56.1,
+        69.28,
+        50.18,
+        57.62
+      ],
+      "optimized_median_ms": 58.31,
+      "baseline_median_ms": 55.81
+    },
+    {
+      "id": "invoice",
+      "codes": [
+        "819205"
+      ],
+      "optimized_ms": [
+        59.42,
+        57.08,
+        54.67,
+        59.01,
+        61.01,
+        52.34,
+        56.77
+      ],
+      "baseline_ms": [
+        54.54,
+        58.38,
+        58.9,
+        54.35,
+        62.15,
+        52.11,
+        58.35
+      ],
+      "optimized_median_ms": 57.08,
+      "baseline_median_ms": 58.35
+    },
+    {
+      "id": "tracking",
+      "codes": [],
+      "optimized_ms": [
+        28.11,
+        28.52,
+        31.28,
+        28.23,
+        30.6,
+        28.21,
+        31.03
+      ],
+      "baseline_ms": [
+        30.39,
+        27.34,
+        30.17,
+        28.72,
+        30.17,
+        28.0,
+        30.79
+      ],
+      "optimized_median_ms": 28.52,
+      "baseline_median_ms": 30.17
+    },
+    {
+      "id": "phone",
+      "codes": [],
+      "optimized_ms": [
+        29.92,
+        27.73,
+        31.97,
+        27.85,
+        30.49,
+        27.87,
+        31.17
+      ],
+      "baseline_ms": [
+        30.0,
+        28.61,
+        31.21,
+        31.34,
+        30.91,
+        27.85,
+        30.32
+      ],
+      "optimized_median_ms": 29.92,
+      "baseline_median_ms": 30.32
+    },
+    {
+      "id": "address",
+      "codes": [],
+      "optimized_ms": [
+        29.9,
+        34.11,
+        38.26,
+        29.99,
+        30.17,
+        28.09,
+        30.12
+      ],
+      "baseline_ms": [
+        31.65,
+        31.56,
+        31.31,
+        30.84,
+        30.46,
+        28.18,
+        33.56
+      ],
+      "optimized_median_ms": 30.12,
+      "baseline_median_ms": 31.31
+    },
+    {
+      "id": "sale",
+      "codes": [],
+      "optimized_ms": [
+        59.18,
+        49.13,
+        57.78,
+        52.84,
+        52.85,
+        49.05,
+        51.0
+      ],
+      "baseline_ms": [
+        53.78,
+        53.6,
+        51.2,
+        55.49,
+        51.4,
+        48.86,
+        51.63
+      ],
+      "optimized_median_ms": 52.84,
+      "baseline_median_ms": 51.63
+    },
+    {
+      "id": "coupon-numeric",
+      "codes": [],
+      "optimized_ms": [
+        53.26,
+        52.78,
+        58.68,
+        51.73,
+        51.32,
+        53.56,
+        51.73
+      ],
+      "baseline_ms": [
+        53.96,
+        51.69,
+        59.67,
+        53.68,
+        51.04,
+        49.44,
+        50.64
+      ],
+      "optimized_median_ms": 52.78,
+      "baseline_median_ms": 51.69
+    },
+    {
+      "id": "code-absent",
+      "codes": [],
+      "optimized_ms": [
+        33.6,
+        29.25,
+        28.18,
+        29.19,
+        28.72,
+        27.7,
+        28.63
+      ],
+      "baseline_ms": [
+        30.25,
+        28.57,
+        28.42,
+        39.56,
+        28.97,
+        28.33,
+        30.18
+      ],
+      "optimized_median_ms": 28.72,
+      "baseline_median_ms": 28.97
+    },
+    {
+      "id": "meeting",
+      "codes": [],
+      "optimized_ms": [
+        31.6,
+        28.44,
+        33.12,
+        32.0,
+        28.95,
+        30.08,
+        30.88
+      ],
+      "baseline_ms": [
+        27.39,
+        30.2,
+        27.67,
+        29.12,
+        29.19,
+        28.61,
+        29.51
+      ],
+      "optimized_median_ms": 30.88,
+      "baseline_median_ms": 29.12
+    },
+    {
+      "id": "amount-only",
+      "codes": [],
+      "optimized_ms": [
+        61.1,
+        58.8,
+        53.23,
+        56.55,
+        52.7,
+        58.76,
+        52.5
+      ],
+      "baseline_ms": [
+        58.66,
+        52.55,
+        52.31,
+        54.13,
+        53.27,
+        53.57,
+        51.11
+      ],
+      "optimized_median_ms": 56.55,
+      "baseline_median_ms": 53.27
+    },
+    {
+      "id": "multiple-formats",
+      "codes": [
+        "092617"
+      ],
+      "optimized_ms": [
+        57.24,
+        63.8,
+        62.47,
+        56.92,
+        57.82,
+        58.67,
+        57.43
+      ],
+      "baseline_ms": [
+        69.4,
+        70.56,
+        59.03,
+        61.15,
+        58.73,
+        58.33,
+        57.32
+      ],
+      "optimized_median_ms": 57.82,
+      "baseline_median_ms": 59.03
+    },
+    {
+      "id": "long",
+      "codes": [
+        "004219"
+      ],
+      "optimized_ms": [
+        322.34,
+        273.62,
+        296.47,
+        294.13,
+        265.59,
+        280.13,
+        277.13
+      ],
+      "baseline_ms": [
+        274.25,
+        285.88,
+        316.97,
+        293.05,
+        266.86,
+        274.71,
+        274.22
+      ],
+      "optimized_median_ms": 280.13,
+      "baseline_median_ms": 274.71
+    },
+    {
+      "id": "long-multiple",
+      "codes": [
+        "004219",
+        "883104"
+      ],
+      "optimized_ms": [
+        159.64,
+        121.37,
+        130.89,
+        133.44,
+        129.34,
+        133.76,
+        128.51
+      ],
+      "baseline_ms": [
+        167.73,
+        144.02,
+        163.04,
+        161.53,
+        151.94,
+        170.24,
+        143.71
+      ],
+      "optimized_median_ms": 130.89,
+      "baseline_median_ms": 161.53
+    }
+  ]
+}

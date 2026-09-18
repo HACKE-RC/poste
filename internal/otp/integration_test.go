@@ -26,6 +26,7 @@ func TestRealGLiNERSmall(t *testing.T) {
 		{"multiple", "Login code: 004219. Security code: 883104.", []string{"004219", "883104"}},
 		{"coupon", "Your single-use discount code is SAVE20.", nil},
 		{"long", strings.Repeat("An ordinary update about the service. ", 100) + "Your single-use code is: 004219", []string{"004219"}},
+		{"long-multiple", "Your login code is 004219. " + strings.Repeat("An ordinary update about the service. ", 40) + "Your login code is 883104.", []string{"004219", "883104"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			started := time.Now()

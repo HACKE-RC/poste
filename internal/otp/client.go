@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sync"
 	"syscall"
+	"time"
 )
 
 const MaxCharacters = 65536
@@ -39,22 +40,28 @@ type response struct {
 	Error   string  `json:"error"`
 }
 
+type workerResult struct {
+	response response
+	err      error
+}
+
 // Client serializes requests to a single warm worker. Text is sent only through
 // anonymous pipes; it is never placed in process arguments or written to disk.
 type Client struct {
-	gate   chan struct{}
-	closed chan struct{}
-	once   sync.Once
-	cmd    *exec.Cmd
-	input  io.WriteCloser
-	output *bufio.Reader
-	start  func() (*exec.Cmd, error)
+	gate         chan struct{}
+	closed       chan struct{}
+	once         sync.Once
+	cmd          *exec.Cmd
+	input        io.WriteCloser
+	output       *bufio.Reader
+	start        func() (*exec.Cmd, error)
+	drainTimeout time.Duration
 }
 
 var Default = NewClient()
 
 func NewClient() *Client {
-	return &Client{gate: make(chan struct{}, 1), closed: make(chan struct{}), start: workerCommand}
+	return &Client{gate: make(chan struct{}, 1), closed: make(chan struct{}), start: workerCommand, drainTimeout: 30 * time.Second}
 }
 
 func (c *Client) Extract(ctx context.Context, text string) ([]Match, error) {
@@ -62,9 +69,14 @@ func (c *Client) Extract(ctx context.Context, text string) ([]Match, error) {
 	if len(chars) > MaxCharacters {
 		return nil, errors.New("email exceeds the local OTP model input limit")
 	}
+	release := true
 	select {
 	case c.gate <- struct{}{}:
-		defer func() { <-c.gate }()
+		defer func() {
+			if release {
+				<-c.gate
+			}
+		}()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-c.closed:
@@ -82,11 +94,7 @@ func (c *Client) Extract(ctx context.Context, text string) ([]Match, error) {
 			return nil, err
 		}
 	}
-	type result struct {
-		response response
-		err      error
-	}
-	done := make(chan result, 1)
+	done := make(chan workerResult, 1)
 	input, output := c.input, c.output
 	go func() {
 		err := json.NewEncoder(input).Encode(struct {
@@ -101,7 +109,7 @@ func (c *Client) Extract(ctx context.Context, text string) ([]Match, error) {
 				err = json.Unmarshal(line, &reply)
 			}
 		}
-		done <- result{reply, err}
+		done <- workerResult{reply, err}
 	}()
 	select {
 	case r := <-done:
@@ -118,13 +126,33 @@ func (c *Client) Extract(ctx context.Context, text string) ([]Match, error) {
 		}
 		return r.response.Matches, nil
 	case <-ctx.Done():
-		c.stop()
-		<-done
+		// Navigation cancels the UI request, not the loaded model. Keep the
+		// gate until its response is drained so it cannot become the next reply.
+		release = false
+		go c.drainCanceled(done)
 		return nil, ctx.Err()
 	case <-c.closed:
 		c.stop()
 		<-done
 		return nil, errors.New("local OTP worker is closed")
+	}
+}
+
+func (c *Client) drainCanceled(done <-chan workerResult) {
+	defer func() { <-c.gate }()
+	timer := time.NewTimer(c.drainTimeout)
+	defer timer.Stop()
+	select {
+	case r := <-done:
+		if r.err != nil || r.response.Error != "" {
+			c.stop()
+		}
+	case <-timer.C:
+		c.stop()
+		<-done
+	case <-c.closed:
+		c.stop()
+		<-done
 	}
 }
 
