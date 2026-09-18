@@ -21,7 +21,19 @@ func TestOTPHintContext(t *testing.T) {
 		{body: "Your one‑time\npassword is 004219", want: true},
 		{html: "<p>Your <b>verification</b> code: 004219</p>", want: true},
 		{body: "Your sign-in code is ready", want: true},
-		{body: "The code review is tomorrow"},
+		{body: "The code review is tomorrow", want: true},
+		{body: "Use this code to continue", want: true},
+		{body: "Your PIN is ready", want: true},
+		{body: "Complete your login", want: true},
+		{body: "Finish signing in to your account", want: true},
+		{body: "Verify your identity", want: true},
+		{body: "Authentication requested", want: true},
+		{body: "Authorize this action", want: true},
+		{body: "Account recovery", want: true},
+		{body: "Reset your password", want: true},
+		{body: "Two-factor challenge", want: true},
+		{body: "A new security token", want: true},
+		{subject: "MFA confirmation", want: true},
 		{body: "The laptop is ready"},
 		{body: "Thanks\n\n> Your OTP is 004219"},
 		{html: "<p>Hello</p><a href='https://example.com/verification-code'>Visit</a><blockquote>Your OTP is 004219</blockquote>"},
@@ -71,7 +83,7 @@ func TestOTPHintClickableAndScopedToVisibleMessage(t *testing.T) {
 		t.Fatal("click did not use existing extraction action")
 	}
 	m.thread.open = true
-	m.thread.letter = &mailbox.Letter{Body: "A reply without a code"}
+	m.thread.letter = &mailbox.Letter{Body: "Thanks for the update"}
 	m.updateBody()
 	if m.otpHintVisible() {
 		t.Fatal("hint leaked from parent email")

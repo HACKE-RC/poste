@@ -11,7 +11,7 @@ import (
 
 // These cues advertise an action only. GLiNER still decides which spans are
 // codes, and Shift+Y remains available even when there is no matching cue.
-var otpHintCue = regexp.MustCompile(`\b(?:otp|passcode|one time (?:password|code)|(?:verification|security|authentication|login|log in|sign in|single use|confirmation|access) code|your code)\b`)
+var otpHintCue = regexp.MustCompile(`\b(?:[ht]?otps?|codes?|passcodes?|password\w*|passkeys?|pins?|tokens?|logins?|auth|log in|signin|sign in|signing in|sign on|verif\w*|authenticat\w*|authori[sz]\w*|confirm\w*|validat\w*|identit\w*|secur\w*|protect\w*|access|recover\w*|reset\w*|2fa|2sv|mfa|two factor|2 factor|multi factor|multifactor|two step|2 step|one time|single use|temporary|secrets?|challenges?)\b`)
 
 type otpHintState struct {
 	letter              *mailbox.Letter
