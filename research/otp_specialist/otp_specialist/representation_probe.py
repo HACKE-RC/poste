@@ -168,6 +168,19 @@ def _cache_manifests(run_directory, hashes, checkpoint_hash):
     return result
 
 
+def cached_pretrained_weights():
+    """The pinned upstream release may use either supported weight container."""
+    from huggingface_hub import hf_hub_download
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    for filename in ("model.safetensors", "pytorch_model.bin"):
+        try:
+            return Path(hf_hub_download(ETTIN_MODEL_ID, filename, revision=ETTIN_REVISION, local_files_only=True))
+        except LocalEntryNotFoundError:
+            continue
+    raise FileNotFoundError("Pinned pretrained weights are absent from the local cache")
+
+
 @torch.no_grad()
 def encode_selected(selected, examples, manifests, model, pretrained, tokenizer, device):
     matrices, integrity, parity_max = {}, [], 0.
@@ -224,7 +237,6 @@ def encode_selected(selected, examples, manifests, model, pretrained, tokenizer,
 
 
 def main():
-    from huggingface_hub import hf_hub_download
     from transformers import AutoModel
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -268,7 +280,7 @@ def main():
                 or model.config.model_id != ETTIN_MODEL_ID):
             raise ValueError("Expected the declared pinned Ettin task checkpoint")
         model.requires_grad_(False).eval()
-        weights = Path(hf_hub_download(ETTIN_MODEL_ID, "model.safetensors", revision=ETTIN_REVISION, local_files_only=True))
+        weights = cached_pretrained_weights()
         pretrained_hash = sha256(weights)
         pretrained = AutoModel.from_pretrained(ETTIN_MODEL_ID, revision=ETTIN_REVISION, local_files_only=True,
                                                trust_remote_code=False, attn_implementation="sdpa")
@@ -285,6 +297,7 @@ def main():
                   "inputs": input_hashes, "source_hashes": source_hashes, "code_state": code_state(),
                   "task_checkpoint_sha256": checkpoint_hash, "pretrained_model_id": ETTIN_MODEL_ID,
                   "pretrained_revision": ETTIN_REVISION, "pretrained_weights_sha256": pretrained_hash,
+                  "pretrained_weights_filename": weights.name,
                   "cached64_reencoding_max_abs_error": parity, "cache_integrity": integrity,
                   "cache_manifests": {split: {"path": str(path), "sha256": sha256(path), "contract": manifest["contract"]}
                                       for split, (path, manifest) in manifests.items()},

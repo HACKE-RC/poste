@@ -3,7 +3,7 @@ from copy import deepcopy
 import pytest
 import torch
 
-from otp_specialist.representation_probe import clause_mask, fit_linear, select_clauses, status_metrics
+from otp_specialist.representation_probe import cached_pretrained_weights, clause_mask, fit_linear, select_clauses, status_metrics
 from otp_specialist.schema import STATUSES
 
 
@@ -83,3 +83,18 @@ def test_metrics_keep_every_class_and_reject_truncated_predictions():
         status_metrics([0, 1], [0])
     with pytest.raises(ValueError, match="at least"):
         status_metrics([], [])
+
+
+def test_cached_weight_provenance_handles_original_bin_release(monkeypatch, tmp_path):
+    import huggingface_hub
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    calls = []
+    def resolve(model, filename, **kwargs):
+        calls.append((filename, kwargs))
+        if filename == "model.safetensors":
+            raise LocalEntryNotFoundError("not cached")
+        return str(tmp_path / filename)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", resolve)
+    assert cached_pretrained_weights().name == "pytorch_model.bin"
+    assert all(options["local_files_only"] for _, options in calls)
