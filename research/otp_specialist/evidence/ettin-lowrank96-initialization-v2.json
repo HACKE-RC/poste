@@ -1,0 +1,141 @@
+{
+  "scope": "CPU synthetic correctness and gradient probe; no training, accuracy evaluation, or latency claim",
+  "checkpoint_sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+  "checkpoint_step": 2500,
+  "module_sha256": "5276746feefeb485a1afee614febfb14d4385bdf8b3d0fb0d176fe7371612aad",
+  "torch_version": "2.14.0+cu130",
+  "threads": 1,
+  "rank": 96,
+  "initialization": "float32 deterministic torch.linalg.svd, full_matrices=False",
+  "parameters_before": 16865232,
+  "parameters_after": 8830928,
+  "factor_parameters": 4859904,
+  "original_embedding_bytes": 51576832,
+  "factor_tensor_bytes": 19439616,
+  "padding_buffer_bytes": 1024,
+  "weight_reconstruction": {
+    "max_abs_error": 0.3997093737125397,
+    "mean_abs_error": 0.028108416694062974,
+    "relative_frobenius_error": 0.6176355164896735
+  },
+  "factor_gradients": {
+    "rows.weight": {
+      "l2_norm": 656.6087646484375,
+      "nonzero_elements": 2496
+    },
+    "projection.weight": {
+      "l2_norm": 13.177785873413086,
+      "nonzero_elements": 24576
+    }
+  },
+  "source_unchanged": true,
+  "unrelated_gradients": [],
+  "factors_sha256": "d4de1f0fee3c2523f2c94fb284db34bcecbf0566b4db4fb842ef5308f3adfc3d",
+  "forward_operation": "Gather low-rank rows, project selected rows, restore constant padding vector",
+  "raw_report": {
+    "path": "runs/ettin17m-full-v2-seed17/lowrank96-probe/report.json",
+    "sha256": "c32198cd543ab72a0bcf1145526f6fc5a5ba61186ec977ae75d4dad7c92c9fa8"
+  },
+  "synthetic_forward_scope": "Four batches: empty, padded heterogeneous Unicode, literal special token, and 485 tokens/3252 bytes; classifier uses one fixed whole-message span or a masked empty sentinel, not decoded task candidates.",
+  "full_rank_control": [
+    {
+      "batch": 1,
+      "token_length": 2,
+      "byte_length": 1,
+      "max_abs_errors": {
+        "boundary_logits": 0.0,
+        "byte_features": 0.0,
+        "projected_semantic": 0.0,
+        "purpose_logits": 0.0,
+        "status_logits": 0.0
+      }
+    },
+    {
+      "batch": 2,
+      "token_length": 18,
+      "byte_length": 55,
+      "max_abs_errors": {
+        "boundary_logits": 0.0,
+        "byte_features": 0.0,
+        "projected_semantic": 0.0,
+        "purpose_logits": 0.0,
+        "status_logits": 0.0
+      }
+    },
+    {
+      "batch": 2,
+      "token_length": 25,
+      "byte_length": 55,
+      "max_abs_errors": {
+        "boundary_logits": 0.0,
+        "byte_features": 0.0,
+        "projected_semantic": 0.0,
+        "purpose_logits": 0.0,
+        "status_logits": 0.0
+      }
+    },
+    {
+      "batch": 1,
+      "token_length": 485,
+      "byte_length": 3252,
+      "max_abs_errors": {
+        "boundary_logits": 0.0,
+        "byte_features": 0.0,
+        "projected_semantic": 0.0,
+        "purpose_logits": 0.0,
+        "status_logits": 0.0
+      }
+    }
+  ],
+  "rank_forward": [
+    {
+      "batch": 1,
+      "token_length": 2,
+      "byte_length": 1,
+      "max_abs_errors": {
+        "boundary_logits": 0.0,
+        "byte_features": 0.0,
+        "projected_semantic": 4.075808048248291,
+        "purpose_logits": 0.0,
+        "status_logits": 0.0
+      }
+    },
+    {
+      "batch": 2,
+      "token_length": 18,
+      "byte_length": 55,
+      "max_abs_errors": {
+        "boundary_logits": 8.481717109680176,
+        "byte_features": 4.8837361335754395,
+        "projected_semantic": 10.808521628379822,
+        "purpose_logits": 6.626779556274414,
+        "status_logits": 8.12899523973465
+      }
+    },
+    {
+      "batch": 2,
+      "token_length": 25,
+      "byte_length": 55,
+      "max_abs_errors": {
+        "boundary_logits": 6.560208439826965,
+        "byte_features": 5.618845582008362,
+        "projected_semantic": 5.7067394852638245,
+        "purpose_logits": 2.307903379201889,
+        "status_logits": 2.9625146985054016
+      }
+    },
+    {
+      "batch": 1,
+      "token_length": 485,
+      "byte_length": 3252,
+      "max_abs_errors": {
+        "boundary_logits": 7.195754885673523,
+        "byte_features": 4.810088515281677,
+        "projected_semantic": 11.298713326454163,
+        "purpose_logits": 1.6639011949300766,
+        "status_logits": 1.5488125830888748
+      }
+    }
+  ],
+  "decision": "Bare rank96 SVD is not a deployment candidate. Full-rank reconstruction and factor gradients pass; a separately specified recovery-training trial remains unrun."
+}
