@@ -839,6 +839,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.String() == "y" {
 			return m.with(m.copyMessage())
 		}
+		if v.String() == "Y" {
+			return m.with(m.copyOTP())
+		}
 		if v.String() == "H" {
 			return m.with(m.toggleHTML())
 		}

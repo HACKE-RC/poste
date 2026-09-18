@@ -85,6 +85,7 @@ func (m Model) commandItems() []menuItem {
 		{"load-images", "READ", "Load remote images", "Fetch image assets for this email once", "i"},
 		{"trust-images", "READ", "Trust remote images from sender", "Future messages from this address load automatically", "Shift+I"},
 		{"y", "READ", "Copy entire email", "Drag to copy a selection; click to open links", "y"},
+		{"copy-otp", "READ", "Copy OTP", "Copy a verification or one-time code from the open email", "Shift+Y"},
 		{"attachments", "FILES", attachmentsTitle, "Text, PDF and image previews; fullscreen keeps files on the right", "a"},
 		{"D", "FILES", "Save attachments", "Save to Downloads/poste", "D"},
 		{"c", "WRITE", "New message", "Use your default sender, or the current account if unset", "c"},
@@ -311,6 +312,8 @@ func (m *Model) executeCommand(id string) tea.Cmd {
 		return m.toggleTrustedImageSender()
 	case "y":
 		return m.copyMessage()
+	case "copy-otp":
+		return m.copyOTP()
 	case "attachments":
 		if m.attachments.open {
 			return m.attachmentKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
