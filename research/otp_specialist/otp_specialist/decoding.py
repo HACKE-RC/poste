@@ -7,12 +7,13 @@ Purpose/status classification and calibrated acceptance happen after decoding.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Mapping, Sequence
+from typing import TYPE_CHECKING, Mapping, Sequence
 
 import numpy as np
-import torch
+if TYPE_CHECKING:
+    import torch
 
-from .model import B, I, L, O, U
+from .tags import B, I, L, O, U
 from .tokenization import SourceMetadata
 
 
@@ -31,7 +32,7 @@ class DecodedSpan:
 
 
 def _numpy(value) -> np.ndarray:
-    if isinstance(value, torch.Tensor):
+    if hasattr(value, "detach"):
         return value.detach().float().cpu().numpy()
     return np.asarray(value)
 
@@ -153,6 +154,7 @@ def build_boundary_targets(
     O=0, B=1, I=2, L=3, U=4. A singleton means ONE BYTE. A single three-byte
     Unicode codepoint is B-I-L. Padded bytes use -100 for cross-entropy ignore.
     """
+    import torch
     if len(metadata) != len(spans_by_message):
         raise ValueError("Annotation batch does not match metadata")
     required = max((len(source.utf8_bytes) for source in metadata), default=0)

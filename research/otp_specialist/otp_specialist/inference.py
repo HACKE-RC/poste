@@ -82,16 +82,47 @@ def predict_batch(model, tokenizer, rows: list[dict], device: str = "cpu") -> li
     return predictions
 
 
-def predict_rows(model, tokenizer, rows, device="cpu", batch_size=16):
-    predictions = []
+def predict_rows(model, tokenizer, rows, device="cpu", batch_size=16,
+                 max_tokens=512, overlap_tokens=64):
+    """Scan every source window; reconcile globally without guessing fragments."""
+    from .windowing import split_text, merge_window_spans
+    if batch_size < 1:
+        raise ValueError("batch_size must be positive")
+    if batch_size == 1 and len(rows) > 1:
+        return [predict_rows(model, tokenizer, [row], device, 1, max_tokens, overlap_tokens)[0]
+                for row in rows]
+    predictions, windows_by_id, queued, results = [], {}, [], {}
     model.eval()
-    for offset in range(0, len(rows), batch_size):
-        part = rows[offset:offset + batch_size]
+    started = time.perf_counter()
+    for row in rows:
         try:
-            predictions.extend(predict_batch(model, tokenizer, part, device))
+            windows = split_text(row["text"], tokenizer, max_tokens, overlap_tokens)
+            windows_by_id[row["id"]] = windows
+            for index, window in enumerate(windows):
+                queued.append({"id": (row["id"], index), "text": window.text})
         except (ValueError, RuntimeError) as exc:
-            predictions.extend({"id": row["id"], "spans": [], "error": type(exc).__name__}
-                               for row in part)
+            results[(row["id"], 0)] = {"error": type(exc).__name__}
+    for offset in range(0, len(queued), batch_size):
+        part = queued[offset:offset + batch_size]
+        try:
+            results.update((item["id"], item) for item in predict_batch(model, tokenizer, part, device))
+        except (ValueError, RuntimeError) as exc:
+            results.update((item["id"], {"error": type(exc).__name__}) for item in part)
+    for row in rows:
+        windows = windows_by_id.get(row["id"], [])
+        parts = [results[(row["id"], index)] for index in range(max(1, len(windows)))]
+        errors = [part["error"] for part in parts if part.get("error")]
+        if errors:
+            predictions.append({"id": row["id"], "spans": [], "error": errors[0]})
+            continue
+        merged = merge_window_spans(windows, [part["spans"] for part in parts])
+        predictions.append({"id": row["id"], "spans": merged.spans,
+                            "proposals": merged.spans + merged.unresolved,
+                            "unresolved": merged.unresolved, "window_count": len(windows),
+                            "latency_ms": None})
+    # Only a one-message invocation measures end-to-end per-message latency.
+    if len(predictions) == 1:
+        predictions[0]["latency_ms"] = (time.perf_counter() - started) * 1000
     return predictions
 
 

@@ -8,12 +8,11 @@ from typing import Mapping
 import torch
 from torch import nn
 from torch.nn import functional as F
+from .tags import O, B, I, L, U, TAG_NAMES
 
 
 PURPOSES = ("auth", "reset", "transaction", "coupon", "reference", "other", "unresolved")
 STATUSES = ("current", "old", "example", "unresolved")
-O, B, I, L, U = range(5)
-TAG_NAMES = ("O", "B", "I", "L", "U")
 
 
 @dataclass(frozen=True)

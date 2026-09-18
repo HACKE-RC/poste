@@ -143,6 +143,16 @@ def _validate_predictions(rows: Sequence[Mapping[str, Any]], text: str, threshol
     row = rows[0]
     if row.get("error") not in (None, ""):
         errors.append("worker_error")
+    unresolved = row.get("unresolved", [])
+    if not isinstance(unresolved, list):
+        errors.append("unresolved_not_list")
+    else:
+        for span in unresolved:
+            error = _span_error(span, text, require_score=True)
+            if error:
+                errors.append(error)
+            elif span["score"] >= threshold:
+                errors.append("unresolved_window_boundary")
     if "latency_ms" in row and row["latency_ms"] is not None:
         if not _number(row["latency_ms"]) or row["latency_ms"] < 0:
             errors.append("invalid_latency")

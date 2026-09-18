@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import TYPE_CHECKING, Iterable, Sequence
 
-import torch
+import numpy as np
+if TYPE_CHECKING:
+    import torch
 from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
 
 
@@ -150,6 +152,15 @@ class ByteBPETokenizer:
     def encode_batch(
         self, texts: Sequence[str], device: torch.device | str | None = None
     ) -> dict:
+        import torch
+        batch = self.encode_numpy_batch(texts)
+        metadata = batch.pop("metadata")
+        result = {key: torch.from_numpy(value).to(device=device) for key, value in batch.items()}
+        result["metadata"] = metadata
+        return result
+
+    def encode_numpy_batch(self, texts: Sequence[str]) -> dict:
+        """Build contiguous runtime arrays without importing the training stack."""
         if not texts:
             raise ValueError("encode_batch requires at least one message")
         encodings = self.tokenizer.encode_batch(list(texts), add_special_tokens=False)
@@ -158,21 +169,19 @@ class ByteBPETokenizer:
         byte_length = max(1, max(len(row.byte_ids) for row in rows))
         batch = len(rows)
         result = {
-            "input_ids": torch.zeros((batch, token_length), dtype=torch.long),
-            "attention_mask": torch.zeros((batch, token_length), dtype=torch.bool),
-            "byte_ids": torch.zeros((batch, byte_length), dtype=torch.long),
-            "byte_mask": torch.zeros((batch, byte_length), dtype=torch.bool),
-            "byte_to_token": torch.zeros((batch, byte_length), dtype=torch.long),
-            "structure_ids": torch.zeros((batch, token_length), dtype=torch.long),
+            "input_ids": np.zeros((batch, token_length), dtype=np.int64),
+            "attention_mask": np.zeros((batch, token_length), dtype=np.bool_),
+            "byte_ids": np.zeros((batch, byte_length), dtype=np.int64),
+            "byte_mask": np.zeros((batch, byte_length), dtype=np.bool_),
+            "byte_to_token": np.zeros((batch, byte_length), dtype=np.int64),
+            "structure_ids": np.zeros((batch, token_length), dtype=np.int64),
         }
         for index, row in enumerate(rows):
             t, b = len(row.input_ids), len(row.byte_ids)
-            result["input_ids"][index, :t] = torch.tensor(row.input_ids, dtype=torch.long)
+            result["input_ids"][index, :t] = row.input_ids
             result["attention_mask"][index, :t] = True
-            result["byte_ids"][index, :b] = torch.tensor(row.byte_ids, dtype=torch.long)
+            result["byte_ids"][index, :b] = row.byte_ids
             result["byte_mask"][index, :b] = True
-            result["byte_to_token"][index, :b] = torch.tensor(row.byte_to_token, dtype=torch.long)
-        if device is not None:
-            result = {key: value.to(device) for key, value in result.items()}
+            result["byte_to_token"][index, :b] = row.byte_to_token
         result["metadata"] = [row.metadata for row in rows]
         return result
