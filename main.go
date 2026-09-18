@@ -85,7 +85,7 @@ func main() {
 		return
 	}
 	if *version {
-		fmt.Println("poste 0.13.0")
+		fmt.Println("poste 0.13.1")
 		return
 	}
 	if *listThemes {
@@ -165,6 +165,7 @@ func main() {
 	}
 	terminaltext.Enable(ui.KittyTextSizingAvailable())
 	output := terminaltext.NewWriter(os.Stdout)
+	ui.SetClipboardOutput(output)
 	defer output.Flush()
 	if _, err := tea.NewProgram(ui.NewApp(*demo), tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus()).Run(); err != nil {
 		otp.Default.Close()

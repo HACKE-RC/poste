@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -63,12 +62,6 @@ func cutCells(text string, left, right int) string {
 		text = text[n:]
 	}
 	return b.String()
-}
-
-func copyText(text string) tea.Cmd {
-	return func() tea.Msg {
-		return readingActionResult{action: "Copied to clipboard", err: clipboard.WriteAll(text)}
-	}
 }
 
 func openLink(href string) tea.Cmd {

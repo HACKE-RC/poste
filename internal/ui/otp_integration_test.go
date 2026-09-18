@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"html"
 	"os"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/mailbox"
 	"poste/internal/otp"
+	"poste/internal/terminaltext"
 )
 
 func TestRealOTPThroughApp(t *testing.T) {
@@ -30,9 +32,17 @@ Thanks,
 The Microsoft account team
 Privacy Statement: https://go.microsoft.com/fwlink/?LinkId=521839
 Microsoft Corporation, One Microsoft Way, Redmond, WA 98052`
-	for _, format := range []string{"plain", "html"} {
+	for _, format := range []string{"plain", "html", "ssh"} {
 		t.Run(format, func(t *testing.T) {
 			m, dir := actionFixture(t)
+			var terminal bytes.Buffer
+			if format == "ssh" {
+				t.Setenv("SSH_TTY", "/dev/pts/test")
+				t.Setenv("DISPLAY", "")
+				t.Setenv("WAYLAND_DISPLAY", "")
+				SetClipboardOutput(terminaltext.NewWriter(&terminal))
+				t.Cleanup(func() { SetClipboardOutput(nil) })
+			}
 			m.letter = &mailbox.Letter{Message: mailbox.Message{Subject: "Your single-use code"}, Body: body}
 			if format == "html" {
 				m.letter.Body = ""
@@ -54,7 +64,13 @@ Microsoft Corporation, One Microsoft Way, Redmond, WA 98052`
 			if result.err != nil {
 				t.Fatal(result.err)
 			}
-			checkOTPClipboard(t, dir, "004219")
+			if format == "ssh" {
+				if terminal.String() != "\x1b]52;c;MDA0MjE5\a" {
+					t.Fatal("OTP was not sent to the connected terminal clipboard")
+				}
+			} else {
+				checkOTPClipboard(t, dir, "004219")
+			}
 		})
 	}
 }
