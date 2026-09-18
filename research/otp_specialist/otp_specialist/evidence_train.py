@@ -232,12 +232,45 @@ def read_cache(directory, record):
     return torch.load(directory / record["file"], map_location="cpu", weights_only=True)
 
 
+def load_feature_cache(directory, examples, expected_contract):
+    """Admit immutable memory extensions only with the exact parent contract."""
+    directory = Path(directory)
+    manifest = json.loads((directory / "manifest.json").read_text())
+    contract = manifest["contract"]
+    if any(contract.get(key) != value for key, value in expected_contract.items()):
+        raise ValueError("External feature-cache parent contract mismatch")
+    if contract.get("source_width") != 256 or contract.get("memory_variant") not in {"v2_raw256", "pretrained_raw256"}:
+        raise ValueError("Expected an explicit supported raw256 memory variant")
+    if not manifest.get("extension_identity") or len(manifest["documents"]) != len(examples):
+        raise ValueError("Missing external cache provenance or wrong document count")
+    inspected = False
+    for record, (row, _) in zip(manifest["documents"], examples, strict=True):
+        if record["id"] != row["id"] or sha256(directory / record["file"]) != record["sha256"]:
+            raise ValueError("External feature-cache document identity/hash mismatch")
+        if not inspected:
+            cache = read_cache(directory, record)
+            if cache.get("error"):
+                if expected_contract["split"] == "train":
+                    raise ValueError("Training feature-cache error cannot be discarded")
+                continue
+            memory = cache["memory_features"]
+            if (memory.shape != (*cache["token_mask"].shape, 256) or memory.dtype != torch.float32
+                    or not bool(torch.isfinite(memory).all())):
+                raise ValueError("External memory tensor disagrees with declared source width/dtype")
+            inspected = True
+    if not inspected:
+        raise ValueError("External cache must contain at least one valid memory tensor")
+    return directory, manifest
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--backbone", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cache", type=Path, default=Path("research/otp_specialist/artifacts/evidence-cache"))
+    parser.add_argument("--feature-cache", type=Path,
+                        help="Immutable raw256 variant directory containing train/dev manifests; uses memory_evidence_inference for later text inference")
     parser.add_argument("--ablation", choices=("local", "uniform", "evidence"), required=True)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--epochs", type=int, default=3)
@@ -278,8 +311,10 @@ def main():
             & {sidecar["pair_id"] for _, sidecar in examples["dev"]}):
         parser.error("Training/development intervention pairs must remain disjoint")
     frozen_sha = sha256(args.backbone / "best.pt")
-    backbone, tokenizer, _ = load_checkpoint(args.backbone, args.device)
-    backbone.requires_grad_(False)
+    backbone = tokenizer = None
+    if args.feature_cache is None:
+        backbone, tokenizer, _ = load_checkpoint(args.backbone, args.device)
+        backbone.requires_grad_(False)
     if sha256(args.backbone / "best.pt") != frozen_sha:
         raise RuntimeError("Backbone checkpoint changed while loading")
     source_before = source_hashes()
@@ -302,8 +337,22 @@ def main():
                     "source_sha256": {key: value for key, value in source_before.items()
                                       if key not in ("evidence_train.py", "evidence_model.py", "evaluation.py")},
                     "gold_injected": split == "train", "window_options": options}
-        caches[split] = prepare_cache(backbone, tokenizer, examples[split], args.cache, contract,
-                                      device=args.device, training=split == "train", window_options=options)
+        if args.feature_cache is None:
+            caches[split] = prepare_cache(backbone, tokenizer, examples[split], args.cache, contract,
+                                          device=args.device, training=split == "train", window_options=options)
+        else:
+            caches[split] = load_feature_cache(args.feature_cache / split, examples[split], contract)
+    source_width = 64 if args.feature_cache is None else 256
+    memory_variant = "projected64" if args.feature_cache is None else caches["train"][1]["contract"]["memory_variant"]
+    extension_identity = None if args.feature_cache is None else caches["train"][1]["extension_identity"]
+    if args.feature_cache is not None and any(
+            manifest["extension_identity"] != extension_identity or manifest["contract"]["memory_variant"] != memory_variant
+            for _, manifest in caches.values()):
+        raise ValueError("Training/development memory extensions must share the same variant and provenance")
+    config.update(source_width=source_width, memory_variant=memory_variant, memory_extension_identity=extension_identity,
+                  feature_cache_manifests={split: {"path": str(directory / "manifest.json"),
+                                                   "sha256": sha256(directory / "manifest.json")}
+                                           for split, (directory, _) in caches.items()})
     del backbone, tokenizer
     if args.device.startswith("cuda"):
         torch.cuda.empty_cache()
@@ -321,7 +370,7 @@ def main():
     # head weights and dropout RNG, independent of cache hits.
     torch.manual_seed(args.seed)
     randomizer = random.Random(args.seed)
-    head_config = EvidenceConfig()
+    head_config = EvidenceConfig(source_width=source_width)
     head = CandidateEvidenceHead(head_config).to(args.device)
     torch.save({"head_config": asdict(head_config),
                 "head_state": {key: value.detach().cpu() for key, value in head.state_dict().items()}},
@@ -333,6 +382,8 @@ def main():
     for epoch in range(args.epochs):
         head.train()
         order = list(range(len(examples["train"]))); randomizer.shuffle(order)
+        order_hash = hashlib.sha256(json.dumps([examples["train"][index][0]["id"] for index in order],
+                                               ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
         epoch_loss, measured, diagnostics = 0., 0, {key: 0 for key in ("gold_candidates", "binary_candidates", "rationale_slots", "unreachable_rationale_slots")}
         directory, manifest = caches["train"]
         for offset in range(0, len(order), args.batch_size):
@@ -369,6 +420,7 @@ def main():
         report = evaluate_predictions([row for row, _ in examples["dev"]], predictions, threshold=.5)
         summary = report["summary"]
         item = {"epoch": epoch + 1, "step": step, "loss": epoch_loss / max(1, measured),
+                "ordered_training_ids_sha256": order_hash,
                 "loss_documents": measured, "train_documents": len(order), "diagnostics": diagnostics,
                 "dev": summary}
         history.append(item)
@@ -376,6 +428,8 @@ def main():
         checkpoint = {"format": 1, "head_config": asdict(head_config),
                       "head_state": {key: value.detach().cpu() for key, value in head.state_dict().items()},
                       "backbone_path": str(args.backbone.resolve()), "backbone_sha256": frozen_sha,
+                      "memory_variant": memory_variant, "memory_extension_identity": extension_identity,
+                      "inference_entrypoint": "otp_specialist.evidence_inference" if source_width == 64 else "otp_specialist.memory_evidence_inference",
                       "ablation": args.ablation, "window_options": options, "epoch": epoch + 1, "step": step,
                       "config_sha256": sha256(args.output / "config.json")}
         torch.save({**checkpoint, "optimizer_state": optimizer.state_dict()}, args.output / "last.pt")
@@ -387,12 +441,17 @@ def main():
             write_json(args.output / "best-dev-metrics.json", report)
         write_json(args.output / "history.json", history)
         print(json.dumps(item), flush=True)
+    cache_files_unchanged = all(sha256(directory / record["file"]) == record["sha256"]
+                                for directory, manifest in caches.values() for record in manifest["documents"])
     after = source_hashes()
     unchanged = (after == source_before and sha256(args.backbone / "best.pt") == frozen_sha
-                 and {name: sha256(path) for name, path in paths.items()} == input_hashes)
+                 and {name: sha256(path) for name, path in paths.items()} == input_hashes
+                 and all(sha256(reference["path"]) == reference["sha256"]
+                         for reference in config["feature_cache_manifests"].values()) and cache_files_unchanged)
     completion = {"complete": unchanged, "epochs": args.epochs, "steps": step,
                   "trainable_parameters": sum(p.numel() for p in head.parameters()),
                   "elapsed_seconds": time.perf_counter() - started, "source_after": after,
+                  "cache_files_unchanged": cache_files_unchanged,
                   "backbone_unchanged": True if unchanged else None,
                   "cache_manifests": {split: {"path": str(directory / "manifest.json"),
                                                "sha256": sha256(directory / "manifest.json")}

@@ -1,0 +1,483 @@
+{
+  "scope": "Predeclared one-seed loss-mechanism experiment, not SOTA or production calibration",
+  "contract_path": "artifacts/evidence-balanced-pair-v3-contract.json",
+  "contract_sha256": "6c6a6726d9c6143844330aaf7650067af9ad0689b43a960b82bdbb2388978bc4",
+  "code_commit": "5d27d04",
+  "diagnostic_path": "artifacts/evidence-balanced-pair-v3-diagnostics/report.json",
+  "diagnostic_sha256": "6073307b9f6fbb84349186a483e59df97370762a85450cf950c5c4b5c383ebdf",
+  "all_runtime_sources_unchanged": true,
+  "independent_recount_sha256": "3c4ff393823c065d666f007107bbe27763c3bb8b030555d18b9d34b8355661b6",
+  "data": {
+    "train_rows": 4000,
+    "dev_rows": 400,
+    "natural_dev_rows": 120,
+    "mechanism_rows": 80,
+    "train_positive_gold_candidates": 1371,
+    "train_negative_gold_candidates": 4165,
+    "train_additional_admitted_negative_proposals": 315
+  },
+  "shared": {
+    "backbone": "ettin17m-full-v2-seed17",
+    "head_parameters": 126488,
+    "source_width": 64,
+    "attention_width": 128,
+    "seed": 17,
+    "epochs": 3,
+    "updates": 1500,
+    "document_batch": 8,
+    "learning_rate": 0.0003,
+    "weight_decay": 0.01,
+    "dropout": 0.1,
+    "rationale_weight": 0.2,
+    "purpose_weight": 1.0,
+    "status_weight": 0.25,
+    "checkpoint": "last.pt",
+    "threshold": 0.5,
+    "score": "boundary_confidence * sigmoid(direct_eligibility)"
+  },
+  "weighting": {
+    "mode": "balanced",
+    "positive_candidates": 1371,
+    "negative_candidates": 4480,
+    "supervised_documents": 4000,
+    "unsupervised_documents": 0,
+    "positive_document_mass": 779.75,
+    "negative_document_mass": 3220.25,
+    "positive_weight": 2.5649246553382494,
+    "negative_weight": 0.6210697927179567,
+    "positive_to_negative_weight_ratio": 4.129849310676499,
+    "scope": "Training-only, admitted candidates; unknown proposals excluded unless annotations are complete",
+    "reduction": "Candidate mean within each document, then mean of supervised documents; normalized class weights preserve total eligibility-loss mass",
+    "probability_note": "Weighted sigmoid outputs reflect a changed class prior, not calibrated eligibility probabilities. No threshold tuning or prior correction is applied."
+  },
+  "unweighted_regression_check": {
+    "all19_head_tensors_bit_identical_to_prior_rationale_arm": true,
+    "final_dev_predictions_byte_identical": true
+  },
+  "models": [
+    {
+      "arm": "unweighted",
+      "run": "runs/evidence-ettin-rationale-unweighted-v3-pair-seed17",
+      "checkpoint_sha256": "f633e56b2d18556218f85d9dd6d775919044d4777170784f8770c930f0f9f525",
+      "training_seconds": 74.68761757499306,
+      "complete": true,
+      "initial_sha256": "dc30a0bcaf498d5f712391e8acd49724adae4b0a244042a70704ab8ac1ebbf62",
+      "source_sha256": {
+        "evidence_train.py": "8c34d180a0fcb5b75b5434eb8d6f3ea9c2df5d42a1aec1a62ca0109bc2562175",
+        "evidence_inference.py": "dc651cd48ff15bddb40c985331a954dd8e8f90d771ed48657fd51b5cea4cec64",
+        "evidence_model.py": "880c087cba982575aeab5708217d97d5cd0e6a4e4ad7d2ea337da1cc9c3bfc30",
+        "model.py": "72cbf33ee97bbee8f6ced15520b47b5c66157e78a82e0bbe8caee921764949cb",
+        "pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+        "tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6",
+        "decoding.py": "bd18599edafc81b6a4916d800281e866abf75a843ed75bf0211c8d2aff1ead4a",
+        "windowing.py": "873728700c9e9340d901c935b31017da15b9a09c2c6c3fdc6d151ee32c48701f",
+        "tags.py": "b19185561a5499631c353bb45fa70ce83b92785b500fec687e08fd3d15d7565f",
+        "schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546",
+        "source_alignment.py": "1c74adeee097cfefbd5ec4bb25fc883f6e265e4c3110fea8f6bda1dffdd64cef",
+        "evaluation.py": "8916fafe81ad0eb4f20989c3c43ff41b4f60d093f9ed5314cd20a617e1adaf60",
+        "experiment.py": "ab17c7945f6b831db4aec777431b23aeb2bee10bf70c4fd9f1449f8bb0184079",
+        "inference.py": "a419fec31ee84377abda8662124f427577ab89c0fa84f73672124e19bc7436a2"
+      },
+      "train_gold_direct": {
+        "candidates": 5536,
+        "positive_candidates": 1371,
+        "negative_candidates": 4165,
+        "threshold": 0.5,
+        "true_positive": 97,
+        "false_negative": 1274,
+        "true_negative": 4138,
+        "false_positive": 27,
+        "accuracy": 0.764992774566474,
+        "positive_recall": 0.07075127644055434,
+        "negative_specificity": 0.9935174069627851,
+        "roc_auc": 0.8225827749042725,
+        "mean_positive_probability": 0.33879797993517224,
+        "mean_negative_probability": 0.15240066445892814
+      },
+      "oracle_dev_gold_direct": {
+        "candidates": 592,
+        "positive_candidates": 159,
+        "negative_candidates": 433,
+        "threshold": 0.5,
+        "true_positive": 15,
+        "false_negative": 144,
+        "true_negative": 421,
+        "false_positive": 12,
+        "accuracy": 0.7364864864864865,
+        "positive_recall": 0.09433962264150944,
+        "negative_specificity": 0.9722863741339491,
+        "roc_auc": 0.7388702485220852,
+        "mean_positive_probability": 0.35374083861989797,
+        "mean_negative_probability": 0.20530668850197037
+      },
+      "oracle_dev_factorized": {
+        "candidates": 592,
+        "positive_candidates": 159,
+        "negative_candidates": 433,
+        "threshold": 0.5,
+        "true_positive": 20,
+        "false_negative": 139,
+        "true_negative": 404,
+        "false_positive": 29,
+        "accuracy": 0.7162162162162162,
+        "positive_recall": 0.12578616352201258,
+        "negative_specificity": 0.9330254041570438,
+        "roc_auc": 0.7064941101282554,
+        "mean_positive_probability": 0.38836926770097807,
+        "mean_negative_probability": 0.23451643173490508
+      },
+      "gold_status_train": {
+        "classes": [
+          "current",
+          "old",
+          "example",
+          "unresolved"
+        ],
+        "confusion_gold_rows_prediction_columns": [
+          [
+            1402,
+            382,
+            344,
+            152
+          ],
+          [
+            482,
+            758,
+            87,
+            121
+          ],
+          [
+            221,
+            37,
+            626,
+            52
+          ],
+          [
+            328,
+            166,
+            132,
+            246
+          ]
+        ],
+        "candidates": 5536,
+        "correct": 3032,
+        "accuracy": 0.5476878612716763
+      },
+      "gold_status_dev": {
+        "classes": [
+          "current",
+          "old",
+          "example",
+          "unresolved"
+        ],
+        "confusion_gold_rows_prediction_columns": [
+          [
+            166,
+            50,
+            26,
+            18
+          ],
+          [
+            69,
+            63,
+            7,
+            17
+          ],
+          [
+            50,
+            4,
+            27,
+            11
+          ],
+          [
+            43,
+            4,
+            25,
+            12
+          ]
+        ],
+        "candidates": 592,
+        "correct": 268,
+        "accuracy": 0.4527027027027027
+      },
+      "actual_actions": {
+        "train": {
+          "messages": 4000,
+          "positive_messages": 1115,
+          "no_code_messages": 2885,
+          "correct_actions": 2900,
+          "correct_positive_actions": 25,
+          "wrong_nonempty_actions": 39,
+          "no_code_false_positives": 10,
+          "true_positive_codes": 58,
+          "false_positive_codes": 14,
+          "false_negative_codes": 1249,
+          "failure_messages": 0
+        },
+        "dev": {
+          "messages": 400,
+          "positive_messages": 127,
+          "no_code_messages": 273,
+          "correct_actions": 273,
+          "correct_positive_actions": 5,
+          "wrong_nonempty_actions": 7,
+          "no_code_false_positives": 5,
+          "true_positive_codes": 8,
+          "false_positive_codes": 5,
+          "false_negative_codes": 143,
+          "failure_messages": 0
+        },
+        "natural_dev": {
+          "messages": 120,
+          "positive_messages": 72,
+          "no_code_messages": 48,
+          "correct_actions": 48,
+          "correct_positive_actions": 0,
+          "wrong_nonempty_actions": 0,
+          "no_code_false_positives": 0,
+          "true_positive_codes": 0,
+          "false_positive_codes": 0,
+          "false_negative_codes": 91,
+          "failure_messages": 0
+        },
+        "mechanism": {
+          "messages": 80,
+          "positive_messages": 52,
+          "no_code_messages": 28,
+          "correct_actions": 28,
+          "correct_positive_actions": 0,
+          "wrong_nonempty_actions": 0,
+          "no_code_false_positives": 0,
+          "true_positive_codes": 0,
+          "false_positive_codes": 0,
+          "false_negative_codes": 68,
+          "failure_messages": 0
+        }
+      },
+      "prediction_sha256": {
+        "dev-epoch3.jsonl": "f76aee06371bc867e16e962f5dbcd9d84b1de820379d94df92cbc5ece8c8084e",
+        "final-natural-dev.jsonl": "90ae5b6f71186fae1fbb3454a3b2e1b9aa25a4b3d2b09cf11d73f223e3154541",
+        "final-mechanism.jsonl": "9ddbf1494fbf3f0b8405027d7f0979ee7cb6cd04580fd80c98bf5b779b8f4370"
+      }
+    },
+    {
+      "arm": "balanced",
+      "run": "runs/evidence-ettin-rationale-balanced-v3-pair-seed17",
+      "checkpoint_sha256": "9a6db142c7d550ac34231365fe8ae76e934e6d7ae7b529330d2a0d143d94d62c",
+      "training_seconds": 75.68841824299307,
+      "complete": true,
+      "initial_sha256": "dc30a0bcaf498d5f712391e8acd49724adae4b0a244042a70704ab8ac1ebbf62",
+      "source_sha256": {
+        "evidence_train.py": "8c34d180a0fcb5b75b5434eb8d6f3ea9c2df5d42a1aec1a62ca0109bc2562175",
+        "evidence_inference.py": "dc651cd48ff15bddb40c985331a954dd8e8f90d771ed48657fd51b5cea4cec64",
+        "evidence_model.py": "880c087cba982575aeab5708217d97d5cd0e6a4e4ad7d2ea337da1cc9c3bfc30",
+        "model.py": "72cbf33ee97bbee8f6ced15520b47b5c66157e78a82e0bbe8caee921764949cb",
+        "pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+        "tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6",
+        "decoding.py": "bd18599edafc81b6a4916d800281e866abf75a843ed75bf0211c8d2aff1ead4a",
+        "windowing.py": "873728700c9e9340d901c935b31017da15b9a09c2c6c3fdc6d151ee32c48701f",
+        "tags.py": "b19185561a5499631c353bb45fa70ce83b92785b500fec687e08fd3d15d7565f",
+        "schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546",
+        "source_alignment.py": "1c74adeee097cfefbd5ec4bb25fc883f6e265e4c3110fea8f6bda1dffdd64cef",
+        "evaluation.py": "8916fafe81ad0eb4f20989c3c43ff41b4f60d093f9ed5314cd20a617e1adaf60",
+        "experiment.py": "ab17c7945f6b831db4aec777431b23aeb2bee10bf70c4fd9f1449f8bb0184079",
+        "inference.py": "a419fec31ee84377abda8662124f427577ab89c0fa84f73672124e19bc7436a2"
+      },
+      "train_gold_direct": {
+        "candidates": 5536,
+        "positive_candidates": 1371,
+        "negative_candidates": 4165,
+        "threshold": 0.5,
+        "true_positive": 1215,
+        "false_negative": 156,
+        "true_negative": 2517,
+        "false_positive": 1648,
+        "accuracy": 0.6741329479768786,
+        "positive_recall": 0.8862144420131292,
+        "negative_specificity": 0.6043217286914766,
+        "roc_auc": 0.8201249865372845,
+        "mean_positive_probability": 0.6493791423229885,
+        "mean_negative_probability": 0.3204754241476381
+      },
+      "oracle_dev_gold_direct": {
+        "candidates": 592,
+        "positive_candidates": 159,
+        "negative_candidates": 433,
+        "threshold": 0.5,
+        "true_positive": 154,
+        "false_negative": 5,
+        "true_negative": 191,
+        "false_positive": 242,
+        "accuracy": 0.5827702702702703,
+        "positive_recall": 0.9685534591194969,
+        "negative_specificity": 0.44110854503464203,
+        "roc_auc": 0.7532644850175025,
+        "mean_positive_probability": 0.6780970439595996,
+        "mean_negative_probability": 0.40432672345363935
+      },
+      "oracle_dev_factorized": {
+        "candidates": 592,
+        "positive_candidates": 159,
+        "negative_candidates": 433,
+        "threshold": 0.5,
+        "true_positive": 7,
+        "false_negative": 152,
+        "true_negative": 423,
+        "false_positive": 10,
+        "accuracy": 0.7263513513513513,
+        "positive_recall": 0.0440251572327044,
+        "negative_specificity": 0.976905311778291,
+        "roc_auc": 0.7182738536174416,
+        "mean_positive_probability": 0.36836828727204846,
+        "mean_negative_probability": 0.21979509441344097
+      },
+      "gold_status_train": {
+        "classes": [
+          "current",
+          "old",
+          "example",
+          "unresolved"
+        ],
+        "confusion_gold_rows_prediction_columns": [
+          [
+            1340,
+            406,
+            384,
+            150
+          ],
+          [
+            503,
+            737,
+            104,
+            104
+          ],
+          [
+            214,
+            29,
+            631,
+            62
+          ],
+          [
+            320,
+            161,
+            148,
+            243
+          ]
+        ],
+        "candidates": 5536,
+        "correct": 2951,
+        "accuracy": 0.5330563583815029
+      },
+      "gold_status_dev": {
+        "classes": [
+          "current",
+          "old",
+          "example",
+          "unresolved"
+        ],
+        "confusion_gold_rows_prediction_columns": [
+          [
+            169,
+            45,
+            26,
+            20
+          ],
+          [
+            67,
+            67,
+            6,
+            16
+          ],
+          [
+            50,
+            5,
+            27,
+            10
+          ],
+          [
+            42,
+            6,
+            24,
+            12
+          ]
+        ],
+        "candidates": 592,
+        "correct": 275,
+        "accuracy": 0.46452702702702703
+      },
+      "actual_actions": {
+        "train": {
+          "messages": 4000,
+          "positive_messages": 1115,
+          "no_code_messages": 2885,
+          "correct_actions": 2600,
+          "correct_positive_actions": 455,
+          "wrong_nonempty_actions": 1227,
+          "no_code_false_positives": 740,
+          "true_positive_codes": 1056,
+          "false_positive_codes": 1328,
+          "false_negative_codes": 251,
+          "failure_messages": 0
+        },
+        "dev": {
+          "messages": 400,
+          "positive_messages": 127,
+          "no_code_messages": 273,
+          "correct_actions": 225,
+          "correct_positive_actions": 55,
+          "wrong_nonempty_actions": 168,
+          "no_code_false_positives": 103,
+          "true_positive_codes": 134,
+          "false_positive_codes": 198,
+          "false_negative_codes": 17,
+          "failure_messages": 0
+        },
+        "natural_dev": {
+          "messages": 120,
+          "positive_messages": 72,
+          "no_code_messages": 48,
+          "correct_actions": 82,
+          "correct_positive_actions": 42,
+          "wrong_nonempty_actions": 13,
+          "no_code_false_positives": 8,
+          "true_positive_codes": 56,
+          "false_positive_codes": 12,
+          "false_negative_codes": 35,
+          "failure_messages": 0
+        },
+        "mechanism": {
+          "messages": 80,
+          "positive_messages": 52,
+          "no_code_messages": 28,
+          "correct_actions": 36,
+          "correct_positive_actions": 20,
+          "wrong_nonempty_actions": 43,
+          "no_code_false_positives": 12,
+          "true_positive_codes": 60,
+          "false_positive_codes": 40,
+          "false_negative_codes": 8,
+          "failure_messages": 0
+        }
+      },
+      "prediction_sha256": {
+        "dev-epoch3.jsonl": "5ee8b6ccb26e859dfd85855cf617500d86a5e48597c6afa735feb01cd8c8c8c1",
+        "final-natural-dev.jsonl": "dfac1b4f5e92c8e174f49b45862b4b23b00360c8cff7871629e9751b958fd24c",
+        "final-mechanism.jsonl": "9c3684fe9c461b91ec11df67d3342d133ab660ec1ea4b3797dfafb5144093529"
+      }
+    }
+  ],
+  "interpretation": [
+    "The head can fit a balanced32-row current/old control perfectly after200updates; that is a training-only capacity check.",
+    "Balancing raises training gold-positive recall from7.08%to88.62%, while training ranking AUROC remains essentially unchanged(.82258to.82012). Most of the observed operating change is a prior shift.",
+    "Oracle-development ranking AUROC improves modestly(.73887to.75326), but fixed.5 no-code false actions increase from5/273to103/273; balancing alone is unsuitable for deployment.",
+    "Natural development recovers82/120exact actions instead of48/120all-abstention, but remains below the original pretrainedV2 baseline89/120. This is a tradeoff, not generic superiority.",
+    "Factorized purpose-times-current scoring remains a separate oracle diagnostic and was not selected for deployment.",
+    "Next predeclared comparison tests frozen raw256 memory from original versus V2-adapted encoder, crossed with these two loss settings; no threshold search."
+  ],
+  "limitations": [
+    "One seed and synthetic phrase-family development splits; no independent challenge or public re-evaluation.",
+    "Weighted probabilities are not calibrated; ideal raw-sigmoid.5 threshold corresponds to an unweighted posterior near.19494 under pure class reweighting assumptions.",
+    "Gold-position diagnostics intentionally bypass proposal extraction and do not establish end-to-end accuracy.",
+    "The external natural set is development-only and repeated across research decisions; gains need later untouched evaluation."
+  ]
+}
