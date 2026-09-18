@@ -17,6 +17,8 @@ import math
 import torch
 from torch import nn
 
+from .rationale_loss import stable_log_attention
+
 
 @dataclass(frozen=True)
 class EvidenceConfig:
@@ -155,4 +157,5 @@ they contain no purpose/status labels and no English keyword rules.
             max_score = torch.where(torch.isfinite(max_score), max_score, torch.zeros_like(max_score))
             weight = torch.exp(flat - max_score)
             result["attention"] = (weight / weight.sum(-1, keepdim=True).clamp_min(1e-30)).reshape_as(scores)
+            result["log_attention"] = stable_log_attention(scores.flatten(2), allowed.flatten(2)).reshape_as(scores)
         return result

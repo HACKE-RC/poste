@@ -26,13 +26,14 @@ from .evidence_model import CandidateEvidenceHead, EvidenceConfig
 from .evaluation import evaluate_predictions
 from .experiment import code_state, read_rows, sha256, write_json, write_rows
 from .inference import load_checkpoint
+from .rationale_loss import OBJECTIVES, reference_slot_loss, source_reference_masks
 from .schema import PURPOSES, STATUSES, validate_row
 
 
 SLOTS = ("support", "contradiction", "uncertainty")
 SOURCE_FILES = ("evidence_train.py", "evidence_inference.py", "evidence_model.py", "model.py",
                 "pretrained.py", "tokenization.py", "decoding.py", "windowing.py", "tags.py",
-                "schema.py", "source_alignment.py", "evaluation.py", "experiment.py", "inference.py")
+                "schema.py", "source_alignment.py", "evaluation.py", "experiment.py", "inference.py", "rationale_loss.py")
 
 
 def source_hashes():
@@ -137,8 +138,10 @@ def eligibility_weighting(documents, mode="unweighted"):
 
 
 def training_loss(head, cache, row, sidecar, *, mode="evidence", device="cpu", rationale_weight=.2,
-                  eligibility_class_weights=None):
+                  eligibility_class_weights=None, rationale_objective="legacy_union"):
     """Global labels never supervise local crops. Empty rationale slots are ignored."""
+    if rationale_objective not in OBJECTIVES:
+        raise ValueError("Unknown rationale objective")
     outputs = classify_document(head, cache, mode=mode, device=device, return_attention=True)
     gold_indices, candidate_indices = [], []
     binary_targets = _binary_targets(cache, row, sidecar)
@@ -181,9 +184,15 @@ def training_loss(head, cache, row, sidecar, *, mode="evidence", device="cpu", r
                 target |= (bounds[..., 0] < reference["end"]) & (bounds[..., 1] > reference["start"]) & mask
             if not bool(target.any()):
                 raise ValueError("A nonempty rationale has no source-aligned memory tokens")
-            mass = outputs["attention"][index, slot_index][target].sum()
-            unreachable += int(float(mass.detach()) == 0.)
-            rationale_losses.append(-mass.clamp_min(1e-8).log())
+            if rationale_objective == "legacy_union":
+                mass = outputs["attention"][index, slot_index][target].sum()
+                unreachable += int(float(mass.detach()) == 0.)
+                rationale_losses.append(-mass.clamp_min(1e-8).log())
+            else:
+                masks = source_reference_masks(bounds, mask, references)
+                log_attention = outputs["log_attention"][index, slot_index]
+                unreachable += int(not bool(torch.isfinite(log_attention[target]).any()))
+                rationale_losses.append(reference_slot_loss(log_attention, masks, rationale_objective))
     if rationale_losses:
         rationale_loss = torch.stack(rationale_losses).mean()
     loss = binary_loss + purpose_loss + .25 * status_loss + rationale_weight * rationale_loss
@@ -292,6 +301,7 @@ def main():
     parser.add_argument("--batch-size", type=int, default=8, help="Documents per optimizer update")
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--rationale-weight", type=float, default=.2)
+    parser.add_argument("--rationale-objective", choices=OBJECTIVES, default="legacy_union")
     parser.add_argument("--eligibility-weighting", choices=("unweighted", "balanced"), default="unweighted")
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--threads", type=int, default=4)
@@ -306,6 +316,8 @@ def main():
         parser.error("Training dimensions/rate must be positive and rationale weight nonnegative")
     if args.output.exists():
         parser.error("Preserve previous attempts: choose a new output directory")
+    if args.rationale_objective != "legacy_union" and args.ablation != "evidence":
+        parser.error("Stable reference objectives require the declared whole-message evidence mode")
     torch.set_num_threads(args.threads)
     os.environ["POSTE_OTP_DECODER"] = "python"
     torch.set_float32_matmul_precision("highest")
@@ -337,7 +349,7 @@ def main():
     config = {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}
     config.update(input_sha256=input_hashes, source_sha256=source_before, backbone_sha256=frozen_sha,
                   code_state=code_state(), train_rows=len(examples["train"]), dev_rows=len(examples["dev"]),
-                  objective="eligibility BCE + purpose CE + .25 status CE + rationale_weight * mean negative log annotated attention mass",
+                  objective="eligibility BCE + purpose CE + .25 status CE + rationale_weight * mean per-candidate-slot rationale objective",
                   checkpoint_selection="maximum dev correct actions; then fewer wrong nonempty actions; then fewer failures; earliest tie",
                   frozen_backbone=True, threshold=.5, decoder="python", value_consistency_weight=0.,
                   versions={name: version(name) for name in ("torch", "numpy", "transformers", "tokenizers")},
@@ -350,7 +362,7 @@ def main():
         contract = {"format": 1, "split": split, "rows": len(examples[split]),
                     "input_sha256": input_hashes[split], "backbone_sha256": frozen_sha,
                     "source_sha256": {key: value for key, value in source_before.items()
-                                      if key not in ("evidence_train.py", "evidence_model.py", "evaluation.py")},
+                                      if key not in ("evidence_train.py", "evidence_model.py", "evaluation.py", "rationale_loss.py")},
                     "gold_injected": split == "train", "window_options": options}
         if args.feature_cache is None:
             caches[split] = prepare_cache(backbone, tokenizer, examples[split], args.cache, contract,
@@ -416,7 +428,7 @@ def main():
                 row, sidecar = examples["train"][index]
                 loss, counts = training_loss(head, read_cache(directory, manifest["documents"][index]), row, sidecar,
                                              mode=args.ablation, device=args.device, rationale_weight=args.rationale_weight,
-                                             eligibility_class_weights=class_weights)
+                                             eligibility_class_weights=class_weights, rationale_objective=args.rationale_objective)
                 if not bool(torch.isfinite(loss)):
                     raise RuntimeError("Nonfinite training loss; run artifacts preserved")
                 for key in diagnostics:
@@ -453,6 +465,7 @@ def main():
                       "backbone_path": str(args.backbone.resolve()), "backbone_sha256": frozen_sha,
                       "memory_variant": memory_variant, "memory_extension_identity": extension_identity,
                       "query_variant": query_variant, "query_extension_identity": query_identity,
+                      "rationale_objective": args.rationale_objective,
                       "inference_entrypoint": "otp_specialist.evidence_inference" if source_width == 64 else "otp_specialist.memory_evidence_inference",
                       "ablation": args.ablation, "window_options": options, "epoch": epoch + 1, "step": step,
                       "config_sha256": sha256(args.output / "config.json")}
