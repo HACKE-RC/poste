@@ -80,6 +80,71 @@ def make_plan(index, seed):
             "style": rng.choice(STYLES), "candidates": candidates}
 
 
+CURRICULUM_MODES = (
+    "single_usable", "single_revoked", "illustrative", "uncertain_validity",
+    "coupon_only", "reference_only", "two_usable", "usable_and_revoked",
+    "usable_and_distractor", "unrelated_revocation", "no_opaque_values", "unknown_purpose",
+)
+CURRICULUM_STYLES = (
+    "a terse automated notification with a brief subject",
+    "a friendly support follow-up with a short subject",
+    "a formal service notice with compact labelled fields",
+    "a mobile-friendly plain email using very short paragraphs",
+    "a conversational update with the important detail near the end",
+    "a helpdesk follow-up explaining the context without a greeting",
+    "a service activity notice with a short bulleted list",
+    "a concise reminder with clear paragraph breaks",
+)
+
+
+def make_curriculum_plan(index, seed):
+    """Cover decision compositions without reading any benchmark examples.
+
+    This plan still requires distinct values occurring once each. It does not
+    claim repeated-value resolution or long-distance evidence coverage. Natural
+    writing variation is not an independent semantic-template split.
+    """
+    rng = random.Random(f"bedrock-render-v3:{seed}:{index}")
+    mode = CURRICULUM_MODES[index % len(CURRICULUM_MODES)]
+    purpose = rng.choice(("auth", "reset", "transaction"))
+    layouts = {
+        "single_usable": [(purpose, "current")],
+        "single_revoked": [(purpose, "old")],
+        "illustrative": [(purpose, "example")],
+        "uncertain_validity": [(purpose, "unresolved")],
+        "coupon_only": [("coupon", "current")],
+        "reference_only": [("reference", "current")],
+        "two_usable": [(purpose, "current"), (rng.choice(("auth", "reset", "transaction")), "current")],
+        "usable_and_revoked": [(purpose, "current"), (purpose, "old")],
+        "usable_and_distractor": [(purpose, "current"), (rng.choice(("coupon", "reference")), "current")],
+        "unrelated_revocation": [(purpose, "current"), (rng.choice(("coupon", "reference")), "old")],
+        "no_opaque_values": [],
+        "unknown_purpose": [("unresolved", "current")],
+    }
+    candidates, values = [], []
+    for role, status in layouts[mode]:
+        value = make_value(rng, rng.randrange(7))
+        # Disallow substring collisions as well as equality: occurrence counts
+        # and the adjudicator must identify each distinct literal unambiguously.
+        while any(value in prior or prior in value for prior in values):
+            value = make_value(rng, rng.randrange(7))
+        values.append(value)
+        candidates.append({"value": value, "purpose": role, "status": status,
+                           "purpose_contract": PURPOSE_CONTRACTS[role],
+                           "status_contract": STATUS_CONTRACTS[status]})
+    rng.shuffle(candidates)  # Neither source ordering nor candidate index marks eligibility.
+    requirements = {
+        "two_usable": "Both values remain usable. Clearly distinguish their requests/accounts and preserve both; neither supersedes the other.",
+        "usable_and_revoked": "Explain which request/account each value belongs to. Only the old value was revoked; the other remains usable.",
+        "unrelated_revocation": "Only the non-authentication identifier was revoked. Make its referent unambiguous; the authentication value remains usable.",
+        "no_opaque_values": "Write an ordinary account/service notification with no codes, links, opaque identifiers, or authentication action requiring a value.",
+    }
+    return {"id": f"bedrock-render-v3-{seed}-{index:05d}", "family": "bedrock-render-v3-training-only",
+            "domain": rng.choice(DOMAINS), "style": rng.choice(CURRICULUM_STYLES), "mode": mode,
+            "composition_requirement": requirements.get(mode, "Make the intended use and final validity unambiguous."),
+            "candidates": candidates}
+
+
 def call_json(client, model, system, payload, max_tokens=2048):
     started = time.perf_counter()
     raw = None
@@ -141,7 +206,7 @@ def accept_render(plan, written, normalized, judgment):
     if set(observed) != set(expected):
         raise ValueError("Judge did not account for every planned candidate")
     spans = sorted(observed.values(), key=lambda span: span["start"])
-    row = {"id": plan["id"], "scene_id": plan["id"], "family": "bedrock-render-v2-training-only",
+    row = {"id": plan["id"], "scene_id": plan["id"], "family": plan.get("family", "bedrock-render-v2-training-only"),
            "split": "train", "variant": "independently_adjudicated_render", "subject": written["subject"],
            "body": written["body"], "html": "", "text": normalized, "spans": spans,
            "tags": sorted(set(["english", "bedrock_weak_supervision", "synthetic_training_only", *semantic_tags(spans)]))}
@@ -167,6 +232,7 @@ def main():
     parser.add_argument("--scenes", type=int, default=64)
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--concurrency", type=int, default=4)
+    parser.add_argument("--curriculum", choices=("single-v2", "compositional-v3"), default="single-v2")
     args = parser.parse_args()
     if args.output.exists() or not 1 <= args.scenes <= 1024 or not 1 <= args.concurrency <= 8:
         parser.error("Choose a new directory and bounded positive scenes/concurrency")
@@ -177,13 +243,15 @@ def main():
     client = boto3.client("bedrock-runtime", region_name=args.region, config=Config(connect_timeout=10,
         read_timeout=120, max_pool_connections=args.concurrency, retries={"total_max_attempts": 1}))
     config = {"started_utc": datetime.now(timezone.utc).isoformat(), "writer": args.writer, "judge": args.judge,
-              "scenes": args.scenes, "seed": args.seed, "concurrency": args.concurrency, "max_output_tokens_per_call": 2048,
+              "scenes": args.scenes, "seed": args.seed, "concurrency": args.concurrency,
+              "curriculum": args.curriculum, "max_output_tokens_per_call": 2048,
               "max_calls": 2 * args.scenes, "region": args.region, "boto3_version": boto3.__version__,
               "normalizer_sha256": sha256(args.normalizer), "script_sha256": sha256(Path(__file__)),
               "writer_prompt": WRITER, "judge_prompt": JUDGE,
               "limitation": "Model agreement is weak supervision; no human correctness or independence guarantee. No benchmark data included."}
     write_json(args.output / "config.json", config)
-    plans = [make_plan(i, args.seed) for i in range(args.scenes)]
+    make = make_plan if args.curriculum == "single-v2" else make_curriculum_plan
+    plans = [make(i, args.seed) for i in range(args.scenes)]
     write_rows(args.output / "plans.jsonl", plans)
     traces, normalized_inputs = {}, {}
     with CommandNormalizer([str(args.normalizer.resolve())]) as normalize, ThreadPoolExecutor(max_workers=args.concurrency) as pool:

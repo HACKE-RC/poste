@@ -1,6 +1,6 @@
 import pytest
 
-from otp_specialist.bedrock_render import accept_render, make_plan, validate_written
+from otp_specialist.bedrock_render import accept_render, make_plan, make_curriculum_plan, validate_written
 
 
 def example():
@@ -70,3 +70,52 @@ def test_ambiguous_repeated_evidence_is_not_assigned_to_first_occurrence():
     judgment["candidates"][0]["evidence"] = ["Please note."]
     with pytest.raises(ValueError, match="unique"):
         accept_render(plan, written, text, judgment)
+
+
+def test_curriculum_covers_distinct_actions_without_value_or_style_shortcuts():
+    from collections import defaultdict
+    from otp_specialist.schema import eligible
+    plans = [make_curriculum_plan(i, 41) for i in range(768)]
+    assert plans == [make_curriculum_plan(i, 41) for i in range(768)]
+    expected = {"single_usable": 1, "single_revoked": 0, "illustrative": 0,
+                "uncertain_validity": 0, "coupon_only": 0, "reference_only": 0,
+                "two_usable": 2, "usable_and_revoked": 1, "usable_and_distractor": 1,
+                "unrelated_revocation": 1, "no_opaque_values": 0, "unknown_purpose": 0}
+    styles, orders = defaultdict(set), defaultdict(set)
+    for plan in plans:
+        labels = [eligible(c["purpose"], c["status"]) for c in plan["candidates"]]
+        assert sum(labels) == expected[plan["mode"]]
+        styles[plan["style"]].add(any(labels))
+        if len(labels) == 2 and sum(labels) == 1:
+            orders[plan["mode"]].add(tuple(labels))
+        values = [c["value"] for c in plan["candidates"]]
+        assert all(a not in b for i, a in enumerate(values) for j, b in enumerate(values) if i != j)
+    assert all(states == {False, True} for states in styles.values())
+    assert all(seen == {(True, False), (False, True)} for seen in orders.values())
+
+
+def test_no_value_agreement_does_not_imply_exhaustive_negative_annotation():
+    plan = make_curriculum_plan(10, 41)
+    written = {"subject": "Preferences updated", "body": "Your display preferences were saved."}
+    validate_written(plan, written)
+    row, sidecar = accept_render(plan, written, written["body"], {"candidates": []})
+    assert row["spans"] == [] and sidecar["evidence"] == []
+    assert row["family"] == "bedrock-render-v3-training-only"
+    assert sidecar["candidate_annotations_complete"] is False
+
+
+def test_two_usable_values_survive_source_exact_admission_together():
+    plan = make_curriculum_plan(6, 41)
+    sentences = []
+    candidates = []
+    descriptions = {"auth": "finish signing in", "reset": "reset your password",
+                    "transaction": "authorize a pending payment"}
+    for index, item in enumerate(plan["candidates"]):
+        sentence = f"For account {chr(65 + index)}, enter {item['value']} to {descriptions[item['purpose']]}."
+        sentences.append(sentence)
+        candidates.append({"value": item["value"], "purpose": item["purpose"],
+                           "status": "current", "evidence": [sentence]})
+    body = "\n".join(sentences)
+    row, _ = accept_render(plan, {"subject": "", "body": body}, body, {"candidates": candidates})
+    assert len(row["spans"]) == 2 and all(span["eligible"] for span in row["spans"])
+    assert {body[s["start"]:s["end"]] for s in row["spans"]} == {c["value"] for c in candidates}

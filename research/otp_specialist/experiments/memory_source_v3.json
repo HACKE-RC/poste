@@ -9,6 +9,10 @@
     {"memory": "task_raw256", "eligibility_weighting": "balanced"},
     {"memory": "pretrained_raw256", "eligibility_weighting": "balanced"}
   ],
+  "implementation_aliases": {
+    "task_raw256": "v2_raw256",
+    "none": "unweighted"
+  },
   "data": {
     "directory": "artifacts/evidence-v3-canary-v2",
     "train_rows": 4000,
