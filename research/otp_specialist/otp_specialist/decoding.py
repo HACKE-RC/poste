@@ -7,6 +7,7 @@ Purpose/status classification and calibrated acceptance happen after decoding.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from typing import TYPE_CHECKING, Mapping, Sequence
 
 import numpy as np
@@ -105,7 +106,14 @@ def decode_spans(
         row = scores[index, :size].astype(np.float64, copy=False)
         if not np.isfinite(row).all():
             raise ValueError("Boundary logits must be finite")
-        path = _viterbi(row, source)
+        backend = os.environ.get("POSTE_OTP_DECODER", "python")
+        if backend == "python":
+            path = _viterbi(row, source)
+        elif backend == "native":
+            from .native_decoding import viterbi
+            path = viterbi(row, source)
+        else:
+            raise ValueError("POSTE_OTP_DECODER must be 'python' or 'native'")
         if not size:
             output.append([])
             continue
