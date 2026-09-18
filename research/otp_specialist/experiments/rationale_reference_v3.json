@@ -1,0 +1,59 @@
+{
+  "experiment": "Require both issuance and currentness evidence without adding head capacity",
+  "status": "declared before implementation or training; query-source experiment still in progress",
+  "question": "Does supervising each conjunctive support reference improve correct candidate decisions, especially when the currentness clause is outside candidate-containing windows?",
+  "basis": "evidence/rationale-support-binding-v3-audit.json",
+  "arms": ["stable_union", "stable_equal_reference"],
+  "loss": {
+    "stable_union": "Negative log attention mass on the union of reference masks.",
+    "stable_equal_reference": "For K disjoint, nonempty references: mean_j(-log M_j) - log(K). This equals the union localization loss plus KL from Uniform(K) to normalized reference masses.",
+    "numerics": "Compute log masses using masked logsumexp of stable log attention in BOTH arms; no probability floor with zero gradients.",
+    "reductions": "Average references within each candidate-slot, then preserve the current mean over nonempty candidate-slots, document mean and batch mean. Do not give a two-reference current candidate extra outer loss weight.",
+    "single_reference": "K=1 identical in both arms; absent slots ignored.",
+    "overlap": "Require disjoint nonempty reference token masks; aggregate each source reference over all its existing overlapping-window copies. Fail on reference overlap rather than invent an unregistered weighting.",
+    "scope": "Only the controlled generator's declared conjunctive issuance-plus-validity references; do not apply to alternative teacher rationales by assumption.",
+    "rationale_weight": 0.2,
+    "historical_comparison": "Earlier runs used a clamped probability calculation. The paired union control deliberately shares the stable implementation; historical differences do not isolate reference coverage."
+  },
+  "fixed": {
+    "query_source": "pretrained_raw256",
+    "memory_source": "pretrained_raw256",
+    "selection_rule": "This source pair is fixed before query-source results, not selected from whichever query arm wins.",
+    "candidate_width": 256, "source_width": 256, "attention_width": 128,
+    "slots": 3, "head_parameters": 183960, "dropout": 0.1,
+    "seed": 17, "learning_rate": 0.0003, "epochs": 3,
+    "updates": 1500, "documents_per_update": 8,
+    "purpose_weight": 1.0, "status_weight": 0.25,
+    "eligibility_weighting": "training-only balanced document-mean mass, normalized total weight",
+    "train_positive_mass": 779.75, "train_negative_mass": 3220.25,
+    "threshold": 0.5, "checkpoint": "last.pt at final fixed update",
+    "encoder_training": false, "max_tokens": 512, "overlap_tokens": 64
+  },
+  "data": {
+    "directory": "artifacts/evidence-v3-canary-v2",
+    "train_rows": 4000, "dev_rows": 400,
+    "train_sha256": "8ff6e22c16981bbb96fb5eb53bcd8926353dbf702b3613b2371de7dbca15f6b3",
+    "dev_sha256": "1fb5f2a1bda106a28db836d8289748b9e8e976f86a1b35045388d4fa3d99b717",
+    "new_teacher_rows": 0, "replay_rows": 0,
+    "candidate_and_window_contract": "Reuse identical query experiment feature caches, proposals, masks, incidence and source coordinates. No label or rationale input to real extraction."
+  },
+  "evaluation": {
+    "actual_inference": "All 400 controlled dev, 120 reused natural dev, and 80 mechanism messages at fixed final checkpoint; all errors stay in denominator.",
+    "primary": "Whole-action correctness, positive actions, wrong nonempty actions, no-code false positives, exact code precision/recall.",
+    "mechanism": "Separate issuance and validity attention mass; attention to another candidate's decision clause; joint current acceptance and old rejection in same-purpose competitor messages.",
+    "interventions": "All 100 dev scene groups; both actions correct on 35 gold-eligibility-changing pairs; changed/unchanged occurrence acceptance with correlated counts disclosed.",
+    "accessibility": "Keep existing contradiction/uncertainty slice of 26 mechanism messages /15 positives. Separately report source-audited currentness-inaccessible positive messages: 43/127 dev and 25/52 mechanism; never substitute denominators.",
+    "oracle_diagnostics": "Candidate AUROC and per-reference attention may use separately identified gold-injected caches; never count as actual extractor accuracy.",
+    "threshold_search": false, "public_regression": "not accessed",
+    "locked_challenge": "not accessed", "sealed_official_templates": "not accessed"
+  },
+  "prediction_and_falsifier": "Equal-reference loss should increase validity-clause attention and correct bound decisions without increasing wrong nonempty actions. Localization without better decisions falsifies its sufficiency. Recall gains with more false actions remain a tradeoff; all-empty outputs do not solve competing candidates.",
+  "integrity": [
+    "Wait for query runs to finish before editing their hashed source modules.",
+    "Mathematical tests: attainable minimum, reference permutation symmetry, K=1 equivalence, tiny-mass nonzero gradient, disjoint-mask enforcement, all-masked finite behavior.",
+    "Identical head initialization and ordered-example hashes across arms; preserve all input/source hashes before and after each run.",
+    "Fixed small execution canary precedes paired training; no quality interpretation of that canary.",
+    "Preserve failed attempts and use independently recounted prediction summaries before drawing conclusions."
+  ],
+  "claim_scope": "One matched development mechanism test, not state of the art, proof of novelty, a deployment selection or a CPU performance claim."
+}
