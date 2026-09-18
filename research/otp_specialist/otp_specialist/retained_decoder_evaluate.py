@@ -121,7 +121,8 @@ def accounting(rows, predictions):
             "complete": len(predictions) == len(valid) == len(set(valid)) == len(rows) and set(valid) == expected}
 
 
-def evaluate_dataset(model, tokenizer, rows, dataset, model_record, target, frozen_files, *, device="cuda", threads=4):
+def evaluate_dataset(model, tokenizer, rows, dataset, model_record, target, frozen_files, *, device="cuda", threads=4,
+                     max_tokens=512, overlap_tokens=64):
     target = Path(target)
     paths = {kind: target.with_suffix(suffix) for kind, suffix in
              (("predictions", ".jsonl"), ("metrics", ".metrics.json"), ("provenance", ".provenance.json"))}
@@ -132,13 +133,14 @@ def evaluate_dataset(model, tokenizer, rows, dataset, model_record, target, froz
     provenance = {"complete": False, "started_utc": datetime.now(timezone.utc).isoformat(),
                   "dataset": dataset, "model": model_record, "runtime_before": before,
                   "frozen_artifacts": frozen_files, "threshold": .5, "batch_size": 16,
-                  "max_tokens": 512, "overlap_tokens": 64, "decoder": "python", "device": device,
+                  "max_tokens": max_tokens, "overlap_tokens": overlap_tokens, "decoder": "python", "device": device,
                   "threads": threads, "precision": "FP32, no autocast, highest matmul precision, TF32 disabled",
                   "scope": "Fixed final quality evaluation on reused development; no latency or SOTA claim"}
     write_json(paths["provenance"], provenance)
     started = time.perf_counter()
     try:
-        predictions = predict_rows(model, tokenizer, rows, device=device, batch_size=16, max_tokens=512, overlap_tokens=64)
+        predictions = predict_rows(model, tokenizer, rows, device=device, batch_size=16,
+                                   max_tokens=max_tokens, overlap_tokens=overlap_tokens)
         # Missing/duplicate/error rows stay in evaluator denominators, and also
         # fail the independent identity accounting rather than disappearing.
         metrics = evaluate_predictions(rows, predictions, threshold=.5)
