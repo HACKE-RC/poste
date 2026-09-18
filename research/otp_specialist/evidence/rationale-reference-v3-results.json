@@ -1,0 +1,1067 @@
+{
+  "scope": "One preregistered matched development mechanism test; reference coverage alone is insufficient. No deployment, SOTA, calibrated-risk, or CPU-speed claim.",
+  "complete": true,
+  "preregistration_commit": "0eacc6d",
+  "code_commit": "fd9ec3b5554037619c5a8247f76a37126cf9d97e",
+  "preregistration": {
+    "path": "experiments/rationale_reference_v3.json",
+    "sha256": "6be1be402b8d290d8674b07f585e0e2b52208d8a0cc76eb57b33787a2932bc74"
+  },
+  "campaign": {
+    "path": "artifacts/rationale-reference-v3/campaign.json",
+    "sha256": "613f5d081396e6eb6929c7c7816495d60e0e3b9786cf5c867a038a6281d8cd3b"
+  },
+  "independent_recount": {
+    "path": "artifacts/evidence-v3-canary-v2/rationale-reference-independent-recount.json",
+    "sha256": "30e375d81dfe264293ada1c805ad354b8be53a34cdf92f48560aa339caa2b685"
+  },
+  "supplemental": {
+    "path": "artifacts/rationale-reference-v3/supplemental.json",
+    "sha256": "5163ab05948d0dce8a354995a06a99773df81776cddaeb40cae09bc800e46ed7"
+  },
+  "intervention_artifact": {
+    "path": "artifacts/rationale-reference-v3/interventions.json",
+    "sha256": "bbd1211f05482ecb9ce35ac9d845321a6ef8cc4187cecb89bcbdbd2ffe4890e9"
+  },
+  "source_reachability": {
+    "path": "artifacts/evidence-v3-canary-v2/ettin-reachability.json",
+    "sha256": "d6c3e34e9da95456f3452505da79254fe7354cbb6d8201f6da2c33d897622e28"
+  },
+  "gold_sha256": {
+    "dev": "1fb5f2a1bda106a28db836d8289748b9e8e976f86a1b35045388d4fa3d99b717",
+    "natural": "47e3d4feca2753957dcc5b5ef15122c54c64eb633b74a9f477fdd1537cb63616",
+    "mechanism": "ac79e729a4902c8d2aab040525cc210145e4d5f3c2d4b5c7a177af4cdbcccee5"
+  },
+  "sidecar_sha256": {
+    "dev": "0dcbc0a10e9d08e9309869d8d822f1264ff6b3963f2ebcedd3356d74f0715aa2",
+    "mechanism": "6aea55c7e51d2e041901ed7e032d622a0245bcd2b9e472dfdffefeb2a02a0267"
+  },
+  "fixed": {
+    "query_source": "pretrained_raw256",
+    "memory_source": "pretrained_raw256",
+    "selection_rule": "This source pair is fixed before query-source results, not selected from whichever query arm wins.",
+    "candidate_width": 256,
+    "source_width": 256,
+    "attention_width": 128,
+    "slots": 3,
+    "head_parameters": 183960,
+    "dropout": 0.1,
+    "seed": 17,
+    "learning_rate": 0.0003,
+    "epochs": 3,
+    "updates": 1500,
+    "documents_per_update": 8,
+    "purpose_weight": 1.0,
+    "status_weight": 0.25,
+    "eligibility_weighting": "training-only balanced document-mean mass, normalized total weight",
+    "train_positive_mass": 779.75,
+    "train_negative_mass": 3220.25,
+    "threshold": 0.5,
+    "checkpoint": "last.pt at final fixed update",
+    "encoder_training": false,
+    "max_tokens": 512,
+    "overlap_tokens": 64,
+    "eligibility_positive_weight": 2.5649246553382494,
+    "eligibility_negative_weight": 0.6210697927179567
+  },
+  "loss": {
+    "stable_union": "Negative log attention mass on the union of reference masks.",
+    "stable_equal_reference": "For K disjoint, nonempty references: mean_j(-log M_j) - log(K). This equals the union localization loss plus KL from Uniform(K) to normalized reference masses.",
+    "numerics": "Compute log masses using masked logsumexp of stable log attention in BOTH arms; no probability floor with zero gradients.",
+    "reductions": "Average references within each candidate-slot, then preserve the current mean over nonempty candidate-slots, document mean and batch mean. Do not give a two-reference current candidate extra outer loss weight.",
+    "single_reference": "K=1 identical in both arms; absent slots ignored.",
+    "overlap": "Require disjoint nonempty reference token masks; aggregate each source reference over all its existing overlapping-window copies. Fail on reference overlap rather than invent an unregistered weighting.",
+    "scope": "Only the controlled generator's declared conjunctive issuance-plus-validity references; do not apply to alternative teacher rationales by assumption.",
+    "rationale_weight": 0.2,
+    "historical_comparison": "Earlier runs used a clamped probability calculation. The paired union control deliberately shares the stable implementation; historical differences do not isolate reference coverage."
+  },
+  "matched": {
+    "initial": "2e410b154a3d41a0417ca16c84c83b5814ec678a93500d129e3d9e47d6dd5877",
+    "order": [
+      "f854469d8a1514a665ebd9edd06cf612c96166ae7f56345f7f668800467cf3f1",
+      "8ea803f42c4d664601484ebbb4b8cfa4573881bee01135f125471ef3e959c301",
+      "fdf5cb04822047b43bae3e8f7ec633bb0b1a259549971413c253f4e9c237c3ff"
+    ],
+    "steps": 1500,
+    "parameters": 183960
+  },
+  "integrity": {
+    "total_expected_rows": 1200,
+    "all_raw_summaries_match": true,
+    "same183960parameters": true,
+    "all1500updates": true,
+    "same_initial_and_three_orders": true,
+    "all_source_cache_config_hashes_passed": true,
+    "unique_cache_files_rehashed": 4400,
+    "failure_messages": 0,
+    "complete": true
+  },
+  "tests": {
+    "passed": 32,
+    "modules": [
+      "test_rationale_loss.py",
+      "test_rationale_training.py",
+      "test_rationale_diagnostics.py",
+      "test_evidence_train.py",
+      "test_evidence_model.py",
+      "test_memory_evidence_inference.py",
+      "test_query_variants.py"
+    ]
+  },
+  "execution_canaries": {
+    "stable-union": {
+      "completion": {
+        "path": "runs/rationale-reference-v3-stable-union-canary/completion.json",
+        "sha256": "1b7d85b6c3e100f641f287f1f2d14ca6fff67780d7d34a9345c72d47f79fe4e5"
+      },
+      "complete": true,
+      "updates": 4,
+      "head_parameters": 183960,
+      "initial_head_sha256": "2e410b154a3d41a0417ca16c84c83b5814ec678a93500d129e3d9e47d6dd5877",
+      "cache_files_unchanged": true,
+      "scope": "Execution only;32train/16dev, no quality inference"
+    },
+    "stable-equal": {
+      "completion": {
+        "path": "runs/rationale-reference-v3-stable-equal-canary/completion.json",
+        "sha256": "341ac03cc4bedc000ca90a7d88ef63405cb1d94d138b080b055f98dcacd959a9"
+      },
+      "complete": true,
+      "updates": 4,
+      "head_parameters": 183960,
+      "initial_head_sha256": "2e410b154a3d41a0417ca16c84c83b5814ec678a93500d129e3d9e47d6dd5877",
+      "cache_files_unchanged": true,
+      "scope": "Execution only;32train/16dev, no quality inference"
+    }
+  },
+  "arms": {
+    "stable_union": {
+      "run_directory": "runs/rationale-reference-stable_union-v3-seed17",
+      "checkpoint_sha256": "0903611b631090bf78686c512f50f3779b7f3b534a65d83d506d88d060977ffb",
+      "config_sha256": "8af43be5e0ffc84ca76f89aeb10b364f31caac84ceeef37d4e80ddc213f4aa62",
+      "completion_sha256": "823c1f8a817c3f0290959e9ddfa137a4936f399aaae99e20474be9166495b2f9",
+      "cache_manifests": {
+        "train": {
+          "path": "research/otp_specialist/runs/query-variants-v3-full/pretrained_raw256/train/manifest.json",
+          "sha256": "386afac450f29e26d92418bc764facb03c93c67be363b8498bdc5c3972b2e853"
+        },
+        "dev": {
+          "path": "research/otp_specialist/runs/query-variants-v3-full/pretrained_raw256/dev/manifest.json",
+          "sha256": "daeae8987487f7772a82c392c750d70342d2d510529804dde1b9374db20c6315"
+        }
+      },
+      "datasets": {
+        "dev": {
+          "prediction_sha256": "9b44e09939153a55992986ec7706b1ef6800c8aa91fdff4d3ec16d378a1185fc",
+          "gold_rows": 400,
+          "unique_prediction_ids": 400,
+          "summary": {
+            "messages": 400,
+            "positive_messages": 127,
+            "no_code_messages": 273,
+            "correct_actions": 291,
+            "correct_positive_actions": 33,
+            "no_code_false_positives": 15,
+            "wrong_nonempty_actions": 39,
+            "accepted_nonempty_actions": 72,
+            "true_positive_codes": 79,
+            "false_positive_codes": 43,
+            "false_negative_codes": 72,
+            "failure_messages": 0
+          },
+          "reachability": {
+            "no_decision_reference": {
+              "messages": 100,
+              "positive_messages": 63,
+              "correct_actions": 64,
+              "correct_positive_actions": 27,
+              "wrong_nonempty_actions": 2,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "any_partial": {
+              "messages": 30,
+              "positive_messages": 0,
+              "correct_actions": 30,
+              "correct_positive_actions": 0,
+              "wrong_nonempty_actions": 0,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "all_whole": {
+              "messages": 162,
+              "positive_messages": 40,
+              "correct_actions": 115,
+              "correct_positive_actions": 3,
+              "wrong_nonempty_actions": 22,
+              "no_code_false_positives": 10,
+              "failure_messages": 0
+            },
+            "any_unreachable": {
+              "messages": 108,
+              "positive_messages": 24,
+              "correct_actions": 82,
+              "correct_positive_actions": 3,
+              "wrong_nonempty_actions": 15,
+              "no_code_false_positives": 5,
+              "failure_messages": 0
+            }
+          },
+          "current_support": {
+            "any_eligible_currentness_unreachable": {
+              "messages": 43,
+              "positive_messages": 43,
+              "correct_actions": 13,
+              "correct_positive_actions": 13,
+              "wrong_nonempty_actions": 9,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "all_eligible_currentness_unreachable": {
+              "messages": 43,
+              "positive_messages": 43,
+              "correct_actions": 13,
+              "correct_positive_actions": 13,
+              "wrong_nonempty_actions": 9,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "intersection_with_any_refutation_unreachable": {
+              "messages": 21,
+              "positive_messages": 21,
+              "correct_actions": 3,
+              "correct_positive_actions": 3,
+              "wrong_nonempty_actions": 7,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            }
+          }
+        },
+        "natural": {
+          "prediction_sha256": "cfb12aee67c2cdce73fcd540c32d7b1ac330890328d0643dac45025903c88204",
+          "gold_rows": 120,
+          "unique_prediction_ids": 120,
+          "summary": {
+            "messages": 120,
+            "positive_messages": 72,
+            "no_code_messages": 48,
+            "correct_actions": 53,
+            "correct_positive_actions": 7,
+            "no_code_false_positives": 2,
+            "wrong_nonempty_actions": 2,
+            "accepted_nonempty_actions": 9,
+            "true_positive_codes": 12,
+            "false_positive_codes": 3,
+            "false_negative_codes": 79,
+            "failure_messages": 0
+          },
+          "provenance_sha256": "9c69509599a841f48a8aaeba3544dc2608e39bec0c3ff000d8485be6fabedce5"
+        },
+        "mechanism": {
+          "prediction_sha256": "5aa10051ce7f870093c67687dabae06243d4a2cce4fb408985214897cb22433f",
+          "gold_rows": 80,
+          "unique_prediction_ids": 80,
+          "summary": {
+            "messages": 80,
+            "positive_messages": 52,
+            "no_code_messages": 28,
+            "correct_actions": 45,
+            "correct_positive_actions": 17,
+            "no_code_false_positives": 0,
+            "wrong_nonempty_actions": 11,
+            "accepted_nonempty_actions": 28,
+            "true_positive_codes": 41,
+            "false_positive_codes": 11,
+            "false_negative_codes": 27,
+            "failure_messages": 0
+          },
+          "provenance_sha256": "15c196ca23716d104d7824bff00adc48da8c06c249cb150214175e8080ee48ff",
+          "reachability": {
+            "all_whole": {
+              "messages": 28,
+              "positive_messages": 16,
+              "correct_actions": 14,
+              "correct_positive_actions": 2,
+              "wrong_nonempty_actions": 4,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "any_unreachable": {
+              "messages": 26,
+              "positive_messages": 15,
+              "correct_actions": 11,
+              "correct_positive_actions": 0,
+              "wrong_nonempty_actions": 4,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "any_partial": {
+              "messages": 2,
+              "positive_messages": 1,
+              "correct_actions": 1,
+              "correct_positive_actions": 0,
+              "wrong_nonempty_actions": 1,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "no_decision_reference": {
+              "messages": 24,
+              "positive_messages": 20,
+              "correct_actions": 19,
+              "correct_positive_actions": 15,
+              "wrong_nonempty_actions": 2,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            }
+          },
+          "current_support": {
+            "any_eligible_currentness_unreachable": {
+              "messages": 25,
+              "positive_messages": 25,
+              "correct_actions": 7,
+              "correct_positive_actions": 7,
+              "wrong_nonempty_actions": 6,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "all_eligible_currentness_unreachable": {
+              "messages": 23,
+              "positive_messages": 23,
+              "correct_actions": 6,
+              "correct_positive_actions": 6,
+              "wrong_nonempty_actions": 5,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "intersection_with_any_refutation_unreachable": {
+              "messages": 14,
+              "positive_messages": 14,
+              "correct_actions": 0,
+              "correct_positive_actions": 0,
+              "wrong_nonempty_actions": 4,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            }
+          }
+        }
+      },
+      "joint_competitors": {
+        "dev": {
+          "current_vs_old_same_purpose": {
+            "messages": 56,
+            "current_values": 56,
+            "competing_noneligible_values": 56,
+            "all_current_accepted": 23,
+            "all_competing_rejected": 38,
+            "both_binding_decisions_correct": 5,
+            "exact_actions": 5,
+            "failures": 0
+          },
+          "current_vs_any_noneligible_same_purpose": {
+            "messages": 64,
+            "current_values": 64,
+            "competing_noneligible_values": 64,
+            "all_current_accepted": 28,
+            "all_competing_rejected": 42,
+            "both_binding_decisions_correct": 6,
+            "exact_actions": 6,
+            "failures": 0
+          }
+        },
+        "natural": {
+          "current_vs_old_same_purpose": {
+            "messages": 6,
+            "current_values": 7,
+            "competing_noneligible_values": 7,
+            "all_current_accepted": 0,
+            "all_competing_rejected": 6,
+            "both_binding_decisions_correct": 0,
+            "exact_actions": 0,
+            "failures": 0
+          },
+          "current_vs_any_noneligible_same_purpose": {
+            "messages": 10,
+            "current_values": 11,
+            "competing_noneligible_values": 11,
+            "all_current_accepted": 0,
+            "all_competing_rejected": 10,
+            "both_binding_decisions_correct": 0,
+            "exact_actions": 0,
+            "failures": 0
+          }
+        },
+        "mechanism": {
+          "current_vs_old_same_purpose": {
+            "messages": 32,
+            "current_values": 32,
+            "competing_noneligible_values": 32,
+            "all_current_accepted": 10,
+            "all_competing_rejected": 23,
+            "both_binding_decisions_correct": 2,
+            "exact_actions": 2,
+            "failures": 0
+          },
+          "current_vs_any_noneligible_same_purpose": {
+            "messages": 32,
+            "current_values": 32,
+            "competing_noneligible_values": 32,
+            "all_current_accepted": 10,
+            "all_competing_rejected": 23,
+            "both_binding_decisions_correct": 2,
+            "exact_actions": 2,
+            "failures": 0
+          }
+        }
+      },
+      "oracle_dev_relation_attention": {
+        "eligible_with_distinct_competitor": {
+          "candidate_occurrences": 128,
+          "own_currentness_mass": 0.03981483871211822,
+          "other_decision_support_mass": 0.044901575574840535,
+          "own_exceeds_other": 46
+        },
+        "eligible_with_same_purpose_old_competitor": {
+          "candidate_occurrences": 56,
+          "own_currentness_mass": 0.05426124158215576,
+          "other_decision_support_mass": 0.06315944342142236,
+          "own_exceeds_other": 18
+        }
+      },
+      "gold_candidate_diagnostics": {
+        "train": {
+          "messages": 4000,
+          "gold_candidate_occurrences": 5536,
+          "gold_candidate_eligibility": {
+            "candidates": 5536,
+            "positive_candidates": 1371,
+            "negative_candidates": 4165,
+            "roc_auc": 0.9418439585900006,
+            "true_positive": 1209,
+            "false_positive": 584,
+            "false_negative": 162
+          }
+        },
+        "oracle_dev": {
+          "messages": 400,
+          "gold_candidate_occurrences": 592,
+          "gold_candidate_eligibility": {
+            "candidates": 592,
+            "positive_candidates": 159,
+            "negative_candidates": 433,
+            "roc_auc": 0.8225630746437753,
+            "true_positive": 84,
+            "false_positive": 51,
+            "false_negative": 75
+          },
+          "reference_attention": {
+            "currentness": {
+              "references_or_candidate_slots": 260,
+              "mean_mass": 0.04252797842849619
+            },
+            "eligible_currentness": {
+              "references_or_candidate_slots": 159,
+              "mean_mass": 0.055198269786383466
+            },
+            "eligible_issuance": {
+              "references_or_candidate_slots": 159,
+              "mean_mass": 0.4903301357660653
+            },
+            "locally_unreachable_currentness": {
+              "references_or_candidate_slots": 104,
+              "mean_mass": 0.019930337486305058
+            },
+            "contradiction": {
+              "references_or_candidate_slots": 248,
+              "mean_mass": 0.6381510505753178
+            },
+            "uncertainty": {
+              "references_or_candidate_slots": 84,
+              "mean_mass": 0.6570369033586412
+            }
+          }
+        }
+      },
+      "diagnostics_report_sha256": "82a8db58174ff05a3055d9de06fad92d4a399ba0701b1bf9c80335b58b5204b3",
+      "diagnostic_outputs_sha256": {
+        "train-gold-probabilities.jsonl": "0b996d214a40c3b3e1497f1985f67b754340aafb1b57fb3961908c7d50027d45",
+        "train-reference-masses.jsonl": "3badb85c18f3f43d0afc38f25e5727ad2ef0af48b4996687164fb4f5aa61aa22",
+        "oracle_dev-gold-probabilities.jsonl": "a07c4e4465bc556c319fd1c317a5f8357f5425b73f68e72f786d37abcda918e4",
+        "oracle_dev-reference-masses.jsonl": "75269ec7738d4263799c595d01b68bfcba0070d06c2cb307154b8093aecee358"
+      },
+      "interventions": {
+        "scene_groups": 100,
+        "threshold": 0.5,
+        "views": {
+          "irrelevant_append": {
+            "message_pairs": 100,
+            "valid_pairs": 100,
+            "failed_pairs": 0,
+            "both_actions_correct": 70,
+            "gold_eligibility_changing_pairs": 0,
+            "changing_pairs_both_actions_correct": 0,
+            "unchanged_gold_occurrences": 148,
+            "unchanged_acceptance_changed": 4,
+            "unchanged_both_decisions_correct": 113,
+            "occurrences_with_proposal_in_both": 144,
+            "pairs_with_unannotated_accepted_values": 0,
+            "same_annotated_acceptance_no_extras": 97
+          },
+          "status_flip": {
+            "message_pairs": 100,
+            "valid_pairs": 100,
+            "failed_pairs": 0,
+            "both_actions_correct": 59,
+            "gold_eligibility_changing_pairs": 35,
+            "changing_pairs_both_actions_correct": 5,
+            "unchanged_gold_occurrences": 109,
+            "unchanged_acceptance_changed": 16,
+            "unchanged_both_decisions_correct": 85,
+            "occurrences_with_proposal_in_both": 144,
+            "pairs_with_unannotated_accepted_values": 0,
+            "same_annotated_acceptance_no_extras": 82,
+            "changed_gold_occurrences": 39,
+            "changed_acceptance_changed": 12,
+            "changed_both_decisions_correct": 10
+          },
+          "value_rename": {
+            "message_pairs": 100,
+            "valid_pairs": 100,
+            "failed_pairs": 0,
+            "both_actions_correct": 71,
+            "gold_eligibility_changing_pairs": 0,
+            "changing_pairs_both_actions_correct": 0,
+            "unchanged_gold_occurrences": 148,
+            "unchanged_acceptance_changed": 5,
+            "unchanged_both_decisions_correct": 114,
+            "occurrences_with_proposal_in_both": 140,
+            "pairs_with_unannotated_accepted_values": 0,
+            "same_annotated_acceptance_no_extras": 97
+          }
+        }
+      }
+    },
+    "stable_equal_reference": {
+      "run_directory": "runs/rationale-reference-stable_equal_reference-v3-seed17",
+      "checkpoint_sha256": "b976d046b30f7ad75f9f87d21eda8f377e4537daa9ff6aaf435b8233e76d6390",
+      "config_sha256": "919a54bc4528197faea4b48718699d71fd1040added43a4a3ad9a5eb0738623c",
+      "completion_sha256": "37544d6319a0ec761b18b18ed4255f8c43018e63bbb75b7786ebe80b7e29bb34",
+      "cache_manifests": {
+        "train": {
+          "path": "research/otp_specialist/runs/query-variants-v3-full/pretrained_raw256/train/manifest.json",
+          "sha256": "386afac450f29e26d92418bc764facb03c93c67be363b8498bdc5c3972b2e853"
+        },
+        "dev": {
+          "path": "research/otp_specialist/runs/query-variants-v3-full/pretrained_raw256/dev/manifest.json",
+          "sha256": "daeae8987487f7772a82c392c750d70342d2d510529804dde1b9374db20c6315"
+        }
+      },
+      "datasets": {
+        "dev": {
+          "prediction_sha256": "3ad005c839b05dd87d3a96cb82d307b1a25388952d47216ff7af2a40ddbd246c",
+          "gold_rows": 400,
+          "unique_prediction_ids": 400,
+          "summary": {
+            "messages": 400,
+            "positive_messages": 127,
+            "no_code_messages": 273,
+            "correct_actions": 291,
+            "correct_positive_actions": 29,
+            "no_code_false_positives": 11,
+            "wrong_nonempty_actions": 42,
+            "accepted_nonempty_actions": 71,
+            "true_positive_codes": 79,
+            "false_positive_codes": 44,
+            "false_negative_codes": 72,
+            "failure_messages": 0
+          },
+          "reachability": {
+            "no_decision_reference": {
+              "messages": 100,
+              "positive_messages": 63,
+              "correct_actions": 60,
+              "correct_positive_actions": 23,
+              "wrong_nonempty_actions": 2,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "any_partial": {
+              "messages": 30,
+              "positive_messages": 0,
+              "correct_actions": 30,
+              "correct_positive_actions": 0,
+              "wrong_nonempty_actions": 0,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "all_whole": {
+              "messages": 162,
+              "positive_messages": 40,
+              "correct_actions": 118,
+              "correct_positive_actions": 4,
+              "wrong_nonempty_actions": 25,
+              "no_code_false_positives": 8,
+              "failure_messages": 0
+            },
+            "any_unreachable": {
+              "messages": 108,
+              "positive_messages": 24,
+              "correct_actions": 83,
+              "correct_positive_actions": 2,
+              "wrong_nonempty_actions": 15,
+              "no_code_false_positives": 3,
+              "failure_messages": 0
+            }
+          },
+          "current_support": {
+            "any_eligible_currentness_unreachable": {
+              "messages": 43,
+              "positive_messages": 43,
+              "correct_actions": 12,
+              "correct_positive_actions": 12,
+              "wrong_nonempty_actions": 11,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "all_eligible_currentness_unreachable": {
+              "messages": 43,
+              "positive_messages": 43,
+              "correct_actions": 12,
+              "correct_positive_actions": 12,
+              "wrong_nonempty_actions": 11,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "intersection_with_any_refutation_unreachable": {
+              "messages": 21,
+              "positive_messages": 21,
+              "correct_actions": 2,
+              "correct_positive_actions": 2,
+              "wrong_nonempty_actions": 9,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            }
+          }
+        },
+        "natural": {
+          "prediction_sha256": "83a7dc8defb6d51b255a3c802ac709d754a7b5db91efc39e1107d3a37a6f37eb",
+          "gold_rows": 120,
+          "unique_prediction_ids": 120,
+          "summary": {
+            "messages": 120,
+            "positive_messages": 72,
+            "no_code_messages": 48,
+            "correct_actions": 57,
+            "correct_positive_actions": 11,
+            "no_code_false_positives": 2,
+            "wrong_nonempty_actions": 3,
+            "accepted_nonempty_actions": 14,
+            "true_positive_codes": 19,
+            "false_positive_codes": 4,
+            "false_negative_codes": 72,
+            "failure_messages": 0
+          },
+          "provenance_sha256": "cb5c102aa0b060d5a8cfd0813f9464a1046df84473475843ee416716c5d1345b"
+        },
+        "mechanism": {
+          "prediction_sha256": "49f96cb2918aed3a48124da0e554eaea332e29fba525adf19008044cda4c6245",
+          "gold_rows": 80,
+          "unique_prediction_ids": 80,
+          "summary": {
+            "messages": 80,
+            "positive_messages": 52,
+            "no_code_messages": 28,
+            "correct_actions": 44,
+            "correct_positive_actions": 16,
+            "no_code_false_positives": 0,
+            "wrong_nonempty_actions": 13,
+            "accepted_nonempty_actions": 29,
+            "true_positive_codes": 40,
+            "false_positive_codes": 12,
+            "false_negative_codes": 28,
+            "failure_messages": 0
+          },
+          "provenance_sha256": "d848bb37a983211431a0599de403ba65d210c427fa2e9124940d7c9d79df66b4",
+          "reachability": {
+            "all_whole": {
+              "messages": 28,
+              "positive_messages": 16,
+              "correct_actions": 13,
+              "correct_positive_actions": 1,
+              "wrong_nonempty_actions": 6,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "any_unreachable": {
+              "messages": 26,
+              "positive_messages": 15,
+              "correct_actions": 12,
+              "correct_positive_actions": 1,
+              "wrong_nonempty_actions": 4,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "any_partial": {
+              "messages": 2,
+              "positive_messages": 1,
+              "correct_actions": 1,
+              "correct_positive_actions": 0,
+              "wrong_nonempty_actions": 1,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "no_decision_reference": {
+              "messages": 24,
+              "positive_messages": 20,
+              "correct_actions": 18,
+              "correct_positive_actions": 14,
+              "wrong_nonempty_actions": 2,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            }
+          },
+          "current_support": {
+            "any_eligible_currentness_unreachable": {
+              "messages": 25,
+              "positive_messages": 25,
+              "correct_actions": 7,
+              "correct_positive_actions": 7,
+              "wrong_nonempty_actions": 6,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "all_eligible_currentness_unreachable": {
+              "messages": 23,
+              "positive_messages": 23,
+              "correct_actions": 7,
+              "correct_positive_actions": 7,
+              "wrong_nonempty_actions": 5,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            },
+            "intersection_with_any_refutation_unreachable": {
+              "messages": 14,
+              "positive_messages": 14,
+              "correct_actions": 1,
+              "correct_positive_actions": 1,
+              "wrong_nonempty_actions": 4,
+              "no_code_false_positives": 0,
+              "failure_messages": 0
+            }
+          }
+        }
+      },
+      "joint_competitors": {
+        "dev": {
+          "current_vs_old_same_purpose": {
+            "messages": 56,
+            "current_values": 56,
+            "competing_noneligible_values": 56,
+            "all_current_accepted": 28,
+            "all_competing_rejected": 31,
+            "both_binding_decisions_correct": 5,
+            "exact_actions": 5,
+            "failures": 0
+          },
+          "current_vs_any_noneligible_same_purpose": {
+            "messages": 64,
+            "current_values": 64,
+            "competing_noneligible_values": 64,
+            "all_current_accepted": 32,
+            "all_competing_rejected": 35,
+            "both_binding_decisions_correct": 6,
+            "exact_actions": 6,
+            "failures": 0
+          }
+        },
+        "natural": {
+          "current_vs_old_same_purpose": {
+            "messages": 6,
+            "current_values": 7,
+            "competing_noneligible_values": 7,
+            "all_current_accepted": 1,
+            "all_competing_rejected": 5,
+            "both_binding_decisions_correct": 0,
+            "exact_actions": 0,
+            "failures": 0
+          },
+          "current_vs_any_noneligible_same_purpose": {
+            "messages": 10,
+            "current_values": 11,
+            "competing_noneligible_values": 11,
+            "all_current_accepted": 1,
+            "all_competing_rejected": 9,
+            "both_binding_decisions_correct": 0,
+            "exact_actions": 0,
+            "failures": 0
+          }
+        },
+        "mechanism": {
+          "current_vs_old_same_purpose": {
+            "messages": 32,
+            "current_values": 32,
+            "competing_noneligible_values": 32,
+            "all_current_accepted": 11,
+            "all_competing_rejected": 21,
+            "both_binding_decisions_correct": 2,
+            "exact_actions": 2,
+            "failures": 0
+          },
+          "current_vs_any_noneligible_same_purpose": {
+            "messages": 32,
+            "current_values": 32,
+            "competing_noneligible_values": 32,
+            "all_current_accepted": 11,
+            "all_competing_rejected": 21,
+            "both_binding_decisions_correct": 2,
+            "exact_actions": 2,
+            "failures": 0
+          }
+        }
+      },
+      "oracle_dev_relation_attention": {
+        "eligible_with_distinct_competitor": {
+          "candidate_occurrences": 128,
+          "own_currentness_mass": 0.12777943405671977,
+          "other_decision_support_mass": 0.14071964463801123,
+          "own_exceeds_other": 52
+        },
+        "eligible_with_same_purpose_old_competitor": {
+          "candidate_occurrences": 56,
+          "own_currentness_mass": 0.15728377404489688,
+          "other_decision_support_mass": 0.17909730851118053,
+          "own_exceeds_other": 22
+        }
+      },
+      "gold_candidate_diagnostics": {
+        "train": {
+          "messages": 4000,
+          "gold_candidate_occurrences": 5536,
+          "gold_candidate_eligibility": {
+            "candidates": 5536,
+            "positive_candidates": 1371,
+            "negative_candidates": 4165,
+            "roc_auc": 0.9274673545567024,
+            "true_positive": 1024,
+            "false_positive": 468,
+            "false_negative": 347
+          }
+        },
+        "oracle_dev": {
+          "messages": 400,
+          "gold_candidate_occurrences": 592,
+          "gold_candidate_eligibility": {
+            "candidates": 592,
+            "positive_candidates": 159,
+            "negative_candidates": 433,
+            "roc_auc": 0.8244222696704286,
+            "true_positive": 85,
+            "false_positive": 52,
+            "false_negative": 74
+          },
+          "reference_attention": {
+            "currentness": {
+              "references_or_candidate_slots": 260,
+              "mean_mass": 0.1398686292939461
+            },
+            "eligible_currentness": {
+              "references_or_candidate_slots": 159,
+              "mean_mass": 0.16339439896386374
+            },
+            "eligible_issuance": {
+              "references_or_candidate_slots": 159,
+              "mean_mass": 0.3711338039464171
+            },
+            "locally_unreachable_currentness": {
+              "references_or_candidate_slots": 104,
+              "mean_mass": 0.09899420337751508
+            },
+            "contradiction": {
+              "references_or_candidate_slots": 248,
+              "mean_mass": 0.49222044039878154
+            },
+            "uncertainty": {
+              "references_or_candidate_slots": 84,
+              "mean_mass": 0.4589807185388747
+            }
+          }
+        }
+      },
+      "diagnostics_report_sha256": "dd9304069e408c21075794cf1c6cec212616044d7cee8de4c7b6cc33c8623f2e",
+      "diagnostic_outputs_sha256": {
+        "train-gold-probabilities.jsonl": "c9713a4a8f14b909f2b804ac677dd5ddedb5a4037bef06d0140f313f63f197e2",
+        "train-reference-masses.jsonl": "8106e4d3e3ed679acef98f7661ad9c04c3053a79473f0a09634e6633060cda0f",
+        "oracle_dev-gold-probabilities.jsonl": "8a5121559398f75a419acc68447fce35f05571e445e6873b9475f74b8a0f25b7",
+        "oracle_dev-reference-masses.jsonl": "f55327ce777b449a6f30e72a430d677fe1a499070a35bdd12d12c69641beed70"
+      },
+      "interventions": {
+        "scene_groups": 100,
+        "threshold": 0.5,
+        "views": {
+          "irrelevant_append": {
+            "message_pairs": 100,
+            "valid_pairs": 100,
+            "failed_pairs": 0,
+            "both_actions_correct": 71,
+            "gold_eligibility_changing_pairs": 0,
+            "changing_pairs_both_actions_correct": 0,
+            "unchanged_gold_occurrences": 148,
+            "unchanged_acceptance_changed": 2,
+            "unchanged_both_decisions_correct": 116,
+            "occurrences_with_proposal_in_both": 144,
+            "pairs_with_unannotated_accepted_values": 0,
+            "same_annotated_acceptance_no_extras": 98
+          },
+          "status_flip": {
+            "message_pairs": 100,
+            "valid_pairs": 100,
+            "failed_pairs": 0,
+            "both_actions_correct": 57,
+            "gold_eligibility_changing_pairs": 35,
+            "changing_pairs_both_actions_correct": 2,
+            "unchanged_gold_occurrences": 109,
+            "unchanged_acceptance_changed": 10,
+            "unchanged_both_decisions_correct": 89,
+            "occurrences_with_proposal_in_both": 144,
+            "pairs_with_unannotated_accepted_values": 0,
+            "same_annotated_acceptance_no_extras": 90,
+            "changed_gold_occurrences": 39,
+            "changed_acceptance_changed": 5,
+            "changed_both_decisions_correct": 5
+          },
+          "value_rename": {
+            "message_pairs": 100,
+            "valid_pairs": 100,
+            "failed_pairs": 0,
+            "both_actions_correct": 72,
+            "gold_eligibility_changing_pairs": 0,
+            "changing_pairs_both_actions_correct": 0,
+            "unchanged_gold_occurrences": 148,
+            "unchanged_acceptance_changed": 6,
+            "unchanged_both_decisions_correct": 115,
+            "occurrences_with_proposal_in_both": 140,
+            "pairs_with_unannotated_accepted_values": 0,
+            "same_annotated_acceptance_no_extras": 96
+          }
+        }
+      }
+    }
+  },
+  "numerical_control": {
+    "dev": {
+      "messages": 400,
+      "changed_action": 0,
+      "largest_absolute_score_difference": 9.536508211338557e-06,
+      "historical_predictions_sha256": "914498e3f086a99a637eb9f27f2a99c14c4ac017b03d1725b8c9c32c7bd985f3"
+    },
+    "natural": {
+      "messages": 120,
+      "changed_action": 0,
+      "largest_absolute_score_difference": 4.901085264463756e-06,
+      "historical_predictions_sha256": "bf5bc25369ca490f27835b70a2d60745b6e36ce9d6b1ce921c2d7cd4ce28cee0"
+    },
+    "mechanism": {
+      "messages": 80,
+      "changed_action": 0,
+      "largest_absolute_score_difference": 2.7190602199800296e-06,
+      "historical_predictions_sha256": "d32abbb25861ada9fca106d405e05801b176a635582fefa35f26524a377d39a0"
+    }
+  },
+  "diagnostic_source_sha256": {
+    "evidence_train.py": "7fea26d2bf7e150d2e2f42943e6b983bece8ebe3bec05da4eff4f99eb6fa98cf",
+    "evidence_inference.py": "dc651cd48ff15bddb40c985331a954dd8e8f90d771ed48657fd51b5cea4cec64",
+    "evidence_model.py": "506cc9ac8a78236dfcd8b6a489d8a776f186245f13a07070ac54c4cea5fbacaf",
+    "model.py": "72cbf33ee97bbee8f6ced15520b47b5c66157e78a82e0bbe8caee921764949cb",
+    "pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+    "tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6",
+    "decoding.py": "bd18599edafc81b6a4916d800281e866abf75a843ed75bf0211c8d2aff1ead4a",
+    "windowing.py": "873728700c9e9340d901c935b31017da15b9a09c2c6c3fdc6d151ee32c48701f",
+    "tags.py": "b19185561a5499631c353bb45fa70ce83b92785b500fec687e08fd3d15d7565f",
+    "schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546",
+    "source_alignment.py": "1c74adeee097cfefbd5ec4bb25fc883f6e265e4c3110fea8f6bda1dffdd64cef",
+    "evaluation.py": "8916fafe81ad0eb4f20989c3c43ff41b4f60d093f9ed5314cd20a617e1adaf60",
+    "experiment.py": "ab17c7945f6b831db4aec777431b23aeb2bee10bf70c4fd9f1449f8bb0184079",
+    "inference.py": "a419fec31ee84377abda8662124f427577ab89c0fa84f73672124e19bc7436a2",
+    "rationale_loss.py": "7082839fd39faf1670a400be3f11e613b1b0f1fb614c70be72afa8f814d6d4a3",
+    "rationale_diagnostics.py": "491e455b301c57022c68526b1f5e2518c4202cd1f5de8d42cddf03ebc406cdaf",
+    "evidence_diagnostics.py": "fda748a8cf8ca66888f20e89c9c35b0a3a356bb4227a513fd6eb156460dd84e5",
+    "query_variants.py": "185289d43d701ab5c84307f7b858a37e547e7e080a9cf3f10f89cf09d556e8af",
+    "memory_variants.py": "f96442391a6a232422187db482a88c2a5e3210bffc2138488b4b3c1bdbb6ec26"
+  },
+  "jobs": [
+    {
+      "label": "stable_union-train",
+      "complete": true,
+      "exit_code": 0,
+      "elapsed_seconds": 98.32017977499345,
+      "log_sha256": "6731f5b5c99a9e70c48aebfa0217dd750acfd851ab77fa114fa157a64c6193b8"
+    },
+    {
+      "label": "stable_equal_reference-train",
+      "complete": true,
+      "exit_code": 0,
+      "elapsed_seconds": 103.33584547799546,
+      "log_sha256": "a976d4b7cf424659753a09a3e8b30ebbfafd6dbe97b5bd85d0b9ee6d60967642"
+    },
+    {
+      "label": "stable_union-natural-dev",
+      "complete": true,
+      "exit_code": 0,
+      "elapsed_seconds": 13.041652145999251,
+      "log_sha256": "731dc51b849e91ad1f22486e8fa0864fe5e8ef7e9f4ac35e7a4dcd4792ab27da"
+    },
+    {
+      "label": "stable_union-mechanism",
+      "complete": true,
+      "exit_code": 0,
+      "elapsed_seconds": 14.13763257599203,
+      "log_sha256": "53a432f2b02a2303a60edd0a76fb4cb8794faf20cd22fcd87631def5b1baa190"
+    },
+    {
+      "label": "stable_union-diagnostics",
+      "complete": true,
+      "exit_code": 0,
+      "elapsed_seconds": 28.01313965699228,
+      "log_sha256": "7a01bd7d322560e8ff8b6f4b2e3e27dee3ed1e82c2fdf0243a767d5d3d0386cc"
+    },
+    {
+      "label": "stable_equal_reference-natural-dev",
+      "complete": true,
+      "exit_code": 0,
+      "elapsed_seconds": 12.69204683600401,
+      "log_sha256": "ab966e4bc74fe949bd8e6cb5159f612bca7451e84c4f9d0b7b40381e7f4c13cc"
+    },
+    {
+      "label": "stable_equal_reference-mechanism",
+      "complete": true,
+      "exit_code": 0,
+      "elapsed_seconds": 12.642030799004715,
+      "log_sha256": "5e066736fba841c7c155fc8b44878be95b3e5b21d58825f14e8c0c87ce117bda"
+    },
+    {
+      "label": "stable_equal_reference-diagnostics",
+      "complete": true,
+      "exit_code": 0,
+      "elapsed_seconds": 29.60627876300714,
+      "log_sha256": "8a6f4c8db566f98dfd07580abbd2794e747e1bf1b92e5e432f1741bd03b31b59"
+    }
+  ],
+  "interpretation": {
+    "reference_localization": "Eligible currentness mean attention rises0.0552 to0.1634, including locally unreachable all-current references0.0199 to0.0990. This mechanism changes as intended.",
+    "binding": "Current-vs-old joint decisions unchanged5/56controlled and2/32mechanism; same56eligible candidates attend more to other old clause than own validity on average under both objectives.",
+    "status_sensitivity": "Joint action correctness falls5/35 to2/35 on eligibility-changing pairs, despite fewer unnecessary changes on unchanged occurrences.",
+    "outcome": "Reference coverage is insufficient in this head/data regime; do not promote this arm or call natural+4messages a reliable general gain.",
+    "historical_control": "Stable union reproduces600historical final actions exactly; maxcandidate score delta below1e-5. Treat sharedstable numerics as a separate change, not a reference-coverage effect."
+  },
+  "limitations": [
+    "Single seed, reused development sets, four correlated scene views and shared phrase families; no independent-trial confidence claims.",
+    "Actual extractor denominators remain400controlled/120natural/80mechanism per arm; no model failures or missing IDs were excluded.",
+    "Attention and AUROC are gold-candidate diagnostics, not actual extraction results or causal explanation.",
+    "Unreachable definition uses complete candidate-containing512/64source windows; full-message memory still receives all source windows.",
+    "Original contradiction/uncertainty-inaccessible mechanism slice26rows/15positive and currentness-inaccessible25positive slice overlap in14positive messages; no denominator substitution.",
+    "Teacher/public/locked/sealed data were not used; no threshold or checkpoint selection.",
+    "Balanced eligibility scores have a shifted prior and are not certified probabilities.",
+    "Same-capacity loss changes gradients, not just scalar offset; total outer rationale scale remains matched.",
+    "Other-decision attention excludes same-value repeated occurrences; references aggregate existing window copies.",
+    "Head/query encoder combination is not an on-device product candidate and job walltimes are not deployment latency."
+  ]
+}
