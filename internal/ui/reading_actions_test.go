@@ -69,6 +69,30 @@ func runReadingAction(t *testing.T, cmd tea.Cmd) {
 	}
 }
 
+func TestCutCellsKeepsMarksWithTheirVisibleCharacter(t *testing.T) {
+	text := "\x1b[1ma\u0301X\u0323Y\x1b[0m"
+	var joined strings.Builder
+	for i, want := range []string{"a\u0301", "X\u0323", "Y"} {
+		part := cutCells(text, i, i+1)
+		if got := ansi.Strip(part); got != want {
+			t.Fatalf("slice %d = %q, want %q", i, got, want)
+		}
+		if !strings.HasPrefix(part, "\x1b[1m") || !strings.HasSuffix(part, "\x1b[0m") {
+			t.Fatalf("slice %d lost formatting controls: %q", i, part)
+		}
+		joined.WriteString(ansi.Strip(part))
+	}
+	if got := joined.String(); got != ansi.Strip(text) {
+		t.Fatalf("adjacent slices changed source: %q", got)
+	}
+	if got := ansi.Strip(cutCells("\u0301aX", 0, 1)); got != "\u0301a" {
+		t.Fatalf("leading mark lost: %q", got)
+	}
+	if got := ansi.Strip(cutCells("\u0301aX", 1, 2)); got != "X" {
+		t.Fatalf("leading mark leaked into later slice: %q", got)
+	}
+}
+
 func TestReaderDragCopiesWithoutOpeningLink(t *testing.T) {
 	m, dir := actionFixture(t)
 	start := textPoint(t, m, "Helpful link")

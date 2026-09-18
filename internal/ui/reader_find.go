@@ -126,16 +126,24 @@ func (m *Model) rebuildReaderFind() {
 // split by a highlight boundary.
 func readerFindCells(row string, from, to int) (int, int) {
 	plainOffset, cell := 0, 0
+	previousCell := 0
 	start, end := -1, -1
 	for len(row) > 0 {
-		_, width, n, plain := terminaltext.Decode(row)
+		seq, width, n, plain := terminaltext.Decode(row)
 		if n == 0 {
 			break
 		}
-		if width > 0 {
+		if seq == "\t" {
+			plain = seq // Plain retains tabs even though they have no measured width.
+		}
+		if width > 0 || plain != "" {
 			nextPlain, nextCell := plainOffset+len(plain), cell+width
+			if width > 0 {
+				previousCell = cell
+			}
 			if start < 0 && from < nextPlain {
-				start = cell
+				// A combining mark belongs to the preceding visible group.
+				start = previousCell
 			}
 			if to > plainOffset && to <= nextPlain {
 				end = nextCell
@@ -222,11 +230,11 @@ func (m *Model) renderReaderFind() {
 func readerFindText(text string) string {
 	var out strings.Builder
 	for len(text) > 0 {
-		seq, width, n, _ := terminaltext.Decode(text)
+		seq, width, n, plain := terminaltext.Decode(text)
 		if n == 0 {
 			break
 		}
-		if width > 0 || strings.HasPrefix(seq, "\x1b]8;") {
+		if width > 0 || plain != "" || strings.HasPrefix(seq, "\x1b]8;") {
 			out.WriteString(seq)
 		}
 		text = text[n:]

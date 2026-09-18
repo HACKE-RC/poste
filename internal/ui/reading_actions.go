@@ -50,12 +50,22 @@ func cutCells(text string, left, right int) string {
 	}
 	var b strings.Builder
 	x := 0
+	previousIncluded := left == 0
 	for len(text) > 0 {
-		seq, w, n, _ := terminaltext.Decode(text)
+		seq, w, n, plain := terminaltext.Decode(text)
 		if n == 0 {
 			break
 		}
-		if w == 0 || (x+w > left && x < right) {
+		include := x+w > left && x < right
+		if w > 0 {
+			previousIncluded = include
+		} else {
+			// Keep formatting controls for every slice, but attach source marks
+			// to their preceding visible group so adjacent slices never duplicate
+			// them. Leading marks stay with a slice starting at column zero.
+			include = plain == "" || previousIncluded
+		}
+		if include {
 			b.WriteString(seq)
 		}
 		x += w

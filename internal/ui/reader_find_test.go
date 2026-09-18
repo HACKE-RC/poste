@@ -125,3 +125,55 @@ func TestReaderFindHighlightKeepsLinkClickable(t *testing.T) {
 		t.Fatalf("matched link target = %q", got)
 	}
 }
+
+func TestReaderFindCellsCountsZeroWidthSourceText(t *testing.T) {
+	for _, test := range []struct {
+		name, source, query string
+		start, end          int
+	}{
+		{"after accent", "a\u0301X", "X", 1, 2},
+		{"after multiple marks", "a\u0301\u0323X", "X", 1, 2},
+		{"accented letter", "a\u0301X", "a\u0301", 0, 1},
+		{"mark alone", "a\u0301X", "\u0301", 0, 1},
+		{"after joiner", "a\u200dX", "X", 1, 2},
+		{"after tab", "a\tX", "X", 1, 2},
+		{"styled accent", "\x1b[1ma\x1b[0m\u0301X", "X", 1, 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			plain := terminaltext.Plain(test.source)
+			from := strings.Index(plain, test.query)
+			if from < 0 {
+				t.Fatalf("query %q missing from plain source %q", test.query, plain)
+			}
+			start, end := readerFindCells(test.source, from, from+len(test.query))
+			if start != test.start || end != test.end {
+				t.Fatalf("cells = [%d,%d), want [%d,%d)", start, end, test.start, test.end)
+			}
+		})
+	}
+}
+
+func TestReaderFindTextKeepsMarksWithoutStyleControls(t *testing.T) {
+	text := "a\u0301\u0323X\u200d"
+	styled := "\x1b[1m" + text + "\x1b[0m\x1b]0;hidden title\a\a"
+	if got := readerFindText(styled); got != text {
+		t.Fatalf("highlight text = %q, want %q", got, text)
+	}
+}
+
+func TestReaderFindHighlightPreservesCombiningText(t *testing.T) {
+	for _, query := range []string{"X", "a\u0301\u0323", "\u0301", "Y"} {
+		t.Run(query, func(t *testing.T) {
+			m := fixture(t)
+			text := "a\u0301\u0323X\u0301Y"
+			m.readerFind.source = "\x1b[1m" + text + "\x1b[0m"
+			m.updateReaderFind(query, false)
+			if want := strings.Count(text, query); len(m.readerFind.matches) != want {
+				t.Fatalf("matches = %d, want %d", len(m.readerFind.matches), want)
+			}
+			if got := strings.TrimSpace(terminaltext.Plain(m.viewport.View())); got != text {
+				t.Fatalf("highlight changed source: got %q, want %q", got, text)
+			}
+		})
+	}
+}
