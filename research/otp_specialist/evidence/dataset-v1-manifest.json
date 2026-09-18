@@ -1,0 +1,393 @@
+{
+  "audit": {
+    "cross_split_exact_masked_skeleton_leaks": 0,
+    "cross_split_family_leaks": 0,
+    "cross_split_scene_leaks": 0,
+    "families": {
+      "calibration": 8,
+      "certification": 8,
+      "dev": 8,
+      "test": 8,
+      "train": 32
+    },
+    "identical_text_label_conflicts": 0,
+    "rows": {
+      "calibration": 8000,
+      "certification": 8000,
+      "dev": 8000,
+      "test": 8000,
+      "train": 80000
+    },
+    "rows_with_eligible_codes": {
+      "calibration": 4255,
+      "certification": 4245,
+      "dev": 4236,
+      "test": 4228,
+      "train": 42421
+    },
+    "semantic_near_duplicate_audit": "not performed; exact masked skeletons only",
+    "source_scenes": {
+      "calibration": 2000,
+      "certification": 2000,
+      "dev": 2000,
+      "test": 2000,
+      "train": 20000
+    },
+    "span_purposes": {
+      "auth": 69578,
+      "coupon": 33088,
+      "other": 7635,
+      "reference": 28852,
+      "reset": 15270,
+      "transaction": 7635,
+      "unresolved": 7638
+    },
+    "span_statuses": {
+      "current": 131506,
+      "example": 10188,
+      "old": 20364,
+      "unresolved": 7638
+    },
+    "variants": {
+      "base": 28000,
+      "html": 28000,
+      "role_flip": 28000,
+      "value_substitution": 28000
+    }
+  },
+  "boundary_annotation": "all generated annotated slots, including ineligible distractors; not only eligible OTPs",
+  "eligibility_rule": "purpose in {auth,reset,transaction} and status == current",
+  "families": [
+    {
+      "id": "phrase_01",
+      "split": "train"
+    },
+    {
+      "id": "phrase_02",
+      "split": "train"
+    },
+    {
+      "id": "phrase_03",
+      "split": "train"
+    },
+    {
+      "id": "phrase_04",
+      "split": "train"
+    },
+    {
+      "id": "phrase_05",
+      "split": "train"
+    },
+    {
+      "id": "phrase_06",
+      "split": "train"
+    },
+    {
+      "id": "phrase_07",
+      "split": "train"
+    },
+    {
+      "id": "phrase_08",
+      "split": "train"
+    },
+    {
+      "id": "phrase_09",
+      "split": "train"
+    },
+    {
+      "id": "phrase_10",
+      "split": "train"
+    },
+    {
+      "id": "phrase_11",
+      "split": "train"
+    },
+    {
+      "id": "phrase_12",
+      "split": "train"
+    },
+    {
+      "id": "phrase_13",
+      "split": "train"
+    },
+    {
+      "id": "phrase_14",
+      "split": "train"
+    },
+    {
+      "id": "phrase_15",
+      "split": "train"
+    },
+    {
+      "id": "phrase_16",
+      "split": "train"
+    },
+    {
+      "id": "phrase_17",
+      "split": "train"
+    },
+    {
+      "id": "phrase_18",
+      "split": "train"
+    },
+    {
+      "id": "phrase_19",
+      "split": "train"
+    },
+    {
+      "id": "phrase_20",
+      "split": "train"
+    },
+    {
+      "id": "phrase_21",
+      "split": "train"
+    },
+    {
+      "id": "phrase_22",
+      "split": "train"
+    },
+    {
+      "id": "phrase_23",
+      "split": "train"
+    },
+    {
+      "id": "phrase_24",
+      "split": "train"
+    },
+    {
+      "id": "phrase_25",
+      "split": "train"
+    },
+    {
+      "id": "phrase_26",
+      "split": "train"
+    },
+    {
+      "id": "phrase_27",
+      "split": "train"
+    },
+    {
+      "id": "phrase_28",
+      "split": "train"
+    },
+    {
+      "id": "phrase_29",
+      "split": "train"
+    },
+    {
+      "id": "phrase_30",
+      "split": "train"
+    },
+    {
+      "id": "phrase_31",
+      "split": "train"
+    },
+    {
+      "id": "phrase_32",
+      "split": "train"
+    },
+    {
+      "id": "phrase_33",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_34",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_35",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_36",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_37",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_38",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_39",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_40",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_41",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_42",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_43",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_44",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_45",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_46",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_47",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_48",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_49",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_50",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_51",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_52",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_53",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_54",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_55",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_56",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_57",
+      "split": "test"
+    },
+    {
+      "id": "phrase_58",
+      "split": "test"
+    },
+    {
+      "id": "phrase_59",
+      "split": "test"
+    },
+    {
+      "id": "phrase_60",
+      "split": "test"
+    },
+    {
+      "id": "phrase_61",
+      "split": "test"
+    },
+    {
+      "id": "phrase_62",
+      "split": "test"
+    },
+    {
+      "id": "phrase_63",
+      "split": "test"
+    },
+    {
+      "id": "phrase_64",
+      "split": "test"
+    }
+  ],
+  "files": {
+    "calibration": {
+      "path": "calibration.jsonl",
+      "sha256": "f850f02bb6b411610c131d8424d5f6a63e931aef092bd1c52a7a760f43355c2e"
+    },
+    "certification": {
+      "path": "certification.jsonl",
+      "sha256": "7e6f2024a86e72a3d8289206e8011dac4990ebc9ac3642e8f194deee3395e1ed"
+    },
+    "dev": {
+      "path": "dev.jsonl",
+      "sha256": "f6f407059bd5a6250bbac06195420f3f75b9eec379d4e5416de9994752c265a1"
+    },
+    "test": {
+      "path": "test.jsonl",
+      "sha256": "bb5129b681fb03ccc152a864916913e0fca9bbded1ffb8ed73e869bde863cdcd"
+    },
+    "train": {
+      "path": "train.jsonl",
+      "sha256": "3d2a875571b8647f05d5e0f93ce04e0a6fec264f1fb400ae066645fdf77d5b75"
+    }
+  },
+  "generator_version": "manual-scenes-v1",
+  "limitations": [
+    "Synthetic controlled diagnostic; no real email or independent language-generalization claim.",
+    "All 64 manually authored phrasing families share an author, renderer, role vocabulary, and generator.",
+    "Views and values within a scene/family are correlated; row count is not independent sample count.",
+    "Certification/test filenames preserve workflow separation; they do not certify real deployment risk.",
+    "No semantic near-duplicate or external-pretraining-contamination audit has been performed.",
+    "English context with Unicode code formats is not a multilingual understanding benchmark."
+  ],
+  "normalizer": {
+    "command": [
+      "/home/rc/poste/research/otp_specialist/artifacts/otp-normalize"
+    ],
+    "equivalence_claim": "supplied command; inspect its source and digest before claiming production parity",
+    "executable_sha256": "3c165c764b4ae4f3e04857e4c9c5b16039631d17c6c5935c404b56947a0f793e",
+    "kind": "external_jsonl_command"
+  },
+  "offset_contract": "Unicode characters; end exclusive; exact normalized source substring",
+  "purpose_labels": [
+    "auth",
+    "reset",
+    "transaction",
+    "coupon",
+    "reference",
+    "other",
+    "unresolved"
+  ],
+  "requested_source_scenes": {
+    "calibration": 2000,
+    "certification": 2000,
+    "dev": 2000,
+    "test": 2000,
+    "train": 20000
+  },
+  "schema_version": "poste.otp.scenes.v1",
+  "seed": 17,
+  "sources": {
+    "data.py": "dd3b1ef8bf9c3436ad8805a0ace2d38c385e072f7bdad72df0eb2c8a49032351",
+    "scenes.py": "69d76f61b669033896715a6c327e319cbeee9ad7cd6341f47a54b276d9378e3c",
+    "schema.py": "3a4e17ff01146ffaf301f77b70181b1f7bb08eea3211633bb6fc2f845c76f12b"
+  },
+  "status_labels": [
+    "current",
+    "old",
+    "example",
+    "unresolved"
+  ],
+  "variants": [
+    "base",
+    "value_substitution",
+    "role_flip",
+    "html"
+  ]
+}
