@@ -28,4 +28,20 @@ go vet ./...
 
 The independent challenge fixture is frozen for final evaluation; it must not be read by training, used to fit the tokenizer, or used for model/threshold selection. Its provenance and preprocessing limitations are documented in `EXPERIMENT.md`. The generated families share vocabulary and grammar. Exact split checks do not demonstrate semantic independence or broad real-email coverage.
 
-Initial inference supports complete short messages up to the configured context, with no silent truncation. Windowed long-message processing, final export calibration, and adoption checks remain required before replacing the product extractor.
+Inference now scans the complete normalized input in overlapping windows and validates every returned source span. This prevents silent truncation; it does not solve distant semantic relations between windows. Final calibration and adoption checks remain required before replacing the product extractor.
+
+The isolated CPU research worker needs only ONNX Runtime, NumPy, and Tokenizers:
+
+```sh
+uv sync --project research/otp_specialist/runtime --frozen
+uv run --project research/otp_specialist/runtime --frozen python \
+  research/otp_specialist/runtime/worker.py \
+  --export research/otp_specialist/runs/scratch192-full-v1-seed17/onnx \
+  --variant int8 --threshold 0.5
+```
+
+Supply one JSON object per line, such as `{"text":"Your verification code is 004219."}`. It retains the model between requests and returns exact Unicode source offsets. The threshold above is experimental: a score is not a calibrated probability. The worker defaults to FP32; every quantized checkpoint needs its own quality validation. Input is neither logged nor persisted. Model bundles are local generated artifacts and are not included in Git.
+
+English is the first release benchmark. Source handling and the byte-boundary path preserve UTF-8, and eligibility labels do not depend on English spellings. Additional languages need separately sourced training, calibration, and evaluation with explicit language metadata; Unicode code-value tests alone do not establish multilingual language understanding. The pretrained English encoder is a comparison arm, not a requirement for future language support.
+
+See [CPU parallelism measurements](../../docs/research/otp-inference-parallelism-2026-09-19.md) for latency versus throughput and [the next architecture proposal](../../docs/research/otp-next-architecture-2026-09-19.md) for the remaining semantic limitations.
