@@ -67,3 +67,16 @@ def test_candidate_duplication_does_not_change_quartet_loss_and_bad_alignment_fa
         paired_response_loss(p, s, pt, st)
     with pytest.raises(ValueError, match="complete aligned"):
         paired_response_loss(p[:3], s[:3], pt[:3], st[:3])
+
+
+def test_mixed_changed_and_unchanged_terms_have_finite_correct_gradients():
+    generator = torch.Generator().manual_seed(13)
+    p = torch.randn(4, 2, 7, generator=generator, dtype=torch.float64, requires_grad=True)
+    s = torch.randn(4, 2, 4, generator=generator, dtype=torch.float64, requires_grad=True)
+    pt = torch.tensor([[0, 3]] * 4)
+    st = torch.tensor([[0, 0], [1, 1], [0, 0], [1, 1]])
+    result = paired_response_loss(p, s, pt, st)
+    assert result["counts"] == {"changed": 2, "unchanged": 2, "nuisance": 4}
+    assert set(result["terms"]) == {"changed", "unchanged", "nuisance"}
+    torch.testing.assert_close(result["loss"], torch.stack(list(result["terms"].values())).mean())
+    assert torch.autograd.gradcheck(lambda x, y: paired_response_loss(x, y, pt, st)["loss"], (p, s), fast_mode=True)
