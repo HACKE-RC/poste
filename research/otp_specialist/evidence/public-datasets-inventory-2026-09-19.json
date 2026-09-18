@@ -1,0 +1,530 @@
+{
+  "checked_at": "2026-09-19",
+  "conclusion": "No verified established English email benchmark with exact OTP spans plus usable/current/old/uncertain labels found within this search. Not a universal absence claim.",
+  "entries": [
+    {
+      "access": "ungated",
+      "category": "synthetic_sms_transfer",
+      "download_url": "https://huggingface.co/datasets/alusci/sms-otp-spam-dataset/resolve/02b19da712a39a743fe8674a80b380b6fd4b99e8/SMS_OTP_10000_samples.csv",
+      "id": "alusci/sms-otp-spam-dataset",
+      "inspected": "card, CSV schema, all ten masked patterns; parent audited full label counts",
+      "languages": [
+        "en"
+      ],
+      "license": "MIT (publisher card)",
+      "limitations": [
+        "Native labels do not supply extraction/currentness gold.",
+        "Generic verification/security and fake-portal families require declared policy or ambiguity slices.",
+        "Ten templates; substitutions are correlated.",
+        "Card 90/10 label claim differs from downloaded labels."
+      ],
+      "native_labels": [
+        "label:valid/notvalid",
+        "status:delivered/failed/spam/bounced/expired"
+      ],
+      "recommended_use": "new prediction-blind span/eligibility gold; report SMS and family slices separately",
+      "revision": "02b19da712a39a743fe8674a80b380b6fd4b99e8",
+      "sha256": "d90055658724a4edf2f70569517bbf996e4a0d4ed23fafd153413b1d55df8579",
+      "size": {
+        "code_template_rows": 9000,
+        "digit_masked_families": 10,
+        "native_label_counts": {
+          "notvalid": 1900,
+          "valid": 8100
+        },
+        "observed_rows": 10000,
+        "other_template_rows": 1000
+      },
+      "sources": [
+        "https://huggingface.co/datasets/alusci/sms-otp-spam-dataset",
+        "https://huggingface.co/datasets/alusci/sms-otp-spam-dataset/raw/02b19da712a39a743fe8674a80b380b6fd4b99e8/README.md"
+      ]
+    },
+    {
+      "access": "ungated",
+      "adapted_gold_sha256": "ac41827ad033930d5f91665ca4e00dfebf047b3a584c111eafa39b804b0f5b39",
+      "category": "synthetic_email_negatives",
+      "download_url": "https://huggingface.co/datasets/b4b4yg4/email-intent/resolve/196351c43c865618995ed8360924b9d8ca87b208/test.json",
+      "id": "b4b4yg4/email-intent",
+      "inspected": "card, train aggregate counts, all100 test inputs individually before predictions",
+      "languages": [
+        "en"
+      ],
+      "license": "WTFPL (publisher card)",
+      "limitations": [
+        "Synthetic B2B domain only; one conservative shared-source group.",
+        "Only54 native reference spans adapted: partial candidate gold.",
+        "Plaintext exact mode excludes production normalization.",
+        "Agent review, no human adjudication."
+      ],
+      "native_labels": [
+        "intent",
+        "order_id",
+        "sku",
+        "amount",
+        "intent-specific normalized fields"
+      ],
+      "recommended_use": "all100 native test messages newly reviewed as no eligible OTP; report false-positive actions",
+      "review_ledger": "public-email-intent-manifest.json",
+      "revision": "196351c43c865618995ed8360924b9d8ca87b208",
+      "sha256": "3ae93943702c52f61e266a76ff5f4b2e02db86dcdc3e92faedc9b298011d818b",
+      "size": {
+        "intents": 17,
+        "observed_test": 100,
+        "observed_train": 2433
+      },
+      "sources": [
+        "https://huggingface.co/datasets/b4b4yg4/email-intent"
+      ]
+    },
+    {
+      "access": "public GitHub",
+      "category": "external_email_templates",
+      "files": [
+        "apps/demo/emails/Community/magic-links/aws-verify-email.tsx",
+        "apps/demo/emails/Community/magic-links/linear-login-code.tsx",
+        "apps/demo/emails/Community/magic-links/plaid-verify-identity.tsx"
+      ],
+      "id": "resend/react-email",
+      "inspected": "all three source modules and scoped license",
+      "languages": [
+        "en"
+      ],
+      "license": "MIT (demo and root license)",
+      "limitations": [
+        "Three public sample templates, not a real-mail dataset.",
+        "Potential pretraining exposure; insufficient clusters for population claims.",
+        "Preserve provided alphanumeric and hyphenated preview values."
+      ],
+      "native_labels": [
+        "preview verificationCode/validationCode props; no benchmark labels"
+      ],
+      "recommended_use": "optional authentic JSX render plus production normalization; new declared source annotations",
+      "revision": "629a72cdf96901463685d1aea9af21763c55c6f2",
+      "size": {
+        "selected_code_templates": 3
+      },
+      "sources": [
+        "https://github.com/resend/react-email/tree/629a72cdf96901463685d1aea9af21763c55c6f2/apps/demo/emails/Community/magic-links",
+        "https://github.com/resend/react-email/blob/629a72cdf96901463685d1aea9af21763c55c6f2/apps/demo/license.md"
+      ]
+    },
+    {
+      "access": "public GitHub",
+      "category": "external_email_negative_templates",
+      "id": "ActiveCampaign/postmark-templates",
+      "inspected": "repository tree and license",
+      "languages": [
+        "en"
+      ],
+      "license": "MIT (repository license)",
+      "limitations": [
+        "Style and render variants share semantics.",
+        "No derived gold in this pass."
+      ],
+      "native_labels": [
+        "template fields; no OTP gold"
+      ],
+      "recommended_use": "later reviewed invoice/receipt/reset-link HTML negatives",
+      "revision": "fa73527acb4eb59cf673a54572d213e908f1515c",
+      "size": {
+        "selected_rows": 0
+      },
+      "sources": [
+        "https://github.com/ActiveCampaign/postmark-templates/tree/fa73527acb4eb59cf673a54572d213e908f1515c"
+      ]
+    },
+    {
+      "access": "manual gate; not requested",
+      "category": "sms_intent_transfer",
+      "id": "gandharvbakshi/SMS-dataset-OTP-OTP_INTENT_Phishing",
+      "inspected": "public card and API metadata only",
+      "languages": [
+        "en"
+      ],
+      "license": "MIT tag; commercial-licensing contact language needs clarification",
+      "limitations": [
+        "Contains or requests OTP does not guarantee visible value.",
+        "No native spans/currentness.",
+        "Real/manual/synthetic/LLM mixed provenance.",
+        "Delivery/KYC intents need product-policy mapping."
+      ],
+      "native_labels": [
+        "predicted_is_otp",
+        "predicted_otp_intent",
+        "is_phishing_original",
+        "classification_status"
+      ],
+      "recommended_use": "defer access and license clarification; optional future SMS intent transfer",
+      "revision": "0397fa0e5cf5ff34c3463f2d8268e87b3afdf2f8",
+      "size": {
+        "card_not_otp": 68950,
+        "card_otp": 4520,
+        "card_rows": 73470
+      },
+      "sources": [
+        "https://huggingface.co/datasets/gandharvbakshi/SMS-dataset-OTP-OTP_INTENT_Phishing"
+      ]
+    },
+    {
+      "access": "ungated",
+      "category": "sms_intent_transfer",
+      "id": "gandharvbakshi/SMS-dataset-sample-10k",
+      "inspected": "API file metadata and full README only",
+      "languages": [
+        "en"
+      ],
+      "license": "MIT stated in plain README; no machine-readable card metadata",
+      "limitations": [
+        "Row-level content and label quality not inspected.",
+        "Not email extraction gold."
+      ],
+      "native_labels": [
+        "not inspected; preview of parent intent dataset"
+      ],
+      "recommended_use": "future source and annotation audit",
+      "revision": "2b6de4910ab9337a92f1b672d2de8ed11c6a3805",
+      "size": {
+        "claimed_preview_rows": 10000,
+        "observed_rows": null
+      },
+      "sources": [
+        "https://huggingface.co/datasets/gandharvbakshi/SMS-dataset-sample-10k/raw/2b6de4910ab9337a92f1b672d2de8ed11c6a3805/README.md"
+      ]
+    },
+    {
+      "access": "ungated",
+      "category": "multilingual_pii_transfer",
+      "id": "BTX24/turkish-privacy-pii-ner",
+      "inspected": "card/stats/sample format plus full test aggregate and selected synthetic secret examples",
+      "languages": [
+        "tr"
+      ],
+      "license": "CC-BY-4.0 (publisher card)",
+      "limitations": [
+        "No per-row secret subtype in inspected test.",
+        "Demo/test markers are synthetic artifacts.",
+        "Sample_format/stats formats differ from actual test schema.",
+        "No currentness labels or email population."
+      ],
+      "native_labels": [
+        "text",
+        "label:[category,start,end]",
+        "secret combines passwords/OTP/API/recovery/access tokens"
+      ],
+      "recommended_use": "future Turkish span-transfer with new semantic annotation",
+      "revision": "45a8e18edb57224b14368c910f701e064dbb1326",
+      "size": {
+        "card_all_otp_subtype_count": 1470,
+        "card_total_rows": 103923,
+        "observed_test_rows": 10393,
+        "observed_test_secret_rows": 984
+      },
+      "sources": [
+        "https://huggingface.co/datasets/BTX24/turkish-privacy-pii-ner",
+        "https://huggingface.co/datasets/BTX24/turkish-privacy-pii-ner/raw/45a8e18edb57224b14368c910f701e064dbb1326/stats.md"
+      ],
+      "test_sha256": "f2949df1b79d1243cc6dc7d8cb3ad529dcc31dbaa195fe10b6763b9209b3ec65"
+    },
+    {
+      "access": "ungated",
+      "category": "gliner_training_transfer",
+      "id": "urchade/synthetic-pii-ner-mistral-v1",
+      "inspected": "card, full array counts/labels, all messages with selected verification labels",
+      "languages_additionally_observed": [
+        "pt"
+      ],
+      "languages_card": [
+        "en",
+        "fr",
+        "it",
+        "de",
+        "es"
+      ],
+      "license": "Apache-2.0 (publisher card)",
+      "limitations": [
+        "Explicit training dataset for gliner_multi_pii-v1.",
+        "Labels mix verification/card CVV and contain inspected mistakes.",
+        "Narrative synthetic text, no original email or source-character offsets.",
+        "Card languages incomplete: inspected Portuguese also present."
+      ],
+      "native_labels": [
+        "tokenized_text",
+        "ner:token-index spans with free-text labels"
+      ],
+      "recommended_use": "possible audited training transfer in a future run; not clean GLiNER evaluation",
+      "revision": "392d6853aaec28075253565350e0d17b9e0ffc0d",
+      "sha256": "78680af45ca6b1175c502db2eec441933de7383f440fc0f0bae46a72be13c0c7",
+      "size": {
+        "SMS_verification_code_annotations": 1,
+        "bank_verification_code_annotations": 1,
+        "observed_rows": 19635,
+        "verification_code_annotations": 10
+      },
+      "sources": [
+        "https://huggingface.co/datasets/urchade/synthetic-pii-ner-mistral-v1"
+      ]
+    },
+    {
+      "access": "public model/release description",
+      "category": "model_release_not_verified_dataset",
+      "id": "fastino/gliner2-privacy-filter-PII-multi",
+      "inspected": "publisher release/card",
+      "license": "dataset license/access not established",
+      "limitations": [
+        "No verified downloadable independently held-out OTP corpus.",
+        "SPY legal/medical PII metrics not OTP extraction."
+      ],
+      "native_labels": [
+        "PII labels including secret/password/api_key/access_token/recovery_code"
+      ],
+      "recommended_use": "architecture/background only",
+      "size": {
+        "release_labels": 42,
+        "release_training_examples": 4910
+      },
+      "sources": [
+        "https://fastino.ai/blog/gliner2-pii-open-source-privacy-filtering-with-pii-detection",
+        "https://huggingface.co/fastino/gliner2-privacy-filter-PII-multi"
+      ]
+    },
+    {
+      "access": "open download",
+      "category": "public_sms_negative_candidates",
+      "download_url": "https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip",
+      "id": "uci/sms-spam-collection",
+      "inspected": "official provenance/license; downloaded archive row/class counts only",
+      "languages": [
+        "en"
+      ],
+      "license": "CC-BY-4.0 (official UCI page)",
+      "limitations": [
+        "Spam/ham do not imply OTP absence.",
+        "Historical mixed corpora, not email.",
+        "Raw public messages must stay outside Git."
+      ],
+      "native_labels": [
+        "ham",
+        "spam"
+      ],
+      "recommended_use": "future per-message OTP review for false-positive stress",
+      "sha256": "1587ea43e58e82b14ff1f5425c88e17f8496bfcdb67a583dbff9eefaf9963ce3",
+      "size": {
+        "ham": 4827,
+        "observed_rows": 5574,
+        "spam": 747
+      },
+      "sources": [
+        "https://archive.ics.uci.edu/dataset/228/sms+spam+collection"
+      ]
+    },
+    {
+      "access": "open download",
+      "category": "invoice_negative_candidates",
+      "doi": "10.5281/zenodo.10371464",
+      "download_bytes": 690717658,
+      "download_md5": "4c9404462f22c5241eb1a290a02eb2a2",
+      "download_url": "https://zenodo.org/api/records/10371464/files/FATURA2.zip/content",
+      "id": "zenodo/fatura-v2",
+      "inspected": "official Zenodo API and paper; archive not downloaded",
+      "languages_metadata": [
+        "en"
+      ],
+      "license": "CC-BY-4.0 (publisher Zenodo metadata)",
+      "limitations": [
+        "No OTP absence/status gold.",
+        "White/coloured variants correlated.",
+        "Group by layout; not email or OCR evidence when only text used."
+      ],
+      "native_labels": [
+        "box coordinates",
+        "box text",
+        "object classes"
+      ],
+      "recommended_use": "future audited English invoice transcription negatives",
+      "size": {
+        "image_variants_per_invoice": 2,
+        "object_classes": 24,
+        "publisher_generated_invoices": 10000,
+        "templates": 50
+      },
+      "sources": [
+        "https://zenodo.org/records/10371464",
+        "https://arxiv.org/abs/2311.11856"
+      ]
+    },
+    {
+      "access": "ungated",
+      "category": "multilingual_receipt_transfer",
+      "id": "naver-clova-ix/cord-v2",
+      "inspected": "official README and HF metadata",
+      "languages": [
+        "id"
+      ],
+      "license": "CC-BY-4.0 (official repository/card)",
+      "limitations": [
+        "No OTP absence/status labels.",
+        "Not English release evaluation.",
+        "Original collection size must not replace public release size."
+      ],
+      "native_labels": [
+        "valid_line words/text/boxes",
+        "receipt semantic categories",
+        "gt_parse"
+      ],
+      "recommended_use": "future audited Indonesian receipt negatives",
+      "revision": "7f0115a4b758a71d6473b8d085751692da2fef98",
+      "size": {
+        "full_collection_claim": "over11000; not the public release",
+        "public_test": 100,
+        "public_train": 800,
+        "public_validation": 100
+      },
+      "sources": [
+        "https://github.com/clovaai/cord",
+        "https://huggingface.co/datasets/naver-clova-ix/cord-v2"
+      ]
+    },
+    {
+      "access": "official endpoint TLS failure; mirrors available",
+      "category": "receipt_negative_candidates",
+      "id": "icdar2019/sroie",
+      "inspected": "paper; unsuccessful official download-page TLS access",
+      "languages": [
+        "en"
+      ],
+      "license": "not independently verified from official download endpoint in this pass",
+      "limitations": [
+        "No OTP absence/status labels.",
+        "Mirror software MIT licenses do not establish image rights.",
+        "Published/mirrored row counts differ."
+      ],
+      "native_labels": [
+        "OCR transcripts/boxes",
+        "company",
+        "date",
+        "address",
+        "total"
+      ],
+      "recommended_use": "defer exact release/license verification before adaptation",
+      "size": {
+        "paper_images": 1000,
+        "release_variant_count": "not resolved"
+      },
+      "sources": [
+        "https://arxiv.org/abs/2103.10213",
+        "https://rrc.cvc.uab.es/?ch=13&com=downloads"
+      ]
+    },
+    {
+      "access": "public files",
+      "category": "temporal_task_transfer",
+      "id": "CogComp/MCTACO",
+      "inspected": "official README/data README/tree; LICENSE path404",
+      "languages": [
+        "en"
+      ],
+      "license": "no explicit license found in inspected repository",
+      "limitations": [
+        "Different input/output task, no OTP expiry/status semantics.",
+        "No native training split."
+      ],
+      "native_labels": [
+        "yes/no answer plausibility",
+        "ordering/duration/frequency/stationarity/typical_time"
+      ],
+      "recommended_use": "methodological transfer only; license clarification before reuse",
+      "revision": "0ba9b790ad5a87ab3eef0f0cb7819408192f9729",
+      "size": {
+        "dev_candidates": 3783,
+        "dev_questions": 561,
+        "test_candidates": 9442,
+        "test_questions": 1332
+      },
+      "sources": [
+        "https://github.com/CogComp/MCTACO",
+        "https://raw.githubusercontent.com/CogComp/MCTACO/0ba9b790ad5a87ab3eef0f0cb7819408192f9729/dataset/readme.txt"
+      ]
+    },
+    {
+      "access": "public event-pair annotations; underlying source rights need review",
+      "category": "temporal_task_transfer",
+      "id": "CogComp/MATRES",
+      "inspected": "official README/repository metadata",
+      "languages": [
+        "en"
+      ],
+      "license": "no explicit repository license found",
+      "limitations": [
+        "Event start-point relations do not establish OTP currentness.",
+        "Source-text license/access not resolved."
+      ],
+      "native_labels": [
+        "docid,verb1,verb2,event_ids,temporal_relation"
+      ],
+      "recommended_use": "methodological transfer only",
+      "size": {
+        "rows": "not counted"
+      },
+      "sources": [
+        "https://github.com/CogComp/MATRES"
+      ]
+    },
+    {
+      "access": "public dataset card",
+      "category": "excluded_task_mismatch",
+      "id": "proofpoint-ai/emailbench",
+      "inspected": "publisher card",
+      "languages": [
+        "en"
+      ],
+      "license": "not verified",
+      "limitations": [
+        "Not email message extraction; knowledge questions generated from Wikipedia."
+      ],
+      "native_labels": [
+        "multiple-choice answers about email technology"
+      ],
+      "recommended_use": "exclude from OTP extraction comparison",
+      "size": {
+        "publisher_questions": 312
+      },
+      "sources": [
+        "https://huggingface.co/datasets/proofpoint-ai/emailbench",
+        "https://www.proofpoint.com/us/blog/engineering-insights/introducing-emailbench-open-source-benchmark-email-understanding"
+      ]
+    },
+    {
+      "access": "public paper",
+      "category": "excluded_task_mismatch",
+      "id": "icse2021/otp-randomness",
+      "inspected": "paper and dataset/code-release references",
+      "license": "not a verified released extraction dataset",
+      "limitations": [
+        "No released OTP extraction benchmark established from this paper."
+      ],
+      "native_labels": [
+        "application/code-randomness analysis"
+      ],
+      "recommended_use": "exclude from extraction benchmark",
+      "size": {
+        "paper_apps": 6431,
+        "paper_sms_otp_apps": 2022
+      },
+      "sources": [
+        "https://siqima.me/publications/icse-21.pdf"
+      ]
+    }
+  ],
+  "evaluation_policy": "PUBLIC_BENCHMARK.md; frozen models and threshold0.5; no external-data tuning; separate native tasks and newly derived annotations",
+  "format": "poste.public-datasets.inventory.v1",
+  "gated_access_requested": false,
+  "objective": "English email exact eligible OTP extraction, multilingual extensibility",
+  "private_data_accessed": false,
+  "search_scope": [
+    "web searches for OTP email extraction datasets/benchmarks",
+    "Hugging Face cards/API/files",
+    "official GitHub dataset/template repositories",
+    "academic OTP, receipt and temporal sources"
+  ]
+}

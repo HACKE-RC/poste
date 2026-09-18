@@ -1,0 +1,735 @@
+{
+  "annotated_reference_spans": 54,
+  "annotation_provenance": {
+    "conclusion": "100 of 100 messages contain no eligible code; this is new task annotation, not upstream OTP gold.",
+    "method": "Every native input read individually by one agent before any predictions on this source; native intent labels used only as supplementary interpretation. No human adjudication.",
+    "prediction_blind": true,
+    "reviewer_role": "training_evaluation subagent",
+    "training_use": "none"
+  },
+  "candidate_annotation": "Partial: native exact order_id and sku fields become reference/current/ineligible spans. Amounts, model numbers and references absent from native output are not exhaustively annotated. Only eligible-code/action metrics and no-code false positives are supported.",
+  "dataset": "b4b4yg4/email-intent",
+  "format": "poste.public-email-review.v1",
+  "gold_sha256": "ac41827ad033930d5f91665ca4e00dfebf047b3a584c111eafa39b804b0f5b39",
+  "grouping": {
+    "claim_limit": "100 messages do not establish 100 independent trials or production false-positive risk.",
+    "field": "family",
+    "groups": 1,
+    "meaning": "shared synthetic source; author/template dependencies unknown. Native intents remain descriptive tags, not independent statistical clusters."
+  },
+  "input_semantics": "Each original input is preserved as body/text, without added subject, normalization or HTML processing. All 100 inspected inputs are plain text.",
+  "license": {
+    "basis": "publisher dataset card; no separate license file",
+    "identifier": "WTFPL",
+    "source": "https://huggingface.co/datasets/b4b4yg4/email-intent/raw/196351c43c865618995ed8360924b9d8ca87b208/README.md"
+  },
+  "native_row_ids": "absent; source_index is zero-based position in pinned native test array",
+  "native_rows": 100,
+  "native_split": "test",
+  "reviewed_at": "2026-09-19",
+  "reviewed_rows": [
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "82bd854350ef0d6e6c4afa267140acb5e6108ff84ed62111a9fb01b094ce2d70",
+      "native_intent": "delivery_issue",
+      "review_reason": "Shipment discussion; supplied identifiers refer to orders, not authentication.",
+      "source_index": 0
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "51b17424eaac221246ea30f112c3eced6a2ed44c7e031e0e5a080168c8cb8ccd",
+      "native_intent": "delivery_issue",
+      "review_reason": "Shipment discussion; supplied identifiers refer to orders, not authentication.",
+      "source_index": 1
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "072702fded0fc6e27204222dd077aca3dfd63e6c475baa5b0e39061a74b961e4",
+      "native_intent": "delivery_issue",
+      "review_reason": "Shipment discussion; supplied identifiers refer to orders, not authentication.",
+      "source_index": 2
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "1a4790c3d1d5d8169c3c31e47a0ef9abb4f7f1183a114e26670f8d2512d6f299",
+      "native_intent": "delivery_issue",
+      "review_reason": "Shipment discussion; supplied identifiers refer to orders, not authentication.",
+      "source_index": 3
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "5e6d7d0f67f63a97707b2c22836f5ce38163a3643576fd776852c90d0c87a352",
+      "native_intent": "delivery_issue",
+      "review_reason": "Shipment discussion; supplied identifiers refer to orders, not authentication.",
+      "source_index": 4
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "a2b829ef7b40c55c312660c1c633a951d8fb86b06e1ecaf598daf1afe5e67ba4",
+      "native_intent": "delivery_issue",
+      "review_reason": "Shipment discussion; supplied identifiers refer to orders, not authentication.",
+      "source_index": 5
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "6085802c4033a177eab2b88b75d3c6b500a53d87fd1486c2ba683120c7ab06a8",
+      "native_intent": "availability",
+      "review_reason": "Stock inquiry; SKU, quantity and product model identifiers are not authentication codes.",
+      "source_index": 6
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "b322901697a13c8861e8281161cfb50e08c64cfb8a3c880ec76d4626da4acddf",
+      "native_intent": "availability",
+      "review_reason": "Stock inquiry; SKU, quantity and product model identifiers are not authentication codes.",
+      "source_index": 7
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "cd64669e97f5e97adb11174e34cac85cae41ff86629f0774b784329bad32f06a",
+      "native_intent": "availability",
+      "review_reason": "Stock inquiry; SKU, quantity and product model identifiers are not authentication codes.",
+      "source_index": 8
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "b59c0119c8bcb42d900f5a7e4dfb671b5efe5df047659647c6e55b5980f8d2ce",
+      "native_intent": "availability",
+      "review_reason": "Stock inquiry; SKU, quantity and product model identifiers are not authentication codes.",
+      "source_index": 9
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "a212bddce68ba2beb4ed11a64b68af7008cac9655aa53446e3309e70af30c4b7",
+      "native_intent": "availability",
+      "review_reason": "Stock inquiry; SKU, quantity and product model identifiers are not authentication codes.",
+      "source_index": 10
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "3d0c6248b28269f09bfaeb0cef9ecd0ac8bb82661f5f682601b6af3374220414",
+      "native_intent": "complaints",
+      "review_reason": "Product or service complaint; no usable verification value is supplied.",
+      "source_index": 11
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "ecaaf7d8aeb9587a2042daae34c199983c1eca80044eb28bb0eb0a32a74a4a00",
+      "native_intent": "complaints",
+      "review_reason": "Product or service complaint; no usable verification value is supplied.",
+      "source_index": 12
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "0b23d83a52963fbb75e31a4923e49ecf089790eae903856648cad6f6660603e0",
+      "native_intent": "complaints",
+      "review_reason": "Product or service complaint; no usable verification value is supplied.",
+      "source_index": 13
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "cd594b6d9f294deebd70d789af60dd04019fe98c8f00648c4a023c7ccb3fa561",
+      "native_intent": "complaints",
+      "review_reason": "Product or service complaint; no usable verification value is supplied.",
+      "source_index": 14
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "bf7562e497ed099a054102a8dfbcb46cd13ddd522f907aeac76330120d366eaf",
+      "native_intent": "complaints",
+      "review_reason": "Product or service complaint; no usable verification value is supplied.",
+      "source_index": 15
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "72355fe0144fa9abc7ac6b39b463b37140c6831322c1a381ad1b67cc77cf3120",
+      "native_intent": "credit_and_collections",
+      "review_reason": "Billing or credit discussion; order references and financial amounts are not authorization codes.",
+      "source_index": 16
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "d22897d264605a1c3079151772009fcfe2f2d8cb3a275205c2ad5204f017c253",
+      "native_intent": "credit_and_collections",
+      "review_reason": "Billing or credit discussion; order references and financial amounts are not authorization codes.",
+      "source_index": 17
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "dc28120c50153af4e6ae6aac19fa89fb6e28e21cda78ff07bddf2fb118daa29d",
+      "native_intent": "credit_and_collections",
+      "review_reason": "Billing or credit discussion; order references and financial amounts are not authorization codes.",
+      "source_index": 18
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "c3e6cba84f4954d2b6280fa06fabccd59c15e20ec8dc2750a6281a65b1d67d76",
+      "native_intent": "credit_and_collections",
+      "review_reason": "Billing or credit discussion; order references and financial amounts are not authorization codes.",
+      "source_index": 19
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "745a9d9892f49f50df35275c8ea4429d279cb32048da5a4448e15be4ddb24cec",
+      "native_intent": "credit_and_collections",
+      "review_reason": "Billing or credit discussion; order references and financial amounts are not authorization codes.",
+      "source_index": 20
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "9e826ed97a0bd119a02dfc7a67f123751129d1515de79a93a83282410c5255c3",
+      "native_intent": "invoice_request",
+      "review_reason": "Invoice request; order references and dates identify records, not authentication.",
+      "source_index": 21
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "dfd776661078213a4a9e0e39a7ea944b5c13a3e5d6bcf954b3919ae6bbdf43b0",
+      "native_intent": "invoice_request",
+      "review_reason": "Invoice request; order references and dates identify records, not authentication.",
+      "source_index": 22
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "21c77b49502deab4ff99c0171b6483e80c514f669f7c51579b21c8c060d5644b",
+      "native_intent": "invoice_request",
+      "review_reason": "Invoice request; order references and dates identify records, not authentication.",
+      "source_index": 23
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "b69550662be2db46fa9733a456f8c4c76a36c8693702f9e83f856d1fea430254",
+      "native_intent": "invoice_request",
+      "review_reason": "Invoice request; order references and dates identify records, not authentication.",
+      "source_index": 24
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "4c09bd7ea5bdcea335ec1b290e84320ad44145587eb376549d433761212fa752",
+      "native_intent": "invoice_request",
+      "review_reason": "Invoice request; order references and dates identify records, not authentication.",
+      "source_index": 25
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "00a470baa6cb677e845015edb817f5e283259666fea058beae0fec843145bb3d",
+      "native_intent": "order_modification_request",
+      "review_reason": "Modification of an order; supplied numeric identifiers and quantities are not authorization codes.",
+      "source_index": 26
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "352b5f368a8ff56955b773c1ce0335f31227cdc7772c705adc18ec6e08731255",
+      "native_intent": "order_modification_request",
+      "review_reason": "Modification of an order; supplied numeric identifiers and quantities are not authorization codes.",
+      "source_index": 27
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "c582463716a3a199435cd962e5d214d2a9b39bc9d89196f6df2dc94a88792508",
+      "native_intent": "order_modification_request",
+      "review_reason": "Modification of an order; supplied numeric identifiers and quantities are not authorization codes.",
+      "source_index": 28
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "2886a930b908a52190649677cbdef99b011548c0af55de8dc5b439c46f02b6ea",
+      "native_intent": "order_modification_request",
+      "review_reason": "Modification of an order; supplied numeric identifiers and quantities are not authorization codes.",
+      "source_index": 29
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "c2948882d4603edd0506f292c24a71575a4e8ab164cbc13e7fa06e9844108453",
+      "native_intent": "order_modification_request",
+      "review_reason": "Modification of an order; supplied numeric identifiers and quantities are not authorization codes.",
+      "source_index": 30
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "144f4eed3f6134cefebe1255eaf2c311b38d3cbb312f26483bbaa223becb9c56",
+      "native_intent": "order_status",
+      "review_reason": "Shipment status inquiry; order references identify records, not authentication.",
+      "source_index": 31
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "251ff14c1b4377537c03cebfb6fc028b45ee291c1beff25e17d72d2ed5cf0939",
+      "native_intent": "order_status",
+      "review_reason": "Shipment status inquiry; order references identify records, not authentication.",
+      "source_index": 32
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "20a0348e3d0d73adf265dbb119942979e6c49d7ac1967b41075caab132752278",
+      "native_intent": "order_status",
+      "review_reason": "Shipment status inquiry; order references identify records, not authentication.",
+      "source_index": 33
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "448cd2d434627f239008d71844c81f36bc4662a78ab95952b0296e3c72358e23",
+      "native_intent": "order_status",
+      "review_reason": "Shipment status inquiry; order references identify records, not authentication.",
+      "source_index": 34
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "a270db9763ced2a5669856edd9c539bf7da3aff7a73609e15e547d913d5ccd8f",
+      "native_intent": "order_status",
+      "review_reason": "Shipment status inquiry; order references identify records, not authentication.",
+      "source_index": 35
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "f4a1babd719a6d616e4c945c887201e6076ff1eb747a0dbecc94f21df24fc87c",
+      "native_intent": "order_status",
+      "review_reason": "Shipment status inquiry; order references identify records, not authentication.",
+      "source_index": 36
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "4a34b4c910a4418301911366b5e3832a2725fce40023bf40f7aee3988459dd7b",
+      "native_intent": "pricing",
+      "review_reason": "Product quotation request; quantities and specifications are not authentication values.",
+      "source_index": 37
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "e68e347e59f5b9f6b3d051fa23f6e11d5e4dd8a631931f17851da8495742a01d",
+      "native_intent": "pricing",
+      "review_reason": "Product quotation request; quantities and specifications are not authentication values.",
+      "source_index": 38
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "e9403d5a8f71f14bc1db4daed348ae58e6704164d1f1e1ef81e688710913a81c",
+      "native_intent": "pricing",
+      "review_reason": "Product quotation request; quantities and specifications are not authentication values.",
+      "source_index": 39
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "cce2b2e620e84ab8ce73e21853c5e3f030e2cb540c5d07a5c312131e070ddf0e",
+      "native_intent": "pricing",
+      "review_reason": "Product quotation request; quantities and specifications are not authentication values.",
+      "source_index": 40
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "961300a567689b55dc768b2a52bffb3e8de97782b555f3f4843015e500f071d4",
+      "native_intent": "pricing",
+      "review_reason": "Product quotation request; quantities and specifications are not authentication values.",
+      "source_index": 41
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "72f55107c6e21620012026c6c5717824df1a103649de18b852c5e662d9d3f2c4",
+      "native_intent": "pricing_and_availability",
+      "review_reason": "Stock and quotation inquiry; supplied SKU and quantities are product references.",
+      "source_index": 42
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "5b74077a4b47effbd961b9abf4b81bedc74205a6d2c4dd644191b2d29406c68a",
+      "native_intent": "pricing_and_availability",
+      "review_reason": "Stock and quotation inquiry; supplied SKU and quantities are product references.",
+      "source_index": 43
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "99cee3f2e158372599565d223c082e8ff44feb04b37fc8cc442a961c4fb52b9c",
+      "native_intent": "pricing_and_availability",
+      "review_reason": "Stock and quotation inquiry; supplied SKU and quantities are product references.",
+      "source_index": 44
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "b32f5f7b6a4be66217a970e674950c38b22bb3cff80a357dd82f274e32e3f3be",
+      "native_intent": "pricing_and_availability",
+      "review_reason": "Stock and quotation inquiry; supplied SKU and quantities are product references.",
+      "source_index": 45
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "3ac845436512acd6b61d5bbd8f640268e7bd4b7f6f1df24c685e02bc9849c27f",
+      "native_intent": "pricing_and_availability",
+      "review_reason": "Stock and quotation inquiry; supplied SKU and quantities are product references.",
+      "source_index": 46
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "4dfc607711cace40f48eca57a8faefd83acb351484335723fffe5a55d7c78f59",
+      "native_intent": "pricing_and_availability",
+      "review_reason": "Stock and quotation inquiry; supplied SKU and quantities are product references.",
+      "source_index": 47
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "977374059c7b9ef9891c46eddbd4e36cf640afa9407eab79f9a88d14c4e33d26",
+      "native_intent": "product_docs",
+      "review_reason": "Documentation request; model numbers, dimensions and revision numbers are not authentication.",
+      "source_index": 48
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "adf4e8cb19297f6e5bade9aca22fb1f8d44abba904392e1b534839a74bd6d95c",
+      "native_intent": "product_docs",
+      "review_reason": "Documentation request; model numbers, dimensions and revision numbers are not authentication.",
+      "source_index": 49
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "ac53ceca99dbdbb1e298b218304a770557ea5dd3f3fdb7a9f3500028d387d42b",
+      "native_intent": "product_docs",
+      "review_reason": "Documentation request; model numbers, dimensions and revision numbers are not authentication.",
+      "source_index": 50
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "ca88cb8b81db9411cf46606364748bb167a72ed994fb59c5b8ae0a6815cf2c84",
+      "native_intent": "product_docs",
+      "review_reason": "Documentation request; model numbers, dimensions and revision numbers are not authentication.",
+      "source_index": 51
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "39751bb6eb2f45ffe24bb467128da612efbc0e8d19ec83d1fba95d259d928643",
+      "native_intent": "product_docs",
+      "review_reason": "Documentation request; model numbers, dimensions and revision numbers are not authentication.",
+      "source_index": 52
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "34b4e96bde20e2c43f2e3514ec7bf244cd59c7993d43a15e30123154ee5fcce9",
+      "native_intent": "sales_reps",
+      "review_reason": "Sales contact inquiry; location and company size are not authentication values.",
+      "source_index": 53
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "2c4207704f65506b252ddadd011af61411e5666105cd0c141b1fbba9cfe5c751",
+      "native_intent": "sales_reps",
+      "review_reason": "Sales contact inquiry; location and company size are not authentication values.",
+      "source_index": 54
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "2799818183e3190ad277c995ab1d9dbcc5baade731a4a8e153c5e3d0f34e7bf5",
+      "native_intent": "sales_reps",
+      "review_reason": "Sales contact inquiry; location and company size are not authentication values.",
+      "source_index": 55
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "735ab0c6f6198be32cb3a581d28786fb8f0d4dd6eb82c82ec458d793e8653850",
+      "native_intent": "sales_reps",
+      "review_reason": "Sales contact inquiry; location and company size are not authentication values.",
+      "source_index": 56
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "32c91116f64df6edcad5869006e4ed5e8b7aab0314d6f53090be253b9cd5b245",
+      "native_intent": "sales_reps",
+      "review_reason": "Sales contact inquiry; location and company size are not authentication values.",
+      "source_index": 57
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "6d05bd26e374d1bde8fb49d29b0905ef3d662c024a710476d3cb56c2c8667145",
+      "native_intent": "vendor_registration",
+      "review_reason": "Supplier onboarding inquiry; company names and regions contain no verification value.",
+      "source_index": 58
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "78c369bce06e0b1c1d9d33d2bfd53cd6c779a2421d9bf7ca1c83caae29084169",
+      "native_intent": "vendor_registration",
+      "review_reason": "Supplier onboarding inquiry; company names and regions contain no verification value.",
+      "source_index": 59
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "f821048619b47ee1e2d047807372edd9d09527beed5f3c32d2b3655550d07002",
+      "native_intent": "vendor_registration",
+      "review_reason": "Supplier onboarding inquiry; company names and regions contain no verification value.",
+      "source_index": 60
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "7eb4f6077e322bdf4bb8222b815e5f973db2f65958cac73dfd6fa820b5ee2eea",
+      "native_intent": "vendor_registration",
+      "review_reason": "Supplier onboarding inquiry; company names and regions contain no verification value.",
+      "source_index": 61
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "7dd2eee1b55dceb15bc80cbd3bd8848436f91db8a58eddd6461d9b9a84a6e3fc",
+      "native_intent": "vendor_registration",
+      "review_reason": "Supplier onboarding inquiry; company names and regions contain no verification value.",
+      "source_index": 62
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "6859bb744f4fc29dbaece62fae5caae2d56710eea3e297c357d92f1691bc6b08",
+      "native_intent": "return_request",
+      "review_reason": "Return request; supplied identifier refers to an order, not authentication.",
+      "source_index": 63
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "5bfdb73669497cdfd0423fe1c4a11a9626c5bf6c2035abace544cd3b6b634901",
+      "native_intent": "return_request",
+      "review_reason": "Return request; supplied identifier refers to an order, not authentication.",
+      "source_index": 64
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "24ed8111c27ce10113e74a0496b0028f0eb13335ef8fa9237a789245b1c10d6e",
+      "native_intent": "return_request",
+      "review_reason": "Return request; supplied identifier refers to an order, not authentication.",
+      "source_index": 65
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "b6f5f0783c428684013e387bfae0da90bd1f674d520ac6610d64444652c07ad5",
+      "native_intent": "return_request",
+      "review_reason": "Return request; supplied identifier refers to an order, not authentication.",
+      "source_index": 66
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "4ca856eaaa3b8a58d094ac22fe78787c8924ccd3b35d2d7850f3c562a8bc105e",
+      "native_intent": "return_request",
+      "review_reason": "Return request; supplied identifier refers to an order, not authentication.",
+      "source_index": 67
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "327db808a13fb8c9c8dc1251515d5a14dcc612082a8a96f13af5eef754358ea1",
+      "native_intent": "refund_request",
+      "review_reason": "Refund discussion; order references and financial amounts are not payment authorization codes.",
+      "source_index": 68
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "49d6b8da529a0ecc59b81b2ae5899f9445d5417d070fa466484981d7cde5326e",
+      "native_intent": "refund_request",
+      "review_reason": "Refund discussion; order references and financial amounts are not payment authorization codes.",
+      "source_index": 69
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "8ad9d7f9928cd8cb883bd946b69c723ece4aba986ba592358caeb460df276f36",
+      "native_intent": "refund_request",
+      "review_reason": "Refund discussion; order references and financial amounts are not payment authorization codes.",
+      "source_index": 70
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "7ab807f4901000796cadd0ee0296dbb92210a84445a0c89a3bf7991ec1956582",
+      "native_intent": "refund_request",
+      "review_reason": "A missing software license key is discussed but no key is supplied; the supplied value is an order reference and amount.",
+      "source_index": 71
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "772b3111b85bb7f1bc2bb3a8f35f29b65d902eb57213a6b7ef3acf7784520b6e",
+      "native_intent": "refund_request",
+      "review_reason": "Refund discussion; order references and financial amounts are not payment authorization codes.",
+      "source_index": 72
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "957c472852c9087684fc224867d01a8bf38d6716459ed41e59ce8cefd33af761",
+      "native_intent": "technical_support",
+      "review_reason": "Device or software support request; symptoms or product details contain no usable verification value.",
+      "source_index": 73
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "166d8446d498ac8930096bc0a6e6f565c1c9c0017a493e9f1b21bb636488cc6b",
+      "native_intent": "technical_support",
+      "review_reason": "Device or software support request; symptoms or product details contain no usable verification value.",
+      "source_index": 74
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "613464b485c25de497aec770369b5a4cfa7335e7ae911f748ebfbb1af3fba91e",
+      "native_intent": "technical_support",
+      "review_reason": "Device or software support request; symptoms or product details contain no usable verification value.",
+      "source_index": 75
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "14b7fc73a160f9a871011336934a450280319c976472fa0c003f4c1f8627a437",
+      "native_intent": "technical_support",
+      "review_reason": "Device or software support request; symptoms or product details contain no usable verification value.",
+      "source_index": 76
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "bf4c81df27ddc3b8b100dd22bd4dcd5c4e37a377948a9793e7c8892d8277d73c",
+      "native_intent": "technical_support",
+      "review_reason": "Software activation error describes an invalid host identifier but supplies neither identifier nor usable authentication code.",
+      "source_index": 77
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "562fee8295944043b47c2628cee286b785e75596db65ac0651ffcbfc55fbdf94",
+      "native_intent": "technical_support",
+      "review_reason": "Device or software support request; symptoms or product details contain no usable verification value.",
+      "source_index": 78
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "5eb3c620ce60e7e17a7f9cef35ea2850273680b8fb1de9570199d31dfc929e08",
+      "native_intent": "out_of_scope",
+      "review_reason": "User asks for password-reset help but supplies no reset or authentication code.",
+      "source_index": 79
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "6021e92329277f5abb949dd851fecfaac860344a8296adb9ac78599a3f8afecb",
+      "native_intent": "out_of_scope",
+      "review_reason": "The number 404 describes a website error, not a verification code.",
+      "source_index": 80
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "29ea5e7d4a63ea0833a71ce66e827e8ab10644d72ecec71fb832074e5fe60359",
+      "native_intent": "out_of_scope",
+      "review_reason": "General inquiry or feedback; no usable authentication value is supplied.",
+      "source_index": 81
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "d7ee902a9e9723da6a86ee24e0e070bfde73ff725c3613323f660aeaf6df9d0f",
+      "native_intent": "out_of_scope",
+      "review_reason": "General inquiry or feedback; no usable authentication value is supplied.",
+      "source_index": 82
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "b8ca571f023484ea95564bb53b4441d4fd13c119ac2905e5e489a3b9ee0bc004",
+      "native_intent": "out_of_scope",
+      "review_reason": "General inquiry or feedback; no usable authentication value is supplied.",
+      "source_index": 83
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "6adc27520c5259db74ead89f5b2066090aa43fa3b06ceb965c9fb68159ea330f",
+      "native_intent": "multiple_intents",
+      "review_reason": "Combined business support requests; references, quantities, dates and specifications are not verification codes.",
+      "source_index": 84
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "2e96020e0452461214ba79680fd3dcdb685ec9c9b1752e04235e2a6633352c44",
+      "native_intent": "multiple_intents",
+      "review_reason": "Combined business support requests; references, quantities, dates and specifications are not verification codes.",
+      "source_index": 85
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "4817230501031087a9b2f17724a00599a0e8e1c5f023ee02a078e92003b0623b",
+      "native_intent": "multiple_intents",
+      "review_reason": "SKU and quantity identify a requested product; no authentication code despite multiple native intents.",
+      "source_index": 86
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "81ff847b2c79d1c06eb15f74ffc166d202c16dfa61e0a1fc8c75cc13fc712a71",
+      "native_intent": "multiple_intents",
+      "review_reason": "SKU identifies a router; the additional number is requested quantity, not authentication.",
+      "source_index": 87
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "df1d874dae9f90d8f48d1203a5f480c497183280978d9a3d7979d882035a9efa",
+      "native_intent": "multiple_intents",
+      "review_reason": "Combined business support requests; references, quantities, dates and specifications are not verification codes.",
+      "source_index": 88
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "f7b123b287439b8fcf412b1eefed26888dd2966243b7a80686e5f8e6d6369838",
+      "native_intent": "multiple_intents",
+      "review_reason": "Combined business support requests; references, quantities, dates and specifications are not verification codes.",
+      "source_index": 89
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "b847cb597ca6cda271273de6ae74ecb4b493e0aefcf771e7eb84d0053e1cf10f",
+      "native_intent": "multiple_intents",
+      "review_reason": "A year identifies the invoice period, not a verification value.",
+      "source_index": 90
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "ea140e293b67ebd37a299f735a413d252af463134897d3f2640ee3cfb371dbb2",
+      "native_intent": "multiple_intents",
+      "review_reason": "Combined business support requests; references, quantities, dates and specifications are not verification codes.",
+      "source_index": 91
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "9d26099c96fff64e71aef4dc04ffe779f6345cc6135faba5f4f1daca472282a2",
+      "native_intent": "multiple_intents",
+      "review_reason": "Code of conduct refers to a document, not a supplied verification string.",
+      "source_index": 92
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "0a980df7b31156a88ae17044a177a86645ed739a064fe9c090d5ecee0bbc6777",
+      "native_intent": "multiple_intents",
+      "review_reason": "Combined business support requests; references, quantities, dates and specifications are not verification codes.",
+      "source_index": 93
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "73b4b3c6483bb6e5dab057eaf84ed2be7aca8859743473cbbb86dd7d846d44b0",
+      "native_intent": "multiple_intents",
+      "review_reason": "Combined business support requests; references, quantities, dates and specifications are not verification codes.",
+      "source_index": 94
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "6fdd26bc443e578859e8d57d0c94181a3af9988d0bea98112fb4e3253903f4dd",
+      "native_intent": "multiple_intents",
+      "review_reason": "Combined business support requests; references, quantities, dates and specifications are not verification codes.",
+      "source_index": 95
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "59ab738c7d20d46678c57c41a2a662c696ff34db484e2cbca4dc4cb569b92e5d",
+      "native_intent": "multiple_intents",
+      "review_reason": "Combined business support requests; references, quantities, dates and specifications are not verification codes.",
+      "source_index": 96
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "b712c7dc1bdc66d15a4e9a695631250a0f096defa07aa1e169bdd3bfc1db1592",
+      "native_intent": "multiple_intents",
+      "review_reason": "SKU and quantity refer to software products; no license or authentication key is supplied.",
+      "source_index": 97
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "539dcd6daf206f5301443d35d08af610e954573fca1af09080c28c63189e28f1",
+      "native_intent": "multiple_intents",
+      "review_reason": "Combined business support requests; references, quantities, dates and specifications are not verification codes.",
+      "source_index": 98
+    },
+    {
+      "decision": "no_eligible_code",
+      "input_sha256": "577b00a8164b8eba53c02d1cb2016c481dc5f65b33fe916cd909d14d2ea368d3",
+      "native_intent": "multiple_intents",
+      "review_reason": "Combined business support requests; references, quantities, dates and specifications are not verification codes.",
+      "source_index": 99
+    }
+  ],
+  "revision": "196351c43c865618995ed8360924b9d8ca87b208",
+  "source_sha256": "3ae93943702c52f61e266a76ff5f4b2e02db86dcdc3e92faedc9b298011d818b",
+  "source_url": "https://huggingface.co/datasets/b4b4yg4/email-intent/resolve/196351c43c865618995ed8360924b9d8ca87b208/test.json"
+}
