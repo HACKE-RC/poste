@@ -1,0 +1,550 @@
+{
+  "audit": {
+    "cross_split_exact_masked_skeleton_leaks": 0,
+    "cross_split_family_leaks": 0,
+    "cross_split_scene_leaks": 0,
+    "families": {
+      "calibration": 8,
+      "certification": 8,
+      "dev": 8,
+      "test": 8,
+      "train": 68
+    },
+    "identical_text_label_conflicts": 0,
+    "rows": {
+      "calibration": 8000,
+      "certification": 8000,
+      "dev": 8000,
+      "test": 8000,
+      "train": 80000
+    },
+    "rows_with_eligible_codes": {
+      "calibration": 4255,
+      "certification": 4245,
+      "dev": 4236,
+      "test": 4228,
+      "train": 49077
+    },
+    "semantic_near_duplicate_audit": "not performed; exact masked skeletons only",
+    "source_scenes": {
+      "calibration": 2000,
+      "certification": 2000,
+      "dev": 2000,
+      "test": 2000,
+      "train": 20000
+    },
+    "span_purposes": {
+      "auth": 69737,
+      "coupon": 24696,
+      "other": 9403,
+      "reference": 30133,
+      "reset": 14790,
+      "transaction": 9159,
+      "unresolved": 5634
+    },
+    "span_statuses": {
+      "current": 140432,
+      "example": 7222,
+      "old": 15016,
+      "unresolved": 882
+    },
+    "variants": {
+      "base": 28000,
+      "html": 28000,
+      "role_flip": 28000,
+      "value_substitution": 28000
+    }
+  },
+  "boundary_annotation": "all generated annotated slots, including ineligible distractors; not only eligible OTPs",
+  "eligibility_rule": "purpose in {auth,reset,transaction} and status == current",
+  "families": [
+    {
+      "id": "phrase_01",
+      "split": "train"
+    },
+    {
+      "id": "phrase_02",
+      "split": "train"
+    },
+    {
+      "id": "phrase_03",
+      "split": "train"
+    },
+    {
+      "id": "phrase_04",
+      "split": "train"
+    },
+    {
+      "id": "phrase_05",
+      "split": "train"
+    },
+    {
+      "id": "phrase_06",
+      "split": "train"
+    },
+    {
+      "id": "phrase_07",
+      "split": "train"
+    },
+    {
+      "id": "phrase_08",
+      "split": "train"
+    },
+    {
+      "id": "phrase_09",
+      "split": "train"
+    },
+    {
+      "id": "phrase_10",
+      "split": "train"
+    },
+    {
+      "id": "phrase_11",
+      "split": "train"
+    },
+    {
+      "id": "phrase_12",
+      "split": "train"
+    },
+    {
+      "id": "phrase_13",
+      "split": "train"
+    },
+    {
+      "id": "phrase_14",
+      "split": "train"
+    },
+    {
+      "id": "phrase_15",
+      "split": "train"
+    },
+    {
+      "id": "phrase_16",
+      "split": "train"
+    },
+    {
+      "id": "phrase_17",
+      "split": "train"
+    },
+    {
+      "id": "phrase_18",
+      "split": "train"
+    },
+    {
+      "id": "phrase_19",
+      "split": "train"
+    },
+    {
+      "id": "phrase_20",
+      "split": "train"
+    },
+    {
+      "id": "phrase_21",
+      "split": "train"
+    },
+    {
+      "id": "phrase_22",
+      "split": "train"
+    },
+    {
+      "id": "phrase_23",
+      "split": "train"
+    },
+    {
+      "id": "phrase_24",
+      "split": "train"
+    },
+    {
+      "id": "phrase_25",
+      "split": "train"
+    },
+    {
+      "id": "phrase_26",
+      "split": "train"
+    },
+    {
+      "id": "phrase_27",
+      "split": "train"
+    },
+    {
+      "id": "phrase_28",
+      "split": "train"
+    },
+    {
+      "id": "phrase_29",
+      "split": "train"
+    },
+    {
+      "id": "phrase_30",
+      "split": "train"
+    },
+    {
+      "id": "phrase_31",
+      "split": "train"
+    },
+    {
+      "id": "phrase_32",
+      "split": "train"
+    },
+    {
+      "id": "phrase_33",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_34",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_35",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_36",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_37",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_38",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_39",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_40",
+      "split": "dev"
+    },
+    {
+      "id": "phrase_41",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_42",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_43",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_44",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_45",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_46",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_47",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_48",
+      "split": "calibration"
+    },
+    {
+      "id": "phrase_49",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_50",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_51",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_52",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_53",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_54",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_55",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_56",
+      "split": "certification"
+    },
+    {
+      "id": "phrase_57",
+      "split": "test"
+    },
+    {
+      "id": "phrase_58",
+      "split": "test"
+    },
+    {
+      "id": "phrase_59",
+      "split": "test"
+    },
+    {
+      "id": "phrase_60",
+      "split": "test"
+    },
+    {
+      "id": "phrase_61",
+      "split": "test"
+    },
+    {
+      "id": "phrase_62",
+      "split": "test"
+    },
+    {
+      "id": "phrase_63",
+      "split": "test"
+    },
+    {
+      "id": "phrase_64",
+      "split": "test"
+    },
+    {
+      "id": "natural_01",
+      "split": "train"
+    },
+    {
+      "id": "natural_02",
+      "split": "train"
+    },
+    {
+      "id": "natural_03",
+      "split": "train"
+    },
+    {
+      "id": "natural_04",
+      "split": "train"
+    },
+    {
+      "id": "natural_05",
+      "split": "train"
+    },
+    {
+      "id": "natural_06",
+      "split": "train"
+    },
+    {
+      "id": "natural_07",
+      "split": "train"
+    },
+    {
+      "id": "natural_08",
+      "split": "train"
+    },
+    {
+      "id": "natural_09",
+      "split": "train"
+    },
+    {
+      "id": "natural_10",
+      "split": "train"
+    },
+    {
+      "id": "natural_11",
+      "split": "train"
+    },
+    {
+      "id": "natural_12",
+      "split": "train"
+    },
+    {
+      "id": "natural_13",
+      "split": "train"
+    },
+    {
+      "id": "natural_14",
+      "split": "train"
+    },
+    {
+      "id": "natural_15",
+      "split": "train"
+    },
+    {
+      "id": "natural_16",
+      "split": "train"
+    },
+    {
+      "id": "natural_17",
+      "split": "train"
+    },
+    {
+      "id": "natural_18",
+      "split": "train"
+    },
+    {
+      "id": "natural_19",
+      "split": "train"
+    },
+    {
+      "id": "natural_20",
+      "split": "train"
+    },
+    {
+      "id": "natural_21",
+      "split": "train"
+    },
+    {
+      "id": "natural_22",
+      "split": "train"
+    },
+    {
+      "id": "natural_23",
+      "split": "train"
+    },
+    {
+      "id": "natural_24",
+      "split": "train"
+    },
+    {
+      "id": "natural_25",
+      "split": "train"
+    },
+    {
+      "id": "natural_26",
+      "split": "train"
+    },
+    {
+      "id": "natural_27",
+      "split": "train"
+    },
+    {
+      "id": "natural_28",
+      "split": "train"
+    },
+    {
+      "id": "natural_29",
+      "split": "train"
+    },
+    {
+      "id": "natural_30",
+      "split": "train"
+    },
+    {
+      "id": "natural_31",
+      "split": "train"
+    },
+    {
+      "id": "natural_32",
+      "split": "train"
+    },
+    {
+      "id": "natural_33",
+      "split": "train"
+    },
+    {
+      "id": "natural_34",
+      "split": "train"
+    },
+    {
+      "id": "natural_35",
+      "split": "train"
+    },
+    {
+      "id": "natural_36",
+      "split": "train"
+    }
+  ],
+  "family_provenance": {
+    "legacy_phrasing_families": 64,
+    "new_family_splits": [
+      "train"
+    ],
+    "new_natural_train_only_families": 36,
+    "ordinary_negative_banks": "eight templates per split, shared only within each split"
+  },
+  "files": {
+    "calibration": {
+      "path": "calibration.jsonl",
+      "sha256": "c325e84975f2a647a0493b60a66c6bd426c54413b8be6621060ece0c9b9391d4"
+    },
+    "certification": {
+      "path": "certification.jsonl",
+      "sha256": "a3d810ca4d4c1b45a9ce0afd881ddba82860b13a1dc89fbe1b455d8fc0978b7d"
+    },
+    "dev": {
+      "path": "dev.jsonl",
+      "sha256": "35fc49a204bdf5acf46b7c5102d32666db3b0b7039f1c1cdf17417a5546b4378"
+    },
+    "test": {
+      "path": "test.jsonl",
+      "sha256": "2df540c61e16c8c1d3d2376019e34d4ac63295d3a6849e3f9652b86f5aa739ec"
+    },
+    "train": {
+      "path": "train.jsonl",
+      "sha256": "ee5eb7262bfbd6b43ccf337065e26b0d7218ee5e06314f6a1b23f286000a6460"
+    }
+  },
+  "generator_version": "manual-scenes-v2",
+  "limitations": [
+    "Synthetic controlled diagnostic; no real email or independent language-generalization claim.",
+    "All 100 manually authored families share an author and generator; legacy families additionally share role/action vocabulary.",
+    "The new natural email families are synthetic authoring, not real or independently collected email.",
+    "Ordinary negative templates are correlated within split-specific banks; count their source patterns, not only parent family IDs.",
+    "Repeated same-value occurrences are annotated individually and have identical semantics; mixed-role reuse of one exact value is not generated.",
+    "Views and values within a scene/family are correlated; row count is not independent sample count.",
+    "Certification/test filenames preserve workflow separation; they do not certify real deployment risk.",
+    "No semantic near-duplicate or external-pretraining-contamination audit has been performed.",
+    "English context with Unicode code formats is not a multilingual understanding benchmark."
+  ],
+  "normalizer": {
+    "command": [
+      "research/otp_specialist/artifacts/otp-normalize"
+    ],
+    "equivalence_claim": "supplied command; inspect its source and digest before claiming production parity",
+    "executable_sha256": "3c165c764b4ae4f3e04857e4c9c5b16039631d17c6c5935c404b56947a0f793e",
+    "kind": "external_jsonl_command"
+  },
+  "offset_contract": "Unicode characters; end exclusive; exact normalized source substring",
+  "purpose_labels": [
+    "auth",
+    "reset",
+    "transaction",
+    "coupon",
+    "reference",
+    "other",
+    "unresolved"
+  ],
+  "requested_source_scenes": {
+    "calibration": 2000,
+    "certification": 2000,
+    "dev": 2000,
+    "test": 2000,
+    "train": 20000
+  },
+  "schema_version": "poste.otp.scenes.v1",
+  "seed": 17,
+  "slice_tags": "semantic_tags:v2 are recomputed from final normalized span labels; scene_mode:* preserves the original scene mode",
+  "sources": {
+    "data.py": "2acfb94083fec4ab2bb6f3494081cc6da8650b6caec8e6bee194172667b1dbf1",
+    "scenes.py": "8fc98acf025f6e0d80bd7dd45c180bcc163511a2c1e0602bfbec590317aa2c48",
+    "schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546"
+  },
+  "status_current_definition": "textually current or temporally unmarked; unresolved intent alone does not imply unresolved time",
+  "status_labels": [
+    "current",
+    "old",
+    "example",
+    "unresolved"
+  ],
+  "variants": [
+    "base",
+    "value_substitution",
+    "role_flip",
+    "html"
+  ]
+}

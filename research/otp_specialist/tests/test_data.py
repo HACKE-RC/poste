@@ -10,13 +10,13 @@ import sys
 import pytest
 
 from otp_specialist.data import CommandNormalizer, generate_dataset, normalize_view
-from otp_specialist.scenes import FAMILIES, FORMATS, VARIANTS, iter_views, scene_views
-from otp_specialist.schema import DatasetAudit, PURPOSES, SPLITS, STATUSES, ValidationError, audit_rows, read_jsonl, validate_row
+from otp_specialist.scenes import FAMILIES, FORMATS, GENERATOR_VERSION, LEGACY_FAMILIES, NATURAL_FAMILIES, VARIANTS, iter_views, scene_views
+from otp_specialist.schema import DatasetAudit, PURPOSES, SPLITS, STATUSES, ValidationError, audit_rows, read_jsonl, semantic_tags, validate_row
 
 
 def fixture_normalizer(subject, body, html):
     """Test-only callback; deliberately makes no production HTML-parity claim."""
-    return subject + "\n" + body
+    return subject + "\n" + "\n".join(line for line in body.splitlines() if not line.lstrip().startswith(">"))
 
 
 def sample_row():
@@ -26,16 +26,21 @@ def sample_row():
 def test_schema_orders_and_manually_distinct_families():
     assert PURPOSES == ("auth", "reset", "transaction", "coupon", "reference", "other", "unresolved")
     assert STATUSES == ("current", "old", "example", "unresolved")
-    assert len(FAMILIES) == 64
-    assert len({family.body for family in FAMILIES}) == 64
-    assert {split: sum(family.split == split for family in FAMILIES) for split in SPLITS} == dict(train=32, dev=8, calibration=8, certification=8, test=8)
+    assert GENERATOR_VERSION == "manual-scenes-v2"
+    assert len(LEGACY_FAMILIES) == 64
+    assert len(NATURAL_FAMILIES) >= 32
+    assert {family.split for family in NATURAL_FAMILIES} == {"train"}
+    assert len({family.body for family in FAMILIES}) == len(FAMILIES)
+    assert {split: sum(family.split == split for family in LEGACY_FAMILIES) for split in SPLITS} == dict(train=32, dev=8, calibration=8, certification=8, test=8)
+    assert all("{role}" not in family.body and "{action}" not in family.body for family in NATURAL_FAMILIES)
 
 
 def test_family_cycles_through_formats_and_semantic_modes():
-    rows = [next(scene_views(FAMILIES[0], index * 32, 17)) for index in range(88)]
+    stride = sum(family.split == "train" for family in FAMILIES)
+    rows = [next(scene_views(FAMILIES[0], index * stride, 17)) for index in range(88)]
     assert {tag.removeprefix("format:") for row in rows for tag in row.tags if tag.startswith("format:")} == set(FORMATS)
     assert {row.slots[0].purpose for row in rows if row.slots} >= {"auth", "reset", "transaction", "other", "unresolved"}
-    assert {tag for row in rows for tag in row.tags} >= {"no_code", "ambiguous", "multiple", "old_new", "mixed_intent", "example", "old_only"}
+    assert {tag for row in rows for tag in row.tags} >= {"scene_mode:no_code", "scene_mode:ambiguous", "scene_mode:multiple", "scene_mode:old_new", "scene_mode:mixed_intent", "scene_mode:example", "scene_mode:old_only"}
 
 
 def test_value_changes_preserve_labels_and_role_changes_preserve_values():
@@ -53,8 +58,10 @@ def test_value_changes_preserve_labels_and_role_changes_preserve_values():
 
 def test_no_code_role_variant_does_not_contradict_absence_statement():
     for view in iter_views({"train": 64}, 17):
-        if "no_code" in view.tags:
+        if "scene_mode:no_code" in view.tags:
             assert not any(slot.purpose in {"auth", "reset", "transaction"} for slot in view.slots)
+            assert "not yet issued" not in view.body
+            assert "No code" not in view.body
 
 
 def test_unicode_offsets_are_characters_not_utf8_bytes():
@@ -118,20 +125,21 @@ def test_identical_text_cannot_have_conflicting_semantics():
     changed = deepcopy(row)
     changed.update(id="changed", scene_id="other_scene")
     changed["spans"][0].update(purpose="coupon", eligible=False)
+    changed["tags"] = ["synthetic"] + semantic_tags(changed["spans"])
     with pytest.raises(ValidationError, match="conflicting labels"):
         audit_rows([row, changed])
 
 
 def test_normalization_loss_or_duplicate_value_fails_loudly():
     view = next(scene_views(FAMILIES[0], 0, 17))
-    with pytest.raises(ValidationError, match="exactly once"):
+    with pytest.raises(ValidationError, match="must occur exactly"):
         normalize_view(view, lambda subject, body, html: subject)
-    with pytest.raises(ValidationError, match="exactly once"):
+    with pytest.raises(ValidationError, match="must occur exactly"):
         normalize_view(view, lambda subject, body, html: body + body)
 
 
 def test_dataset_is_deterministic_audited_and_hashed(tmp_path):
-    counts = dict(train=64, dev=16, calibration=16, certification=16, test=16)
+    counts = dict(train=136, dev=16, calibration=16, certification=16, test=16)
     left = generate_dataset(tmp_path / "left", normalize=fixture_normalizer, seed=17, split_scene_counts=counts)
     right = generate_dataset(tmp_path / "right", normalize=fixture_normalizer, seed=17, split_scene_counts=counts)
     assert left == right
@@ -180,8 +188,73 @@ def test_real_go_normalizer_preserves_annotated_html_and_unicode():
     if not executable.is_file():
         pytest.skip("build cmd/otp-normalize or set POSTE_OTP_NORMALIZER for production-normalizer integration")
     with CommandNormalizer([str(executable)]) as normalize:
-        rows = [normalize_view(view, normalize) for view in iter_views(dict(train=64, dev=16, calibration=16, certification=16, test=16), 17)]
-    assert len(rows) == 512
+        rows = [normalize_view(view, normalize) for view in iter_views(dict(train=136, dev=16, calibration=16, certification=16, test=16), 17)]
+    assert len(rows) == 800
     assert audit_rows(rows)["cross_split_exact_masked_skeleton_leaks"] == 0
     assert any(any(ord(character) > 127 for character in span["text"]) for row in rows for span in row["spans"])
-    assert sum(bool(row["html"]) for row in rows) == 128
+    assert sum(bool(row["html"]) for row in rows) == 200
+
+
+def test_final_slice_tags_follow_role_flip_not_original_mode():
+    rows = [normalize_view(view, fixture_normalizer) for view in scene_views(LEGACY_FAMILIES[4], 4, 17)]
+    base, flipped = rows[0], rows[2]
+    assert "multiple" in base["tags"]
+    assert "scene_mode:multiple" in flipped["tags"]
+    assert "multiple" not in flipped["tags"]
+    assert "no_code" in flipped["tags"]
+    stale = deepcopy(flipped)
+    stale["tags"].append("multiple")
+    with pytest.raises(ValidationError, match="slice tags"):
+        validate_row(stale)
+
+
+def test_unknown_intent_and_unknown_time_are_distinct_labels():
+    ambiguous = next(scene_views(LEGACY_FAMILIES[7], 7, 17))
+    assert ambiguous.slots[0].purpose == "unresolved"
+    assert ambiguous.slots[0].status == "current"
+    natural_unknown = next(scene_views(NATURAL_FAMILIES[27], 59, 17))
+    assert natural_unknown.slots[0].purpose == "unresolved"
+    assert natural_unknown.slots[0].status == "current"
+    delayed = next(scene_views(NATURAL_FAMILIES[28], 60, 17))
+    assert delayed.slots[0].purpose == "auth"
+    assert delayed.slots[0].status == "unresolved"
+
+
+def test_repeated_values_are_distinct_occurrences_of_one_eligible_code():
+    views = list(scene_views(NATURAL_FAMILIES[19], 51, 17))
+    base = normalize_view(views[0], fixture_normalizer)
+    assert len(base["spans"]) == 2
+    assert base["spans"][0]["start"] != base["spans"][1]["start"]
+    assert len({span["text"] for span in base["spans"] if span["eligible"]}) == 1
+    assert {"single", "repeated_eligible_value", "repeated_value"} <= set(base["tags"])
+    substituted = normalize_view(views[1], fixture_normalizer)
+    assert len(substituted["spans"]) == 2
+    assert substituted["spans"][0]["text"] == substituted["spans"][1]["text"]
+    assert base["spans"][0]["text"] != substituted["spans"][0]["text"]
+    with pytest.raises(ValidationError, match="exactly 2"):
+        normalize_view(views[0], lambda subject, body, html: subject + "\n" + body.replace(views[0].slots[0].value, "removed", 1))
+
+
+def test_semantic_body_variants_include_distant_evidence_and_long_footer():
+    distant = next(scene_views(NATURAL_FAMILIES[22], 54, 17))
+    footer = next(scene_views(NATURAL_FAMILIES[35], 67, 17))
+    assert len(distant.body) > 800
+    assert distant.body.index(distant.slots[0].value) > 700
+    assert len(footer.body) > 800
+    assert footer.body.index(footer.slots[0].value) < 100
+
+
+def test_excluded_source_values_must_be_removed_by_supplied_normalizer():
+    quote = next(scene_views(NATURAL_FAMILIES[33], 65, 17))
+    assert quote.excluded_values
+    with pytest.raises(ValidationError, match="excluded hidden/quoted/link"):
+        normalize_view(quote, lambda subject, body, html: subject + "\n" + body)
+    actual = Path(os.environ.get("POSTE_OTP_NORMALIZER", Path(__file__).parents[1] / "artifacts" / "otp-normalize"))
+    if not actual.is_file():
+        pytest.skip("production normalizer unavailable")
+    with CommandNormalizer([str(actual)]) as normalize:
+        for family in NATURAL_FAMILIES[32:35]:
+            for view in scene_views(family, 32 + int(family.id.rsplit("_", 1)[1]) - 1, 17):
+                row = normalize_view(view, normalize)
+                assert all(value not in row["text"] for value in view.excluded_values)
+                assert row["spans"]

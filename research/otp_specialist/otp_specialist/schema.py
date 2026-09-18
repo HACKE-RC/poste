@@ -47,6 +47,33 @@ def eligible(purpose: str, status: str) -> bool:
     return purpose in ELIGIBLE_PURPOSES and status == "current"
 
 
+def semantic_tags(spans: list[Span]) -> list[str]:
+    """Describe the final view, never the pre-counterfactual scene mode."""
+    active_values = {span["text"] for span in spans if span["eligible"]}
+    active_occurrences = sum(span["eligible"] for span in spans)
+    purposes = {span["purpose"] for span in spans}
+    statuses = {span["status"] for span in spans}
+    tags = ["semantic_tags:v2", f"eligible_values:{len(active_values)}"]
+    tags.append("no_code" if not active_values else "single" if len(active_values) == 1 else "multiple")
+    tags.extend("purpose:" + purpose for purpose in sorted(purposes))
+    tags.extend("status:" + status for status in sorted(statuses))
+    if active_values and purposes - ELIGIBLE_PURPOSES:
+        tags.append("mixed_intent")
+    if any(span["status"] == "old" and span["purpose"] in ELIGIBLE_PURPOSES for span in spans):
+        tags.append("old_new" if active_values else "old_only")
+    if "unresolved" in purposes:
+        tags.append("ambiguous")
+    if "unresolved" in statuses:
+        tags.append("temporal_uncertainty")
+    if "example" in statuses:
+        tags.append("example")
+    if active_occurrences > len(active_values):
+        tags.append("repeated_eligible_value")
+    if len({span["text"] for span in spans}) < len(spans):
+        tags.append("repeated_value")
+    return tags
+
+
 def validate_row(row: dict[str, Any]) -> None:
     required = set(Row.__annotations__)
     if not isinstance(row, dict) or set(row) != required:
@@ -82,6 +109,11 @@ def validate_row(row: dict[str, Any]) -> None:
         if type(span["eligible"]) is not bool or span["eligible"] != eligible(span["purpose"], span["status"]):
             raise ValidationError("eligibility must equal an authentication purpose with current status")
         previous_end = end
+    if "semantic_tags:v2" in row["tags"]:
+        semantic_names = {"semantic_tags:v2", "no_code", "single", "multiple", "mixed_intent", "old_new", "old_only", "ambiguous", "temporal_uncertainty", "example", "repeated_value", "repeated_eligible_value"}
+        supplied = {tag for tag in row["tags"] if tag in semantic_names or tag.startswith(("purpose:", "status:", "eligible_values:"))}
+        if supplied != set(semantic_tags(row["spans"])):
+            raise ValidationError("semantic slice tags disagree with final span labels")
 
 
 def masked_skeleton(row: Row) -> str:

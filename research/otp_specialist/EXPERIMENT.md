@@ -33,6 +33,10 @@ After the first 750-step canary, code review removed an unintended subtype-argma
 
 ## Evidence and adoption gates
 
+Development revision after V1 saturation: generator `manual-scenes-v2` adds36 train-only natural phrase families, fixes final semantic slice tags, and separates unresolved intent from unresolved textual validity. The V2 corpus still has20,000 training scenes/80,000 views. All existing held-out family assignments remain, but generated development retains scaffold grammar and does not cover temporal uncertainty. A separately authored120-message natural **development** set is being prepared before further model selection. It is explicitly available for diagnosis; it is not a new blind test. The original80-message challenge stays locked. V2's longest audited smoke messages still fit512 semantic tokens, so long-window implementation tests do not establish long-message model accuracy.
+
+The trained V1 specialist reached99.8047% exact actions on1,024 generated development messages. The task-adapted incumbent achieved256/256 extraction-only actions and255/256 with the production purpose-veto logic on its256-message development canary. These results make broad-language evaluation necessary; they do not show architectural accuracy superiority. The purpose-veto logic is unchanged but its shared encoder has been fine-tuned, so it is not a frozen-model comparison.
+
 Store configs, code/source hashes, input hashes, tokenizer hash, per-step losses/gradient norms, per-example predictions, exported-graph parity, latency, model bytes, and memory. Binary checkpoints, generated corpora, and environments stay ignored; source, small synthetic fixtures, manifests, and summarized evidence are committed locally.
 
 The first milestone is a measured learning result and fair comparison, not a promised 99.9% success rate. Require actual held-out action improvement with useful recall, no hidden picker regression, and exported CPU validation before replacing the current extractor. Synthetic-only evidence is explicitly insufficient to assert broad real-mail accuracy or universal benchmark superiority.

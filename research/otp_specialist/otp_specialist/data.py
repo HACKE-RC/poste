@@ -19,8 +19,8 @@ import tempfile
 import time
 from typing import Any, Callable
 
-from .scenes import FAMILIES, GENERATOR_VERSION, MessageView, VARIANTS, iter_views
-from .schema import DatasetAudit, PURPOSES, Row, SCHEMA_VERSION, SPLITS, STATUSES, ValidationError, eligible, validate_row
+from .scenes import FAMILIES, GENERATOR_VERSION, LEGACY_FAMILIES, NATURAL_FAMILIES, MessageView, VARIANTS, iter_views
+from .schema import DatasetAudit, PURPOSES, Row, SCHEMA_VERSION, SPLITS, STATUSES, ValidationError, eligible, semantic_tags, validate_row
 
 Normalizer = Callable[[str, str, str], str]
 
@@ -116,16 +116,24 @@ def normalize_view(view: MessageView, normalize: Normalizer) -> Row:
     text = normalize(view.subject, view.body, view.html)
     if not isinstance(text, str):
         raise ValidationError("normalizer callback must return text as a string")
+    for value in view.excluded_values:
+        if value in text:
+            raise ValidationError(f"{view.id}: excluded hidden/quoted/link value survived normalization")
     spans = []
     for slot in view.slots:
-        # Values are distinct and appear once in each generated source. Reject
-        # changes or ambiguity rather than rounding offsets or dropping labels.
-        start = text.find(slot.value)
-        if start < 0 or text.find(slot.value, start + 1) >= 0:
-            raise ValidationError(f"{view.id}: normalized slot {slot.key} must occur exactly once")
-        spans.append(dict(start=start, end=start + len(slot.value), text=slot.value, purpose=slot.purpose, status=slot.status, eligible=eligible(slot.purpose, slot.status)))
+        # The annotated renderer declares multiplicity before normalization.
+        # Repeated values carry the same semantics at every planned occurrence;
+        # mixed-role reuse of one value is not synthesized by this generator.
+        positions, cursor = [], 0
+        while (start := text.find(slot.value, cursor)) >= 0:
+            positions.append(start)
+            cursor = start + len(slot.value)
+        if len(positions) != slot.occurrences:
+            raise ValidationError(f"{view.id}: normalized slot {slot.key} must occur exactly {slot.occurrences} time(s), found {len(positions)}")
+        for start in positions:
+            spans.append(dict(start=start, end=start + len(slot.value), text=slot.value, purpose=slot.purpose, status=slot.status, eligible=eligible(slot.purpose, slot.status)))
     spans.sort(key=lambda span: span["start"])
-    row: Row = dict(id=view.id, scene_id=view.scene_id, family=view.family, split=view.split, variant=view.variant, subject=view.subject, body=view.body, html=view.html, text=text, spans=spans, tags=list(view.tags))
+    row: Row = dict(id=view.id, scene_id=view.scene_id, family=view.family, split=view.split, variant=view.variant, subject=view.subject, body=view.body, html=view.html, text=text, spans=spans, tags=list(view.tags) + semantic_tags(spans))
     validate_row(row)
     return row
 
@@ -181,14 +189,20 @@ def generate_dataset(
             "offset_contract": "Unicode characters; end exclusive; exact normalized source substring",
             "boundary_annotation": "all generated annotated slots, including ineligible distractors; not only eligible OTPs",
             "eligibility_rule": "purpose in {auth,reset,transaction} and status == current",
+            "status_current_definition": "textually current or temporally unmarked; unresolved intent alone does not imply unresolved time",
+            "slice_tags": "semantic_tags:v2 are recomputed from final normalized span labels; scene_mode:* preserves the original scene mode",
             "normalizer": normalizer_metadata or {"kind": "callback", "name": getattr(normalize, "__qualname__", type(normalize).__name__), "equivalence_claim": "none"},
             "families": [{"id": family.id, "split": family.split} for family in FAMILIES],
+            "family_provenance": {"legacy_phrasing_families": len(LEGACY_FAMILIES), "new_natural_train_only_families": len(NATURAL_FAMILIES), "new_family_splits": ["train"], "ordinary_negative_banks": "eight templates per split, shared only within each split"},
             "sources": {name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() for name in ("schema.py", "scenes.py", "data.py")},
             "files": {split: {"path": f"{split}.jsonl", "sha256": hashes[split].hexdigest()} for split in SPLITS},
             "audit": audit.summary(),
             "limitations": [
                 "Synthetic controlled diagnostic; no real email or independent language-generalization claim.",
-                "All 64 manually authored phrasing families share an author, renderer, role vocabulary, and generator.",
+                f"All {len(FAMILIES)} manually authored families share an author and generator; legacy families additionally share role/action vocabulary.",
+                "The new natural email families are synthetic authoring, not real or independently collected email.",
+                "Ordinary negative templates are correlated within split-specific banks; count their source patterns, not only parent family IDs.",
+                "Repeated same-value occurrences are annotated individually and have identical semantics; mixed-role reuse of one exact value is not generated.",
                 "Views and values within a scene/family are correlated; row count is not independent sample count.",
                 "Certification/test filenames preserve workflow separation; they do not certify real deployment risk.",
                 "No semantic near-duplicate or external-pretraining-contamination audit has been performed.",
@@ -209,14 +223,14 @@ def main() -> None:
     parser.add_argument("--train-scenes", type=int, default=20_000)
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--normalizer", required=True, help="persistent JSONL executable command; parsed without a shell")
-    parser.add_argument("--smoke", action="store_true", help="64 train scenes and 16 scenes in each other split")
+    parser.add_argument("--smoke", action="store_true", help="two scenes per family in every split")
     for split in SPLITS[1:]:
         parser.add_argument(f"--{split}-scenes", type=int)
     args = parser.parse_args()
     counts = {split: getattr(args, f"{split}_scenes") for split in SPLITS[1:] if getattr(args, f"{split}_scenes") is not None}
     train_scenes = args.train_scenes
     if args.smoke:
-        train_scenes = 64
+        train_scenes = 2 * sum(family.split == "train" for family in FAMILIES)
         counts = {split: 16 for split in SPLITS[1:]} | counts
     with CommandNormalizer(args.normalizer) as normalize:
         manifest = generate_dataset(args.output, normalize=normalize, train_scenes=train_scenes, seed=args.seed, split_scene_counts=counts, normalizer_metadata=normalize.metadata())
