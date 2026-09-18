@@ -20,6 +20,8 @@ The objective remains a new OTP extractor that improves the strongest tested acc
 | Diverse model-written scenes supply reliable supervision | Typed plans, blind second-model adjudication, exact source checks, then independent agent review | Of 64 attempts, 37 passed model filters; 33 passed label review and 31 also had usable rationales. Four semantic ambiguities quarantined; no training yet |
 | The current semantic memory preserves status information | Same oracle clauses, source windows, linear-classifier protocol; task projected64, task raw256, original pretrained256 | Development status accuracy: 79/128, 97/128, 118/128. Supports a representation experiment; privileged clauses and different 64/256 readout capacities prevent an extraction or information-loss claim |
 | Eligibility underfit is caused by class weighting | Exact matched unweighted/balanced rerun, normalized total loss scale | Natural actions 48→82/120, but controlled actions 273→225/400 and negative errors 5→103/273. Training AUROC 0.823→0.820: primarily a prior/operating-point shift, not a large ranking improvement |
+| Original semantic memory improves extraction | Matched raw256 memory source × eligibility weighting, four final checkpoints | Original memory improves oracle dev AUROC to about 0.83, but best natural action count is 71/120 across the four arms. Original balanced memory solves 0/15 truly unreachable positive mechanism messages. No overall winner |
+| Candidate-query information limits evidence binding | Equal-width task256 versus original256 queries, fixed original256 memory and balanced loss | Preregistered next experiment; no result yet |
 
 ## Immediate diagnostic priority
 
