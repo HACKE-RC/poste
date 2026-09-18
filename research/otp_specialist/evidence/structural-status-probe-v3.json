@@ -1,0 +1,583 @@
+{
+  "scope": "Metadata-only status shortcut probe; gold candidate intervals are privileged, not extraction",
+  "code_commit": "a7e9176",
+  "protocol_path": "research/otp_specialist/runs/structural-status-probe-v3-seed17/protocol.json",
+  "protocol_sha256": "a60ce57fd78083a6258779986077085233815922f1b523542385907a65ef78bb",
+  "report_path": "research/otp_specialist/runs/structural-status-probe-v3-seed17/report.json",
+  "report_sha256": "b999e697739628388220fa650105de8bf3ae1c043b78893dba27f66125bedf6b",
+  "complete": true,
+  "frozen_before_fit": true,
+  "features": {
+    "count": 67,
+    "ordered_names": [
+      "log_document_characters",
+      "log_document_utf8_bytes",
+      "candidate_start_fraction",
+      "candidate_end_fraction",
+      "log_prefix_characters",
+      "log_suffix_characters",
+      "log_candidate_characters",
+      "document.log_characters",
+      "document.fraction_whitespace",
+      "document.fraction_decimal",
+      "document.fraction_uppercase",
+      "document.fraction_lowercase",
+      "document.fraction_other_letter",
+      "document.fraction_punctuation",
+      "document.fraction_symbol",
+      "document.fraction_non_ascii",
+      "document.fraction_newline",
+      "candidate.log_characters",
+      "candidate.fraction_whitespace",
+      "candidate.fraction_decimal",
+      "candidate.fraction_uppercase",
+      "candidate.fraction_lowercase",
+      "candidate.fraction_other_letter",
+      "candidate.fraction_punctuation",
+      "candidate.fraction_symbol",
+      "candidate.fraction_non_ascii",
+      "candidate.fraction_newline",
+      "prefix.log_characters",
+      "prefix.fraction_whitespace",
+      "prefix.fraction_decimal",
+      "prefix.fraction_uppercase",
+      "prefix.fraction_lowercase",
+      "prefix.fraction_other_letter",
+      "prefix.fraction_punctuation",
+      "prefix.fraction_symbol",
+      "prefix.fraction_non_ascii",
+      "prefix.fraction_newline",
+      "suffix.log_characters",
+      "suffix.fraction_whitespace",
+      "suffix.fraction_decimal",
+      "suffix.fraction_uppercase",
+      "suffix.fraction_lowercase",
+      "suffix.fraction_other_letter",
+      "suffix.fraction_punctuation",
+      "suffix.fraction_symbol",
+      "suffix.fraction_non_ascii",
+      "suffix.fraction_newline",
+      "left32.log_characters",
+      "left32.fraction_whitespace",
+      "left32.fraction_decimal",
+      "left32.fraction_uppercase",
+      "left32.fraction_lowercase",
+      "left32.fraction_other_letter",
+      "left32.fraction_punctuation",
+      "left32.fraction_symbol",
+      "left32.fraction_non_ascii",
+      "left32.fraction_newline",
+      "right32.log_characters",
+      "right32.fraction_whitespace",
+      "right32.fraction_decimal",
+      "right32.fraction_uppercase",
+      "right32.fraction_lowercase",
+      "right32.fraction_other_letter",
+      "right32.fraction_punctuation",
+      "right32.fraction_symbol",
+      "right32.fraction_non_ascii",
+      "right32.fraction_newline"
+    ],
+    "rules": "Seven scalars followed by each scope's log character length and category fractions; Unicode character offsets; local scopes have32characters; category memberships may overlap; empty scopes use denominator1.",
+    "forbidden_inputs": [
+      "word or exact character identity",
+      "labels as features",
+      "family",
+      "scene",
+      "view",
+      "mode",
+      "rationale locations",
+      "number or positions of other gold candidates"
+    ]
+  },
+  "fixed_classifiers": {
+    "linear": {
+      "implementation": "representation_probe.fit_linear",
+      "standardization": "train-only mean/std",
+      "initialization": "zero",
+      "dtype": "float64",
+      "optimizer": "full-batch LBFGS strong_wolfe",
+      "max_iter": 100,
+      "regularization": 0.001,
+      "class_weight": null
+    },
+    "boosted_tree": {
+      "loss": "log_loss",
+      "learning_rate": 0.1,
+      "max_iter": 100,
+      "max_leaf_nodes": 7,
+      "max_depth": null,
+      "min_samples_leaf": 20,
+      "l2_regularization": 0.0,
+      "max_features": 1.0,
+      "max_bins": 255,
+      "categorical_features": null,
+      "early_stopping": false,
+      "class_weight": null,
+      "random_state": 17
+    },
+    "baseline": "Most frequent training status; ties follow fixed class order"
+  },
+  "data_sha256": {
+    "train": "8ff6e22c16981bbb96fb5eb53bcd8926353dbf702b3613b2371de7dbca15f6b3",
+    "dev": "1fb5f2a1bda106a28db836d8289748b9e8e976f86a1b35045388d4fa3d99b717"
+  },
+  "source_sha256": {
+    "structural_probe.py": "5f89b63837a575d6f42171ae787fd9cc8a3699bb178a6d21e49c2beadef88aa4",
+    "representation_probe.py": "08ef305f3c32ad032a5c565ea1d5798e8a552db5823ab57cc1183998a04a7385",
+    "schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546",
+    "experiment.py": "ab17c7945f6b831db4aec777431b23aeb2bee10bf70c4fd9f1449f8bb0184079"
+  },
+  "versions": {
+    "torch": "2.14.0",
+    "scikit-learn": "1.9.1",
+    "numpy": "2.5.3"
+  },
+  "inventory": {
+    "train": {
+      "messages": 4000,
+      "occurrences": 5536,
+      "scenes": 1000,
+      "families": 32,
+      "status_counts": {
+        "current": 2280,
+        "old": 1448,
+        "example": 936,
+        "unresolved": 872
+      },
+      "features_sha256": "3b6fa758ad890084878e015df7652e26ddd2fb73bf3c788d1658350d4aa9d29c",
+      "labels_sha256": "0fe6dee830f12c9df94881cf1e7559e103f8315a9536f0efd755e3785e150a70"
+    },
+    "dev": {
+      "messages": 400,
+      "occurrences": 592,
+      "scenes": 100,
+      "families": 8,
+      "status_counts": {
+        "current": 260,
+        "old": 156,
+        "example": 92,
+        "unresolved": 84
+      },
+      "features_sha256": "2f11d67a2fba69091e5485b99c775f39cd15111576028c865a1316903ff6e736",
+      "labels_sha256": "01d156d86d98262ea4d5bbb767f825a7f70513096e9929a5af810d3f6a212c40"
+    }
+  },
+  "classifiers": {
+    "majority": {
+      "train": {
+        "examples": 5536,
+        "accuracy": 0.41184971098265893,
+        "balanced_accuracy": 0.25,
+        "confusion_matrix": [
+          [
+            2280,
+            0,
+            0,
+            0
+          ],
+          [
+            1448,
+            0,
+            0,
+            0
+          ],
+          [
+            936,
+            0,
+            0,
+            0
+          ],
+          [
+            872,
+            0,
+            0,
+            0
+          ]
+        ],
+        "class_order": [
+          "current",
+          "old",
+          "example",
+          "unresolved"
+        ],
+        "per_class": {
+          "current": {
+            "support": 2280,
+            "precision": 0.41184971098265893,
+            "recall": 1.0,
+            "f1": 0.5834186284544524
+          },
+          "old": {
+            "support": 1448,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "example": {
+            "support": 936,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "unresolved": {
+            "support": 872,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          }
+        }
+      },
+      "dev": {
+        "examples": 592,
+        "accuracy": 0.4391891891891892,
+        "balanced_accuracy": 0.25,
+        "confusion_matrix": [
+          [
+            260,
+            0,
+            0,
+            0
+          ],
+          [
+            156,
+            0,
+            0,
+            0
+          ],
+          [
+            92,
+            0,
+            0,
+            0
+          ],
+          [
+            84,
+            0,
+            0,
+            0
+          ]
+        ],
+        "class_order": [
+          "current",
+          "old",
+          "example",
+          "unresolved"
+        ],
+        "per_class": {
+          "current": {
+            "support": 260,
+            "precision": 0.4391891891891892,
+            "recall": 1.0,
+            "f1": 0.6103286384976526
+          },
+          "old": {
+            "support": 156,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "example": {
+            "support": 92,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "unresolved": {
+            "support": 84,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          }
+        }
+      }
+    },
+    "linear": {
+      "train": {
+        "examples": 5536,
+        "accuracy": 0.4772398843930636,
+        "balanced_accuracy": 0.4023686548207291,
+        "confusion_matrix": [
+          [
+            1688,
+            356,
+            90,
+            146
+          ],
+          [
+            740,
+            459,
+            114,
+            135
+          ],
+          [
+            357,
+            196,
+            198,
+            185
+          ],
+          [
+            347,
+            116,
+            112,
+            297
+          ]
+        ],
+        "class_order": [
+          "current",
+          "old",
+          "example",
+          "unresolved"
+        ],
+        "per_class": {
+          "current": {
+            "support": 2280,
+            "precision": 0.5389527458492975,
+            "recall": 0.7403508771929824,
+            "f1": 0.6237989652623799
+          },
+          "old": {
+            "support": 1448,
+            "precision": 0.4072759538598048,
+            "recall": 0.3169889502762431,
+            "f1": 0.35650485436893203
+          },
+          "example": {
+            "support": 936,
+            "precision": 0.3852140077821012,
+            "recall": 0.21153846153846154,
+            "f1": 0.2731034482758621
+          },
+          "unresolved": {
+            "support": 872,
+            "precision": 0.3892529488859764,
+            "recall": 0.34059633027522934,
+            "f1": 0.363302752293578
+          }
+        }
+      },
+      "dev": {
+        "examples": 592,
+        "accuracy": 0.44425675675675674,
+        "balanced_accuracy": 0.3183647873865265,
+        "confusion_matrix": [
+          [
+            212,
+            35,
+            7,
+            6
+          ],
+          [
+            94,
+            26,
+            20,
+            16
+          ],
+          [
+            44,
+            26,
+            6,
+            16
+          ],
+          [
+            46,
+            18,
+            1,
+            19
+          ]
+        ],
+        "class_order": [
+          "current",
+          "old",
+          "example",
+          "unresolved"
+        ],
+        "per_class": {
+          "current": {
+            "support": 260,
+            "precision": 0.5353535353535354,
+            "recall": 0.8153846153846154,
+            "f1": 0.6463414634146342
+          },
+          "old": {
+            "support": 156,
+            "precision": 0.24761904761904763,
+            "recall": 0.16666666666666666,
+            "f1": 0.19923371647509577
+          },
+          "example": {
+            "support": 92,
+            "precision": 0.17647058823529413,
+            "recall": 0.06521739130434782,
+            "f1": 0.09523809523809523
+          },
+          "unresolved": {
+            "support": 84,
+            "precision": 0.3333333333333333,
+            "recall": 0.2261904761904762,
+            "f1": 0.2695035460992908
+          }
+        }
+      },
+      "classifier_parameters": 272,
+      "optimizer_closure_evaluations": 89
+    },
+    "boosted_tree": {
+      "train": {
+        "examples": 5536,
+        "accuracy": 0.7648121387283237,
+        "balanced_accuracy": 0.7269466803185867,
+        "confusion_matrix": [
+          [
+            2053,
+            125,
+            18,
+            84
+          ],
+          [
+            389,
+            985,
+            48,
+            26
+          ],
+          [
+            98,
+            188,
+            567,
+            83
+          ],
+          [
+            92,
+            43,
+            108,
+            629
+          ]
+        ],
+        "class_order": [
+          "current",
+          "old",
+          "example",
+          "unresolved"
+        ],
+        "per_class": {
+          "current": {
+            "support": 2280,
+            "precision": 0.7800151975683891,
+            "recall": 0.900438596491228,
+            "f1": 0.8359120521172638
+          },
+          "old": {
+            "support": 1448,
+            "precision": 0.7345264727815063,
+            "recall": 0.6802486187845304,
+            "f1": 0.7063463607027608
+          },
+          "example": {
+            "support": 936,
+            "precision": 0.7651821862348178,
+            "recall": 0.6057692307692307,
+            "f1": 0.6762075134168157
+          },
+          "unresolved": {
+            "support": 872,
+            "precision": 0.7652068126520681,
+            "recall": 0.7213302752293578,
+            "f1": 0.7426210153482881
+          }
+        }
+      },
+      "dev": {
+        "examples": 592,
+        "accuracy": 0.4560810810810811,
+        "balanced_accuracy": 0.34799331103678927,
+        "confusion_matrix": [
+          [
+            198,
+            43,
+            11,
+            8
+          ],
+          [
+            88,
+            39,
+            24,
+            5
+          ],
+          [
+            39,
+            24,
+            12,
+            17
+          ],
+          [
+            32,
+            27,
+            4,
+            21
+          ]
+        ],
+        "class_order": [
+          "current",
+          "old",
+          "example",
+          "unresolved"
+        ],
+        "per_class": {
+          "current": {
+            "support": 260,
+            "precision": 0.5546218487394958,
+            "recall": 0.7615384615384615,
+            "f1": 0.6418152350081038
+          },
+          "old": {
+            "support": 156,
+            "precision": 0.2932330827067669,
+            "recall": 0.25,
+            "f1": 0.2698961937716263
+          },
+          "example": {
+            "support": 92,
+            "precision": 0.23529411764705882,
+            "recall": 0.13043478260869565,
+            "f1": 0.16783216783216784
+          },
+          "unresolved": {
+            "support": 84,
+            "precision": 0.4117647058823529,
+            "recall": 0.25,
+            "f1": 0.3111111111111111
+          }
+        }
+      },
+      "iterations": 100
+    }
+  },
+  "artifacts_sha256": {
+    "linear-state.pt": "596eb3a57572d82f354b33f90458681d780e3f68f1626e90e29a4541b706d974",
+    "tree-state.pkl": "e2db3fe3f41bdf6cc75479b5d6db829266ef6e25a75995ae9d3afefe12e4c4fb",
+    "train-predictions.jsonl": "8a3d9af0641a836e81821f3131e595d5ed78b1fce6f2a5507fa1675cc53e1e05",
+    "dev-predictions.jsonl": "67697404bfbb12f8fd9301c969230fe99230ec650c6c0ddaadc079e38af0f30a",
+    "inventory-before-fit.json": "d60aeab399b842c69295455012d63f2f7b49b4326eaff6937e39b15817ad038a"
+  },
+  "limitations": [
+    "All four views and multiple occurrences retained. Samples are correlated by scene and phrase family; no iid confidence claim. The development phrase families differ but share generator mechanisms.",
+    "Gold candidate positions are privileged; this is not proposal generation or deployment performance.",
+    "Strong status prediction from these features demonstrates exploitable structural correlations, not their use by any trained OTP model.",
+    "Weak prediction would not prove absence of all shortcuts; only two fixed classifiers and these67features are tested.",
+    "No official/public/locked benchmark, weak teacher rows, semantic features or rationale locations were accessed."
+  ],
+  "interpretation": {
+    "training_shortcuts": "A shallow nonlinear category/geometry classifier reaches76.48%training status accuracy without words, so the training corpus contains learnable structural correlations. This does not demonstrate those correlations are used by the OTP models.",
+    "held_family_transfer": "Development accuracy is45.61%for the tree and44.43%for linear against43.92%majority. Macro class recall is34.80%,31.84%,25%, respectively. Held-family structural transfer is limited under this fixed protocol.",
+    "not_a_null_certificate": "These two classifiers and67features do not test all nonlinear, lexical, or renderer/template shortcuts.",
+    "not_matched_to_clause_probe": "The earlier gold-clause representation probe used a balanced128-item development subset and privileged rationale coordinates; this all592candidate metadata probe is a different protocol and cannot identify the cause of that probe performance."
+  },
+  "independent_recount": {
+    "path": "research/otp_specialist/artifacts/structural-probe-independent-recount.json",
+    "sha256": "bca1552d820b9ab0d6cd6b412ff36315fd6d8ce7ded1cdbb774c9e0f61520ffc",
+    "method": "Separate stdlib-only source/ID/span/status join and confusion-matrix recount; no checkpoint/pickle loads or model calls",
+    "all_6128_occurrences_accounted_for": true,
+    "all_six_confusion_matrices_match": true,
+    "source_input_protocol_and_artifact_hashes_match": true
+  }
+}

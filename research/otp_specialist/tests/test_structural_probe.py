@@ -55,6 +55,7 @@ def test_invalid_or_duplicate_gold_is_not_silently_dropped():
 
 
 def test_exact_protocol_and_inventory_exist_before_first_fit(tmp_path, monkeypatch):
+    pytest.importorskip("sklearn", reason="The optional baseline extra supplies the tree classifier")
     from otp_specialist.structural_probe import fit_linear
     data = tmp_path / "data"; data.mkdir()
     for split in ("train", "dev"):
