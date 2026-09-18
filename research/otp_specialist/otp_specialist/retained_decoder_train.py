@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import copy
 import hashlib
 import json
@@ -18,6 +18,7 @@ from torch.nn import functional as F
 from .experiment import code_state, sha256, write_json
 from .inference import load_checkpoint
 from .retained_decoder_data import PARENT_SHA, source_hashes as data_source_hashes
+from .schema import PURPOSES, STATUSES
 
 
 PREFIXES = ("span_hidden.", "purpose.", "status.")
@@ -83,13 +84,19 @@ def source_hashes():
 def exposure(rows, indices):
     visits = Counter(index for batch in indices for index in batch)
     purpose, status = Counter(), Counter()
+    purpose_mass, status_mass = defaultdict(float), defaultdict(float)
     for index, count in visits.items():
+        span_count = len(rows[index]["purpose"])
         for label in rows[index]["purpose"].tolist():
             purpose[str(label)] += count
+            purpose_mass[PURPOSES[label]] += count / span_count
         for label in rows[index]["status"].tolist():
             status[str(label)] += count
+            status_mass[STATUSES[label]] += count / span_count
     return {"documents": sum(visits.values()), "unique_rows": len(visits), "unused_rows": len(rows) - len(visits),
             "row_visits": {row["id"]: visits[i] for i, row in enumerate(rows)},
+            "purpose_document_mean_mass": dict(purpose_mass), "status_document_mean_mass": dict(status_mass),
+            "document_mass_note": "Before common batch division; each nonempty visited document contributes one mass unit to each head, regardless of candidate count.",
             "purpose_occurrence_exposures_by_class_index": dict(purpose),
             "status_occurrence_exposures_by_class_index": dict(status)}
 
@@ -122,6 +129,11 @@ def main():
     if any(sha256(info["path"]) != info["sha256"] for info in cache["inputs"].values()):
         raise ValueError("Raw cohort input changed after feature extraction")
     cohorts = cache["cohorts"]
+    if ({name: len(rows) for name, rows in cohorts.items()} !=
+            {"common_replay": 4000, "old_auxiliary_control": 79, "audited_teacher_auxiliary": 79}
+            or set(cache["cached_decoder_max_abs_error"]) != set(cohorts)
+            or any(value != 0. for value in cache["cached_decoder_max_abs_error"].values())):
+        raise ValueError("Frozen cohort sizes or original decoder parity fail the protocol")
     for name, rows in cohorts.items():
         if [row["id"] for row in rows] != selection["cohorts"][name]["ids"]:
             raise ValueError("Cached row IDs differ from the frozen selection")
