@@ -23,6 +23,12 @@ from .schema import PURPOSES, STATUSES
 
 PREFIXES = ("span_hidden.", "purpose.", "status.")
 ARMS = ("old_auxiliary_control", "audited_teacher_auxiliary")
+RECIPES = {
+    "initial250": {"updates": 250, "learning_rate": .0001,
+                   "protocol": "experiments/retained_decoder_data_v3.json"},
+    "strong1000": {"updates": 1000, "learning_rate": .001,
+                   "protocol": "experiments/retained_decoder_strong_v3.json"},
+}
 
 
 class RetainedSpanHead(nn.Module):
@@ -107,11 +113,22 @@ def main():
     parser.add_argument("--selection", type=Path, required=True)
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--steps", type=int, choices=(4, 250), default=250)
+    parser.add_argument("--recipe", choices=tuple(RECIPES), default="initial250")
+    parser.add_argument("--steps", type=int)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Preserve previous attempts; use a new output directory")
+    recipe = RECIPES[args.recipe]
+    args.steps = recipe["updates"] if args.steps is None else args.steps
+    if args.steps not in (4, recipe["updates"]):
+        parser.error("Use the registered final update count or an execution-only4-update canary")
+    protocol = Path(recipe["protocol"])
+    protocol_hash = sha256(protocol)
+    registered = json.loads(protocol.read_text())
+    if (registered["training"]["updates"] != recipe["updates"] or
+            registered["training"]["learning_rate"] != recipe["learning_rate"]):
+        raise ValueError("Training recipe does not match its declared protocol")
     torch.set_num_threads(1)
     torch.set_float32_matmul_precision("highest")
     torch.backends.cudnn.allow_tf32 = False
@@ -150,10 +167,11 @@ def main():
     order_hashes = {name: hashlib.sha256(json.dumps(order).encode()).hexdigest()
                     for name, order in (("common_indices", common_order), ("auxiliary_indices", auxiliary_order))}
     args.output.mkdir(parents=True)
-    config = {"protocol": "experiments/retained_decoder_data_v3.json", "steps": args.steps,
-              "execution_only_canary": args.steps != 250, "device": args.device,
+    config = {"protocol": str(protocol), "protocol_sha256": protocol_hash,
+              "recipe": args.recipe, "steps": args.steps,
+              "execution_only_canary": args.steps != recipe["updates"], "device": args.device,
               "input_sha256": inputs, "source_sha256": before, "code_state": code_state(),
-              "order_sha256": order_hashes, "learning_rate": .0001, "weight_decay": .01,
+              "order_sha256": order_hashes, "learning_rate": recipe["learning_rate"], "weight_decay": .01,
               "loss": "Mean of16 document means: purpose CE +0.25status CE; empty rows explicitly zero",
               "reduction_change_from_original_training": "Original minibatches averaged candidate occurrences; this matched pair averages documents in both arms.",
               "checkpoint_selection": "Fixed final step only; no dev selection", "threshold": .5,
@@ -170,7 +188,7 @@ def main():
         if any(not torch.equal(value, untrained[name]) for name, value in parent["model_state"].items()):
             raise ValueError("Untrained replacement changes original model tensors")
         initial = tensor_hash(head.state_dict())
-        optimizer = torch.optim.AdamW(head.parameters(), lr=.0001, weight_decay=.01)
+        optimizer = torch.optim.AdamW(head.parameters(), lr=recipe["learning_rate"], weight_decay=.01)
         auxiliary, history = cohorts[arm], []
         for step, (common, aux) in enumerate(zip(common_order, auxiliary_order, strict=True)):
             # Replay precedes auxiliary data. Reset each update so differing
@@ -208,10 +226,12 @@ def main():
     after_inputs = {"selection": sha256(args.selection), "cache": sha256(args.cache),
                     "parent": sha256(args.backbone / "best.pt")}
     raw_unchanged = all(sha256(info["path"]) == info["sha256"] for info in cache["inputs"].values())
-    complete = before == source_hashes() and inputs == after_inputs and raw_unchanged
+    protocol_unchanged = sha256(protocol) == protocol_hash
+    complete = before == source_hashes() and inputs == after_inputs and raw_unchanged and protocol_unchanged
     write_json(args.output / "completion.json", {"complete": complete, "arms": summary,
                                                 "inputs_unchanged": inputs == after_inputs,
                                                 "raw_cohort_inputs_unchanged": raw_unchanged,
+                                                "protocol_unchanged": protocol_unchanged,
                                                 "sources_unchanged": before == source_hashes()})
     if not complete:
         raise ValueError("Continuation integrity check failed")
