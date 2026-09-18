@@ -11,6 +11,9 @@ func TestNormalizeProductionFixtures(t *testing.T) {
 	fixtures := []request{
 		{Subject: "Login", Body: "Your code: 007 251\n> Old code: 999999\nhttps://example.invalid/123456"},
 		{Subject: "Verify", Body: "plain alternative", HTML: `<p>Use <b>AB</b>-07</p><div style="display:none">654321</div><blockquote>111111</blockquote>`},
+		{Subject: "Verify", Body: "Your code: a\u03013e\u03017"},
+		{Subject: "Verify", HTML: "<p>Your code: a\u03013e\u03017</p>"},
+		{Subject: "Verify", Body: "Your code: a\u0301\u0323X7"},
 	}
 	var input, output bytes.Buffer
 	for _, fixture := range fixtures {
@@ -22,7 +25,7 @@ func TestNormalizeProductionFixtures(t *testing.T) {
 		t.Fatal(err)
 	}
 	decoder := json.NewDecoder(&output)
-	for i, wanted := range []string{"007 251", "AB-07"} {
+	for i, wanted := range []string{"007 251", "AB-07", "a\u03013e\u03017", "a\u03013e\u03017", "a\u0301\u0323X7"} {
 		var out struct{ Text string }
 		if err := decoder.Decode(&out); err != nil {
 			t.Fatal(err)

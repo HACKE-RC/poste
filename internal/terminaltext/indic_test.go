@@ -36,6 +36,20 @@ func TestIndicGroupsPreserveTextAndReserveRoom(t *testing.T) {
 		}
 	}
 }
+
+func TestPlainPreservesZeroWidthText(t *testing.T) {
+	// Wc display widths are not a filter for source characters. These marks
+	// and joiners affect the copied value even though they occupy no cell.
+	for _, text := range []string{"a\u03013e\u03017", "a\u0301\u0323X", "क्षि१२", "ا\u0651٧", "क्\u200dष", "क्\u200cष", "✈\ufe0f"} {
+		styled := "\x1b[1m" + text + "\x1b[0m\x1b]8;;https://example.invalid\x1b\\\x1b]8;;\x1b\\\a"
+		if got := Plain(styled); got != text {
+			t.Fatalf("source characters changed: got %q, want %q", got, text)
+		}
+		if got := Plain(Unstyled(styled)); got != text {
+			t.Fatalf("unstyled source characters changed: got %q, want %q", got, text)
+		}
+	}
+}
 func TestIndicWriterAcrossEverySplit(t *testing.T) {
 	Enable(true)
 	defer Enable(false)

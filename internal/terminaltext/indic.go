@@ -134,7 +134,18 @@ func Decode(s string) (seq string, width, n int, plain string) {
 		}
 	}
 	seq, width, n, _ = ansi.DecodeSequenceWc(s, 0, nil)
-	if width > 0 {
+	// A zero-column mark or joiner is still source text. Do not use display
+	// width to discard accents, vowel signs, variation selectors or joiners
+	// when recovering a value for copying or extraction. ANSI sequences and
+	// other terminal controls continue to have no plain-text representation.
+	zeroWidthText := seq != ""
+	for _, r := range seq {
+		if !unicode.IsMark(r) && r != '\u200c' && r != '\u200d' {
+			zeroWidthText = false
+			break
+		}
+	}
+	if width > 0 || zeroWidthText {
 		plain = seq
 	}
 	return
@@ -143,11 +154,11 @@ func Decode(s string) (seq string, width, n int, plain string) {
 func Plain(s string) string {
 	var b strings.Builder
 	for len(s) > 0 {
-		seq, w, n, plain := Decode(s)
+		seq, _, n, plain := Decode(s)
 		if n == 0 {
 			break
 		}
-		if w > 0 {
+		if plain != "" {
 			b.WriteString(plain)
 		} else if seq == "\n" || seq == "\t" {
 			b.WriteString(seq)
@@ -162,11 +173,11 @@ func Plain(s string) string {
 func Unstyled(s string) string {
 	var b strings.Builder
 	for len(s) > 0 {
-		seq, w, n, _ := Decode(s)
+		seq, _, n, plain := Decode(s)
 		if n == 0 {
 			break
 		}
-		if w > 0 || seq == "\n" {
+		if plain != "" || seq == "\n" {
 			b.WriteString(seq)
 		}
 		s = s[n:]
