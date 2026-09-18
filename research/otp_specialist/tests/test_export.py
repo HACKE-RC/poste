@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 import torch
 
-from otp_specialist.export import export_checkpoint, requantize_export
+from otp_specialist.export import compare_development, export_checkpoint, requantize_export
 from otp_specialist.model import HybridOTPModel, ModelConfig
 from otp_specialist.onnx_inference import OnnxOTPModel, predict_batch, predict_rows
 from otp_specialist.tokenization import ByteBPETokenizer
@@ -283,3 +283,20 @@ def test_requantization_preserves_source_graphs_and_records_recipe(exported, tmp
     assert any(tensor.name.endswith("_quantized") and tensor.data_type == expected_type for tensor in graph.graph.initializer)
     with pytest.raises(ValueError, match="new empty output"):
         requantize_export(source.parent / "checkpoint", source, destination, recipe=recipe)
+
+
+def test_development_batch_one_records_per_message_results_without_overwriting(exported, tmp_path):
+    _, _, directory, _ = exported
+    rows = [{"id": str(index), "scene_id": str(index), "family": "export-test", "split": "dev",
+             "variant": "original", "subject": "", "body": text, "html": "", "text": text,
+             "spans": [], "tags": []} for index, text in enumerate(("", "A reference: 062739."))]
+    data = tmp_path / "dev.jsonl"
+    data.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    original = directory / "development-parity.json"
+    original.write_text('{"preserve": true}\n')
+    result = compare_development(directory.parent / "checkpoint", directory, data,
+                                 batch_size=1, report_name="deployment-batch-one.json")
+    assert result["batch_size"] == 1 and result["rows"] == 2
+    assert all(summary["latency_ms"]["observed_messages"] == 2 for summary in result["metrics"].values())
+    assert json.loads(original.read_text()) == {"preserve": True}
+    assert (directory / "deployment-batch-one.json").is_file()

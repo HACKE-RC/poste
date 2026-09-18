@@ -336,12 +336,17 @@ def requantize_export(checkpoint_directory: str | Path, source_directory: str | 
 
 
 def compare_development(checkpoint_directory: Path, directory: Path, data: Path,
-                        *, limit: int = 256, threads: int = 1, benchmark: bool = False) -> dict:
+                        *, limit: int = 256, threads: int = 1, benchmark: bool = False,
+                        batch_size: int = 8, report_name: str = "development-parity.json") -> dict:
     """Compare trained outputs on development only, without changing weights/thresholds."""
     from .evaluation import evaluate_predictions
 
     if limit < 1:
         raise ValueError("Development limit must be positive")
+    if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
+        raise ValueError("Development batch size must be a positive integer")
+    if Path(report_name).name != report_name or not report_name.endswith(".json"):
+        raise ValueError("Development report name must be a plain JSON filename")
     rows = []
     with data.open(encoding="utf-8") as handle:
         for line in handle:
@@ -360,12 +365,14 @@ def compare_development(checkpoint_directory: Path, directory: Path, data: Path,
         raise ValueError("Export and development comparison use different checkpoints")
     runtimes = {name: OnnxOTPModel(directory, name, threads) for name in manifest["variants"]}
     deployed_tokenizer = load_deployed_tokenizer(directory)
-    predictions = {"torch_fp32": torch_predict_rows(model, tokenizer, rows, "cpu", batch_size=8)}
-    predictions.update({name: ort_predict_rows(runtime, deployed_tokenizer, rows, batch_size=8) for name, runtime in runtimes.items()})
+    predictions = {"torch_fp32": torch_predict_rows(model, tokenizer, rows, "cpu", batch_size=batch_size)}
+    predictions.update({name: ort_predict_rows(runtime, deployed_tokenizer, rows, batch_size=batch_size) for name, runtime in runtimes.items()})
     reference = predictions["torch_fp32"]
     report = {"scope": "Development numerical/task regression only; no final test or calibration accessed",
               "data_sha256": _sha(data), "rows": len(rows), "row_ids": [row["id"] for row in rows],
               "checkpoint_sha256": manifest["checkpoint_sha256"], "threshold": .5,
+              "batch_size": batch_size, "threads": threads,
+              "quality_pass_timing": "Instrumented correctness run; latency fields are not suitable for performance comparisons",
               "metrics": {name: evaluate_predictions(rows, values, .5)["summary"] for name, values in predictions.items()},
               "signature_disagreements_vs_torch": {}, "max_aligned_score_error_vs_torch": {},
               "boundary_disagreements_vs_torch": {}, "action_set_disagreements_vs_torch": {},
@@ -388,9 +395,9 @@ def compare_development(checkpoint_directory: Path, directory: Path, data: Path,
     if benchmark:
         report["benchmark"] = benchmark_development(model, tokenizer, runtimes, rows, threads)
         report["isolated_core_process_memory"] = measure_core_memory(directory, list(runtimes), threads)
-    _write(directory / "development-parity.json", report)
+    _write(directory / report_name, report)
     if not report["fp32_exact_prediction_match"]:
-        raise ValueError("FP32 development predictions differ; inspect development-parity.json")
+        raise ValueError(f"FP32 development predictions differ; inspect {report_name}")
     return report
 
 
@@ -489,6 +496,8 @@ def main():
     parser.add_argument("--from-fp32", type=Path, help="Copy immutable FP32 graphs from this bundle and quantize into a new directory")
     parser.add_argument("--development", type=Path)
     parser.add_argument("--development-limit", type=int, default=256)
+    parser.add_argument("--development-batch-size", type=int, default=8)
+    parser.add_argument("--development-report-name", default="development-parity.json")
     parser.add_argument("--benchmark-development", action="store_true")
     args = parser.parse_args()
     if args.from_fp32 and args.fp32_only:
@@ -500,7 +509,8 @@ def main():
         parser.error("--benchmark-development requires --development")
     if args.development:
         report = compare_development(args.checkpoint, args.output, args.development, limit=args.development_limit,
-                                     threads=args.threads, benchmark=args.benchmark_development)
+                                     threads=args.threads, benchmark=args.benchmark_development,
+                                     batch_size=args.development_batch_size, report_name=args.development_report_name)
         print(json.dumps({"development_fp32_exact_match": report["fp32_exact_prediction_match"],
                           "signature_disagreements_vs_torch": report["signature_disagreements_vs_torch"]}))
     print(json.dumps({"complete": metadata["complete"], "output": str(args.output),
