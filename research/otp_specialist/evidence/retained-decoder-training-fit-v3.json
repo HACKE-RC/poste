@@ -1,0 +1,1574 @@
+{
+  "scope": "Training-only oracle-span diagnostics; not extraction or generalization accuracy.",
+  "artifacts": {
+    "runs/retained-decoder-data-v3-seed17/oracle-training-fit.json": "49937dbfab505c7b8a2fa47edeaa6fb37a69ee6251bc3d61d9f45297062ca240",
+    "runs/retained-decoder-capacity-v3-seed17/result.json": "17f19b7394da8ae2f2ee7e71bb1fb7135cc31c3d2c347677fcd3c1777bc6ecfd",
+    "experiments/retained_decoder_capacity_v3.json": "c31e7fc8d51796f2cb1589cd7d78696ad77400b6d0c2f851088f077406872e55"
+  },
+  "source_snapshot": "df55e14 contains the initial fit/capacity helper implementation and declared capacity protocol. Later trainer recipes do not change the finished diagnostic source hashes.",
+  "initial_and_matched250": {
+    "unchanged_seed": {
+      "common_replay": {
+        "documents": 4000,
+        "nonempty_documents": 3972,
+        "empty_documents_trivially_correct": 28,
+        "all_gold_span_decisions_correct_documents": 4000,
+        "mean_document_training_objective_in_eval_mode": 0.0002081467476691614,
+        "purpose": {
+          "classes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              2406,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              518,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              354,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              708,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1017,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              358,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              183
+            ]
+          ],
+          "candidates": 5544,
+          "correct": 5544,
+          "accuracy": 1.0
+        },
+        "status": {
+          "classes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              4794,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              484,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              218,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              48
+            ]
+          ],
+          "candidates": 5544,
+          "correct": 5544,
+          "accuracy": 1.0
+        },
+        "eligibility_without_boundary": {
+          "candidates": 5544,
+          "positive_candidates": 2664,
+          "negative_candidates": 2880,
+          "threshold": 0.5,
+          "true_positive": 2664,
+          "false_negative": 0,
+          "true_negative": 2880,
+          "false_positive": 0,
+          "accuracy": 1.0,
+          "positive_recall": 1.0,
+          "negative_specificity": 1.0,
+          "roc_auc": 1.0,
+          "mean_positive_probability": 0.9998343909108961,
+          "mean_negative_probability": 0.00025923244148287
+        }
+      },
+      "old_auxiliary_control": {
+        "documents": 79,
+        "nonempty_documents": 79,
+        "empty_documents_trivially_correct": 0,
+        "all_gold_span_decisions_correct_documents": 79,
+        "mean_document_training_objective_in_eval_mode": 0.00023658927559062006,
+        "purpose": {
+          "classes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              53,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              8,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              7,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              6,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              19,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              11,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              7
+            ]
+          ],
+          "candidates": 111,
+          "correct": 111,
+          "accuracy": 1.0
+        },
+        "status": {
+          "classes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              94,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              10,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              5,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              2
+            ]
+          ],
+          "candidates": 111,
+          "correct": 111,
+          "accuracy": 1.0
+        },
+        "eligibility_without_boundary": {
+          "candidates": 111,
+          "positive_candidates": 51,
+          "negative_candidates": 60,
+          "threshold": 0.5,
+          "true_positive": 51,
+          "false_negative": 0,
+          "true_negative": 60,
+          "false_positive": 0,
+          "accuracy": 1.0,
+          "positive_recall": 1.0,
+          "negative_specificity": 1.0,
+          "roc_auc": 1.0,
+          "mean_positive_probability": 0.9998412155637554,
+          "mean_negative_probability": 0.0003418804401386903
+        }
+      },
+      "audited_teacher_auxiliary": {
+        "documents": 79,
+        "nonempty_documents": 79,
+        "empty_documents_trivially_correct": 0,
+        "all_gold_span_decisions_correct_documents": 47,
+        "mean_document_training_objective_in_eval_mode": 1.93029499568249,
+        "purpose": {
+          "classes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              23,
+              2,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              3,
+              21,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              14,
+              2,
+              2,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              2,
+              20,
+              0,
+              0,
+              0
+            ],
+            [
+              4,
+              1,
+              0,
+              0,
+              14,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0
+            ]
+          ],
+          "candidates": 115,
+          "correct": 92,
+          "accuracy": 0.8
+        },
+        "status": {
+          "classes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              76,
+              3,
+              0,
+              0
+            ],
+            [
+              13,
+              5,
+              0,
+              0
+            ],
+            [
+              13,
+              0,
+              0,
+              0
+            ],
+            [
+              5,
+              0,
+              0,
+              0
+            ]
+          ],
+          "candidates": 115,
+          "correct": 81,
+          "accuracy": 0.7043478260869566
+        },
+        "eligibility_without_boundary": {
+          "candidates": 115,
+          "positive_candidates": 46,
+          "negative_candidates": 69,
+          "threshold": 0.5,
+          "true_positive": 37,
+          "false_negative": 9,
+          "true_negative": 43,
+          "false_positive": 26,
+          "accuracy": 0.6956521739130435,
+          "positive_recall": 0.8043478260869565,
+          "negative_specificity": 0.6231884057971014,
+          "roc_auc": 0.7804032766225583,
+          "mean_positive_probability": 0.810082173287494,
+          "mean_negative_probability": 0.383270372867819
+        }
+      }
+    },
+    "old_auxiliary_control": {
+      "common_replay": {
+        "documents": 4000,
+        "nonempty_documents": 3972,
+        "empty_documents_trivially_correct": 28,
+        "all_gold_span_decisions_correct_documents": 4000,
+        "mean_document_training_objective_in_eval_mode": 4.539478464111113e-05,
+        "purpose": {
+          "classes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              2406,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              518,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              354,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              708,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1017,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              358,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              183
+            ]
+          ],
+          "candidates": 5544,
+          "correct": 5544,
+          "accuracy": 1.0
+        },
+        "status": {
+          "classes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              4794,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              484,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              218,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              48
+            ]
+          ],
+          "candidates": 5544,
+          "correct": 5544,
+          "accuracy": 1.0
+        },
+        "eligibility_without_boundary": {
+          "candidates": 5544,
+          "positive_candidates": 2664,
+          "negative_candidates": 2880,
+          "threshold": 0.5,
+          "true_positive": 2664,
+          "false_negative": 0,
+          "true_negative": 2880,
+          "false_positive": 0,
+          "accuracy": 1.0,
+          "positive_recall": 1.0,
+          "negative_specificity": 1.0,
+          "roc_auc": 1.0,
+          "mean_positive_probability": 0.9999698153263455,
+          "mean_negative_probability": 6.680228725301982e-05
+        }
+      },
+      "old_auxiliary_control": {
+        "documents": 79,
+        "nonempty_documents": 79,
+        "empty_documents_trivially_correct": 0,
+        "all_gold_span_decisions_correct_documents": 79,
+        "mean_document_training_objective_in_eval_mode": 4.7001976553664335e-05,
+        "purpose": {
+          "classes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              53,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              8,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              7,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              6,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              19,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              11,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              7
+            ]
+          ],
+          "candidates": 111,
+          "correct": 111,
+          "accuracy": 1.0
+        },
+        "status": {
+          "classes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              94,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              10,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              5,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              2
+            ]
+          ],
+          "candidates": 111,
+          "correct": 111,
+          "accuracy": 1.0
+        },
+        "eligibility_without_boundary": {
+          "candidates": 111,
+          "positive_candidates": 51,
+          "negative_candidates": 60,
+          "threshold": 0.5,
+          "true_positive": 51,
+          "false_negative": 0,
+          "true_negative": 60,
+          "false_positive": 0,
+          "accuracy": 1.0,
+          "positive_recall": 1.0,
+          "negative_specificity": 1.0,
+          "roc_auc": 1.0,
+          "mean_positive_probability": 0.9999726122500849,
+          "mean_negative_probability": 8.016691354555406e-05
+        }
+      },
+      "audited_teacher_auxiliary": {
+        "documents": 79,
+        "nonempty_documents": 79,
+        "empty_documents_trivially_correct": 0,
+        "all_gold_span_decisions_correct_documents": 48,
+        "mean_document_training_objective_in_eval_mode": 2.2069274354348276,
+        "purpose": {
+          "classes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              24,
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              3,
+              21,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              16,
+              1,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              3,
+              19,
+              0,
+              0,
+              0
+            ],
+            [
+              4,
+              1,
+              0,
+              0,
+              14,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0
+            ]
+          ],
+          "candidates": 115,
+          "correct": 94,
+          "accuracy": 0.8173913043478261
+        },
+        "status": {
+          "classes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              76,
+              3,
+              0,
+              0
+            ],
+            [
+              13,
+              5,
+              0,
+              0
+            ],
+            [
+              13,
+              0,
+              0,
+              0
+            ],
+            [
+              5,
+              0,
+              0,
+              0
+            ]
+          ],
+          "candidates": 115,
+          "correct": 81,
+          "accuracy": 0.7043478260869566
+        },
+        "eligibility_without_boundary": {
+          "candidates": 115,
+          "positive_candidates": 46,
+          "negative_candidates": 69,
+          "threshold": 0.5,
+          "true_positive": 40,
+          "false_negative": 6,
+          "true_negative": 42,
+          "false_positive": 27,
+          "accuracy": 0.7130434782608696,
+          "positive_recall": 0.8695652173913043,
+          "negative_specificity": 0.6086956521739131,
+          "roc_auc": 0.7804032766225583,
+          "mean_positive_probability": 0.8399669873833773,
+          "mean_negative_probability": 0.3944354340063172
+        }
+      }
+    },
+    "audited_teacher_auxiliary": {
+      "common_replay": {
+        "documents": 4000,
+        "nonempty_documents": 3972,
+        "empty_documents_trivially_correct": 28,
+        "all_gold_span_decisions_correct_documents": 4000,
+        "mean_document_training_objective_in_eval_mode": 0.006094275076913618,
+        "purpose": {
+          "classes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              2406,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              518,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              354,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              708,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1017,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              358,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              183
+            ]
+          ],
+          "candidates": 5544,
+          "correct": 5544,
+          "accuracy": 1.0
+        },
+        "status": {
+          "classes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              4794,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              484,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              218,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              48
+            ]
+          ],
+          "candidates": 5544,
+          "correct": 5544,
+          "accuracy": 1.0
+        },
+        "eligibility_without_boundary": {
+          "candidates": 5544,
+          "positive_candidates": 2664,
+          "negative_candidates": 2880,
+          "threshold": 0.5,
+          "true_positive": 2664,
+          "false_negative": 0,
+          "true_negative": 2880,
+          "false_positive": 0,
+          "accuracy": 1.0,
+          "positive_recall": 1.0,
+          "negative_specificity": 1.0,
+          "roc_auc": 1.0,
+          "mean_positive_probability": 0.9724123948463449,
+          "mean_negative_probability": 0.0003213401280198246
+        }
+      },
+      "old_auxiliary_control": {
+        "documents": 79,
+        "nonempty_documents": 79,
+        "empty_documents_trivially_correct": 0,
+        "all_gold_span_decisions_correct_documents": 79,
+        "mean_document_training_objective_in_eval_mode": 0.006226685222332613,
+        "purpose": {
+          "classes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              53,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              8,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              7,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              6,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              19,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              11,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              7
+            ]
+          ],
+          "candidates": 111,
+          "correct": 111,
+          "accuracy": 1.0
+        },
+        "status": {
+          "classes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              94,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              10,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              5,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              2
+            ]
+          ],
+          "candidates": 111,
+          "correct": 111,
+          "accuracy": 1.0
+        },
+        "eligibility_without_boundary": {
+          "candidates": 111,
+          "positive_candidates": 51,
+          "negative_candidates": 60,
+          "threshold": 0.5,
+          "true_positive": 51,
+          "false_negative": 0,
+          "true_negative": 60,
+          "false_positive": 0,
+          "accuracy": 1.0,
+          "positive_recall": 1.0,
+          "negative_specificity": 1.0,
+          "roc_auc": 1.0,
+          "mean_positive_probability": 0.9711086072173774,
+          "mean_negative_probability": 0.00029191266497340015
+        }
+      },
+      "audited_teacher_auxiliary": {
+        "documents": 79,
+        "nonempty_documents": 79,
+        "empty_documents_trivially_correct": 0,
+        "all_gold_span_decisions_correct_documents": 49,
+        "mean_document_training_objective_in_eval_mode": 0.9152333347872489,
+        "purpose": {
+          "classes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              24,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              2,
+              22,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              16,
+              1,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              21,
+              0,
+              0,
+              0
+            ],
+            [
+              3,
+              2,
+              0,
+              0,
+              14,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0
+            ]
+          ],
+          "candidates": 115,
+          "correct": 97,
+          "accuracy": 0.8434782608695652
+        },
+        "status": {
+          "classes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "confusion_gold_rows_prediction_columns": [
+            [
+              74,
+              4,
+              1,
+              0
+            ],
+            [
+              9,
+              7,
+              2,
+              0
+            ],
+            [
+              12,
+              0,
+              1,
+              0
+            ],
+            [
+              5,
+              0,
+              0,
+              0
+            ]
+          ],
+          "candidates": 115,
+          "correct": 82,
+          "accuracy": 0.7130434782608696
+        },
+        "eligibility_without_boundary": {
+          "candidates": 115,
+          "positive_candidates": 46,
+          "negative_candidates": 69,
+          "threshold": 0.5,
+          "true_positive": 36,
+          "false_negative": 10,
+          "true_negative": 49,
+          "false_positive": 20,
+          "accuracy": 0.7391304347826086,
+          "positive_recall": 0.782608695652174,
+          "negative_specificity": 0.7101449275362319,
+          "roc_auc": 0.7952110901071203,
+          "mean_positive_probability": 0.7238266836122974,
+          "mean_negative_probability": 0.28893627821383666
+        }
+      }
+    }
+  },
+  "capacity": {
+    "initial": {
+      "documents": 79,
+      "nonempty_documents": 79,
+      "empty_documents_trivially_correct": 0,
+      "all_gold_span_decisions_correct_documents": 47,
+      "mean_document_training_objective_in_eval_mode": 1.93029499568249,
+      "purpose": {
+        "classes": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "confusion_gold_rows_prediction_columns": [
+          [
+            23,
+            2,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            3,
+            21,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            14,
+            2,
+            2,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            2,
+            20,
+            0,
+            0,
+            0
+          ],
+          [
+            4,
+            1,
+            0,
+            0,
+            14,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0
+          ]
+        ],
+        "candidates": 115,
+        "correct": 92,
+        "accuracy": 0.8
+      },
+      "status": {
+        "classes": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "confusion_gold_rows_prediction_columns": [
+          [
+            76,
+            3,
+            0,
+            0
+          ],
+          [
+            13,
+            5,
+            0,
+            0
+          ],
+          [
+            13,
+            0,
+            0,
+            0
+          ],
+          [
+            5,
+            0,
+            0,
+            0
+          ]
+        ],
+        "candidates": 115,
+        "correct": 81,
+        "accuracy": 0.7043478260869566
+      },
+      "eligibility_without_boundary": {
+        "candidates": 115,
+        "positive_candidates": 46,
+        "negative_candidates": 69,
+        "threshold": 0.5,
+        "true_positive": 37,
+        "false_negative": 9,
+        "true_negative": 43,
+        "false_positive": 26,
+        "accuracy": 0.6956521739130435,
+        "positive_recall": 0.8043478260869565,
+        "negative_specificity": 0.6231884057971014,
+        "roc_auc": 0.7804032766225583,
+        "mean_positive_probability": 0.810082173287494,
+        "mean_negative_probability": 0.383270372867819
+      }
+    },
+    "fixed_final1000": {
+      "documents": 79,
+      "nonempty_documents": 79,
+      "empty_documents_trivially_correct": 0,
+      "all_gold_span_decisions_correct_documents": 79,
+      "mean_document_training_objective_in_eval_mode": 0.0007653115309152252,
+      "purpose": {
+        "classes": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "confusion_gold_rows_prediction_columns": [
+          [
+            26,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            25,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            18,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            22,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            19,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            3
+          ]
+        ],
+        "candidates": 115,
+        "correct": 115,
+        "accuracy": 1.0
+      },
+      "status": {
+        "classes": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "confusion_gold_rows_prediction_columns": [
+          [
+            79,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            18,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            13,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            5
+          ]
+        ],
+        "candidates": 115,
+        "correct": 115,
+        "accuracy": 1.0
+      },
+      "eligibility_without_boundary": {
+        "candidates": 115,
+        "positive_candidates": 46,
+        "negative_candidates": 69,
+        "threshold": 0.5,
+        "true_positive": 46,
+        "false_negative": 0,
+        "true_negative": 69,
+        "false_positive": 0,
+        "accuracy": 1.0,
+        "positive_recall": 1.0,
+        "negative_specificity": 1.0,
+        "roc_auc": 1.0,
+        "mean_positive_probability": 0.9986217151517454,
+        "mean_negative_probability": 0.0006955184704335647
+      }
+    },
+    "criterion_met": true,
+    "first_update_loss": 1.9302951097488403,
+    "last_update_loss": 0.0007668363978154957,
+    "gradient_norm_range": [
+      0.0019379837904125452,
+      3.987565755844116
+    ],
+    "initial_head_sha256": "64e0a7af8ffd293e71c06dbbea8a704b0d35f03c1cacb4c50d2d70b983f1b398",
+    "final_head_sha256": "0b62369087bf5cd18e65e872905ee0d60db4a2d467fd09e382ee773ce3cea6cb",
+    "diagnostic_head_file_sha256": "93be566e31415fe4d10f7ae9693b93e9b8ec30667a24186096df0127cb2bf79e",
+    "integrity_passed": true
+  },
+  "interpretation": "The unchanged classifier can fit all115annotated teacher spans on this79message training sample. Poor250update fit is not an absolute expressivity obstruction here. Stronger optimization, absent replay and absent dropout changed together in the optimistic test; this does not identify which factor was necessary, prove useful unseen semantics, or justify deployment.",
+  "limitations": [
+    "Gold training positions supplied; boundary confidence and false/unknown proposals excluded.",
+    "All teacher completeness flags stay false.",
+    "No validation, test, public or private email used.",
+    "Fixed final head-only artifact is diagnostic and receives no external evaluation.",
+    "No optimizer update changes the encoder or adds parameters."
+  ],
+  "validation": {
+    "focused_tests": 6,
+    "full_suite_before_new_fit_helpers": {
+      "passed": 316,
+      "skipped": 1
+    }
+  }
+}
