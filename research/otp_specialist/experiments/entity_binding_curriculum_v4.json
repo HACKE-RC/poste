@@ -1,6 +1,6 @@
 {
   "experiment": "Entity-reference counterfactuals for the retained OTP extractor",
-  "status": "Prospective design for review; defer collection until the stronger matched retained-head optimization test finishes. No implementation, collection, admission, training or evaluation authorized by this file.",
+  "status": "Prospective amended protocol before any collection. Stronger retained-head comparison has finished; bounded collector implementation and root review precede the 80-call pilot. No automatic expansion.",
   "hypothesis": "On identical independently audited natural-language message quartets, explicit candidate-level response to referent and purpose edits improves held-phrasing binding beyond ordinary purpose/status CE, while retaining the old extractor's useful semantics.",
   "motivation": [
     "The old retained architecture reaches 89/120 natural actions; replacement evidence heads did not exceed it.",
@@ -38,7 +38,7 @@
     },
     "status_quota": "Within 32 status-swap contexts: 16 current/old, 8 current/example, 8 current/unresolved. Within each type, security purpose, names, value shape, source order and which named request is noncurrent are independently randomized.",
     "purpose_quota": "Current authentication/reset/transaction versus current coupon/reference, with the purpose-bearing action arguments swapped; include pending payment authorization versus receipt/reference distinctions.",
-    "unrelated_quota": "One or two security values stay current while a distinct nonsecurity entity's status changes. Balance whether the changed statement precedes or follows the security material. These unchanged security candidates prevent learning message-level suppression.",
+    "unrelated_quota": "One current security value and two nonsecurity values with current/old status. Swap only the two nonsecurity decision arguments. Both nonsecurity statuses change but their eligibility remains false; the security candidate is unchanged. This keeps decision wording fixed even in the unrelated control.",
     "semantic_contract": "Purpose uncertainty and validity uncertainty are independent. Currentness is interpreted from the visible requested action and absence of a contrary statement, not a wall-clock expiration assumption. Do not require a repeated still-valid phrase for every positive; reject unresolved referents rather than guessing.",
     "writer": "Use Bedrock GPT-OSS 120B to author original subject/body contexts containing typed, separately addressable slots for opaque values, entity aliases and decision-clause arguments. The writer sees only a training plan and a phrasing brief. The program fills slots; slot markers and latent labels never reach model input.",
     "interventions": {
@@ -50,7 +50,7 @@
       ],
       "status_referent_swap": "Swap only the named-request arguments in the validity clauses. Preserve candidate literals, candidate order, issuance/purpose wording, status wording, and the lexical multiset of entity mentions. Both affected candidates must change to the other declared status.",
       "purpose_argument_swap": "Swap only request/entity arguments that bind two unchanged action descriptions to their values. Keep value strings, candidate order and validity wording fixed; the affected purpose labels swap.",
-      "unrelated_status_change": "Edit only the nonsecurity entity's status statement. Security purpose, status and eligibility must remain unchanged. The edited nonsecurity status can change even though its eligibility remains false.",
+      "unrelated_status_change": "Swap the arguments of the two nonsecurity current/old clauses, never the security argument. Preserve all issuance aliases, candidate literals, purpose wording and decision wording. Nonsecurity status labels swap while every eligibility label stays fixed.",
       "alpha_rename": "Consistently substitute all opaque values using an equality- and format-preserving bijection. Preserve aliases, prose, roles and validity. Keep stable occurrence keys and recompute exact offsets; do not use value identity or random-value prediction as the learning target."
     },
     "rendering_safeguards": [
@@ -62,7 +62,8 @@
       "Each filled realization is separately adjudicated by blind Bedrock Qwen3 Next, without the plan, sibling messages, pair identity, expected labels or model predictions.",
       "Require exact source candidates, unambiguous purpose/status and every expected referent; independently review all admitted quartets. Any failed view quarantines the entire quartet. Model agreement remains weak supervision, not human ground truth.",
       "Keep candidate_annotations_complete=false unless a separate exhaustive source audit establishes completeness. Unknown proposals receive no fabricated negative labels. No-value examples are not counted as supervised span examples.",
-      "Report attempted/accepted/quarantined quartets by planned stratum. Do not silently replace hard rejections, weaken requirements, or fill quotas with repeated wording."
+      "Report attempted/accepted/quarantined quartets by planned stratum. Do not silently replace hard rejections, weaken requirements, or fill quotas with repeated wording.",
+      "The collector only model-filters quartets. A separate root-reviewed admission manifest binds every attempted ID and each normalized source review before caching/training. Completeness remains false unless that separate exhaustive audit explicitly establishes it per quartet; no negative-proposal training is introduced."
     ],
     "replay": "Use the same previously frozen 4,000 V2 training replay rows and actual original pooled features as the retained-decoder experiment. All replay labels and source context remain unchanged; never use development replay.",
     "writer_slot_schema": {
@@ -82,11 +83,12 @@
       "weight_decay": 0.01,
       "seed": 17
     },
-    "capacity_gate": "On these training messages require at least 95%gold-candidate purpose/status joint accuracy, at least 90%both-view correct eligible action sets on eligibility-changing pairs, and at most 5%unnecessary security acceptance changes on unrelated edits. Report gold-candidate and actual-proposal actions separately; oracle fit never counts as extractor quality.",
+    "capacity_gate": "On the actually admitted training cohort require at least 95% gold-candidate purpose/status joint accuracy, at least 90% both-view correct eligible action sets on changing pairs using ACTUAL original proposals, and at most 5% unnecessary security acceptance changes on unrelated edits. Report gold-candidate and actual-proposal actions separately. A proposal-only failure blocks automatic scaling but does not prove classifier untrainability; oracle fit is never extraction quality.",
     "failure_policy": "Do not scale collection after a failed fit. First audit labels, exact slots, pair alignment and gradients; a finite optimizer failure is not proof that frozen features are irreducible. A last two encoder-block rescue is an optional subsequent design-review decision, not an automatic extra arm or hidden hyperparameter search.",
     "regime_rule": "Use frozen encoder for the main pair if its training-only gate passes. Otherwise stop for review before any expansion. A separately approved rescue may unfreeze the final two encoder blocks at 1e-5 plus heads at 1e-4 for 200 training-only updates. If that becomes necessary and passes, both main arms must use the identical amended regime. Successful memorization is insufficient evidence of transfer.",
     "canary_disposal": "Main arms restart from the pinned original checkpoint, not a canary checkpoint. Commit the chosen regime, admitted IDs, losses and hashes before collecting the remaining contexts or evaluating held phrasing.",
-    "prior_capacity_evidence": "The separate 79-row/115-span admitted-teacher overfit test obtained 115/115 purpose and status labels and 79/79 oracle action sets after 1,000 full-batch frozen-head AdamW updates at LR 1e-3, no replay/dropout. This motivates staying frozen; it does not prove unseen binding generalization or guarantee the new quartets fit."
+    "prior_capacity_evidence": "The separate 79-row/115-span admitted-teacher overfit test obtained 115/115 purpose and status labels and 79/79 oracle action sets after 1,000 full-batch frozen-head AdamW updates at LR 1e-3, no replay/dropout. This motivates staying frozen; it does not prove unseen binding generalization or guarantee the new quartets fit.",
+    "admission_gate": "Attempt exactly 16 contexts: 8 status swaps, 4 purpose swaps and 4 unrelated controls; no replenishment. Before caching or training, independent root-agent review must admit at least 8 whole quartets, including at least 4 status, 2 purpose and 2 unrelated quartets. Admitted status swaps must include at least one old, one example and one unresolved alternative. Below this gate stops training and expansion; this is a minimum trainability cohort, not a correctness-rate estimate or relaxed semantic admission."
   },
   "matched_experiment": {
     "arms": [
@@ -94,9 +96,9 @@
       "ce_plus_pair_response"
     ],
     "minimality": "Only two full training arms. Same admitted rows, quartet schedule, replay, original initialization, trainable regime, optimizer, update count, dropout seeds and inference. No full factorial or further attention-head experiment.",
-    "updates": 250,
+    "updates": 1000,
     "batch": "12 common replay documents plus one complete four-view quartet per update. Use deterministic cycling permutations and exactly identical indices/order in both arms.",
-    "optimizer": "AdamW; head LR 1e-4, weight decay 0.01; conditional final two encoder blocks LR 1e-5 only if the preregistered training-only gate requires it.",
+    "optimizer": "AdamW; head LR 1e-3, weight decay 0.01. Encoder remains frozen; any final-two-block adaptation requires a separately reviewed amendment.",
     "ordinary_loss": "Purpose CE + 0.25 status CE; mean annotated occurrences within each document, then mean 16 documents. No new class weights, eligibility head, rationale loss or boundary supervised loss.",
     "class_balance": "Both arms see exactly the same purpose/status/eligible document-mean masses and pair strata. Paired status and purpose assignments are counterbalanced within each relevant quartet. Freeze/report actual accepted histograms and visits; this isolates the added objective, not a prior change. Replay keeps ordinary unpaired tasks in the objective.",
     "pair_score": "q=P(auth or reset or transaction)*P(current) from the original factorized decoder, before boundary multiplication; z=logit(q) computed using stable log probabilities. Boundary scores do not supply the response target.",
@@ -106,9 +108,10 @@
     "pair_reduction": "Mean each available changed/unchanged/nuisance term over its candidate comparisons, then mean the nonempty term types once per quartet. Pair arm adds 0.1 times this scalar. CE arm computes detached diagnostics but adds no pair loss. No coefficients are tuned on development results.",
     "loss_scale_caveat": "This is an added regularization-objective test, not an exactly matched gradient-norm test. The CE coefficient and reductions are identical; the 0.1 pair coefficient is a prospective starting hypothesis.",
     "conditional_encoder_preservation": "If encoder blocks are unfrozen, both arms additionally use 0.1 times frozen-parent KL on replay purpose/status logits and 0.1 times mean nonpadding-byte boundary KL on replay, temperature 1. Freeze exact reductions before execution. New auxiliary spans receive their audited labels, not old teacher predictions. Frozen boundary weights do not imply unchanged proposals when encoder features change; report actual proposal drift.",
-    "checkpoint": "Fixed final 250 updates; no best-development checkpoint, threshold search, learning-rate sweep or posthoc subset selection.",
+    "checkpoint": "Fixed final 1,000 updates; no best-development checkpoint, threshold search, learning-rate sweep or posthoc subset selection.",
     "threshold": 0.5,
-    "budget_status": "The 250-update, dropout-enabled replay schedule is a prospective regularized generalization budget, deliberately distinct from the optimistic 1,000-step overfit gate. Freeze any amendment motivated by the separate training-only optimization result before this corpus is collected or its held examples evaluated; do not silently reuse a main budget already demonstrated to underfit."
+    "budget_status": "Amended before collection after the stronger retained-head optimization comparison: both main arms use 1,000 updates and head LR 1e-3, retaining replay and dropout. This is distinct from the full-batch, no-replay/no-dropout optimistic canary.",
+    "paired_dropout": "In BOTH CE and pair-response arms, share one hidden-dropout mask per stable candidate key across all four quartet views; masks are independent across candidates and updates. Replay uses ordinary dropout. This prevents the renaming loss from mainly suppressing independent dropout noise. Inference and trainable parameterization are unchanged; canary dropout stays disabled."
   },
   "evaluation": {
     "new_held_phrasing": "All admitted held quartets, maximum 16 contexts/64 messages, with 8 status, 4 purpose and 4 unrelated contexts; family briefs and labels frozen before either model's predictions. Report all denominator counts, including failed processing.",
@@ -134,8 +137,8 @@
   },
   "cost_and_stopping": {
     "full_collection_cap": "80 writer calls + 320 independent filled-view judge calls = 400 Bedrock calls maximum, inclusive of the 16-context canary. Writer/judge max output 1,024 tokens each. No automatic retries or rejection replenishment; actual calls/tokens/cost recorded.",
-    "expected_scale": "At most 256 new training rows, 64 held rows and 1,000 auxiliary row-visits per main arm. The canary precedes the remaining 64-context collection. These are bounded mechanism data, not bulk pretraining.",
-    "compute": "One 1,000-update full-batch cached-head overfit canary, then two 250-update main arms if its gate passes. A failed gate stops for review; a separate optional 200-update final-two-block encoder rescue is the sole defined adaptation fallback. No rentedGPU, hosted training, compression run or model-size sweep. Runtime estimates require execution; no dollar-cost estimate without current provider pricing.",
+    "expected_scale": "At most 256 new training rows and 64 held rows. Each main arm sees 4,000 auxiliary row-visits and 12,000 replay row-visits over 1,000 updates. The canary precedes the remaining 64-context collection; expansion is separately authorized, never automatic.",
+    "compute": "One 1,000-update full-batch cached-head overfit canary, then two 1,000-update main arms only after the fit and data-admission gates pass. A failed gate stops for review. No rented GPU, hosted training, compression run or model-size sweep.",
     "collection_gate": "Freeze admitted IDs, all label/prior counts, exact source/pair alignment, candidate completeness decisions, actual token lengths and all artifact hashes. A stratum absent after audit blocks that stratum's claim and triggers design review, not invented gold.",
     "stop": "If learning the correct response cannot be demonstrated on the bounded training positive control, or if labels/edit locality cannot be verified, stop before scaling. If held binding improves but old functionality regresses, do not deploy; encoder-retention changes require a separate matched test."
   },
@@ -160,5 +163,10 @@
       "url": "https://arxiv.org/abs/1606.09282",
       "use": "Output preservation during adaptation is established prior art; this task-specific replay restriction is a proposal, not a proven OTP benefit."
     }
-  ]
+  ],
+  "amendment_basis": {
+    "before_collection": true,
+    "main_budget": "Root-authorized 1,000/LR1e-3 package after frozen-head overfit79/79 and matched stronger continuation; no new held quartet has been authored or scored.",
+    "shared_dropout": "Prospective correction for stochastic per-view mask confounding; same masks in both arms."
+  }
 }
