@@ -1,6 +1,7 @@
 """Dynamic export, source-safe masks, cached classification, and runtime parity."""
 
 import hashlib
+from dataclasses import asdict
 import json
 import os
 from pathlib import Path
@@ -12,10 +13,11 @@ import numpy as np
 import pytest
 import torch
 
-from otp_specialist.export import export_checkpoint
+from otp_specialist.export import export_checkpoint, requantize_export
 from otp_specialist.model import HybridOTPModel, ModelConfig
 from otp_specialist.onnx_inference import OnnxOTPModel, predict_batch, predict_rows
 from otp_specialist.tokenization import ByteBPETokenizer
+from otp_specialist.deployed_tokenization import load_deployed_tokenizer
 
 
 @pytest.fixture(scope="module")
@@ -183,3 +185,101 @@ def test_windowed_runtime_matches_torch_global_merge(exported):
         for name in ("spans", "unresolved"):
             assert [(s["start"], s["end"], s["text"]) for s in a[name]] == [(s["start"], s["end"], s["text"]) for s in b[name]]
             assert all(rows[actual.index(a)]["text"][s["start"]:s["end"]] == s["text"] for s in a[name])
+
+
+@pytest.fixture(scope="module")
+def ettin_exported(tmp_path_factory):
+    from tokenizers import Tokenizer, models, pre_tokenizers, processors
+    from transformers import ModernBertConfig, PreTrainedTokenizerFast
+    from otp_specialist.pretrained import EttinConfig, EttinOTPModel, EttinTokenizer
+
+    root = tmp_path_factory.mktemp("ettin-export")
+    checkpoint = root / "checkpoint"
+    checkpoint.mkdir()
+    vocabulary = {name: index for index, name in enumerate(("[UNK]", "[PAD]", "[CLS]", "[SEP]", "Use", "code", "063927", ".", "🙂"))}
+    backend = Tokenizer(models.WordLevel(vocabulary, unk_token="[UNK]"))
+    backend.pre_tokenizer = pre_tokenizers.Whitespace()
+    backend.post_processor = processors.TemplateProcessing(single="[CLS] $A [SEP]", special_tokens=[("[CLS]", 2), ("[SEP]", 3)])
+    official = PreTrainedTokenizerFast(tokenizer_object=backend, unk_token="[UNK]", pad_token="[PAD]", cls_token="[CLS]", sep_token="[SEP]")
+    tokenizer = EttinTokenizer(official)
+    tokenizer.save(checkpoint / "tokenizer")
+    torch.manual_seed(29)
+    specification = ModernBertConfig(vocab_size=16, hidden_size=32, intermediate_size=48,
+        num_hidden_layers=2, num_attention_heads=4, global_attn_every_n_layers=2,
+        local_attention=8, max_position_embeddings=1024, pad_token_id=1, cls_token_id=2, sep_token_id=3)
+    model = EttinOTPModel(EttinConfig(byte_width=16, dropout=0, hf_config=specification.to_dict()), load_pretrained=False).eval()
+    files = {str(path.relative_to(checkpoint)): hashlib.sha256(path.read_bytes()).hexdigest()
+             for path in (checkpoint / "tokenizer").iterdir() if path.is_file()}
+    torch.save({"model_kind": "ettin", "model_config": asdict(model.config), "model_state": model.state_dict(),
+                "step": 0, "tokenizer_files": files, "tokenizer_sha256": files["tokenizer/tokenizer.json"]}, checkpoint / "best.pt")
+    destination = root / "onnx"
+    manifest = export_checkpoint(checkpoint, destination, threads=1)
+    return model, tokenizer, destination, manifest
+
+
+def test_ettin_official_processing_unicode_padding_and_local_attention(ettin_exported):
+    model, official, destination, manifest = ettin_exported
+    deployed = load_deployed_tokenizer(destination)
+    texts = ["", "  🙂 Å7 é [PAD]\t", "Use code 063927. " * 12]
+    expected = official.encode_batch(texts)
+    actual = deployed.encode_numpy_batch(texts)
+    for key in expected:
+        if key == "metadata":
+            assert actual[key] == expected[key]
+        else:
+            np.testing.assert_array_equal(actual[key], expected[key].numpy())
+    assert actual["attention_mask"][0].sum() == 2 and not actual["byte_mask"][0].any()
+    assert deployed.encode(texts[1]) == official.encode(texts[1])
+    assert manifest["model_kind"] == "ettin"
+    assert manifest["synthetic_parity"]["deployed_tokenizer_exact_array_parity"]
+    runtime = OnnxOTPModel(destination)
+    with torch.inference_mode():
+        reference = model.encode(expected)
+    observed = runtime.encode(actual)
+    np.testing.assert_allclose(observed.boundary_logits, reference.boundary_logits.numpy(), rtol=1e-4, atol=2e-5)
+    # Compare a short request by itself and in a long padded batch across local
+    # attention boundaries; exported masks must remain input-dependent.
+    solo = runtime.encode(deployed.encode_numpy_batch([texts[1]]))
+    np.testing.assert_allclose(solo.boundary_logits[0], observed.boundary_logits[1, :len(texts[1].encode())], rtol=1e-4, atol=2e-5)
+
+
+def test_deployed_ettin_imports_no_training_framework_and_verifies_files(ettin_exported, tmp_path):
+    _, _, destination, _ = ettin_exported
+    source = """
+import sys
+from otp_specialist.deployed_tokenization import load_deployed_tokenizer
+from otp_specialist.onnx_inference import OnnxOTPModel, predict_rows
+tokenizer = load_deployed_tokenizer(sys.argv[1])
+predictions = predict_rows(OnnxOTPModel(sys.argv[1], 'int8'), tokenizer,
+    [{'id':'unicode', 'text':'🙂 Use code 063927. ' * 5}, {'id':'empty', 'text':''}], max_tokens=16, overlap_tokens=4)
+assert len(predictions) == 2 and not any(row.get('error') for row in predictions)
+assert predictions[1]['spans'] == []
+assert 'torch' not in sys.modules and 'transformers' not in sys.modules
+"""
+    subprocess.run([sys.executable, "-c", source, str(destination)], check=True, capture_output=True, text=True)
+    copied = tmp_path / "tampered"
+    shutil.copytree(destination, copied)
+    (copied / "tokenizer" / "tokenizer_config.json").write_text("{}")
+    with pytest.raises(ValueError, match="tokenizer hash"):
+        load_deployed_tokenizer(copied)
+
+
+@pytest.mark.parametrize("recipe", ["u8s8_reduce_range", "u8u8"])
+def test_requantization_preserves_source_graphs_and_records_recipe(exported, tmp_path, recipe):
+    import onnx
+
+    _, _, source, _ = exported
+    before = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in source.iterdir() if path.is_file()}
+    destination = tmp_path / recipe
+    manifest = requantize_export(source.parent / "checkpoint", source, destination, recipe=recipe)
+    assert manifest["complete"] and manifest["synthetic_parity"]["fp32_exact_prediction_match"]
+    assert manifest["protocol"]["quantization_configuration"]["recipe"] == recipe
+    assert before == {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in source.iterdir() if path.is_file()}
+    for graph in ("encode", "classify"):
+        entry = manifest["variants"]["fp32"][graph]
+        assert (destination / entry["file"]).read_bytes() == (source / entry["file"]).read_bytes()
+    graph = onnx.load(str(destination / manifest["variants"]["int8"]["encode"]["file"]))
+    expected_type = onnx.TensorProto.UINT8 if recipe == "u8u8" else onnx.TensorProto.INT8
+    assert any(tensor.name.endswith("_quantized") and tensor.data_type == expected_type for tensor in graph.graph.initializer)
+    with pytest.raises(ValueError, match="new empty output"):
+        requantize_export(source.parent / "checkpoint", source, destination, recipe=recipe)

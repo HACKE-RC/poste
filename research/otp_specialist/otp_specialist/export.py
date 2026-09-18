@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict
 from datetime import datetime, timezone
 import hashlib
 import importlib.metadata
@@ -27,12 +28,36 @@ from torch import nn
 from .inference import load_checkpoint, predict_batch as torch_predict_batch, predict_rows as torch_predict_rows
 from .model import EncodedFeatures, PURPOSES, STATUSES, TAG_NAMES
 from .onnx_inference import OnnxOTPModel, predict_batch as ort_predict_batch, predict_rows as ort_predict_rows
+from .deployed_tokenization import load_deployed_tokenizer
 
 
 ENCODER_INPUTS = ("input_ids", "attention_mask", "byte_ids", "byte_mask", "byte_to_token", "structure_ids")
 ENCODER_OUTPUTS = ("boundary_logits", "byte_features", "projected_semantic")
 CLASSIFIER_INPUTS = ("byte_features", "projected_semantic", "attention_mask", "span_starts", "span_ends", "span_mask")
 CLASSIFIER_OUTPUTS = ("purpose_logits", "status_logits")
+QUANTIZATION_RECIPES = ("u8s8", "u8s8_reduce_range", "u8u8")
+
+
+def _quantization_configuration(recipe: str) -> dict:
+    if recipe not in QUANTIZATION_RECIPES:
+        raise ValueError(f"Unsupported quantization recipe: {recipe}")
+    return {"recipe": recipe, "weight_type": "QUInt8" if recipe == "u8u8" else "QInt8",
+            "reduce_range": recipe == "u8s8_reduce_range", "per_channel": True,
+            "op_types_to_quantize": ["MatMul", "Gemm"], "MatMulConstBOnly": True}
+
+
+def _quantize_graph(source: Path, destination: Path, recipe: str) -> None:
+    configuration = _quantization_configuration(recipe)
+    prepared = destination.with_suffix(".prepared.onnx")
+    quant_pre_process(str(source), str(prepared), skip_optimization=True, skip_symbolic_shape=True)
+    try:
+        quantize_dynamic(str(prepared), str(destination),
+                         weight_type=getattr(QuantType, configuration["weight_type"]),
+                         reduce_range=configuration["reduce_range"], per_channel=True,
+                         op_types_to_quantize=["MatMul", "Gemm"], extra_options={"MatMulConstBOnly": True})
+        onnx.checker.check_model(str(destination))
+    finally:
+        prepared.unlink(missing_ok=True)
 
 
 class _EncoderGraph(nn.Module):
@@ -110,16 +135,23 @@ def verify_exports(model, tokenizer, directory: Path, variants: list[str], threa
         ["Notice paragraph without a credential. " * 18 + " Confirm using Z8p3K1.", "Short note."],
     ]
     runtimes = {variant: OnnxOTPModel(directory, variant, threads, _allow_incomplete=True) for variant in variants}
+    deployed_tokenizer = load_deployed_tokenizer(directory)
     report = {"kind": "synthetic_export_parity_not_accuracy", "rtol": 1e-4, "atol": 2e-5,
-              "candidate_counts_tested": [0, 1, 13], "cases": [], "fp32_exact_prediction_match": True}
+              "candidate_counts_tested": [0, 1, 13], "cases": [], "fp32_exact_prediction_match": True,
+              "deployed_tokenizer_exact_array_parity": True}
     with torch.inference_mode():
         for batch_index, texts in enumerate(batches):
             inputs = tokenizer.encode_batch(texts, device="cpu")
+            deployed_inputs = deployed_tokenizer.encode_numpy_batch(texts)
+            for key in ENCODER_INPUTS:
+                np.testing.assert_array_equal(deployed_inputs[key], inputs[key].numpy())
+            if deployed_inputs["metadata"] != inputs["metadata"]:
+                raise ValueError("Deployed tokenizer changed source coordinates")
             reference = model.encode(inputs)
             rows = [{"id": f"parity-{batch_index}-{i}", "text": text} for i, text in enumerate(texts)]
             expected_predictions = torch_predict_batch(model, tokenizer, rows, "cpu")
             for variant, runtime in runtimes.items():
-                encoded = runtime.encode(inputs)
+                encoded = runtime.encode(deployed_inputs)
                 case = {"batch_index": batch_index, "variant": variant, "batch_size": len(texts),
                         "token_storage": int(inputs["input_ids"].shape[1]), "byte_storage": int(inputs["byte_ids"].shape[1]),
                         "encoder": {}, "classify": []}
@@ -145,7 +177,7 @@ def verify_exports(model, tokenizer, directory: Path, variants: list[str], threa
                         for key in CLASSIFIER_OUTPUTS:
                             np.testing.assert_allclose(actual[key], expected[key].numpy(), rtol=1e-4, atol=2e-5)
                     case["classify"].append(comparison)
-                actual_predictions = ort_predict_batch(runtime, tokenizer, rows)
+                actual_predictions = ort_predict_batch(runtime, deployed_tokenizer, rows)
                 case["prediction_signature_disagreements"] = sum(_signature(a) != _signature(b)
                     for a, b in zip(expected_predictions, actual_predictions, strict=True))
                 if variant == "fp32" and case["prediction_signature_disagreements"]:
@@ -157,38 +189,55 @@ def verify_exports(model, tokenizer, directory: Path, variants: list[str], threa
 
 
 def export_checkpoint(checkpoint_directory: str | Path, output_directory: str | Path,
-                      *, quantize: bool = True, threads: int = 1) -> dict:
+                      *, quantize: bool = True, threads: int = 1,
+                      quantization_recipe: str = "u8s8") -> dict:
+    quantization = _quantization_configuration(quantization_recipe)
     checkpoint_directory, output_directory = Path(checkpoint_directory), Path(output_directory)
     if checkpoint_directory.resolve() == output_directory.resolve():
         raise ValueError("Export into a separate directory from the checkpoint")
     torch.set_num_threads(threads)
     started = time.perf_counter()
     checkpoint_hash = _sha(checkpoint_directory / "best.pt")
-    tokenizer_hash = _sha(checkpoint_directory / "tokenizer.json")
     model, tokenizer, checkpoint = load_checkpoint(checkpoint_directory, "cpu")
+    kind = checkpoint.get("model_kind", "scratch")
+    tokenizer_file = "tokenizer/tokenizer.json" if kind == "ettin" else "tokenizer.json"
+    tokenizer_hash = _sha(checkpoint_directory / tokenizer_file)
+    tokenizer_files = checkpoint.get("tokenizer_files", {tokenizer_file: tokenizer_hash})
+    model_config = asdict(model.config)
+    runtime_config = model_config if kind == "scratch" else {
+        "vocab_size": model.backbone.config.vocab_size,
+        "max_positions": model.backbone.config.max_position_embeddings,
+        "structure_vocab_size": 1, "byte_width": model.config.byte_width,
+    }
     model.float().eval()
     output_directory.mkdir(parents=True, exist_ok=True)
     manifest_path = output_directory / "manifest.json"
-    source_files = ("model.py", "tokenization.py", "decoding.py", "tags.py", "windowing.py", "inference.py", "export.py", "onnx_inference.py")
+    source_files = ("model.py", "pretrained.py", "source_alignment.py", "deployed_tokenization.py", "tokenization.py", "decoding.py", "tags.py", "windowing.py", "inference.py", "export.py", "onnx_inference.py")
     source_root = Path(__file__).parent
     metadata = {"schema_version": 1, "complete": False, "created_utc": datetime.now(timezone.utc).isoformat(),
                 "checkpoint_sha256": checkpoint_hash, "tokenizer_sha256": tokenizer_hash,
-                "checkpoint_step": checkpoint.get("step"), "model_config": model.config.to_dict(),
+                "checkpoint_step": checkpoint.get("step"), "model_kind": kind, "model_config": model_config,
+                "runtime_config": runtime_config,
                 "model_parameters": sum(parameter.numel() for parameter in model.parameters()),
                 "source_sha256": {name: _sha(source_root / name) for name in source_files},
                 "versions": {name: importlib.metadata.version(name) for name in ("torch", "onnx", "onnxruntime", "numpy", "tokenizers")},
                 "labels": {"purposes": list(PURPOSES), "statuses": list(STATUSES), "boundary_tags": list(TAG_NAMES)},
-                "tokenizer_file": "tokenizer.json", "variants": {},
+                "tokenizer_file": tokenizer_file, "tokenizer_files": tokenizer_files, "variants": {},
                 "protocol": {"opset": 17, "exporter": "PyTorch legacy TorchScript dynamo=False",
-                    "dynamic_axes": "batch, token positions, byte positions, candidate count; empty text uses one masked storage position; zero candidates return empty logits without a classifier call",
+                    "dynamic_axes": "batch, token positions, byte positions, candidate count; empty bytes use one masked storage position; Ettin preserves official active special tokens; zero candidates return empty logits without a classifier call",
+                    "backbone": "Actual saved model without replacement; Ettin retains upstream local/global attention, RoPE, masks and special tokens",
                     "encode_once": "Span classification consumes cached byte and semantic features and never re-encodes the message",
-                    "quantization": "Selective dynamic U8S8 per-channel constant MatMul/Gemm only; embeddings, convolution and nonconstant attention products stay outside this weight quantization",
+                    "quantization": "Selective dynamic per-channel constant MatMul/Gemm only; embeddings, convolution and nonconstant attention products stay outside this weight quantization",
+                    "quantization_configuration": quantization,
                     "ranking": "boundary confidence * summed auth/reset/transaction probability * current probability; role/status argmax are diagnostics, not acceptance vetoes",
                     "scores_are_calibrated_probabilities": False,
-                    "production_scope": "NumPy/ORT core and byte-BPE text/window adapter require no Torch; export and training use Torch"}}
+                    "production_scope": "NumPy/ORT core and saved scratch or official Ettin text/window tokenizer require no Torch or Transformers; export and training use Torch"}}
     _write(manifest_path, metadata)
     try:
-        shutil.copyfile(checkpoint_directory / "tokenizer.json", output_directory / "tokenizer.json")
+        for name in tokenizer_files:
+            destination = output_directory / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(checkpoint_directory / name, destination)
         sample = tokenizer.encode_batch(["Export example 062739.", "🙂 Another value Q7m2.", ""])
         with torch.inference_mode():
             features = model.encode(sample)
@@ -210,17 +259,12 @@ def export_checkpoint(checkpoint_directory: str | Path, output_directory: str | 
                 onnx.checker.check_model(str(path))
                 metadata["variants"].setdefault("fp32", {})[graph] = _file(path)
                 if quantize:
-                    prepared = output_directory / f"{graph}.prepared.onnx"
                     quantized = output_directory / f"{graph}.int8.onnx"
-                    quant_pre_process(str(path), str(prepared), skip_optimization=True, skip_symbolic_shape=True)
-                    quantize_dynamic(str(prepared), str(quantized), weight_type=QuantType.QInt8, per_channel=True,
-                                     op_types_to_quantize=["MatMul", "Gemm"], extra_options={"MatMulConstBOnly": True})
-                    onnx.checker.check_model(str(quantized))
+                    _quantize_graph(path, quantized, quantization_recipe)
                     metadata["variants"].setdefault("int8", {})[graph] = _file(quantized)
-                    prepared.unlink()
         _write(manifest_path, metadata)
         metadata["synthetic_parity"] = verify_exports(model, tokenizer, output_directory, list(metadata["variants"]), threads)
-        if checkpoint_hash != _sha(checkpoint_directory / "best.pt") or tokenizer_hash != _sha(checkpoint_directory / "tokenizer.json"):
+        if checkpoint_hash != _sha(checkpoint_directory / "best.pt") or any(expected != _sha(checkpoint_directory / name) for name, expected in tokenizer_files.items()):
             raise ValueError("Checkpoint/tokenizer changed during export")
         metadata["elapsed_seconds"] = time.perf_counter() - started
         metadata["complete"] = True
@@ -229,6 +273,64 @@ def export_checkpoint(checkpoint_directory: str | Path, output_directory: str | 
     except Exception as error:
         metadata["complete"] = False
         metadata["error"] = f"{type(error).__name__}: {error}"
+        _write(manifest_path, metadata)
+        raise
+
+
+def requantize_export(checkpoint_directory: str | Path, source_directory: str | Path,
+                      output_directory: str | Path, *, recipe: str, threads: int = 1) -> dict:
+    """Derive a new bundle from immutable FP32 graphs; never retrace or overwrite."""
+    configuration = _quantization_configuration(recipe)
+    checkpoint_directory, source_directory, output_directory = map(Path, (checkpoint_directory, source_directory, output_directory))
+    if output_directory.exists() and any(output_directory.iterdir()):
+        raise ValueError("Requantization requires a new empty output directory")
+    source_manifest = source_directory / "manifest.json"
+    source_hash = _sha(source_manifest)
+    metadata = json.loads(source_manifest.read_text())
+    if not metadata.get("complete") or "fp32" not in metadata["variants"]:
+        raise ValueError("Source export must contain completed FP32 graphs")
+    checkpoint_hash = _sha(checkpoint_directory / "best.pt")
+    if checkpoint_hash != metadata["checkpoint_sha256"]:
+        raise ValueError("Source FP32 export and checkpoint differ")
+    source_files = {entry["file"]: entry["sha256"] for entry in metadata["variants"]["fp32"].values()}
+    source_files.update(metadata.get("tokenizer_files", {metadata["tokenizer_file"]: metadata["tokenizer_sha256"]}))
+    for name, expected in source_files.items():
+        if _sha(source_directory / name) != expected:
+            raise ValueError("Source graph/tokenizer hash mismatch")
+    output_directory.mkdir(parents=True, exist_ok=True)
+    for name in source_files:
+        destination = output_directory / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source_directory / name, destination)
+    metadata.update(complete=False, created_utc=datetime.now(timezone.utc).isoformat(),
+                    derivation={"source_manifest_sha256": source_hash, "source_files_sha256": source_files,
+                                "quantization_export_source_sha256": _sha(Path(__file__)),
+                                "method": "Copied immutable FP32 graphs; no retracing or weight changes before quantization"})
+    metadata["protocol"]["quantization_configuration"] = configuration
+    metadata["protocol"]["quantization"] = "Selective dynamic per-channel constant MatMul/Gemm only; see explicit recipe configuration"
+    metadata["variants"] = {"fp32": metadata["variants"]["fp32"], "int8": {}}
+    metadata.pop("synthetic_parity", None)
+    metadata.pop("elapsed_seconds", None)
+    manifest_path = output_directory / "manifest.json"
+    _write(manifest_path, metadata)
+    try:
+        for graph, entry in metadata["variants"]["fp32"].items():
+            path = output_directory / f"{graph}.int8.onnx"
+            _quantize_graph(output_directory / entry["file"], path, recipe)
+            metadata["variants"]["int8"][graph] = _file(path)
+        _write(manifest_path, metadata)
+        torch.set_num_threads(threads)
+        model, tokenizer, _ = load_checkpoint(checkpoint_directory, "cpu")
+        metadata["synthetic_parity"] = verify_exports(model.float().eval(), tokenizer, output_directory, ["fp32", "int8"], threads)
+        if checkpoint_hash != _sha(checkpoint_directory / "best.pt") or source_hash != _sha(source_manifest):
+            raise ValueError("Source checkpoint/export changed during requantization")
+        if any(_sha(source_directory / name) != expected for name, expected in source_files.items()):
+            raise ValueError("Source graph/tokenizer changed during requantization")
+        metadata["complete"] = True
+        _write(manifest_path, metadata)
+        return metadata
+    except Exception as error:
+        metadata.update(complete=False, error=f"{type(error).__name__}: {error}")
         _write(manifest_path, metadata)
         raise
 
@@ -257,8 +359,9 @@ def compare_development(checkpoint_directory: Path, directory: Path, data: Path,
     if manifest["checkpoint_sha256"] != _sha(checkpoint_directory / "best.pt"):
         raise ValueError("Export and development comparison use different checkpoints")
     runtimes = {name: OnnxOTPModel(directory, name, threads) for name in manifest["variants"]}
+    deployed_tokenizer = load_deployed_tokenizer(directory)
     predictions = {"torch_fp32": torch_predict_rows(model, tokenizer, rows, "cpu", batch_size=8)}
-    predictions.update({name: ort_predict_rows(runtime, tokenizer, rows, batch_size=8) for name, runtime in runtimes.items()})
+    predictions.update({name: ort_predict_rows(runtime, deployed_tokenizer, rows, batch_size=8) for name, runtime in runtimes.items()})
     reference = predictions["torch_fp32"]
     report = {"scope": "Development numerical/task regression only; no final test or calibration accessed",
               "data_sha256": _sha(data), "rows": len(rows), "row_ids": [row["id"] for row in rows],
@@ -382,11 +485,17 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--fp32-only", action="store_true")
+    parser.add_argument("--quantization-recipe", choices=QUANTIZATION_RECIPES, default="u8s8")
+    parser.add_argument("--from-fp32", type=Path, help="Copy immutable FP32 graphs from this bundle and quantize into a new directory")
     parser.add_argument("--development", type=Path)
     parser.add_argument("--development-limit", type=int, default=256)
     parser.add_argument("--benchmark-development", action="store_true")
     args = parser.parse_args()
-    metadata = export_checkpoint(args.checkpoint, args.output, quantize=not args.fp32_only, threads=args.threads)
+    if args.from_fp32 and args.fp32_only:
+        parser.error("--from-fp32 requires quantization")
+    metadata = (requantize_export(args.checkpoint, args.from_fp32, args.output, recipe=args.quantization_recipe, threads=args.threads)
+                if args.from_fp32 else export_checkpoint(args.checkpoint, args.output, quantize=not args.fp32_only,
+                    threads=args.threads, quantization_recipe=args.quantization_recipe))
     if args.benchmark_development and args.development is None:
         parser.error("--benchmark-development requires --development")
     if args.development:

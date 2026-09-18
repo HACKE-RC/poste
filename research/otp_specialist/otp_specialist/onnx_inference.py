@@ -69,7 +69,8 @@ class OnnxOTPModel:
             raise ValueError("classifier/interop threads must be positive integers")
         if execution_mode not in ("sequential", "parallel"):
             raise ValueError("execution_mode must be sequential or parallel")
-        self.config = SimpleNamespace(**self.metadata["model_config"])
+        self.model_kind = self.metadata.get("model_kind", "scratch")
+        self.config = SimpleNamespace(**self.metadata.get("runtime_config", self.metadata["model_config"]))
         self.variant = variant
         self.purposes = tuple(self.metadata["labels"]["purposes"])
         self.statuses = tuple(self.metadata["labels"]["statuses"])
@@ -92,6 +93,7 @@ class OnnxOTPModel:
                 raise ValueError(f"Exported {graph} graph hash mismatch")
             self.sessions[graph] = ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
         self.runtime_id = id(self)
+        self.input_names = {name: {value.name for value in session.get_inputs()} for name, session in self.sessions.items()}
 
     def eval(self):
         return self
@@ -123,11 +125,13 @@ class OnnxOTPModel:
             raise ValueError("Byte-to-token coordinate outside padded token storage")
         if (byte_mask & ~np.take_along_axis(token_mask, mapping, axis=1)).any():
             raise ValueError("A real byte maps to a padded token")
-        if (token_mask.any(axis=1) != byte_mask.any(axis=1)).any():
+        if self.model_kind == "ettin" and not token_mask.any(axis=1).all():
+            raise ValueError("Official Ettin tokenization retains active special tokens for empty text")
+        if self.model_kind != "ettin" and (token_mask.any(axis=1) != byte_mask.any(axis=1)).any():
             raise ValueError("Empty text must have both token and byte masks empty")
         feed = {"input_ids": ids, "attention_mask": token_mask, "byte_ids": byte_ids,
                 "byte_mask": byte_mask, "byte_to_token": mapping, "structure_ids": structure}
-        outputs = self.sessions["encode"].run(None, feed)
+        outputs = self.sessions["encode"].run(None, {key: value for key, value in feed.items() if key in self.input_names["encode"]})
         if not all(np.isfinite(value).all() for value in outputs):
             raise RuntimeError("Nonfinite encoder outputs")
         return OnnxFeatures(*outputs, byte_mask.copy(), token_mask.copy(), self.runtime_id)

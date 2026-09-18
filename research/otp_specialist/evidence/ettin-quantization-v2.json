@@ -1,0 +1,106 @@
+{
+  "task": "Two predeclared documented alternatives to failed Ettin dynamic U8S8 quantization",
+  "docs_url": "https://onnxruntime.ai/docs/performance/quantization.html",
+  "docs_summary": "ORT documents U8S8 saturation on AVX2/AVX512 and proposes reduced-range signed weights or U8U8 as mitigations. These recipes do not identify the kernel path or prove the cause of a model regression.",
+  "hypothesis": "AVX2 U8S8 saturation may explain the observed Ettin regression; not established.",
+  "cpu_flags_observed": [
+    "avx2",
+    "avx_vnni"
+  ],
+  "kernel_dispatch_measured": false,
+  "scope": "Same1024 reused generated-development messages; fixed threshold0.5; no calibration, independent challenge, training, or CPU timing.",
+  "rows": 1024,
+  "threshold": 0.5,
+  "checkpoint_sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+  "data_sha256": "35fc49a204bdf5acf46b7c5102d32666db3b0b7039f1c1cdf17417a5546b4378",
+  "original_manifest_sha256": "1d0d887b66383a8daaa164348c933de2548ff319e8808b29dcac7e64196b547f",
+  "export_source_sha256": "2dbd42298b6f091f0416fbc8aa21c3371feefaf0838b5b1dc44200dec9b20784",
+  "baseline": {
+    "exact_action_accuracy": 0.96484375,
+    "code_f1": 0.9633587786259542,
+    "wrong_single_actions": 24,
+    "wrong_nonempty_actions": 36
+  },
+  "recipes": [
+    {
+      "directory": "runs/ettin17m-full-v2-seed17/onnx",
+      "recipe": {
+        "recipe": "u8s8",
+        "weight_type": "QInt8",
+        "reduce_range": false,
+        "per_channel": true
+      },
+      "manifest_sha256": "1d0d887b66383a8daaa164348c933de2548ff319e8808b29dcac7e64196b547f",
+      "evaluation_sha256": "8e03636d1e7aeb8ec256f85a4518332d8205ccbcc52e80bcb8d10c76fa3d7856",
+      "fp32_graphs_identical": true,
+      "int8_graph_bytes": 56040161,
+      "metrics": {
+        "exact_action_accuracy": 0.765625,
+        "code_f1": 0.8028731045490822,
+        "wrong_single_actions": 120,
+        "wrong_nonempty_actions": 124
+      },
+      "signature_disagreements": 431,
+      "boundary_disagreements": 96,
+      "action_set_disagreements": 261,
+      "max_aligned_score_drift": 0.47289252281188965
+    },
+    {
+      "directory": "runs/ettin17m-full-v2-seed17/onnx-u8s8-reduced",
+      "recipe": {
+        "recipe": "u8s8_reduce_range",
+        "weight_type": "QInt8",
+        "reduce_range": true,
+        "per_channel": true,
+        "op_types_to_quantize": [
+          "MatMul",
+          "Gemm"
+        ],
+        "MatMulConstBOnly": true
+      },
+      "manifest_sha256": "84860e6679240b9cf1f1978a7de112e97aae92bf6a507a6e49ebccb809c6d3da",
+      "evaluation_sha256": "d2cfbcd242602785c00924a1b6e7c7e463d71eb34c33dcb1cc13116f51c02a6f",
+      "fp32_graphs_identical": true,
+      "int8_graph_bytes": 56040161,
+      "metrics": {
+        "exact_action_accuracy": 0.7431640625,
+        "code_f1": 0.7762408462164361,
+        "wrong_single_actions": 124,
+        "wrong_nonempty_actions": 131
+      },
+      "signature_disagreements": 448,
+      "boundary_disagreements": 139,
+      "action_set_disagreements": 293,
+      "max_aligned_score_drift": 0.49024856090545654
+    },
+    {
+      "directory": "runs/ettin17m-full-v2-seed17/onnx-u8u8",
+      "recipe": {
+        "recipe": "u8u8",
+        "weight_type": "QUInt8",
+        "reduce_range": false,
+        "per_channel": true,
+        "op_types_to_quantize": [
+          "MatMul",
+          "Gemm"
+        ],
+        "MatMulConstBOnly": true
+      },
+      "manifest_sha256": "425eafd87bf20ce4461e3674d41eaa4fb7bb309ec61ea3fb2cd9b4daa2526b47",
+      "evaluation_sha256": "3040e14104b225dd746664f873faa0989006f0e9942bc7b378ac12914a4d86d7",
+      "fp32_graphs_identical": true,
+      "int8_graph_bytes": 56047421,
+      "metrics": {
+        "exact_action_accuracy": 0.7333984375,
+        "code_f1": 0.7742971887550201,
+        "wrong_single_actions": 128,
+        "wrong_nonempty_actions": 138
+      },
+      "signature_disagreements": 482,
+      "boundary_disagreements": 118,
+      "action_set_disagreements": 292,
+      "max_aligned_score_drift": 0.4875414967536926
+    }
+  ],
+  "conclusion": "Neither documented alternative restores quality. The saturation hypothesis remains unproven; stop this bounded diagnosis and retain FP32 as the faithful deployed Ettin candidate. No wider quantization search performed."
+}

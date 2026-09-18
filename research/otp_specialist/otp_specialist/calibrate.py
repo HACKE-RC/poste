@@ -21,6 +21,10 @@ def operating_point(export, variant, threads):
         raise ValueError("Export tokenizer changed")
     files = {"manifest.json": sha256(export / "manifest.json"),
              manifest["tokenizer_file"]: sha256(tokenizer)}
+    for name, expected in manifest.get("tokenizer_files", {}).items():
+        if sha256(export / name) != expected:
+            raise ValueError("Export tokenizer configuration changed")
+        files[name] = expected
     for entry in manifest["variants"][variant].values():
         if sha256(export / entry["file"]) != entry["sha256"]:
             raise ValueError("Export graph changed")
@@ -55,10 +59,10 @@ def main():
     parser.add_argument("--challenge", type=Path)
     args = parser.parse_args()
     from .onnx_inference import OnnxOTPModel, predict_rows
-    from .tokenization import ByteBPETokenizer
+    from .deployed_tokenization import load_deployed_tokenizer
     point = operating_point(args.export, args.variant, args.threads)
     model = OnnxOTPModel(args.export, args.variant, args.threads)
-    tokenizer = ByteBPETokenizer.load(args.export / model.metadata["tokenizer_file"])
+    tokenizer = load_deployed_tokenizer(args.export)
     frozen_path = args.output / "frozen.json"
     if args.stage == "calibration":
         if frozen_path.exists() or (args.output / "calibration.json").exists():
