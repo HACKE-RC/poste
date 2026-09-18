@@ -1,0 +1,133 @@
+{
+  "experiment": "Matched last-two-block adaptation with the existing retained-decoder cohorts",
+  "status": "Prospective; commit before execution-only canary or training",
+  "question": "Does the existing audited auxiliary supervision improve the original extractor when its last two encoder blocks can adapt, compared with matched old-data adaptation and the historical frozen-head pair?",
+  "scope": "Separate from entity-binding collection and its canary. No new data, residual head, curriculum, threshold search or architecture change.",
+  "arms": ["old_auxiliary_control", "audited_teacher_auxiliary"],
+  "initialization": {
+    "checkpoint": "runs/ettin17m-full-v2-seed17/best.pt",
+    "sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+    "restart": "Both arms and every full run start from this original checkpoint, never from a strong continuation or the execution canary.",
+    "trainable_prefixes": ["backbone.layers.5.", "backbone.layers.6.", "span_hidden.", "purpose.", "status."],
+    "counts_by_prefix": {
+      "backbone.layers.5.": {"parameters": 557568, "tensors": 6, "attention": "sliding128"},
+      "backbone.layers.6.": {"parameters": 557568, "tensors": 6, "attention": "full"},
+      "span_hidden.": {"parameters": 16448, "tensors": 2},
+      "purpose.": {"parameters": 455, "tensors": 2},
+      "status.": {"parameters": 260, "tensors": 2}
+    },
+    "each_encoder_block_suffixes": {
+      "attn_norm.weight": [256],
+      "attn.Wqkv.weight": [768, 256],
+      "attn.Wo.weight": [256, 256],
+      "mlp_norm.weight": [256],
+      "mlp.Wi.weight": [768, 256],
+      "mlp.Wo.weight": [256, 384]
+    },
+    "frozen_parameters": 15732933,
+    "frozen": "All49 tensors outside the allowlist, including embeddings, encoder blocks0-4, final_norm, byte path, project, restore, byte_norm and boundaries. Tokenizer and all decoding code stay unchanged.",
+    "boundary_caveat": "Frozen boundary-producing weights do not imply frozen boundary outputs: changed encoder states propagate through the fixed project/restore path. Measure resulting proposal and confidence drift; never describe this as fixed-proposal adaptation."
+  },
+  "data": {
+    "selection": "artifacts/retained-decoder-data-v3/selection-v2.json",
+    "selection_sha256": "2879b9e5999ca9e56ca6f902ff64f1b6d4e262c5f210cdbb2c73c70eccee6273",
+    "common_replay": {"rows": 4000, "complete_four_view_groups": 1000, "gold_spans": 5544, "empty_rows": 28, "max_tokens": 203},
+    "old_auxiliary_control": {"rows": 79, "gold_spans": 111, "max_tokens": 199},
+    "audited_teacher_auxiliary": {"rows": 79, "gold_spans": 115, "max_tokens": 186},
+    "old_data": {"path": "artifacts/dataset-v2/train.jsonl", "sha256": "ee5eb7262bfbd6b43ccf337065e26b0d7218ee5e06314f6a1b23f286000a6460"},
+    "teacher_data": {"path": "artifacts/bedrock-render-admitted-v1/train.jsonl", "sha256": "ff3e0639ef06dbc5fa3b4e38b730bd902fa0e4da7030aff2066ca1a8d74d5da9"},
+    "teacher_sidecar": {"path": "artifacts/bedrock-render-admitted-v1/train.evidence.jsonl", "sha256": "dd01e4c902f84dab2f0708d89b570e85df096607e8799efe82d9b99d7aeebe19"},
+    "identity": "Join the exact ordered cohort IDs in selection-v2; preserve labels and annotation-completeness flags. Do not resample, re-render or re-normalize any source. Record purpose/status histograms and per-row exposure.",
+    "incomplete_annotation_rule": "Teacher annotations remain incomplete. Supervise only annotated purpose/status spans; no invented negative candidates, boundary targets or completeness upgrades. The six admitted teacher rows without spans remain excluded as in the frozen experiment.",
+    "context_gate": "Validate every full source against the saved official tokenizer including special tokens. All selected rows must fit512; fail before training otherwise. No crop receives a whole-message label.",
+    "cache_rule": "Full source encoding and differentiable original classification occur online during every update. The previous detached span-cache.pt is never a training input; it supports initialization verification only, with its hash recorded before and after. No new hidden-state cache implementation in this first test.",
+    "confound": "The two auxiliary cohorts differ in language, label/class composition and span count. Their contrast tests the admitted supervision distribution, not language diversity alone."
+  },
+  "training": {
+    "recipe": "last_two1000",
+    "seed": 17,
+    "updates": 1000,
+    "trainable_parameters": 1132299,
+    "trainable_tensors": 18,
+    "frozen_tensors": 49,
+    "head_learning_rate": 0.001,
+    "encoder_learning_rate": 0.00001,
+    "optimizer": "AdamW",
+    "betas": [0.9, 0.999],
+    "epsilon": 1e-8,
+    "weight_decay": 0.01,
+    "scheduler": "none",
+    "gradient_clipping": "none, matching the historical strong head recipe; nonfinite gradients abort",
+    "batch_size": 16,
+    "common_documents_per_update": 12,
+    "auxiliary_documents_per_update": 4,
+    "sampling": "Reuse retained_decoder_train.schedule: common size4000/per_step12/seed17 and auxiliary size79/per_step4/seed29, independently cycling shuffled indices. Use the identical1000-step schedules in both arms and bind their hashes.",
+    "expected_order_sha256": {
+      "common_indices": "22570b35ba4cab67b014bf81dc342820dca6a23703242956c7dc8b27396ea79d",
+      "auxiliary_indices": "2c16aeafe2601585cec88c3485679ef42d58eeb2725bb2836b8ae9e1dbf8ff32"
+    },
+    "expected_exposure_per_arm": {"common_replay_documents": 12000, "auxiliary_documents": 4000},
+    "loss": "For each document, mean annotated-span purpose CE plus0.25 times mean annotated-span status CE; then mean over all16 documents. Empty replay documents contribute explicit zero. Exact historical strong1000 reduction and weights.",
+    "retention": "The unchanged75-percent common replay CE is the only retention term. No new KL, boundary CE, feature penalty, class weighting, rationale or pair-response loss. If boundary retention fails, record failure and review separately instead of adding a loss inside this experiment.",
+    "head_dropout": 0.1,
+    "encoder_dropout": {"embedding_dropout": 0.0, "attention_dropout": 0.0, "mlp_dropout": 0.0},
+    "dropout_matching": "Assert the pinned HF dropout configuration equals these values. Keep model.training=True for the original functional head dropout and backbone.eval() with its three zero dropout rates. Encode full batch16, then classify documents in common-before-auxiliary order using actual candidate counts; skip empty-document dropout. Reset RNG to17+step. Differing auxiliary counts must not alter the common replay dropout masks; padded batch candidate axes must not silently change this contract. No paired-view dropout change.",
+    "precision": "CUDA FP32, no autocast, highest float32 matmul precision, TF32 disabled. Frozen first five blocks require no gradient tape; do not detach the trainable last-two-block path.",
+    "checkpoint": "Fixed final1000 updates only; save explicit encoder_adaptation metadata rather than inherited upstream step. No development scoring, stopping or checkpoint selection during training."
+  },
+  "execution_canary": {
+    "updates_per_arm": 4,
+    "initialization": "Fresh original checkpoint for each arm; use the first four scheduled batches. Discard canary optimizer/checkpoint state before full runs.",
+    "purpose": "Execution, gradient, provenance, throughput and memory viability only. No development or held-data access and no quality-based recipe selection.",
+    "checks": [
+      "Before updates, model tensors and original full-source logits/proposals/actions match the unchanged original model under the same device, source batch and RNG mode.",
+      "On the first scheduled12+4 training batch in each arm, compare live captured span inputs/logits with the previous frozen cache, recording maximum absolute errors and requiring FP32 allclose atol1e-4,rtol1e-4. This cross-device tolerance does not replace the separate exact initial-tensor and no-op same-device inference parity checks.",
+      "Only18 allowlisted tensors require gradients; assert1,132,299 parameters and finite, nonzero gradient norms in both encoder blocks and the original head.",
+      "All49 frozen tensors remain bit-identical after updates; record optimizer groups and exact initial/final hashes.",
+      "Head dropout remains0.1, all three encoder dropout values remain0, and common-document dropout draw shapes/order are identical across arms.",
+      "Record boundary-logit differences and actual candidate-interval drift on the canary TRAIN rows as observations, not a quality-based stop criterion."
+    ],
+    "resources": "Record device/free memory, wall time per step, CUDA peak allocated/reserved bytes and full-source token counts. Four steps give only a rough training-cost estimate, not CPU inference latency. Abort on OOM, nonfinite state or execution/integrity failure; do not silently lower batch, change precision or add gradient accumulation.",
+    "budget": "Maximum120seconds per four-step arm and45minutes of GPU training wall time for the subsequent two1000-step arms combined. Preserve partial attempts if either cap is reached; any budget/recipe change requires a separate prospective amendment."
+  },
+  "frozen_control": {
+    "campaign": "runs/retained-decoder-strong-evaluation-v3/campaign.json",
+    "campaign_sha256": "a45c45acedb5aac799aa6006151598f1b07a393943193e11c0963b41cc89e3f1",
+    "training_protocol": "experiments/retained_decoder_strong_v3.json",
+    "training_protocol_sha256": "b662c7785c604b913424a6824e390b6b62f497083fe9bf9a6ab97638186b9fe1",
+    "models": ["unchanged", "old_auxiliary_control", "audited_teacher_auxiliary"],
+    "independent_recount": {"path": "artifacts/retained-decoder-strong-independent-recount.json", "sha256": "2bb8c953d95adbdd75a4ea2f763f4139155b1c40e231e76bc24f9da84394543c"},
+    "source_audit": {"path": "artifacts/retained-decoder-strong-independent-source-audit-v3.json", "sha256": "f87b1d1ab4c2f13f4fcc661c7f8b02336bf718b756fdec470eeaa59e09a29139"},
+    "reuse": "Bind and reuse all12 original/old-control/teacher512-token output, metric and provenance files; no duplicate control inference. Validate their fixed models, tokenizers, inputs and historical runtime against the independent audit."
+  },
+  "evaluation": {
+    "expected_new_predictions": 3248,
+    "models": 2,
+    "datasets": {"natural-dev": 120, "v2-dev1024": 1024, "evidence-dev": 400, "mechanism": 80},
+    "selection": "Reuse the identical source hashes and ordered IDs from the frozen control campaign. V2 uses the established first1024 of8000 source rows; all other sets use every row.",
+    "window_max_tokens": 512,
+    "window_overlap_tokens": 64,
+    "threshold": 0.5,
+    "batch_size": 16,
+    "decode": "Original load_checkpoint/predict_rows, UTF8-legal boundaries, exact source copying and complete-only maximum joint-score merge. No candidate gate, oracle injection, changed calibration or new scoring head.",
+    "timing": "After both fixed-final checkpoints and training integrity checks, evaluate each model once on the four development selections. No intermediate development results or model-selection feedback.",
+    "metrics": ["complete exact actions", "correct positive actions", "no-code false positives", "wrong nonempty actions", "exact code precision/recall", "proposal recall", "candidate interval and score drift", "all failures", "paired wins/regressions"],
+    "primary_quality_gate": "Teacher must exceed both90/120 frozen-strong-teacher natural actions and the matched new old-data control; its natural wrong nonempty actions must be<=20 and<=new control, no-code false positives<=14 and<=new control, and correct positive actions>=56. These are joint exploratory acceptance requirements, not a significance claim.",
+    "regression_gates": "Teacher V2 correctness>=1000/1024, controlled evidence>=201/400 and mechanism>=33/80; new old control V2>=988/1024. For each new arm and dataset, proposal recall must not fall below its corresponding historical frozen arm. Any processing failure or failed integrity check prevents adoption. Report all tradeoffs even when a gate fails.",
+    "not_accessed": ["locked challenge", "sealed provider fixtures", "public benchmark", "entity-binding held phrasing", "private email"]
+  },
+  "interpretation": {
+    "primary_contrast": "Teacher versus old auxiliary with identical new training regime tests the auxiliary-data distribution beyond generic further optimization; both arms receive equal updates and exposure.",
+    "historical_contrast": "Compare each new arm with its frozenstrong1000 counterpart and the unchanged original. Starting from the original checkpoint and matching1000updates avoids comparing1000 versus2000 continuation steps. Report the difference between teacher-control gaps descriptively.",
+    "limits": "The historical head-only implementation used detached features and CPU head optimization; this arm uses online CUDA computation and an additional encoder optimizer group. It is a practical adaptation package comparison, not an exact isolated causal estimate of encoder unfreezing. A strict factorial would need contemporaneous frozen controls in the same new implementation, which are outside this minimal experiment.",
+    "cpu": "Architecture, tensor shapes and number of inference passes remain unchanged; weights and potential proposal count change. No speedup or preserved quantized-output claim follows without a fresh export, parity check and CPU measurement.",
+    "scope_of_evidence": "One seed and repeatedly inspected development; small gains are exploratory. Training fit, resource viability or natural-development improvement alone does not establish general entity binding or state of the art."
+  },
+  "integrity": [
+    "Commit this protocol and implementation before canary. Bind raw source/sidecar/selection/checkpoint/tokenizer/source hashes before and after each run; preserve incomplete annotation flags and all attempted denominators.",
+    "Validate every expected parameter name/shape and cohort ID; no silently unmatched allowlist prefix or altered source selection.",
+    "Persist configuration and initial tensors before optimizer steps, exact schedules and row exposures, final parameter/frozen hashes, training losses and explicit1000-step adaptation metadata.",
+    "Refuse output overwrite; persist partial failure state. Neither a failure nor a resource estimate permits an unregistered retry or recipe change.",
+    "All new3248 predictions must have unique exact expected IDs; rehash frozen control outputs, datasets, models, tokenizer and relevant runtime before and after evaluation. Obtain an independent raw recount."
+  ]
+}
