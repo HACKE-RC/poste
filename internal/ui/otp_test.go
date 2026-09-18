@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"html"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -21,6 +22,11 @@ func TestVerificationCodeDetection(t *testing.T) {
 		{name: "subject", subject: "004219 is your verification code", body: "Use it to finish signing in.", want: []string{"004219"}},
 		{name: "separate paragraph", subject: "Your sign-in code", body: "Hello there,\n\n004219\n\nDo not share this code.", want: []string{"004219"}},
 		{name: "alphanumeric", body: "Your one-time password: A7B9C2", want: []string{"A7B9C2"}},
+		{name: "single-use code", body: "Your single-use code is: 004219", want: []string{"004219"}},
+		{name: "single use with spaces", body: "Your single use code is: 004219", want: []string{"004219"}},
+		{name: "single-use wrapped line", body: "Your single-use\ncode is: 004219", want: []string{"004219"}},
+		{name: "single-use nonbreaking typography", body: "Your single‑use\u00a0code is: 004219", want: []string{"004219"}},
+		{name: "one-time nonbreaking typography", body: "Your one‑time\u00a0passcode is: 004219", want: []string{"004219"}},
 		{name: "spaced digits", body: "Your OTP: 004 219", want: []string{"004219"}},
 		{name: "spaced digits without punctuation", body: "Your OTP 004 219 expires in 10 minutes", want: []string{"004219"}},
 		{name: "hyphenated digits", body: "Security code: 004-219", want: []string{"004219"}},
@@ -29,6 +35,7 @@ func TestVerificationCodeDetection(t *testing.T) {
 		{name: "multiple", body: "Login code: 004219. Security code: 883104.", want: []string{"004219", "883104"}},
 		{name: "ordinary number", body: "Your order 004219 is ready."},
 		{name: "promo", body: "Your discount code is SAVE20. Save on your next order."},
+		{name: "single-use discount", body: "Your single-use discount code is SAVE20."},
 		{name: "url only", body: "Verify your email: https://example.com/verify/004219"},
 		{name: "long token", body: "Your OTP is 12345678901234"},
 		{name: "date and amount", body: "Your verification code expires 2026-09-18. Amount 1234.56"},
@@ -49,6 +56,42 @@ func TestVerificationCodeDetection(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("codes = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCopyMicrosoftSingleUseCode(t *testing.T) {
+	// Reproduce Microsoft's wording with a synthetic recipient and code.
+	const body = `Hi person@example.com,
+
+We received your request for a single-use code to use with your Microsoft account.
+
+Your single-use code is: 004219
+
+Only enter this code on an official website or app. Don't share it with anyone. We'll never ask for it
+outside an official platform.
+
+Thanks,
+The Microsoft account team
+Privacy Statement: https://go.microsoft.com/fwlink/?LinkId=521839
+Microsoft Corporation, One Microsoft Way, Redmond, WA 98052`
+	for _, format := range []string{"plain", "html"} {
+		t.Run(format, func(t *testing.T) {
+			m, dir := actionFixture(t)
+			m.letter = &mailbox.Letter{Body: body}
+			if format == "html" {
+				m.letter.Body = ""
+				m.letter.HTML = "<p>" + strings.ReplaceAll(html.EscapeString(body), "\n\n", "</p><p>") + "</p>"
+			}
+			m, cmd := key(m, "Y")
+			if m.menu.kind != "" {
+				t.Fatal("mistook a footer number or link for another OTP")
+			}
+			runReadingAction(t, cmd)
+			got, err := os.ReadFile(filepath.Join(dir, "clipboard"))
+			if err != nil || string(got) != "004219" {
+				t.Fatalf("clipboard = %q, error %v", got, err)
 			}
 		})
 	}

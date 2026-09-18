@@ -10,7 +10,10 @@ import (
 	"poste/internal/terminaltext"
 )
 
-var otpCue = regexp.MustCompile(`(?i)\b(?:otp|one[ -]time (?:password|passcode|code)|(?:verification|security|authentication|confirmation|login|log[ -]?in|sign[ -]?in|password reset|email)[ -](?:code|pin)|(?:verify|confirm) your (?:email|account)|code (?:to|for) (?:log[ -]?in|sign[ -]?in|verify|reset))\b`)
+var otpCue = regexp.MustCompile(`(?i)\b(?:otp|` +
+	`(?:one[\s\p{Zs}‐‑–-]+time|single[\s\p{Zs}‐‑–-]+use)[\s\p{Zs}]+(?:password|passcode|code|pin)|` +
+	`(?:verification|security|authentication|confirmation|login|log[ -]?in|sign[ -]?in|password reset|email)[ -](?:code|pin)|` +
+	`(?:verify|confirm) your (?:email|account)|code (?:to|for) (?:log[ -]?in|sign[ -]?in|verify|reset))\b`)
 var otpToken = regexp.MustCompile(`\b(?:[0-9]{4}[ -][0-9]{4}|[0-9]{3}[ -][0-9]{3}|[A-Za-z0-9]{3}-[A-Za-z0-9]{3}|[A-Za-z0-9]{4,10})\b`)
 var otpNotCode = regexp.MustCompile(`(?i)\b(?:order|invoice|tracking|phone|telephone|account number|customer id|reference|copyright|amount|price|discount|coupon|promo|expires?|minutes?|seconds?|hours?)\b`)
 
