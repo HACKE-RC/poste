@@ -175,14 +175,19 @@ def _collector_args(output, invoke, phase='canary', prior=None):
 
 
 class OfflineModels:
-    def __init__(self, fail_view=None):
+    def __init__(self, fail_view=None, recipe='v4', seed=47):
         self.index = 0; self.view = 0; self.plan = None; self.rendered = None
         self.fail_view = fail_view
+        self.recipe, self.seed = recipe, seed
 
     def __call__(self, model, system, payload):
         if model == 'offline-writer':
             # Find the immutable training plan from the source-independent payload.
-            self.plan = next(make_plan(i) for i in range(80) if writer_payload(make_plan(i)) == payload)
+            get_payload = writer_payload
+            if self.recipe == 'v5':
+                from otp_specialist.entity_binding_recipe_v5 import writer_payload as get_payload
+            self.plan = next(make_plan(i, self.seed, self.recipe) for i in range(80)
+                             if get_payload(make_plan(i, self.seed, self.recipe)) == payload)
             written = template(self.plan, body_first=True)
             written['subject'] += ' ' + self.plan['brief']
             self.rendered = quartet(self.plan, written); self.view = 0
@@ -278,3 +283,95 @@ def test_actual_normalizer_and_official_tokenizer_when_bundle_available():
                                 lambda text: len(tokenizer.encode(text).input_ids))
     assert len(result) == 4 and all(r['tokens'] <= 512 for r in result)
     validate_pair_contract(plan, [admit_view(plan, r, judgment(plan, r)) for r in result])
+
+
+def test_v4_plan_generation_matches_frozen_original_hash():
+    import hashlib
+    encoded = json.dumps([make_plan(i, 47) for i in range(80)], ensure_ascii=False, sort_keys=True)
+    # config.json binds the canonical array; full-plans.jsonl has a different
+    # byte serialization. This is the original canonical-array digest.
+    assert hashlib.sha256(encoded.encode()).hexdigest() == '29eab2eadf154cf62d6b5347df9fa3e56a951d59f30f4114baad714c874e4cb1'
+
+
+def test_v5_preflights_all_plans_before_first_call_and_binds_stage_limits(tmp_path):
+    from otp_specialist.entity_binding_recipe_v5 import writer_payload as revised_payload
+    output = tmp_path/'revised'; models = OfflineModels(recipe='v5', seed=53)
+    def invoke(*args):
+        preflight = json.loads((output/'preflight.json').read_text())
+        assert preflight['plans'] == 80 and preflight['views'] == 320
+        assert preflight['combining_values'] > 0 and preflight['nonascii_values'] > preflight['combining_values']
+        return models(*args)
+    args = _collector_args(output, invoke); args.update(recipe='v5', seed=53)
+    result = collect(**args)
+    config = json.loads((output/'config.json').read_text())
+    assert config['max_output_tokens'] == {'writer': 2048, 'judge': 1024}
+    assert result['calls_started'] == 80 and result['model_accepted_quartets'] == 16
+    assert 'preflight.json' in result['files_sha256'] and not result['training_admitted']
+    assert all(row['id'].startswith('entity-binding-v5-53-') for row in read_rows(output/'train.jsonl'))
+    payload = revised_payload(make_plan(0, 53, 'v5'))
+    assert not any(e['value'] in json.dumps(payload) for e in make_plan(0, 53, 'v5')['entities'])
+    assert result['response_outcomes'] == {'writer:response_received': 16, 'judge:response_received': 64}
+
+
+def test_v5_normalizer_literal_failure_spends_zero_calls(tmp_path):
+    import unicodedata
+    output = tmp_path/'preflight-failed'; calls = []
+    def destructive(subject, body, html):
+        return ''.join(c for c in normalizer(subject, body, html) if not unicodedata.category(c).startswith('M'))
+    args = _collector_args(output, lambda *a: calls.append(a))
+    args.update(recipe='v5', seed=53, normalize=destructive)
+    with pytest.raises(ValueError, match='Normalizer'):
+        collect(**args)
+    aborted = json.loads((output/'aborted.json').read_text())
+    assert not calls and aborted['calls_started'] == aborted['calls_completed'] == 0
+    assert not (output/'completion.json').exists()
+
+
+def test_v5_preflight_rejects_loss_of_a_second_combining_mark():
+    from otp_specialist.entity_binding_recipe_v5 import preflight_plans
+    def loses_second_mark(subject, body, html):
+        return normalizer(subject, body, html).replace('\u0301\u0323', '\u0301')
+    with pytest.raises(ValueError, match='Unicode cluster'):
+        preflight_plans([make_plan(0, 53, 'v5')], loses_second_mark, lambda text: len(text.split()))
+
+
+def test_v5_expansion_fails_before_any_call_or_output(tmp_path):
+    output = tmp_path/'blocked'; calls = []
+    args = _collector_args(output, lambda *a: calls.append(a), phase='remaining', prior=tmp_path/'canary')
+    args['recipe'] = 'v5'
+    with pytest.raises(ValueError, match='admission and fit'):
+        collect(**args)
+    assert not calls and not output.exists()
+
+
+def test_v5_runtime_rejects_wrong_normalizer_or_stage_limits():
+    from otp_specialist.entity_binding_recipe_v5 import validate_runtime
+    protocol = {'collection_v5': {'seed': 53, 'writer': 'writer', 'judge': 'judge',
+                'region': 'offline', 'tokenizer_files': {'tokenizer': 'digest'},
+                'normalizer': {'sha256': 'new-normalizer'},
+                'writer_max_tokens': 2048, 'judge_max_tokens': 1024}}
+    args = dict(seed=53, writer='writer', judge='judge', region='offline',
+                tokenizer_files={'tokenizer': 'digest'}, normalizer_sha256='new-normalizer')
+    validate_runtime(protocol, **args)
+    with pytest.raises(ValueError, match='Normalizer digest'):
+        validate_runtime(protocol, **{**args, 'normalizer_sha256': 'old-normalizer'})
+    protocol['collection_v5']['writer_max_tokens'] = 1024
+    with pytest.raises(ValueError, match='output limits'):
+        validate_runtime(protocol, **args)
+
+
+def test_v5_actual_unicode_preflight_when_bundle_available():
+    root = Path(__file__).resolve().parents[1]
+    protocol = json.loads((root/'experiments/entity_binding_curriculum_v5.json').read_text())
+    executable = root.parents[1]/protocol['collection_v5']['normalizer']['path']
+    bundle = root/'runs/ettin17m-full-v2-seed17/onnx'
+    if not executable.is_file() or not (bundle/'manifest.json').is_file():
+        pytest.skip('Optional corrected production-normalizer bundle unavailable')
+    from otp_specialist.entity_binding_recipe_v5 import preflight_plans
+    from otp_specialist.data import CommandNormalizer
+    from otp_specialist.deployed_tokenization import load_deployed_tokenizer
+    tokenizer = load_deployed_tokenizer(bundle)
+    with CommandNormalizer([str(executable)]) as normalize:
+        result = preflight_plans([make_plan(i, 53, 'v5') for i in range(80)], normalize,
+                                 lambda text: len(tokenizer.encode(text).input_ids))
+    assert result['complete'] and result['views'] == 320 and result['combining_values'] > 0

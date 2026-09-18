@@ -66,23 +66,25 @@ def require_noncolliding(values, name):
         raise ValueError(f'Substring or casefold collision among {name}')
 
 
-def _block_modes(seed, block):
-    rng = random.Random(f'entity-v4:modes:{seed}:{block}')
+def _block_modes(seed, block, version='v4'):
+    rng = random.Random(f'entity-{version}:modes:{seed}:{block}')
     modes = [MODES[0]] * 8 + [MODES[1]] * 4 + [MODES[2]] * 4
     rng.shuffle(modes)
     return modes
 
 
-def make_plan(index, seed=47):
+def make_plan(index, seed=47, version='v4'):
+    if version not in ('v4', 'v5'):
+        raise ValueError('Unknown entity-binding recipe version')
     if not 0 <= index < 80:
         raise ValueError('The frozen collection contains exactly 80 context plans')
     split = 'train' if index < 64 else 'dev'
     local = index if split == 'train' else index - 64
-    rng = random.Random(f'entity-v4:{seed}:{index}')
-    modes = _block_modes(seed, index // 16)
+    rng = random.Random(f'entity-{version}:{seed}:{index}')
+    modes = _block_modes(seed, index // 16, version)
     mode = modes[index % 16]
     states = ['old'] * 4 + ['example'] * 2 + ['unresolved'] * 2
-    random.Random(f'entity-v4:states:{seed}:{index // 16}').shuffle(states)
+    random.Random(f'entity-{version}:states:{seed}:{index // 16}').shuffle(states)
     rank = sum(m == MODES[0] for m in modes[:index % 16])
     security = rng.choice(('auth', 'reset', 'transaction'))
     roles = ([security, security] if mode == MODES[0] else
@@ -114,7 +116,7 @@ def make_plan(index, seed=47):
     left, right = swappable
     bindings[left], bindings[right] = bindings[right], bindings[left]
     briefs = TRAIN_BRIEFS if split == 'train' else HELD_BRIEFS
-    return {'id': f'entity-binding-v4-{seed}-{index:03d}', 'index': index, 'seed': seed,
+    return {'id': f'entity-binding-{version}-{seed}-{index:03d}', 'index': index, 'seed': seed,
             'split': split, 'family': f'entity_binding_{split}_{local % len(briefs):02d}',
             'brief': briefs[local % len(briefs)], 'mode': mode, 'entities': entities,
             'base_bindings': list(range(len(entities))), 'edit_bindings': bindings,
@@ -237,7 +239,8 @@ def admit_view(plan, rendered, judgment):
     admission_plan = {'id': plan['id'] + '-' + view, 'family': plan['family'], 'candidates': candidates}
     row, sidecar = accept_render(admission_plan, {k: rendered[k] for k in ('subject', 'body')}, rendered['text'], judgment)
     row.update(scene_id=plan['id'], split=plan['split'], variant=view)
-    row['tags'] = sorted(set(['english', 'synthetic_binding_v4', 'bedrock_weak_supervision', 'mode:' + plan['mode'], *semantic_tags(row['spans'])]))
+    version = plan['id'].split('-')[2]
+    row['tags'] = sorted(set(['english', 'synthetic_binding_' + version, 'bedrock_weak_supervision', 'mode:' + plan['mode'], *semantic_tags(row['spans'])]))
     validate_row(row)
     values = {candidate['value']: entity['key'] for candidate, entity in zip(candidates, plan['entities'], strict=True)}
     sidecar.update(pair_id=plan['id'], intervention=view, candidate_keys=[values[s['text']] for s in row['spans']])
