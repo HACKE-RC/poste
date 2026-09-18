@@ -30,4 +30,12 @@ First-release semantic evaluation is English. Preserve Unicode text without ASCI
 
 ## Compute
 
-The user authorizes AWS provisioning without another approval request when more compute is needed. Current task models fit the local GPU and complete training in minutes. Provision cloud resources only for an identified workload bottleneck, record instance/configuration and runtime, and terminate task-created resources after artifacts are safely recovered. Existing unrelated cloud resources must be left intact.
+Current task models fit the local GPU and complete training in minutes. The user's subsequent instruction specifies Bedrock for reference-model inference and teacher generation instead of self-hosting; it supersedes the earlier generic AWS provisioning permission for these workloads. Existing unrelated cloud resources remain untouched.
+
+## Bedrock reference extension, declared before those evaluations
+
+Compare Qwen3 Next 80B A3B, GPT-OSS 120B, Claude Opus 5, and GPT-6 Astra using the live Bedrock model/profile IDs recorded in each run. The first bounded pass uses all 120 natural-development messages for each reachable model, followed by the reviewed public email inputs. Keep the independent challenge locked. A transport-only synthetic smoke message establishes supported API fields; it is not part of a quality benchmark and supplies no prompt tuning feedback.
+
+Use the same frozen extraction system prompt in `teacher_evaluate.py`, prompt-based JSON response instructions, a 4,096-output-token ceiling, four concurrent requests, a 120-second request timeout, and no SDK retries. Explicit temperature zero is used where supported; models that reject temperature use their provider default with that difference recorded. Every requested example remains in the denominator. Exact source validation rejects fabricated strings, incomplete/truncated outputs, invalid JSON, and overlapping values. Report model errors separately from wrong complete answers.
+
+Bedrock exposes model IDs/profiles rather than immutable weight hashes; save those identifiers, the model metadata, request time, SDK version, code/input hashes, response usage, raw responses outside Git, and the exact inference settings. These are managed-model reference results, not bit-reproducible weight snapshots or laptop latency measurements. Natural development and the previously inspected public sets are descriptive comparisons, not untouched evidence for a new SOTA claim. Teacher outputs do not replace benchmark gold.

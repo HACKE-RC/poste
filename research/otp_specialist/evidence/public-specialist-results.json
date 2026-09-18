@@ -1267,5 +1267,10 @@
       "Two V1 ReactEmail unresolved failures reject partial output and remain in denominators",
       "All three frozen gold hashes unchanged"
     ]
+  },
+  "runtime_hash_coverage_note": {
+    "omitted_indirect_dependency": "research/otp_specialist/otp_specialist/source_alignment.py",
+    "post_run_only_sha256": "1c74adeee097cfefbd5ec4bb25fc883f6e265e4c3110fea8f6bda1dffdd64cef",
+    "limitation": "The public runner did not record a live before/after hash for this Ettin alignment helper. This post-run hash is supplemental provenance, not evidence that the helper was unchanged during execution. Recorded runtime hashes, frozen artifact hashes and independent source-exact output recount all passed."
   }
 }

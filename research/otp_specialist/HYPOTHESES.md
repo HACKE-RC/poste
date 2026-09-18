@@ -12,7 +12,7 @@ The objective remains a new OTP extractor that improves the strongest tested acc
 | Pretrained semantics help | Ettin backbone with task heads | Better natural-dev point estimate, but uncertainty remains and external false positives are high |
 | Selective dynamic INT8 preserves Ettin | Original, reduced-range signed, unsigned recipes | All rejected for substantial action regressions |
 | Scratch CPU export is materially cheaper | Complete persistent-worker comparison, 3 fresh rounds, all 120 dev messages | Supported for measured runtime; insufficient accuracy remains a separate failure |
-| Compress only the embedding lookup, retain FP32 arithmetic | Per-row INT8 table, Gather before dequantization | Running; known compression primitive, task-specific hypothesis |
+| Compress only the embedding lookup, retain FP32 arithmetic | Per-row INT8 table, Gather before dequantization | 56.9% graph storage reduction and unchanged accepted sets on 1,144 dev messages; one separate smoke decision changed, so new calibration remains necessary |
 | Per-candidate global evidence resolves distant status | Parallel local encoders plus evidence queries over the whole message | Implemented head; mathematical/gradient tests pass; integration and training in progress |
 | Decision-preserving pretraining improves tiny semantic memory | Alpha-renaming invariance, irrelevant-text invariance, status-changing counterfactuals, evidence supervision | Data and training experiment being built |
 
@@ -47,6 +47,6 @@ Natural development remains available for mechanism diagnosis. Previously evalua
 
 ## Compute and stopping
 
-Small-model canaries remain local. AWS use is authorized for a demonstrated need such as stronger teacher generation, diverse pretraining, or matched parallel replications. Do not spend cloud hours merely to repeat the same low-diversity generator. Capture a concrete workload, resource limit, artifact recovery, and termination plan for any rented instance.
+Small-model canaries remain local. The user now specifically requires Bedrock for stronger reference models and teacher generation instead of self-hosting. No GPU instance was created during the preliminary provisioning investigation. Use bounded, recorded Bedrock jobs for a demonstrated need such as stronger teacher supervision or diverse pretraining. Do not spend on repeating a low-diversity generator.
 
 Reject an individual hypothesis when it fails its declared mechanism/quality test; retain useful components and continue alternatives. Do not mark the overall objective achieved because a report or prototype is finished. A strong result needs clear benchmark scope, credible independent evidence, comparison to the strongest tested baselines, and verified CPU deployment behavior. Universal superiority over every possible model cannot be inferred from a finite benchmark suite.
