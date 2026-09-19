@@ -109,6 +109,12 @@ def full_batch(tokenizer, rows, device):
 
 def forward_documents(model, batch, rows):
     """One online encoding, exact per-document candidate axes and RNG order."""
+    loss, outputs, _ = forward_document_state(model, batch, rows)
+    return loss, outputs
+
+
+def forward_document_state(model, batch, rows):
+    """Expose the same live encoding to an explicitly registered auxiliary loss."""
     features = model.encode(batch)
     device = features.byte_features.device
     starts, ends, mask, purpose, status = span_targets(rows, batch["metadata"], device)
@@ -124,7 +130,7 @@ def forward_documents(model, batch, rows):
         losses.append(F.cross_entropy(result["purpose_logits"][0], purpose[index, :count]) +
                       .25 * F.cross_entropy(result["status_logits"][0], status[index, :count]))
         outputs.append(result)
-    return torch.stack(losses).mean(), outputs
+    return torch.stack(losses).mean(), outputs, features
 
 
 def verify_frozen(original, current):
@@ -291,11 +297,13 @@ def snapshot_inputs(args, selection):
             "raw": {name: sha256(info["path"]) for name, info in selection["input_hashes"].items()}}
 
 
-def train(args):
+def train(args, extension=None):
     os.environ["POSTE_OTP_DECODER"] = "python"
     protocol = json.loads(args.protocol.read_text())
-    validate_protocol(protocol)
-    before = source_hashes()
+    (validate_protocol if extension is None else extension.validate_protocol)(protocol)
+    def current_sources():
+        return {**source_hashes(), **({} if extension is None else extension.source_hashes())}
+    before = current_sources()
     selection, cohorts, cache = read_cohorts(args.selection, args.cache, protocol)
     inputs = snapshot_inputs(args, selection)
     if inputs["parent"] != PARENT_SHA:
@@ -319,6 +327,8 @@ def train(args):
                     for name, order in (("common_indices", common_order), ("auxiliary_indices", auxiliary_order))}
     if args.steps == 1000 and order_hashes != protocol["training"]["expected_order_sha256"]:
         raise ValueError("Sampling schedules differ from the registered strong1000 schedules")
+    if extension is not None:
+        extension.prepare(args, protocol, parent, model, cohorts, cache, inputs)
     config = {"protocol": str(args.protocol), "protocol_sha256": inputs["protocol"], "recipe": RECIPE,
               "steps": args.steps, "execution_only_canary": args.steps == 4, "device": args.device,
               "input_sha256": inputs, "source_sha256": before, "code_state": code_state(),
@@ -335,6 +345,8 @@ def train(args):
     config["optimizer_groups"] = {"encoder": {"lr": .00001, "parameters": 1115136},
                                    "head": {"lr": .001, "parameters": 17163}}
     config["optimizer"] = {"name": "AdamW", "betas": [.9, .999], "eps": 1e-8, "weight_decay": .01}
+    if extension is not None:
+        config.update(extension.config_fields())
     write_json(args.output / "config.json", config)
     summary = {}
     previous_training_seconds = 0.
@@ -369,7 +381,11 @@ def train(args):
         started = time.perf_counter()
         if args.device == "cuda":
             torch.cuda.reset_peak_memory_stats()
+        if extension is not None:
+            extension.begin_arm(arm)
         for step, (common, aux) in enumerate(zip(common_order, auxiliary_order, strict=True)):
+            if extension is not None:
+                extension.check_budget()
             elapsed_now = time.perf_counter() - started
             if (args.steps == 4 and elapsed_now >= 120) or (args.steps == 1000 and previous_training_seconds + elapsed_now >= 2700):
                 raise TimeoutError("Registered training wall-time cap reached; preserve attempt without changing recipe")
@@ -378,7 +394,15 @@ def train(args):
             documents = [replay[i] for i in common] + [auxiliary[i] for i in aux]
             batch = full_batch(tokenizer, documents, args.device)
             optimizer.zero_grad(set_to_none=True)
-            loss, _ = forward_documents(model, batch, documents)
+            step_metadata = {}
+            if extension is None or not extension.active:
+                loss, _ = forward_documents(model, batch, documents)
+                if extension is not None:
+                    step_metadata = extension.zero_step(loss, documents)
+            else:
+                task_loss, outputs, features = forward_document_state(model, batch, documents)
+                loss, step_metadata = extension.loss(arm, task_loss, outputs, features, batch, documents,
+                                                     gradient_groups, step, args.steps == 4)
             if not bool(torch.isfinite(loss)):
                 raise ValueError("Nonfinite full-forward continuation loss")
             loss.backward()
@@ -402,11 +426,13 @@ def train(args):
             history.append(float(loss.detach()))
             with (directory / "steps.jsonl").open("a") as stream:
                 stream.write(json.dumps({"step": step + 1, "loss": history[-1], "gradient_norms": gradients[-1],
-                                         "training_seconds": time.perf_counter() - started}) + "\n")
+                                         "training_seconds": time.perf_counter() - started, **step_metadata}) + "\n")
             if (step + 1) % 100 == 0 or step + 1 == args.steps:
                 write_json(directory / "progress.json", {"steps_completed": step + 1, "training_loss": history,
                     "gradient_norms": gradients, "observed_parameter_updates": updates})
         elapsed = time.perf_counter() - started
+        if extension is not None:
+            extension.finish_arm()
         previous_training_seconds += elapsed
         if (args.steps == 4 and elapsed > 120) or (args.steps == 1000 and previous_training_seconds > 2700):
             raise TimeoutError("Registered training wall-time cap exceeded during final in-flight update")
@@ -429,6 +455,10 @@ def train(args):
         checkpoint = {**parent, "model_state": updated, "encoder_adaptation": {
             "parent_sha256": PARENT_SHA, "arm": arm, "config_sha256": sha256(args.output / "config.json"),
             "steps": args.steps, "execution_only_canary": args.steps == 4}}
+        if extension is not None:
+            checkpoint["encoder_retention"] = extension.checkpoint_metadata(arm)
+            record["encoder_retention"] = checkpoint["encoder_retention"]
+            record["steps_sha256"] = sha256(directory / "steps.jsonl")
         torch.save(checkpoint, directory / "best.pt")
         saved = torch.load(directory / "best.pt", map_location="cpu", weights_only=True)
         if tensor_hash(saved["model_state"]) != tensor_hash(updated):
@@ -443,15 +473,17 @@ def train(args):
         summary[arm] = {key: value for key, value in record.items()
                         if key not in ("training_loss", "gradient_norms", "common_exposure", "auxiliary_exposure")}
         summary[arm]["checkpoint_sha256"] = sha256(directory / "best.pt")
-        if snapshot_inputs(args, selection) != inputs or source_hashes() != before:
+        if extension is not None:
+            extension.verify()
+        if snapshot_inputs(args, selection) != inputs or current_sources() != before:
             raise ValueError("Source/input integrity changed before completing this arm")
         del optimizer, saved, updated
     if summary[ARMS[0]]["initial_trainable_sha256"] != summary[ARMS[1]]["initial_trainable_sha256"]:
         raise ValueError("Matched arms did not start from the same trainable tensors")
     after_inputs = snapshot_inputs(args, selection)
-    complete = inputs == after_inputs and before == source_hashes()
+    complete = inputs == after_inputs and before == current_sources()
     write_json(args.output / "completion.json", {"complete": complete, "arms": summary,
-        "inputs_unchanged": inputs == after_inputs, "sources_unchanged": before == source_hashes(),
+        "inputs_unchanged": inputs == after_inputs, "sources_unchanged": before == current_sources(),
         "execution_only_canary": args.steps == 4, "development_evaluation_performed": False})
     if not complete:
         raise ValueError("Training source or input integrity changed")
