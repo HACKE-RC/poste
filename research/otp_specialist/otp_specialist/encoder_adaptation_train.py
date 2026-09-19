@@ -52,6 +52,19 @@ def source_hashes():
     return {**data_source_hashes(), **{name: sha256(Path(__file__).with_name(name)) for name in names}}
 
 
+def runtime_flags():
+    """Observe runtime settings without changing legacy training behavior."""
+    return {"algorithms": torch.are_deterministic_algorithms_enabled(),
+            "warn_only": torch.is_deterministic_algorithms_warn_only_enabled(),
+            "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
+            "cudnn_deterministic": torch.backends.cudnn.deterministic,
+            "cudnn_benchmark": torch.backends.cudnn.benchmark,
+            "cuda_matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
+            "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32,
+            "matmul_precision": torch.get_float32_matmul_precision(),
+            "torch_threads": torch.get_num_threads()}
+
+
 def selected_state(state):
     return {name: value for name, value in state.items() if name.startswith(TRAINABLE_PREFIXES)}
 
@@ -345,6 +358,7 @@ def train(args, extension=None):
     config["optimizer_groups"] = {"encoder": {"lr": .00001, "parameters": 1115136},
                                    "head": {"lr": .001, "parameters": 17163}}
     config["optimizer"] = {"name": "AdamW", "betas": [.9, .999], "eps": 1e-8, "weight_decay": .01}
+    config["determinism"] = runtime_flags()
     if extension is not None:
         config.update(extension.config_fields())
     write_json(args.output / "config.json", config)
@@ -484,7 +498,8 @@ def train(args, extension=None):
     complete = inputs == after_inputs and before == current_sources()
     write_json(args.output / "completion.json", {"complete": complete, "arms": summary,
         "inputs_unchanged": inputs == after_inputs, "sources_unchanged": before == current_sources(),
-        "execution_only_canary": args.steps == 4, "development_evaluation_performed": False})
+        "execution_only_canary": args.steps == 4, "development_evaluation_performed": False,
+        "determinism": runtime_flags()})
     if not complete:
         raise ValueError("Training source or input integrity changed")
     print(json.dumps({"complete": True, "steps": args.steps, "arms": list(summary)}))

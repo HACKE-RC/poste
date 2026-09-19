@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import time
 
@@ -21,13 +22,41 @@ from .retained_decoder_data import PARENT_SHA
 from .retained_decoder_train import ARMS, PREFIXES, RetainedSpanHead, tensor_hash
 
 
-RECIPE = "last_two1000_retention_v6"
-PROFILES = {"purpose_kl": {"purpose_kl_weight": 1., "boundary_ce_weight": 0.},
+RECIPE = "last_two1000_retention_v6b"
+ZERO = {"purpose_kl_weight": 0., "boundary_ce_weight": 0.}
+PROFILES = {"no_retention": ZERO,
+            "purpose_kl": {"purpose_kl_weight": 1., "boundary_ce_weight": 0.},
             "boundary_ce": {"purpose_kl_weight": 0., "boundary_ce_weight": 1.},
             "purpose_kl_boundary_ce": {"purpose_kl_weight": 1., "boundary_ce_weight": 1.}}
-ZERO = {"purpose_kl_weight": 0., "boundary_ce_weight": 0.}
 TEMPERATURE = 2.
 COMMON = 12
+DETERMINISM = {"algorithms": True, "warn_only": False, "cublas_workspace_config": ":4096:8",
+               "cudnn_deterministic": True, "cudnn_benchmark": False,
+               "cuda_matmul_allow_tf32": False, "cudnn_allow_tf32": False,
+               "matmul_precision": "highest", "torch_threads": 1}
+
+
+def require_determinism():
+    from .encoder_adaptation_train import runtime_flags
+    actual = runtime_flags()
+    if actual != DETERMINISM:
+        raise ValueError(f"Strict deterministic runtime changed: {actual}")
+    return actual
+
+
+def configure_determinism():
+    # Importing Torch is permitted; initializing CUDA before its workspace is not.
+    if torch.cuda.is_initialized():
+        raise ValueError("Require a fresh process before CUDA initialization")
+    os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+    torch.use_deterministic_algorithms(True, warn_only=False)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+    torch.set_num_threads(1)
+    torch.set_float32_matmul_precision("highest")
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    return require_determinism()
 
 
 def digest_json(value):
@@ -51,7 +80,14 @@ def validate_protocol(protocol):
             protocol["boundary_retention"]["weights"] != [.15, 1., 1., 1., 1.] or
             protocol["full_run"]["training_wall_budget_seconds"] != 1200 or
             protocol["execution_canary"]["budget_seconds_per_arm"] != 120):
-        raise ValueError("Retention constants differ from the declared V6 recipe")
+        raise ValueError("Retention constants differ from the declared V6b recipe")
+    deterministic = protocol["training"]["determinism"]
+    expected = {key: value for key, value in DETERMINISM.items()
+                if key not in {"cuda_matmul_allow_tf32", "cudnn_allow_tf32"}}
+    expected["tf32"] = False
+    if (any(deterministic.get(key) != value for key, value in expected.items()) or
+            protocol["full_run"]["new_models"] != 8 or protocol["full_run"]["steps_per_model"] != 1000):
+        raise ValueError("Deterministic eight-model campaign contract changed")
     adapted = copy.deepcopy(protocol)
     adapted["training"]["recipe"] = BASE_RECIPE
     validate_base(adapted)
@@ -177,7 +213,7 @@ class TrainingBudget:
         return {"completed": self.completed, "active": self.active, "active_seconds": elapsed,
                 "training_seconds": total, "execution_only_canary": self.canary,
                 "limit_seconds": 120 if self.canary else 1200,
-                "scope": "Per-arm training loops for canary; sum of all six full training loops"}
+                "scope": "Per-arm training loops for canary; sum of all eight full training loops"}
 
     def check(self):
         record = self.snapshot()
@@ -295,8 +331,7 @@ class Retention:
         self.active = any(self.weights.values())
 
     def prepare(self, args, protocol, parent, model, cohorts, cache, inputs):
-        if self.profile == "no_retention" and args.steps != 4:
-            raise ValueError("Zero retention is allowed only for the four-step parity canary")
+        require_determinism()
         self.protocol_sha256 = inputs["protocol"]
         self.row_hashes = {row["id"]: digest_json(row) for row in cohorts["common_replay"]}
         self.anchor_metadata = {}
@@ -308,25 +343,29 @@ class Retention:
     def config_fields(self):
         return {"recipe": RECIPE, "encoder_retention": {"profile": self.profile, **self.weights,
                 "temperature": TEMPERATURE, "protocol_sha256": self.protocol_sha256,
-                "anchors": self.anchor_metadata},
+                "anchors": self.anchor_metadata, "determinism": require_determinism()},
                 "feature_reference": "Student full-source features recomputed online; detached historical purpose targets may use original span cache"}
 
     def checkpoint_metadata(self, arm):
         anchor = self.anchor_metadata.get(arm, {})
         return {"profile": self.profile, "protocol_sha256": self.protocol_sha256, **self.weights,
                 "temperature": TEMPERATURE, "anchor_checkpoint_sha256": anchor.get("checkpoint_sha256"),
-                "anchor_cache_sha256": anchor.get("cache_sha256")}
+                "anchor_cache_sha256": anchor.get("cache_sha256"), "determinism": require_determinism()}
 
     def begin_arm(self, arm):
+        require_determinism()
         self.budget.begin(self.profile, arm)
 
     def check_budget(self):
+        require_determinism()
         self.budget.check()
 
     def finish_arm(self):
+        require_determinism()
         self.budget.finish()
 
     def verify(self):
+        require_determinism()
         self.anchors.verify()
 
     def zero_step(self, task, rows):

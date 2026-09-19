@@ -16,6 +16,7 @@ from otp_specialist.encoder_adaptation_train import (
 from otp_specialist.encoder_retention import (
     AnchorStore, COMMON, PROFILES, Retention, TrainingBudget, boundary_ce, checked_common,
     component_gradients, digest_json, purpose_kl, validate_anchor_state, validate_protocol,
+    DETERMINISM, configure_determinism, require_determinism,
 )
 from otp_specialist.retained_decoder_data import PARENT_SHA
 from otp_specialist.retained_decoder_train import ARMS
@@ -189,7 +190,7 @@ def test_budget_accumulates_across_profiles_and_in_flight_update(tmp_path):
 
 
 def test_registered_protocol_constants_and_scope():
-    path = Path(__file__).parents[1] / "experiments/encoder_retention_v6.json"
+    path = Path(__file__).parents[1] / "experiments/encoder_retention_v6b.json"
     protocol = json.loads(path.read_text())
     validate_protocol(protocol)
     changed = copy.deepcopy(protocol)
@@ -200,3 +201,29 @@ def test_registered_protocol_constants_and_scope():
     changed["data"]["common_replay"]["rows"] = 3999
     with pytest.raises(ValueError, match="cohort"):
         validate_protocol(changed)
+
+
+def test_strict_runtime_flags_and_preinitialization_gate(monkeypatch):
+    import os
+    from otp_specialist.encoder_adaptation_train import runtime_flags
+    before = runtime_flags()
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", "previous-test-value")
+    monkeypatch.setattr(torch.cuda, "is_initialized", lambda: True)
+    with pytest.raises(ValueError, match="fresh process"):
+        configure_determinism()
+    assert os.environ["CUBLAS_WORKSPACE_CONFIG"] == "previous-test-value"
+    monkeypatch.setattr(torch.cuda, "is_initialized", lambda: False)
+    try:
+        assert configure_determinism() == DETERMINISM
+        assert require_determinism() == DETERMINISM
+        torch.use_deterministic_algorithms(True, warn_only=True)
+        with pytest.raises(ValueError, match="runtime changed"):
+            require_determinism()
+    finally:
+        torch.use_deterministic_algorithms(before["algorithms"], warn_only=before["warn_only"])
+        torch.backends.cudnn.deterministic = before["cudnn_deterministic"]
+        torch.backends.cudnn.benchmark = before["cudnn_benchmark"]
+        torch.set_float32_matmul_precision(before["matmul_precision"])
+        torch.backends.cuda.matmul.allow_tf32 = before["cuda_matmul_allow_tf32"]
+        torch.backends.cudnn.allow_tf32 = before["cudnn_allow_tf32"]
+        torch.set_num_threads(before["torch_threads"])
