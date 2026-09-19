@@ -1,0 +1,754 @@
+{
+  "experiment": "Deterministic V6b purpose and boundary retention, completed development comparison",
+  "decision": "No active profile passes every prospective gate; no development finalist or production adoption.",
+  "scope": "One seed; previously reused synthetic/natural-development fixtures; fixed threshold0.5, source-exact set actions, complete denominators. No challenge, sealed providers, calibration, public data, or new CPU inference measurements.",
+  "bindings": {
+    "protocol": {
+      "path": "research/otp_specialist/experiments/encoder_retention_v6b.json",
+      "sha256": "225196069847599d5f12bcb5bd6909e62059a1d1dc3101d344b913186dea417e"
+    },
+    "campaign": {
+      "path": "research/otp_specialist/runs/encoder-retention-v6b-evaluation/campaign.json",
+      "sha256": "bafa768ef70032850ecc85d96dcce58d365b6b899d561da28c3d6e96d0aa39b7"
+    },
+    "comparisons": {
+      "path": "research/otp_specialist/runs/encoder-retention-v6b-evaluation/comparisons.json",
+      "sha256": "af4a4b602cc2036ae5904eedcc6aaa950915d3eea10362323c5ad1c65cac81da"
+    },
+    "independent_raw_recount": {
+      "path": "research/otp_specialist/artifacts/encoder-retention-v6b-independent-recount.json",
+      "sha256": "c80b90d08605020157ed0055aa13de17a693dd3235f98816c5692d97de0e7826"
+    },
+    "independent_canary_weights": {
+      "path": "research/otp_specialist/artifacts/encoder-retention-v6b-canary-independent-audit.json",
+      "sha256": "37e44d3aeecc4b94853c27dc7940a7fe2b332db22360081ba31cebf429afd6a1"
+    },
+    "independent_full_weights": {
+      "path": "research/otp_specialist/artifacts/encoder-retention-v6b-full-independent-audit.json",
+      "sha256": "14d5f738d4050acfba09e06ba6b01493e1927bc2659fe8aa21f2d631954fc62d"
+    },
+    "nondeterminism_diagnostic": {
+      "path": "research/otp_specialist/evidence/encoder-retention-v6-reproducibility-diagnostic.json",
+      "sha256": "ffb940aad24a1699585d456fd1a07fe671e47ee6a6b6dfe0b30f4714f538b192"
+    },
+    "initial_v6_failure": {
+      "path": "research/otp_specialist/runs/encoder-retention-v6-canary/failure.json",
+      "sha256": "26adfa724b7881ff92d684f145f6c39a971350b9f3bfd6d865b31d7447e72d68"
+    }
+  },
+  "training": {
+    "parent": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+    "selection": "2879b9e5999ca9e56ca6f902ff64f1b6d4e262c5f210cdbb2c73c70eccee6273",
+    "common_rows": 4000,
+    "common_four_view_groups": 1000,
+    "common_spans": 5544,
+    "auxiliary_rows_per_arm": 79,
+    "old_auxiliary_spans": 111,
+    "teacher_auxiliary_spans": 115,
+    "models": 8,
+    "updates_per_model": 1000,
+    "total_optimizer_updates": 8000,
+    "trainable_parameters_per_model": 1132299,
+    "actual_changed_trainable_tensors_per_model": 18,
+    "actual_frozen_tensors_per_model": 49,
+    "head_learning_rate": 0.001,
+    "encoder_learning_rate": 1e-05,
+    "weight_decay": 0.01,
+    "common_documents_per_update": 12,
+    "auxiliary_documents_per_update": 4,
+    "training_seconds": 436.58441938398755,
+    "training_budget_seconds": 1200,
+    "all_finals_completed_before_development": true,
+    "determinism": {
+      "algorithms": true,
+      "warn_only": false,
+      "cublas_workspace_config": ":4096:8",
+      "cudnn_deterministic": true,
+      "cudnn_benchmark": false,
+      "cuda_matmul_allow_tf32": false,
+      "cudnn_allow_tf32": false,
+      "matmul_precision": "highest",
+      "torch_threads": 1
+    },
+    "reduction": "Original purpose CE +0.25 status CE, span mean then16-document mean. Retention is common-only and12-document mean including zero for empties; no auxiliary retention.",
+    "purpose_kl": "Detached own historical strong-head purpose targets, T=2 with T squared multiplier4; reuse student task-loss dropout logits; class sum then span mean.",
+    "boundary_ce": "Original byte class weights[0.15,1,1,1,1], valid-byte count denominator per document; all annotated candidate boundaries, padding excluded.",
+    "anchors": {
+      "old_auxiliary_control": {
+        "directory": "runs/retained-decoder-strong-v3-seed17/old_auxiliary_control",
+        "checkpoint_sha256": "249d2998a01f2fe8ff91174c28f8cc2e90a6643cfb372f127fa9617ec9bb5e32",
+        "frozen_tensors_expected": 61,
+        "trainable_head_parameters": 17163,
+        "trainable_head_tensors": 6,
+        "cache_sha256": "b0bddcc6914a0bf77f703806a622ecad18b663e13c01de57c1be6ccdd553454b",
+        "actual_frozen_tensors": 61,
+        "documents": 4000,
+        "spans": 5544
+      },
+      "audited_teacher_auxiliary": {
+        "directory": "runs/retained-decoder-strong-v3-seed17/audited_teacher_auxiliary",
+        "checkpoint_sha256": "e7a9029965b4da3e6f414edcd98e98adf6bea47eb035c5abd39da56871969b3b",
+        "frozen_tensors_expected": 61,
+        "trainable_head_parameters": 17163,
+        "trainable_head_tensors": 6,
+        "cache_sha256": "22707fc3fe372ea16f6f8caec9315215f9cd1c48e8469aa58eb756697199f99a",
+        "actual_frozen_tensors": 61,
+        "documents": 4000,
+        "spans": 5544
+      }
+    },
+    "historical_anchor_confound": "Anchors already contain arm-specific auxiliary knowledge and entropy. Within-arm factorial effects are the cleaner loss comparison."
+  },
+  "canary": {
+    "models": 10,
+    "optimizer_updates": 40,
+    "base_vs_inactive_all67_tensors_and_all4_losses_exact_both_arms": true,
+    "component_gradient_paths": "Purpose KL reaches both trainable encoder blocks and purpose/head parameters; boundary CE reaches both encoder blocks, not the purpose/status head.",
+    "all_sources_and_flags_verified": true
+  },
+  "dataset_order": [
+    "natural-dev",
+    "v2-dev1024",
+    "evidence-dev",
+    "mechanism"
+  ],
+  "dataset_messages": [
+    120,
+    1024,
+    400,
+    80
+  ],
+  "eligible_value_denominators": [
+    91,
+    631,
+    151,
+    68
+  ],
+  "results": [
+    {
+      "profile": "no_retention",
+      "arm": "old_auxiliary_control",
+      "correct_actions": [
+        85,
+        988,
+        183,
+        35
+      ],
+      "natural_correct_positive_actions": 54,
+      "natural_wrong_nonempty_actions": 23,
+      "natural_no_code_false_positives": 17,
+      "proposal_recall": [
+        1.0,
+        1.0,
+        0.9470198675496688,
+        0.9705882352941176
+      ],
+      "failure_messages": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "checkpoint_sha256": "fc06e6e618274effb9fb30405d98bb51a5c46156380f715daa307e6fc17b642f",
+      "initial_trainable_sha256": "866891fb7761bcd7cd2a2dd3b92f7488a2bdd97de0b2e8c867471c087fff44b3",
+      "final_trainable_sha256": "7570dec78ca5913dc6c92b7c6e102b0d621a1cef8d4d2d64bf792ac38e08d441"
+    },
+    {
+      "profile": "no_retention",
+      "arm": "audited_teacher_auxiliary",
+      "correct_actions": [
+        98,
+        992,
+        227,
+        35
+      ],
+      "natural_correct_positive_actions": 60,
+      "natural_wrong_nonempty_actions": 15,
+      "natural_no_code_false_positives": 10,
+      "proposal_recall": [
+        1.0,
+        1.0,
+        1.0,
+        0.9705882352941176
+      ],
+      "failure_messages": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "checkpoint_sha256": "87c59a6d3e6b0215eb1d8c5dd9963a9cadb87d0a5f960f0361a6cc0db3427b3a",
+      "initial_trainable_sha256": "866891fb7761bcd7cd2a2dd3b92f7488a2bdd97de0b2e8c867471c087fff44b3",
+      "final_trainable_sha256": "04cbf55dc7b804541c74ee5c700b2ebcf9c15030c69def8efc9ef69d69559e97"
+    },
+    {
+      "profile": "purpose_kl",
+      "arm": "old_auxiliary_control",
+      "correct_actions": [
+        85,
+        988,
+        184,
+        34
+      ],
+      "natural_correct_positive_actions": 52,
+      "natural_wrong_nonempty_actions": 22,
+      "natural_no_code_false_positives": 15,
+      "proposal_recall": [
+        1.0,
+        1.0,
+        0.9536423841059603,
+        0.9705882352941176
+      ],
+      "failure_messages": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "checkpoint_sha256": "d6cb1b3409bd5e471c99f8e26d0842feb024ef197407fcbaf8e072734d36ced1",
+      "initial_trainable_sha256": "866891fb7761bcd7cd2a2dd3b92f7488a2bdd97de0b2e8c867471c087fff44b3",
+      "final_trainable_sha256": "e3ebfa38796affcae44a69c5979fda65e5f8d8a44a9d11d2e4a284da494074d2"
+    },
+    {
+      "profile": "purpose_kl",
+      "arm": "audited_teacher_auxiliary",
+      "correct_actions": [
+        96,
+        1004,
+        210,
+        36
+      ],
+      "natural_correct_positive_actions": 58,
+      "natural_wrong_nonempty_actions": 17,
+      "natural_no_code_false_positives": 10,
+      "proposal_recall": [
+        1.0,
+        1.0,
+        1.0,
+        0.9705882352941176
+      ],
+      "failure_messages": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "checkpoint_sha256": "896ae2ac034d18c422e0a7d25cb784c6157837ed4cbb0253bdb990cd15bbc879",
+      "initial_trainable_sha256": "866891fb7761bcd7cd2a2dd3b92f7488a2bdd97de0b2e8c867471c087fff44b3",
+      "final_trainable_sha256": "80aadfeb76016d5158e9119fcf51c93091446655065fc171f063bc078a753878"
+    },
+    {
+      "profile": "boundary_ce",
+      "arm": "old_auxiliary_control",
+      "correct_actions": [
+        83,
+        999,
+        201,
+        35
+      ],
+      "natural_correct_positive_actions": 49,
+      "natural_wrong_nonempty_actions": 22,
+      "natural_no_code_false_positives": 14,
+      "proposal_recall": [
+        1.0,
+        1.0,
+        0.9867549668874173,
+        0.9705882352941176
+      ],
+      "failure_messages": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "checkpoint_sha256": "de3dc33e3f3d0823dcf690097911290aaca3efc89e362462c7a719d24810f71d",
+      "initial_trainable_sha256": "866891fb7761bcd7cd2a2dd3b92f7488a2bdd97de0b2e8c867471c087fff44b3",
+      "final_trainable_sha256": "04cbeb05586e8a737885aaa8a8740be8bab2b48cf321ffb5380428a6a83fe5c4"
+    },
+    {
+      "profile": "boundary_ce",
+      "arm": "audited_teacher_auxiliary",
+      "correct_actions": [
+        96,
+        994,
+        223,
+        36
+      ],
+      "natural_correct_positive_actions": 58,
+      "natural_wrong_nonempty_actions": 16,
+      "natural_no_code_false_positives": 10,
+      "proposal_recall": [
+        1.0,
+        1.0,
+        1.0,
+        0.9705882352941176
+      ],
+      "failure_messages": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "checkpoint_sha256": "73d3be8747d01f9a7ade9524fe6bc228810c5c4c777d8b30a753842c51d5b8fe",
+      "initial_trainable_sha256": "866891fb7761bcd7cd2a2dd3b92f7488a2bdd97de0b2e8c867471c087fff44b3",
+      "final_trainable_sha256": "d3ee0fdac5737973de9a9581943c69579184da4d37190591f6fdbe1e7fcfda4a"
+    },
+    {
+      "profile": "purpose_kl_boundary_ce",
+      "arm": "old_auxiliary_control",
+      "correct_actions": [
+        87,
+        988,
+        188,
+        33
+      ],
+      "natural_correct_positive_actions": 55,
+      "natural_wrong_nonempty_actions": 22,
+      "natural_no_code_false_positives": 16,
+      "proposal_recall": [
+        1.0,
+        1.0,
+        1.0,
+        0.9705882352941176
+      ],
+      "failure_messages": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "checkpoint_sha256": "50ba4a2ae0a227885cb7164d84f1438ec1b95b717fdd76b1270e842f6c953c9c",
+      "initial_trainable_sha256": "866891fb7761bcd7cd2a2dd3b92f7488a2bdd97de0b2e8c867471c087fff44b3",
+      "final_trainable_sha256": "2f766af97178b9e2ef53accbc65cdfda6584d64e59a258ddcb7648d58b20bd8e"
+    },
+    {
+      "profile": "purpose_kl_boundary_ce",
+      "arm": "audited_teacher_auxiliary",
+      "correct_actions": [
+        96,
+        1003,
+        209,
+        37
+      ],
+      "natural_correct_positive_actions": 58,
+      "natural_wrong_nonempty_actions": 17,
+      "natural_no_code_false_positives": 10,
+      "proposal_recall": [
+        1.0,
+        1.0,
+        1.0,
+        0.9705882352941176
+      ],
+      "failure_messages": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "checkpoint_sha256": "ba2af63ebd7d041e4b4d17998993a81ee66bb745f7b8a4c99f23adf8cfb9e06e",
+      "initial_trainable_sha256": "866891fb7761bcd7cd2a2dd3b92f7488a2bdd97de0b2e8c867471c087fff44b3",
+      "final_trainable_sha256": "20e7e76d9c2fc4dd6c4c631daa6ee4f8669830b470e9840047fbed022234b83f"
+    }
+  ],
+  "old_control_controlled_proposal_hits": {
+    "no_retention": 143,
+    "purpose_kl": 144,
+    "boundary_ce": 149,
+    "purpose_kl_boundary_ce": 151
+  },
+  "prospective_gates": {
+    "no_retention": {
+      "selection_eligible": false,
+      "all_passed": false,
+      "passed_gates": 17,
+      "total_gates": 19,
+      "failed": {
+        "teacher_v2-dev1024": {
+          "actual": 992,
+          "operator": ">=",
+          "required": 1000,
+          "passed": false
+        },
+        "proposal_old_auxiliary_control_evidence-dev": {
+          "actual": 0.9470198675496688,
+          "operator": ">=",
+          "required": 1.0,
+          "passed": false
+        }
+      }
+    },
+    "purpose_kl": {
+      "selection_eligible": true,
+      "all_passed": false,
+      "passed_gates": 15,
+      "total_gates": 19,
+      "failed": {
+        "natural_correct_actions": {
+          "actual": 96,
+          "operator": ">=",
+          "required": 98,
+          "passed": false
+        },
+        "natural_correct_positive_actions": {
+          "actual": 58,
+          "operator": ">=",
+          "required": 60,
+          "passed": false
+        },
+        "natural_wrong_nonempty_actions": {
+          "actual": 17,
+          "operator": "<=",
+          "required": 15,
+          "passed": false
+        },
+        "proposal_old_auxiliary_control_evidence-dev": {
+          "actual": 0.9536423841059603,
+          "operator": ">=",
+          "required": 1.0,
+          "passed": false
+        }
+      }
+    },
+    "boundary_ce": {
+      "selection_eligible": true,
+      "all_passed": false,
+      "passed_gates": 14,
+      "total_gates": 19,
+      "failed": {
+        "natural_correct_actions": {
+          "actual": 96,
+          "operator": ">=",
+          "required": 98,
+          "passed": false
+        },
+        "natural_correct_positive_actions": {
+          "actual": 58,
+          "operator": ">=",
+          "required": 60,
+          "passed": false
+        },
+        "natural_wrong_nonempty_actions": {
+          "actual": 16,
+          "operator": "<=",
+          "required": 15,
+          "passed": false
+        },
+        "teacher_v2-dev1024": {
+          "actual": 994,
+          "operator": ">=",
+          "required": 1000,
+          "passed": false
+        },
+        "proposal_old_auxiliary_control_evidence-dev": {
+          "actual": 0.9867549668874173,
+          "operator": ">=",
+          "required": 1.0,
+          "passed": false
+        }
+      }
+    },
+    "purpose_kl_boundary_ce": {
+      "selection_eligible": true,
+      "all_passed": false,
+      "passed_gates": 16,
+      "total_gates": 19,
+      "failed": {
+        "natural_correct_actions": {
+          "actual": 96,
+          "operator": ">=",
+          "required": 98,
+          "passed": false
+        },
+        "natural_correct_positive_actions": {
+          "actual": 58,
+          "operator": ">=",
+          "required": 60,
+          "passed": false
+        },
+        "natural_wrong_nonempty_actions": {
+          "actual": 17,
+          "operator": "<=",
+          "required": 15,
+          "passed": false
+        }
+      }
+    }
+  },
+  "passing_active_profiles": [],
+  "selected_development_profile": null,
+  "paired_vs_own_contemporary_zero": {
+    "purpose_kl": {
+      "old_auxiliary_control": {
+        "natural-dev": {
+          "candidate_only_correct": 2,
+          "reference_only_correct": 2,
+          "wrong_nonempty_removed": 2,
+          "wrong_nonempty_introduced": 1
+        },
+        "v2-dev1024": {
+          "candidate_only_correct": 0,
+          "reference_only_correct": 0,
+          "wrong_nonempty_removed": 0,
+          "wrong_nonempty_introduced": 0
+        },
+        "evidence-dev": {
+          "candidate_only_correct": 11,
+          "reference_only_correct": 10,
+          "wrong_nonempty_removed": 15,
+          "wrong_nonempty_introduced": 4
+        },
+        "mechanism": {
+          "candidate_only_correct": 3,
+          "reference_only_correct": 4,
+          "wrong_nonempty_removed": 6,
+          "wrong_nonempty_introduced": 1
+        }
+      },
+      "audited_teacher_auxiliary": {
+        "natural-dev": {
+          "candidate_only_correct": 2,
+          "reference_only_correct": 4,
+          "wrong_nonempty_removed": 1,
+          "wrong_nonempty_introduced": 3
+        },
+        "v2-dev1024": {
+          "candidate_only_correct": 12,
+          "reference_only_correct": 0,
+          "wrong_nonempty_removed": 12,
+          "wrong_nonempty_introduced": 0
+        },
+        "evidence-dev": {
+          "candidate_only_correct": 6,
+          "reference_only_correct": 23,
+          "wrong_nonempty_removed": 6,
+          "wrong_nonempty_introduced": 19
+        },
+        "mechanism": {
+          "candidate_only_correct": 2,
+          "reference_only_correct": 1,
+          "wrong_nonempty_removed": 2,
+          "wrong_nonempty_introduced": 1
+        }
+      }
+    },
+    "boundary_ce": {
+      "old_auxiliary_control": {
+        "natural-dev": {
+          "candidate_only_correct": 6,
+          "reference_only_correct": 8,
+          "wrong_nonempty_removed": 6,
+          "wrong_nonempty_introduced": 5
+        },
+        "v2-dev1024": {
+          "candidate_only_correct": 11,
+          "reference_only_correct": 0,
+          "wrong_nonempty_removed": 11,
+          "wrong_nonempty_introduced": 0
+        },
+        "evidence-dev": {
+          "candidate_only_correct": 32,
+          "reference_only_correct": 14,
+          "wrong_nonempty_removed": 35,
+          "wrong_nonempty_introduced": 5
+        },
+        "mechanism": {
+          "candidate_only_correct": 3,
+          "reference_only_correct": 3,
+          "wrong_nonempty_removed": 5,
+          "wrong_nonempty_introduced": 1
+        }
+      },
+      "audited_teacher_auxiliary": {
+        "natural-dev": {
+          "candidate_only_correct": 0,
+          "reference_only_correct": 2,
+          "wrong_nonempty_removed": 0,
+          "wrong_nonempty_introduced": 1
+        },
+        "v2-dev1024": {
+          "candidate_only_correct": 2,
+          "reference_only_correct": 0,
+          "wrong_nonempty_removed": 2,
+          "wrong_nonempty_introduced": 0
+        },
+        "evidence-dev": {
+          "candidate_only_correct": 1,
+          "reference_only_correct": 5,
+          "wrong_nonempty_removed": 1,
+          "wrong_nonempty_introduced": 5
+        },
+        "mechanism": {
+          "candidate_only_correct": 1,
+          "reference_only_correct": 0,
+          "wrong_nonempty_removed": 1,
+          "wrong_nonempty_introduced": 0
+        }
+      }
+    },
+    "purpose_kl_boundary_ce": {
+      "old_auxiliary_control": {
+        "natural-dev": {
+          "candidate_only_correct": 3,
+          "reference_only_correct": 1,
+          "wrong_nonempty_removed": 2,
+          "wrong_nonempty_introduced": 1
+        },
+        "v2-dev1024": {
+          "candidate_only_correct": 0,
+          "reference_only_correct": 0,
+          "wrong_nonempty_removed": 0,
+          "wrong_nonempty_introduced": 0
+        },
+        "evidence-dev": {
+          "candidate_only_correct": 19,
+          "reference_only_correct": 14,
+          "wrong_nonempty_removed": 20,
+          "wrong_nonempty_introduced": 7
+        },
+        "mechanism": {
+          "candidate_only_correct": 4,
+          "reference_only_correct": 6,
+          "wrong_nonempty_removed": 6,
+          "wrong_nonempty_introduced": 3
+        }
+      },
+      "audited_teacher_auxiliary": {
+        "natural-dev": {
+          "candidate_only_correct": 3,
+          "reference_only_correct": 5,
+          "wrong_nonempty_removed": 2,
+          "wrong_nonempty_introduced": 4
+        },
+        "v2-dev1024": {
+          "candidate_only_correct": 11,
+          "reference_only_correct": 0,
+          "wrong_nonempty_removed": 11,
+          "wrong_nonempty_introduced": 0
+        },
+        "evidence-dev": {
+          "candidate_only_correct": 7,
+          "reference_only_correct": 25,
+          "wrong_nonempty_removed": 7,
+          "wrong_nonempty_introduced": 21
+        },
+        "mechanism": {
+          "candidate_only_correct": 3,
+          "reference_only_correct": 1,
+          "wrong_nonempty_removed": 3,
+          "wrong_nonempty_introduced": 1
+        }
+      }
+    }
+  },
+  "factorial": {
+    "scope": "Descriptive count contrasts, one seed and correlated/reused development views; no significance or generalization claim.",
+    "definitions": {
+      "purpose_main_difference": "((purpose-none)+(both-boundary))/2",
+      "boundary_main_difference": "((boundary-none)+(both-purpose))/2",
+      "interaction_difference": "both-purpose-boundary+none"
+    },
+    "correct_actions": {
+      "old_auxiliary_control": {
+        "natural-dev": {
+          "purpose_main_difference": 2.0,
+          "boundary_main_difference": 0.0,
+          "interaction_difference": 4,
+          "units": "messages or code values (count)"
+        },
+        "v2-dev1024": {
+          "purpose_main_difference": -5.5,
+          "boundary_main_difference": 5.5,
+          "interaction_difference": -11,
+          "units": "messages or code values (count)"
+        },
+        "evidence-dev": {
+          "purpose_main_difference": -6.0,
+          "boundary_main_difference": 11.0,
+          "interaction_difference": -14,
+          "units": "messages or code values (count)"
+        },
+        "mechanism": {
+          "purpose_main_difference": -1.5,
+          "boundary_main_difference": -0.5,
+          "interaction_difference": -1,
+          "units": "messages or code values (count)"
+        }
+      },
+      "audited_teacher_auxiliary": {
+        "natural-dev": {
+          "purpose_main_difference": -1.0,
+          "boundary_main_difference": -1.0,
+          "interaction_difference": 2,
+          "units": "messages or code values (count)"
+        },
+        "v2-dev1024": {
+          "purpose_main_difference": 10.5,
+          "boundary_main_difference": 0.5,
+          "interaction_difference": -3,
+          "units": "messages or code values (count)"
+        },
+        "evidence-dev": {
+          "purpose_main_difference": -15.5,
+          "boundary_main_difference": -2.5,
+          "interaction_difference": 3,
+          "units": "messages or code values (count)"
+        },
+        "mechanism": {
+          "purpose_main_difference": 1.0,
+          "boundary_main_difference": 1.0,
+          "interaction_difference": 0,
+          "units": "messages or code values (count)"
+        }
+      }
+    }
+  },
+  "audit": {
+    "checks_passed": true,
+    "counts": {
+      "new_rows": 12992,
+      "new_source_entries": 40362,
+      "new_family_tag_slices": 1992,
+      "frozen_rows": 4872,
+      "v5_rows": 3248,
+      "comparison_slices": 360
+    },
+    "processing_failures": 0,
+    "historical_prediction_rows": 8120,
+    "source_entries_are_not_independent_messages": true,
+    "raw_recount_script_sha256": "7b93dd3844fe3dfe84776cd0804a15fd2a2d95af45a8360c73bb463367560c20",
+    "no_model_forward_in_independent_weight_or_prediction_audits": true
+  },
+  "historical_source_audit_fix": {
+    "scope": "First recount stopped at a historical wrapper source-hash mismatch, before counting. V2 binds the exact archived historical source and previous independent source audit; no prediction, metric, gate, or model changed.",
+    "initial_failure": {
+      "path": "research/otp_specialist/artifacts/encoder-retention-v6b-recount-initial-failure.json",
+      "sha256": "c4d352c0a61ef194504ae2125d741a4008cdf2d92d56950e54dc89650ef9612e"
+    },
+    "archived_wrapper": {
+      "path": "research/otp_specialist/artifacts/retention-v6b-historical-sources/retained_decoder_evaluate.py",
+      "sha256": "d8b5acebed2b4f4c8276a26ca352063d028b01ae6ccc48aae5bcd4e096eebdb0"
+    },
+    "historical_source_commit": "8f133786f989b975dd53f1ea7a62d2c2cb5d6e1f",
+    "live_wrapper_sha256_at_recount": "6491a407691372bf2ad529e5658a50488742eaa718f670c3c2d599f226e120f9",
+    "original_attempt_preserved": true
+  },
+  "limits": [
+    "Natural development is not a sample of private inbox mail.",
+    "Repeated development comparisons and correlated synthetic views do not establish state of the art.",
+    "Fixed one-seed factorial; no loss-weight search, calibration, or statistical certification.",
+    "Teacher auxiliary annotations remain incomplete; common replay supplies the boundary loss.",
+    "No inference architecture change, compression result, CPU latency measurement, or deployment adoption."
+  ],
+  "next_work": {
+    "unpaired_data_expansion": {
+      "protocol": {
+        "path": "research/otp_specialist/experiments/bedrock_render_expansion_v6.json",
+        "sha256": "f87a834ca9b93e4c1b02e80189dbc45c7868cabe105b6c36c5d5a389861c297d"
+      },
+      "attempts": 128,
+      "status_at_report": "Prospectively declared; not launched or admitted."
+    },
+    "full_context_training": "Existing4,000-row1024-token feasibility established; training study unrun.",
+    "dose_response_or_interpolation": "No run scheduled."
+  }
+}
