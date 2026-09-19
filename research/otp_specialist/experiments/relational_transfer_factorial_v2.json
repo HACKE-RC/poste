@@ -1,0 +1,57 @@
+{
+  "name": "relational_transfer_factorial_v2",
+  "purpose": "Test whether fresh opaque-value exposure and removal of direct byte-content classification improve transfer after the v1 fresh-value probe failure.",
+  "seed": 17,
+  "initialization": "runs/relational-pretrain-v1-canary/initial.pt, exact random initialization; no trained checkpoint",
+  "tokenizer": "runs/relational-pretrain-v1-canary/tokenizer, unchanged training-only tokenizer",
+  "programs": "same64training latent programs and original paired views as v1",
+  "arms": ["raw_fixed", "raw_fresh", "semantic_fixed", "semantic_fresh"],
+  "architecture_axis": {
+    "raw": "v1 restored-byte left/right/mean plus global semantic context classification",
+    "semantic": "same classifier weights and dimensions, replacing candidate byte-content inputs with aligned projected encoder features; byte-boundary path unchanged",
+    "parameters": "same parameter tensors and saved initialization in all arms",
+    "limitation": "Encoder still receives code tokens; this removes the direct byte-content route, not every possible identifier shortcut."
+  },
+  "data_axis": {
+    "fixed": "original and fixed globally renamed views",
+    "fresh": "fresh independent opaque values on every program exposure, same character format and global repeated-value correspondence; names, wording and labels unchanged",
+    "schedule": "same400-step epoch-shuffled program schedule as v1,8programs and16views per step",
+    "freeze": "Materialize and hash all fresh batches before model construction; seeds depend only on step and program identity, never arm.",
+    "matching": "Both fresh arms share exact source realizations; both fixed arms share exact source realizations. Updates and program semantics are matched across axes. Actual source tokens are reported; token counts and FLOPs can differ."
+  },
+  "training": {
+    "updates_per_arm": 400,
+    "programs_per_batch": 8,
+    "objective": "output-only v1 unweighted document-mean boundary CE plus purpose CE plus status CE",
+    "optimizer": "AdamW",
+    "learning_rate": 0.001,
+    "betas": [0.9, 0.95],
+    "epsilon": 1e-8,
+    "weight_decay": 0.01,
+    "schedule": "constant",
+    "dropout": 0,
+    "gradient_clip_norm": 1,
+    "precision": "FP32",
+    "device": "cuda",
+    "relation_and_consistency_losses": false,
+    "all_encoder_weights_trainable": true,
+    "wall_cap_seconds_per_arm": 900,
+    "checkpoint_selection": "final400 only, evaluate after all four finals exist",
+    "on_failure": "preserve error and completed artifacts; no silent retry or recipe changes"
+  },
+  "evaluation": {
+    "source": "frozen runs/relational-pretrain-v1-transfer inputs,9conditions x128views, plus64v1 exploratory dev views",
+    "attempted_per_arm": 1216,
+    "threshold": 0.5,
+    "source_only": true,
+    "reuse_features_for_gold_diagnostics": true,
+    "primary": "values-only exact actions with gold-span purpose/status accuracy and original-source retention",
+    "secondary": "trainpool names, devpool names, crossed names/values, issue wording, event wording, subject, and v1 exploratory dev",
+    "generalization_rule": "Training fit alone never advances a candidate. Improvements must appear on transformed sources not used in training. These reused diagnostics guide research; they are not untouched release benchmarks.",
+    "advance_data_gate": "fresh-values variant improves values-only exact actions by at least16/128 over its same-readout fixed-values control, retains at least120/128 original actions, and has zero inference errors",
+    "advance_architecture_gate": "semantic_fresh exceeds raw_fresh on values-only exact actions, loses at most2/128 original actions, and does not lose more than2/64 exploratory dev actions; otherwise prefer the simpler supported readout",
+    "statistics": "one seed exploratory factorial; report raw paired wins/losses and all strata, no SOTA claim"
+  },
+  "later_data_upgrade": "Independently crossed clause families and globally consistent fresh identities, with source-valid counterfactual status/target changes retaining code values. Separate held-out lexical and structural compositions before training.",
+  "cpu": "deferred by explicit user instruction until GPU quality and transfer are satisfactory"
+}
