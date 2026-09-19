@@ -2,6 +2,8 @@
 
 This research package trains a small, source-exact OTP extractor on synthetic email scenes. It is separate from Poste's active GLiNER runtime. See [the experiment contract](EXPERIMENT.md) and [architecture design](../../docs/research/otp-specialist-design-2026-09-19.md). No deployment-quality claim follows from synthetic training or development scores.
 
+The latest completed [semantic transfer study](../../docs/research/otp-semantic-otp-transfer-2026-09-19.md) compares identical OTP training after clean versus NLI-pretrained encoders. Natural-development exact actions improve from 88 to 93/120, chiefly through fewer false accepts; positive correctness stays 56/72 and all arms fail complete status correctness on 148 paired composition cases. The report includes independently recounted outputs, native-NLI retention and training-coverage limitations. The [retained-verifier and replay options](../../docs/research/otp-transfer-retention-options-2026-09-19.md) are separate research hypotheses. GPU transfer quality remains the priority; the CPU export examples below describe earlier baselines.
+
 Use Python 3.12 and `uv`. The locked research environment includes CUDA PyTorch for the local training GPU; inference export targets CPU. The existing production runtime retains its separate dependency lock.
 
 ```sh
