@@ -39,7 +39,20 @@
       "path": "artifacts/encoder-adaptation-v5-independent-recount.json",
       "sha256": "3ab91dc676f80254fe5880e45002407ce4fb4e314bdbfe33802f155c4115a75a"
     },
-    "reexecution": "Only4step execution parity runs, compared with saved V5 canary tensors; no1000step rerun and no duplicate baseline development inference."
+    "reexecution": "Only4step execution parity runs, compared with saved V5 canary tensors; no1000step rerun and no duplicate baseline development inference.",
+    "canary": {
+      "directory": "runs/encoder-adaptation-v5-canary",
+      "checkpoints": {
+        "old_auxiliary_control": "60639f26a7590393f6aecdedb33219869b758fc191c448626adde14769a2e227",
+        "audited_teacher_auxiliary": "259f17bd1316f81d068e30f2f338de41ac5b20877f8ce68380a0b7a2d5d81231"
+      },
+      "training_records": {
+        "old_auxiliary_control": "668b252a015ecad2137c8cb89637cd1c845c91ffed8064d9f67427a3e6cd1d0e",
+        "audited_teacher_auxiliary": "7fdd0b68ca1e3496175472a178afbc3b3323161ae4e931b9aad537d2b947070f"
+      },
+      "config_sha256": "a791369d3e09c5cbd10d283b6138edfd3a985c5df4868930a51e4fe11bdf755f",
+      "completion_sha256": "3fdc4d874ec662cd3819323eb1a578fff0de6679c91857c551ebea68a37c359c"
+    }
   },
   "initialization": {
     "checkpoint": "runs/ettin17m-full-v2-seed17/best.pt",
@@ -139,7 +152,7 @@
     "identity": "Join the exact ordered cohort IDs in selection-v2; preserve labels and annotation-completeness flags. Do not resample, re-render or re-normalize any source. Record purpose/status histograms and per-row exposure.",
     "incomplete_annotation_rule": "Teacher annotations remain incomplete. Supervise only annotated purpose/status spans; no invented negative candidates, boundary targets or completeness upgrades. The six admitted teacher rows without spans remain excluded as in the frozen experiment.",
     "context_gate": "Validate every full source against the saved official tokenizer including special tokens. All selected rows must fit512; fail before training otherwise. No crop receives a whole-message label.",
-    "cache_rule": "Full source encoding and differentiable original classification occur online during every update. The previous detached span-cache.pt is never a training input; it supports initialization verification only, with its hash recorded before and after. No new hidden-state cache implementation in this first test.",
+    "cache_rule": "The student always recomputes full-source features online with gradients; cached span features are never student inputs. The unchanged original span-cache.pt is allowed for initialization parity and for constructing detached historical-head purpose targets in the separately bound retention anchor cache. No hidden-state shortcut in student training.",
     "confound": "The two auxiliary cohorts differ in language, label/class composition and span count. Their contrast tests the admitted supervision distribution, not language diversity alone."
   },
   "training": {
@@ -208,7 +221,9 @@
     "anchor": "Corresponding historical frozenstrong1000 head for each data arm, on unchanged original cached256-dimensional span features. Anchor eval/no dropout, CPU FP32, detached and immutable. Teacher anchor is not the original unchanged head.",
     "student": "Reuse the purpose logits already computed for task CE, including its original0.1 dropout. No second classifier call or extra dropout draw.",
     "cache": "Construct from the hash-bound original span cache and validated frozenstrong heads. Bind exact ordered IDs, raw-label/source hashes, anchor/model/tokenizer hashes, logits and temperature. Do not read any development example. Record training-only entropy/margin diagnostics without tuning T or weight after development.",
-    "interpretation": "Tests additional soft-purpose retention, not the absence of reference labels. Common replay already contains1017 reference/current spans. T2 and coefficient1 are fixed engineering choices, not claimed optima."
+    "interpretation": "Tests additional soft-purpose retention, not the absence of reference labels. Common replay already contains1017 reference/current spans. T2 and coefficient1 are fixed engineering choices, not claimed optima.",
+    "arm_confound": "The arm-specific frozen anchor carries that arms prior auxiliary supervision as well as old replay. The between-arm contrast therefore includes both current CE data and retained prior-head knowledge; it is not a pure current-data-only causal contrast.",
+    "scale_note": "Mean over12common documents is explicit: coefficient1 is4/3 the scale of placing the same extra per-document term inside the16document task mean. Keep this normalization fixed."
   },
   "boundary_retention": {
     "scope": "Only the12 complete common replay sources. Never treat missing teacher or auxiliary annotations as negative boundary labels.",
