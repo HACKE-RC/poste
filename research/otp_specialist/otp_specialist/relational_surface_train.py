@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict
+import hashlib
 import json
 from pathlib import Path
 import time
@@ -35,14 +36,14 @@ def initialized_model(arm, initial):
     return model
 
 
-def run(output):
+def run(output, protocol_path=None):
     if output.exists() or not torch.cuda.is_available():
         raise ValueError("Require a new output directory and CUDA; no CPU fallback")
     output.mkdir(parents=True)
-    protocol_path = PROJECT / "experiments/relational_surface_generalization_v3.json"
+    protocol_path = protocol_path or PROJECT / "experiments/relational_surface_generalization_v3.json"
     protocol = json.loads(protocol_path.read_text())
     recipe = protocol["training"]
-    if protocol["name"] != "relational_surface_generalization_v3" or tuple(protocol["arms"]) != ARMS:
+    if protocol["name"] not in ("relational_surface_generalization_v3", "relational_surface_duration_v4") or tuple(protocol["arms"]) != ARMS:
         raise ValueError("Unexpected registered protocol")
     data = PROJECT / "artifacts/relational-surface-v3-data"
     if sha256(data / "manifest.json") != protocol["data_manifest_sha256"]:
@@ -77,10 +78,23 @@ def run(output):
             prepared.append(prepare_tensors(tokenizer, rows))
             batches.append([r["id"] for r in rows])
     inputs[str(output / "fresh-batches.jsonl")] = sha256(output / "fresh-batches.jsonl")
-    torch.manual_seed(17)
-    initial_model = ScratchModel().cuda()
-    initial = {k: v.detach().cpu().clone() for k, v in initial_model.state_dict().items()}
-    del initial_model
+    if "initialization_path" in protocol:
+        parent_initial = PROJECT / protocol["initialization_path"]
+        old_batches = PROJECT / protocol["fresh_prefix_path"]
+        inputs[str(parent_initial)] = protocol["initialization_sha256"]
+        inputs[str(old_batches)] = protocol["fresh_prefix_sha256"]
+        if sha256(parent_initial) != inputs[str(parent_initial)] or sha256(old_batches) != inputs[str(old_batches)]:
+            raise ValueError("Saved V3 initialization or fresh batches changed")
+        with (output / "fresh-batches.jsonl").open("rb") as stream:
+            prefix = hashlib.sha256(b"".join(next(stream) for _ in range(protocol["fresh_prefix_steps"]))).hexdigest()
+        if prefix != protocol["fresh_prefix_sha256"]:
+            raise ValueError("Initial1000 fresh realizations differ from V3")
+        initial = torch.load(parent_initial, map_location="cpu", weights_only=True)["model_state"]
+    else:
+        torch.manual_seed(17)
+        initial_model = ScratchModel().cuda()
+        initial = {k: v.detach().cpu().clone() for k, v in initial_model.state_dict().items()}
+        del initial_model
     torch.save({"model_config": asdict(ScratchConfig()), "model_state": initial}, output / "initial.pt")
     config = {"protocol_sha256": sha256(protocol_path), "input_sha256": inputs, "source_sha256": sources,
               "initial_sha256": sha256(output / "initial.pt"), "recipe": recipe, "root_schedule": schedule,
@@ -186,12 +200,14 @@ def run(output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--protocol", type=Path)
     args = parser.parse_args()
     output = args.output if args.output.is_absolute() else PROJECT / args.output
     torch.set_num_threads(1)
     torch.set_num_interop_threads(1)
     try:
-        result = run(output)
+        protocol_path = args.protocol if args.protocol is None or args.protocol.is_absolute() else PROJECT / args.protocol
+        result = run(output, protocol_path)
     except Exception as error:
         if output.exists():
             write_json(output / "failure.json", {"complete": False, "error": type(error).__name__, "message": str(error)})
