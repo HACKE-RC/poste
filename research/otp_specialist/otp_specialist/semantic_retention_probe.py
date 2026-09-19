@@ -39,6 +39,23 @@ def transplant(reference, adapted):
     return {**original, **backbone}
 
 
+def paired(reference, adapted):
+    if len(reference) != len(adapted) or len({r["id"] for r in reference}) != len(reference):
+        raise ValueError("Paired diagnostic IDs/counts differ")
+    wins = losses = unscored = 0
+    for before, after in zip(reference, adapted, strict=True):
+        if any(before[key] != after[key] for key in ("id", "group_id", "label")):
+            raise ValueError("Paired diagnostic provenance differs")
+        if before.get("error") or after.get("error"):
+            unscored += 1
+            continue
+        a, b = before["predicted"] == before["label"], after["predicted"] == after["label"]
+        wins += int(b and not a)
+        losses += int(a and not b)
+    return {"attempted_pairs": len(reference), "scored_pairs": len(reference) - unscored,
+            "unscored_pairs": unscored, "wins": wins, "losses": losses}
+
+
 def run(protocol_path, output):
     if output.exists() or not torch.cuda.is_available():
         raise ValueError("Require new output and CUDA; no CPU model calls")
@@ -53,12 +70,18 @@ def run(protocol_path, output):
         for alignment in ARMS:
             name = (alignment if root == nli else "nli_" + alignment) + "/final.pt"
             frozen[str(root / name)] = completion["artifacts"][name]
+    for alignment in ARMS:
+        name = alignment + "/after/predictions.jsonl"
+        frozen[str(nli / name)] = completions[nli]["artifacts"][name]
     data = PROJECT / protocol["dev"]["path"]
     frozen[str(data)] = protocol["dev"]["sha256"]
     # Snapshot the exact existing NLI evaluator dependency closure as well.
     frozen[str(nli / "config.json")] = completions[nli]["artifacts"]["config.json"]
-    sources = json.loads((nli / "config.json").read_text())["source_sha256"]
-    frozen.update({str(Path(__file__).with_name(name)): digest for name, digest in sources.items()})
+    source_config = json.loads((nli / "config.json").read_text())
+    frozen.update({str(Path(__file__).with_name(name)): digest for name, digest in source_config["source_sha256"].items()})
+    token_path = PROJECT / protocol["tokenizer_path"]
+    for path in token_path.rglob("*"):
+        if path.is_file(): frozen[str(path)] = source_config["input_sha256"][str(path)]
     frozen[str(Path(__file__))] = sha256(Path(__file__))
     def verify():
         for name, digest in frozen.items():
@@ -68,9 +91,7 @@ def run(protocol_path, output):
     rows = read_rows(data)
     if len(rows) != protocol["dev"]["rows"]:
         raise ValueError("Diagnostic row count changed")
-    tokenizer = EttinTokenizer.load(PROJECT / protocol["tokenizer_path"])
-    for path in (PROJECT / protocol["tokenizer_path"]).rglob("*"):
-        if path.is_file(): frozen[str(path)] = sha256(path)
+    tokenizer = EttinTokenizer.load(token_path)
     output.mkdir(parents=True)
     write_json(output / "config.json", {"protocol": protocol, "input_sha256": frozen,
         "code_state": code_state(), "cpu_model_calls": 0,
@@ -88,6 +109,13 @@ def run(protocol_path, output):
         path.mkdir()
         results[alignment] = evaluate(model, rows, path, pad_id=tokenizer.pad_token_id,
                                       cap=512, batch_size=32)
+        baseline = read_rows(nli / alignment / "after/predictions.jsonl")
+        reference_correct = sum(not r.get("error") and r["predicted"] == r["label"] for r in baseline)
+        if reference_correct != protocol["reference_correct"][alignment]:
+            raise ValueError("Original native NLI diagnostic count differs")
+        results[alignment]["paired"] = paired(baseline, read_rows(path / "predictions.jsonl"))
+        results[alignment]["reference_correct"] = reference_correct
+        results[alignment]["criterion_within_five_points"] = (reference_correct - results[alignment]["correct"]) / len(rows) <= .05
         print(json.dumps({"arm": alignment, **results[alignment]}), flush=True)
         del model, reference, adapted
     verify()

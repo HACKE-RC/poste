@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from otp_specialist.semantic_retention_probe import transplant
+from otp_specialist.semantic_retention_probe import paired, transplant
 
 
 def fixtures():
@@ -30,3 +30,10 @@ def test_mismatched_inputs_fail(mutation):
     if mutation == "dtype": adapted["model_state"]["backbone.weight"] = torch.ones(2, dtype=torch.float64)
     if mutation == "labels": reference["label_order"].reverse()
     with pytest.raises(ValueError): transplant(reference, adapted)
+
+
+def test_paired_errors_are_unscored_not_abstention_success():
+    before = [{"id": str(i), "group_id": str(i), "label": 0, "predicted": p}
+              for i, p in enumerate([0, 1, 0])]
+    after = [dict(before[0], predicted=1), dict(before[1], predicted=0), dict(before[2], error="failure")]
+    assert paired(before, after) == {"attempted_pairs": 3, "scored_pairs": 2, "unscored_pairs": 1, "wins": 1, "losses": 1}
