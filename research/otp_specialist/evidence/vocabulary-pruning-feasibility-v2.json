@@ -1,0 +1,46 @@
+{
+  "kind": "exploratory_training_only_vocabulary_inventory_v2",
+  "model_inference_calls": 0,
+  "training_updates": 0,
+  "input_sha256": {
+    "artifacts/retained-decoder-data-v3/selection-v2.json": "2879b9e5999ca9e56ca6f902ff64f1b6d4e262c5f210cdbb2c73c70eccee6273",
+    "artifacts/dataset-v2/train.jsonl": "ee5eb7262bfbd6b43ccf337065e26b0d7218ee5e06314f6a1b23f286000a6460",
+    "artifacts/bedrock-render-admitted-v1/train.jsonl": "ff3e0639ef06dbc5fa3b4e38b730bd902fa0e4da7030aff2066ca1a8d74d5da9",
+    "artifacts/bedrock-render-label-admitted-v6/train.jsonl": "644c3fa994c8f1da862e16cc0533ea1c8f4b6a94423f399e57cc5109b159e4a6",
+    "runs/ettin17m-full-v2-seed17/tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30"
+  },
+  "training_rows": 4152,
+  "unique_training_token_ids": 3054,
+  "training_tokens": 214308,
+  "bpe_vocab_entries": 50280,
+  "bpe_merges": 50009,
+  "atomic_vocab_entries": 271,
+  "all_merge_ancestor_closure_for_observed_tokens": 4055,
+  "observed_closure_plus_all_atomics": 4209,
+  "special_token_ids": 7,
+  "normalizer": {
+    "type": "NFC"
+  },
+  "observed_rows_over512": 0,
+  "max_training_tokens": 203,
+  "total_model_parameters": 16865232,
+  "embedding_table_shape": [
+    50368,
+    256
+  ],
+  "analytic_parameters_at_repacked8192_rows": 6068176,
+  "analytic_parameters_at_repacked4096_rows": 5019600,
+  "limitation": "No pruning or model compression executed. Frequencies come from narrow synthetic task training, not representative English. Observed-token ancestor closure is not a deployment vocabulary or guarantee of segmentation invariance on unseen text. Any pruning must preserve byte alphabet, special-token mapping, NFC/source alignment and be trained/evaluated separately; sequence inflation can hurt CPU latency.",
+  "checkpoint_tensor_inventory": {
+    "checkpoint_sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+    "embedding_tensor": "backbone.embeddings.tok_embeddings.weight",
+    "total_state_tensor_elements": 16865232,
+    "embedding_elements": 12894208
+  },
+  "initial_inventory_correction": {
+    "path": "artifacts/vocabulary-inventory-v1.json",
+    "sha256": "8d1748604018a9c7d6e094732c4c3f4f27bf38cf1cdb3c7f7b0e7feb87120939",
+    "error": "Initial script queried a defaultdict during ancestor traversal, inserting observed atomic tokens before computing atomics. Atom count154 was undercounted; immutable v1 retained. Recomputed atoms directly from original merge outputs; other displayed inventory and union counts unchanged.",
+    "correct_atomic_count": 271
+  }
+}
