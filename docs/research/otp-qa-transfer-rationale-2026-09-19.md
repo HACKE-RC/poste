@@ -52,6 +52,8 @@ gathers its paired endpoint scores. No autoregressive decoding, label-by-label
 source re-encoding, candidate-count cap, or digit-only gate is required.
 For source length L, query count Q, head width d, and C proposals, pointer
 interaction/scoring is O(LQd + CQ); encoding and projections are additional.
+The current byte-to-covering-token lookup also costs O(CL); this is recorded
+separately from the pointer computation and has not been optimized for CPU.
 Static question states are reusable only while the encoder weights are fixed.
 This is a computational design statement, not measured device latency.
 
