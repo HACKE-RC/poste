@@ -1,0 +1,419 @@
+{
+  "accounting": {
+    "errors": 0,
+    "expected_predictions": 4096,
+    "model_calls_in_audit": 0,
+    "native_label_counts_per_arm": {
+      "0": 31971,
+      "1": 31986,
+      "2": 32043
+    },
+    "pairs_per_arm": 96000,
+    "prediction_rows": 4096,
+    "same_order": true,
+    "scored_predictions": 4096,
+    "training_attempted_updates": 6000,
+    "training_completed_updates": 6000,
+    "unique_pairs_per_arm": 96000
+  },
+  "closure": {
+    "archived_sources_rehashed": 10,
+    "inputs_rehashed": 11,
+    "outputs_rehashed": 32
+  },
+  "common_initialization": {
+    "arm_initial_state_evidence": "Both arms strictly load this single initial state in archived runner; no separate pre-update state exports.",
+    "backbone_actual_tensors_equal_clean_parent": true,
+    "backbone_tensors": 44,
+    "shared_initial_state_artifact": true
+  },
+  "complete": true,
+  "completion_sha256": "ffda0cb5c06b2670be7ad7a24fbd0269227fa35786522f2c79109c6a0dd0319f",
+  "config_sha256": "b54a1df561f091176a288dc586b9797459224400414b03361505e10c4e66ad7e",
+  "decision": "NLI diagnostic improved; softmax has a small descriptive edge over uniform. OTP transfer remains pending and is the decisive downstream test.",
+  "experiment": "semantic_nli_warmup_v1",
+  "independent_recount": {
+    "path": "artifacts/semantic-nli-warmup-v1-independent-recount.json",
+    "sha256": "253d50fa141e3fbc1e08642ad104980d04d6062f17d7328c747c948dc651cb5d"
+  },
+  "initial_weights_sha256": "923215fd20f2f92537b0e58bf86ebe52f14e0f9a1eb19718df6f7623541dc2ea",
+  "limitations": [
+    "One seed; native training-derived viewed diagnostic, not official MNLI dev/test.",
+    "Group summaries use selected rows within connected premise/prompt groups, not every native member. No iid significance claim.",
+    "Native hypothesis overlap and conservative source pairID exclusions are preserved from frozen preparation.",
+    "Uniform and softmax share parameter initialization but have different alignment computations, so initial outputs need not match.",
+    "Last optimizer call has zero LR.",
+    "NLI accuracy alone is not OTP transfer; downstream matched experiment pending at report creation."
+  ],
+  "method": "Independent native-label/logit-argmax counts, source-ID joins, attempt/order trace arithmetic and CPU-only checkpoint tensor inspection. No project scorer or model construction/forward.",
+  "metrics": {
+    "softmax/after": {
+      "accuracy_all_attempts": 0.6630859375,
+      "attempt_trace_sha256": "c10f621410d4797ddc47681fabf3a29b46aae376bf6f4604d48d7edc65540315",
+      "attempted": 1024,
+      "confusion_scored": [
+        [
+          267,
+          60,
+          26
+        ],
+        [
+          91,
+          201,
+          46
+        ],
+        [
+          67,
+          55,
+          211
+        ]
+      ],
+      "correct": 679,
+      "errors": 0,
+      "per_genre": {
+        "fiction": {
+          "attempted": 199,
+          "correct": 127,
+          "errors": 0
+        },
+        "government": {
+          "attempted": 225,
+          "correct": 150,
+          "errors": 0
+        },
+        "slate": {
+          "attempted": 232,
+          "correct": 152,
+          "errors": 0
+        },
+        "telephone": {
+          "attempted": 178,
+          "correct": 121,
+          "errors": 0
+        },
+        "travel": {
+          "attempted": 190,
+          "correct": 129,
+          "errors": 0
+        }
+      },
+      "predictions_sha256": "536d2e1dd3d663107a0936b65e2cb2614a882d6c1f29293a7af22852be6b01c3",
+      "scored": 1024
+    },
+    "softmax/before": {
+      "accuracy_all_attempts": 0.31640625,
+      "attempt_trace_sha256": "c10f621410d4797ddc47681fabf3a29b46aae376bf6f4604d48d7edc65540315",
+      "attempted": 1024,
+      "confusion_scored": [
+        [
+          34,
+          0,
+          319
+        ],
+        [
+          40,
+          0,
+          298
+        ],
+        [
+          43,
+          0,
+          290
+        ]
+      ],
+      "correct": 324,
+      "errors": 0,
+      "per_genre": {
+        "fiction": {
+          "attempted": 199,
+          "correct": 62,
+          "errors": 0
+        },
+        "government": {
+          "attempted": 225,
+          "correct": 71,
+          "errors": 0
+        },
+        "slate": {
+          "attempted": 232,
+          "correct": 72,
+          "errors": 0
+        },
+        "telephone": {
+          "attempted": 178,
+          "correct": 54,
+          "errors": 0
+        },
+        "travel": {
+          "attempted": 190,
+          "correct": 65,
+          "errors": 0
+        }
+      },
+      "predictions_sha256": "fb3aaf36b7575fc636e0d712834a2005a1c07e38e58005b5e72689feb2e4a552",
+      "scored": 1024
+    },
+    "uniform/after": {
+      "accuracy_all_attempts": 0.6474609375,
+      "attempt_trace_sha256": "c10f621410d4797ddc47681fabf3a29b46aae376bf6f4604d48d7edc65540315",
+      "attempted": 1024,
+      "confusion_scored": [
+        [
+          263,
+          62,
+          28
+        ],
+        [
+          96,
+          198,
+          44
+        ],
+        [
+          85,
+          46,
+          202
+        ]
+      ],
+      "correct": 663,
+      "errors": 0,
+      "per_genre": {
+        "fiction": {
+          "attempted": 199,
+          "correct": 125,
+          "errors": 0
+        },
+        "government": {
+          "attempted": 225,
+          "correct": 141,
+          "errors": 0
+        },
+        "slate": {
+          "attempted": 232,
+          "correct": 153,
+          "errors": 0
+        },
+        "telephone": {
+          "attempted": 178,
+          "correct": 122,
+          "errors": 0
+        },
+        "travel": {
+          "attempted": 190,
+          "correct": 122,
+          "errors": 0
+        }
+      },
+      "predictions_sha256": "cfeaae753694c839dd8e6ddaff30e103c5e1a494e1691833f0117927ce159d12",
+      "scored": 1024
+    },
+    "uniform/before": {
+      "accuracy_all_attempts": 0.3154296875,
+      "attempt_trace_sha256": "c10f621410d4797ddc47681fabf3a29b46aae376bf6f4604d48d7edc65540315",
+      "attempted": 1024,
+      "confusion_scored": [
+        [
+          34,
+          0,
+          319
+        ],
+        [
+          40,
+          0,
+          298
+        ],
+        [
+          44,
+          0,
+          289
+        ]
+      ],
+      "correct": 323,
+      "errors": 0,
+      "per_genre": {
+        "fiction": {
+          "attempted": 199,
+          "correct": 62,
+          "errors": 0
+        },
+        "government": {
+          "attempted": 225,
+          "correct": 70,
+          "errors": 0
+        },
+        "slate": {
+          "attempted": 232,
+          "correct": 72,
+          "errors": 0
+        },
+        "telephone": {
+          "attempted": 178,
+          "correct": 54,
+          "errors": 0
+        },
+        "travel": {
+          "attempted": 190,
+          "correct": 65,
+          "errors": 0
+        }
+      },
+      "predictions_sha256": "413ba0cd97b4e4b5d33fec2a940fddf7fa2ef3b88d00b6a945ae7d52c27d472f",
+      "scored": 1024
+    }
+  },
+  "paired_comparisons": {
+    "softmax/before->softmax/after": {
+      "accuracy_delta_percentage_points": 34.66796875,
+      "after_correct": 679,
+      "attempted_pairs": 1024,
+      "before_correct": 324,
+      "both_correct": 203,
+      "group_losses": 109,
+      "group_macro_accuracy_after": 0.662217659137577,
+      "group_macro_accuracy_before": 0.316735112936345,
+      "group_selected_rows_histogram": {
+        "1": 924,
+        "2": 50
+      },
+      "group_wins": 450,
+      "groups_all_selected_rows_correct_after": 635,
+      "groups_all_selected_rows_correct_before": 294,
+      "losses": 121,
+      "premise_prompt_groups": 974,
+      "wins": 476
+    },
+    "uniform/after->softmax/after": {
+      "accuracy_delta_percentage_points": 1.5625,
+      "after_correct": 679,
+      "attempted_pairs": 1024,
+      "before_correct": 663,
+      "both_correct": 607,
+      "group_losses": 53,
+      "group_macro_accuracy_after": 0.662217659137577,
+      "group_macro_accuracy_before": 0.6457905544147844,
+      "group_selected_rows_histogram": {
+        "1": 924,
+        "2": 50
+      },
+      "group_wins": 68,
+      "groups_all_selected_rows_correct_after": 635,
+      "groups_all_selected_rows_correct_before": 620,
+      "losses": 56,
+      "premise_prompt_groups": 974,
+      "wins": 72
+    },
+    "uniform/before->softmax/before": {
+      "accuracy_delta_percentage_points": 0.09765625,
+      "after_correct": 324,
+      "attempted_pairs": 1024,
+      "before_correct": 323,
+      "both_correct": 323,
+      "group_losses": 0,
+      "group_macro_accuracy_after": 0.316735112936345,
+      "group_macro_accuracy_before": 0.3157084188911704,
+      "group_selected_rows_histogram": {
+        "1": 924,
+        "2": 50
+      },
+      "group_wins": 1,
+      "groups_all_selected_rows_correct_after": 294,
+      "groups_all_selected_rows_correct_before": 293,
+      "losses": 0,
+      "premise_prompt_groups": 974,
+      "wins": 1
+    },
+    "uniform/before->uniform/after": {
+      "accuracy_delta_percentage_points": 33.203125,
+      "after_correct": 663,
+      "attempted_pairs": 1024,
+      "before_correct": 323,
+      "both_correct": 192,
+      "group_losses": 118,
+      "group_macro_accuracy_after": 0.6457905544147844,
+      "group_macro_accuracy_before": 0.3157084188911704,
+      "group_selected_rows_histogram": {
+        "1": 924,
+        "2": 50
+      },
+      "group_wins": 445,
+      "groups_all_selected_rows_correct_after": 620,
+      "groups_all_selected_rows_correct_before": 293,
+      "losses": 131,
+      "premise_prompt_groups": 974,
+      "wins": 471
+    }
+  },
+  "parameter_counts": {
+    "backbone": 16797440,
+    "total": 17028483,
+    "verifier": 231043
+  },
+  "prepared_data": {
+    "batches": {
+      "path": "artifacts/semantic-nli-data-v1/warmup-v1/batches.jsonl",
+      "sha256": "f4f62465110c136587b02e4216c0a25764e2c00b34bcd590b1409d32256b24fa"
+    },
+    "dev": {
+      "path": "artifacts/semantic-nli-data-v1/warmup-v1/dev.jsonl",
+      "sha256": "e9b7bbf9f006593f7961ef885f435858511a5e1fbf1e9bbda24d485622935654"
+    },
+    "manifest": {
+      "path": "artifacts/semantic-nli-data-v1/warmup-v1/manifest.json",
+      "sha256": "146f2ecd4092dfa640b2c6ba5a5e285320bef7cacb39e822e7791cc10c10d5bc"
+    }
+  },
+  "protocol_sha256": "ee8ae5e2d099e8b6f6f730c0aac8419efb5484110fd18b64300f3836f78868ea",
+  "scope": "NLI warmup diagnostic only; OTP transfer unmeasured.",
+  "script_sha256": "b34d7d5707cb7a9baec1be066d40a2b60e77a57cd777a01a5700af77bf374c2e",
+  "training": {
+    "softmax": {
+      "active_tokens": 3915799,
+      "attempted_updates": 3000,
+      "completed_updates": 3000,
+      "finite_losses_gradients": true,
+      "last_learning_rates": [
+        0.0,
+        0.0
+      ],
+      "padded_tokens": 10021696,
+      "pairs": 96000,
+      "peak_allocated_bytes": 2157593088,
+      "steps_sha256": "5da5219f7d13763fa3d9263db8feea864f69b929859d5cc514ea6ae152b7f368",
+      "training_seconds": 121.26932964500156
+    },
+    "uniform": {
+      "active_tokens": 3915799,
+      "attempted_updates": 3000,
+      "completed_updates": 3000,
+      "finite_losses_gradients": true,
+      "last_learning_rates": [
+        0.0,
+        0.0
+      ],
+      "padded_tokens": 10021696,
+      "pairs": 96000,
+      "peak_allocated_bytes": 2157593088,
+      "steps_sha256": "afdadebf11e5df06d72b4d04fed88e54d4550e2092ceb6cd2c58248c2387fcd4",
+      "training_seconds": 113.5848717399931
+    }
+  },
+  "weights": {
+    "softmax": {
+      "backbone_tensors": 44,
+      "backbone_tensors_changed": 44,
+      "final_sha256": "d967adfbeb52b67918111f5b5b531ce09641d05577a8482e9c43c559d82a2c37",
+      "finite": true,
+      "parameters": 17028483,
+      "step": 3000,
+      "tensors": 61
+    },
+    "uniform": {
+      "backbone_tensors": 44,
+      "backbone_tensors_changed": 44,
+      "final_sha256": "1e1aa28387faf574ea9099330c4d0828cb7ad7123cb8292fc40757627fbd7742",
+      "finite": true,
+      "parameters": 17028483,
+      "step": 3000,
+      "tensors": 61
+    }
+  }
+}
