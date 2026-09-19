@@ -1,0 +1,349 @@
+{
+  "accounting": {
+    "cache_classify_calls": 160,
+    "cache_encoder_calls": 80,
+    "optimizer_updates": 400,
+    "overall_runner_seconds": 5.320538064013817,
+    "saved_final_rows_expected": 640,
+    "saved_final_rows_failed": 0,
+    "saved_final_rows_scored": 640,
+    "source_intervals_checked": 5119,
+    "training_encoder_calls": 0,
+    "training_loop_seconds": 3.3709577469853684
+  },
+  "all_counts": {
+    "binding": {
+      "erase": {
+        "all_occurrences_correct": 27,
+        "correct_occurrence_eligibility": 85,
+        "current_retained": 77,
+        "exact_actions": 27,
+        "failed_messages": 0,
+        "gold_occurrences": 160,
+        "invalid_accepted": 71,
+        "joint_success": 27,
+        "messages": 80,
+        "missing_occurrences": 2,
+        "purpose_correct": 158,
+        "status_correct": 84
+      },
+      "oracle": {
+        "all_occurrences_correct": 36,
+        "correct_occurrence_eligibility": 105,
+        "current_retained": 77,
+        "exact_actions": 36,
+        "failed_messages": 0,
+        "gold_occurrences": 160,
+        "invalid_accepted": 52,
+        "joint_success": 36,
+        "messages": 80,
+        "purpose_correct": 160,
+        "status_correct": 104
+      },
+      "predicted": {
+        "all_occurrences_correct": 41,
+        "correct_occurrence_eligibility": 112,
+        "current_retained": 74,
+        "exact_actions": 42,
+        "failed_messages": 0,
+        "gold_occurrences": 160,
+        "invalid_accepted": 41,
+        "joint_success": 41,
+        "messages": 80,
+        "missing_occurrences": 2,
+        "purpose_correct": 158,
+        "status_correct": 108
+      },
+      "shuffle": {
+        "all_occurrences_correct": 39,
+        "correct_occurrence_eligibility": 110,
+        "current_retained": 71,
+        "exact_actions": 41,
+        "failed_messages": 0,
+        "gold_occurrences": 160,
+        "invalid_accepted": 40,
+        "joint_success": 39,
+        "messages": 80,
+        "missing_occurrences": 2,
+        "purpose_correct": 158,
+        "status_correct": 109
+      }
+    },
+    "control": {
+      "erase": {
+        "all_occurrences_correct": 28,
+        "correct_occurrence_eligibility": 89,
+        "current_retained": 72,
+        "exact_actions": 28,
+        "failed_messages": 0,
+        "gold_occurrences": 160,
+        "invalid_accepted": 62,
+        "joint_success": 28,
+        "messages": 80,
+        "missing_occurrences": 2,
+        "purpose_correct": 147,
+        "status_correct": 81
+      },
+      "oracle": {
+        "all_occurrences_correct": 28,
+        "correct_occurrence_eligibility": 90,
+        "current_retained": 72,
+        "exact_actions": 28,
+        "failed_messages": 0,
+        "gold_occurrences": 160,
+        "invalid_accepted": 62,
+        "joint_success": 28,
+        "messages": 80,
+        "purpose_correct": 149,
+        "status_correct": 81
+      },
+      "predicted": {
+        "all_occurrences_correct": 28,
+        "correct_occurrence_eligibility": 89,
+        "current_retained": 72,
+        "exact_actions": 28,
+        "failed_messages": 0,
+        "gold_occurrences": 160,
+        "invalid_accepted": 62,
+        "joint_success": 28,
+        "messages": 80,
+        "missing_occurrences": 2,
+        "purpose_correct": 147,
+        "status_correct": 81
+      },
+      "shuffle": {
+        "all_occurrences_correct": 28,
+        "correct_occurrence_eligibility": 89,
+        "current_retained": 72,
+        "exact_actions": 28,
+        "failed_messages": 0,
+        "gold_occurrences": 160,
+        "invalid_accepted": 62,
+        "joint_success": 28,
+        "messages": 80,
+        "missing_occurrences": 2,
+        "purpose_correct": 147,
+        "status_correct": 81
+      }
+    }
+  },
+  "all_gates_passed": false,
+  "artifacts": {
+    "artifacts/binding-graph-v11-baseline-and-ceiling.json": "0517046f241cd63dd24c16382694788427d02ec6834c09448c3c5f00128df752",
+    "artifacts/binding-graph-v11-cache.pt": "c7ff117caf571314aa8db32c2b1cb82c92ee491ab38a2d84a52738646c517c52",
+    "artifacts/binding-graph-v11-device.json": "8455976d4a511a4a5fe4e17ebf700e33a71d55f5c8559df8a304c1bcd10b8ca5",
+    "artifacts/binding-graph-v11-selection.json": "e13c227b8f47efd8f045302712f17829ca28432efa899dc48d0582ca00aaa002",
+    "artifacts/evidence-v3-canary-v2/train.evidence.jsonl": "104f03c62fce4bf42fe802f305dbf3fd66687ef89fb7b38e98b3b7b3d187d549",
+    "artifacts/evidence-v3-canary-v2/train.jsonl": "8ff6e22c16981bbb96fb5eb53bcd8926353dbf702b3613b2371de7dbca15f6b3",
+    "artifacts/probe_binding_graph_v11_device.py": "b8bc888766834968119e3fafe561691adeeaa3ad2b58d443c176f69c04989839",
+    "artifacts/recount_binding_graph_v11.py": "59a768a5105665d6cb99c2ee4f8a10cdad0b546850f8b2105f337a1e3f9a4561",
+    "experiments/binding_graph_v11.json": "3fb61c4f5dbe05a775d0461cf62aa77343f23b46ae00e08be4857a369aeb9146",
+    "otp_specialist/binding_graph_data.py": "74797d98ffdb3cda84492ca90d294a5072454ffcfdf7c0faf518f7cf76781b80",
+    "otp_specialist/binding_graph_model.py": "5d8e353f248db85313b7938574d64cf7534b9584f6cfd8e672ff697e244ede44",
+    "otp_specialist/binding_graph_train.py": "e742ba874b5330894908bef6196ab64669c85638511994c63bcad63d1db28d90",
+    "otp_specialist/decoding.py": "bd18599edafc81b6a4916d800281e866abf75a843ed75bf0211c8d2aff1ead4a",
+    "otp_specialist/experiment.py": "ab17c7945f6b831db4aec777431b23aeb2bee10bf70c4fd9f1449f8bb0184079",
+    "otp_specialist/inference.py": "a419fec31ee84377abda8662124f427577ab89c0fa84f73672124e19bc7436a2",
+    "otp_specialist/model.py": "72cbf33ee97bbee8f6ced15520b47b5c66157e78a82e0bbe8caee921764949cb",
+    "otp_specialist/pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+    "otp_specialist/schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546",
+    "otp_specialist/source_alignment.py": "1c74adeee097cfefbd5ec4bb25fc883f6e265e4c3110fea8f6bda1dffdd64cef",
+    "otp_specialist/tags.py": "b19185561a5499631c353bb45fa70ce83b92785b500fec687e08fd3d15d7565f",
+    "otp_specialist/tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6",
+    "runs/binding-graph-v11-pilot/binding/erase.jsonl": "82b43533e38ae371248962a449b896fa709280cb30b352d191253e42482ca3c2",
+    "runs/binding-graph-v11-pilot/binding/final.pt": "7f87a55c9ad8886a308f575565772ae46178af6e209b5cbacfbb5b91416abc29",
+    "runs/binding-graph-v11-pilot/binding/oracle.jsonl": "0578c12692c37ab3a5a4c5b7499b3ed4e111013cb3c4e893fb0cf9d9dbca714e",
+    "runs/binding-graph-v11-pilot/binding/predicted.jsonl": "06055405979bb14765cae08fc5c39d4dafc961203abe8f36fc7fbb176f0529fc",
+    "runs/binding-graph-v11-pilot/binding/shuffle.jsonl": "964ce808190ff93a3fdc631453c4ec8624e7a2a294ec6641d2bfacb1b89f1bdc",
+    "runs/binding-graph-v11-pilot/completion.json": "85f13238fc23333ae1f0042c7c39391330f5451cd24a120143c765b0c49c0b50",
+    "runs/binding-graph-v11-pilot/config.json": "6498830f74fbf8691ee061e7f9586c523bf71453afa84c4802e67d79f6c871a2",
+    "runs/binding-graph-v11-pilot/control/erase.jsonl": "a978568a74f5dca6b219fdfffa6597da4c0a21bef4abff8a819c9e21e067d95f",
+    "runs/binding-graph-v11-pilot/control/final.pt": "502e823c8720c22b056f878a1ec65dd7befdff291436055d542fc030bf72d9f7",
+    "runs/binding-graph-v11-pilot/control/oracle.jsonl": "9d6a59c19cd43de301b82795cfad87219b100ec5a14220490ad4c42086c0765b",
+    "runs/binding-graph-v11-pilot/control/predicted.jsonl": "1a80f904b74deba3e7c38747ffaaa0c1f6c519eaeca64ab4488a8cb6e7ac6e4a",
+    "runs/binding-graph-v11-pilot/control/shuffle.jsonl": "a09716717a2f623c51aedbf9d97722821170daef56c6419f3966815b92be8fb1",
+    "runs/joint-context-v10-seed17/extra_common/best.pt": "de5e0b22c7a8234aab1458aa42844d7f68e84b5186e5b29cc44e700f8c444e7a",
+    "runs/joint-context-v10-seed17/extra_common/tokenizer/poste_provenance.json": "c96c155d0f873082c3eefc38150ad627a69eb136ecf5ea28a891e64861be2894",
+    "runs/joint-context-v10-seed17/extra_common/tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+    "runs/joint-context-v10-seed17/extra_common/tokenizer/tokenizer_config.json": "fb54f027372062b2ca52282efb04d178a8b57167a00cd8f4e816515823a2c016"
+  },
+  "cache_sha256": "c7ff117caf571314aa8db32c2b1cb82c92ee491ab38a2d84a52738646c517c52",
+  "countercheck": {
+    "control_matches_independent_cache_baseline_per_row": true,
+    "method": "Same-author separate counting path using stdlib and CPU tensor deserialization; no project/model/evaluator imports or forwards. Not an independent reviewer audit.",
+    "path": "artifacts/binding-graph-v11-countercheck.json",
+    "sha256": "3baa8152bc145974d463cb68e6555cd3d6d504a27b3d4f85131d837f1f9087ab",
+    "source_hashes_unchanged": true
+  },
+  "cpu": {
+    "changed_candidate_acceptance": 0,
+    "cpu_name": "Intel(R) Core(TM) Ultra 9 185H",
+    "cpu_threads": 1,
+    "documents": 80,
+    "documents_with_changed_nodes": 0,
+    "fp32": true,
+    "latency": {
+      "observations": 240,
+      "p50_ms": 1.35797,
+      "p95_ms": 2.417623
+    },
+    "parameter_bytes": 103864,
+    "purpose_max_abs_error": 1.9073486328125e-06,
+    "scope": "Frozen same80 training sources. Cached encoder states and original proposal logits supplied identically to both devices. Measures branch-only Python reference inference including predicted anchors, pooling, relation composition and final scores. Excludes base encoder, tokenization, cache/argument transfer, MIME/HTML and UI. No end-to-end or held-out accuracy claim.",
+    "status_max_abs_error": 5.9604644775390625e-06,
+    "torch_version": "2.14.0+cu130"
+  },
+  "decision": "Do not advance: failed fixed training-only operational and link-shuffle gates. Subsequent research redirects to pretraining.",
+  "definitions": {
+    "exact_actions": "Accepted distinct literal values equal gold eligible distinct values, with every row retained.",
+    "joint_success": "Exact action AND every gold source occurrence present with correct eligibility; missing old occurrences also fail.",
+    "occurrence_denominators": "160 gold occurrences per path: actual paths align158 and miss2; oracle aligns160. Purpose/status counts are aligned occurrences only. Current-retained/invalid-accepted counts each use80 gold occurrences, with missing separate.",
+    "operational_score": "Original boundary confidence times eligible-purpose probability mass times current-status probability.",
+    "oracle": "Gold anchors and gold candidate intervals, boundary confidence ignored=1. Different diagnostic inputs; not an operational upper bound.",
+    "threshold": 0.5
+  },
+  "experiment": "V11 explicit issuance and validity binding pilot",
+  "gates": {
+    "both_current": true,
+    "both_old": false,
+    "current_first": false,
+    "erase_reduces_mixed_joint": true,
+    "old_first": false,
+    "repeated_current": false,
+    "repeated_old": true,
+    "shuffle_reduces_mixed_joint": false
+  },
+  "known_before_training_proposal_ceiling": {
+    "gate_relaxed": false,
+    "interpretation": "Known before updates. Exact-proposal omissions prevent complete operational success; low oracle mixed-pair fit also rules out blaming only proposals.",
+    "missing_eligible_occurrences": 1,
+    "missing_invalid_occurrences": 1,
+    "old_first_max_exact_actions": 15,
+    "old_first_messages": 16,
+    "required_minimum": 0.95
+  },
+  "losses": {
+    "binding": {
+      "final": {
+        "anchor_ce": 0.050516873598098755,
+        "event_ce": 0.020263854414224625,
+        "issuance_ce": 0.0005093624931760132,
+        "link_bce": 0.5037562251091003,
+        "purpose_ce": 0.0008880048990249634,
+        "status_ce": 0.8943319320678711,
+        "total": 0.7995172739028931
+      },
+      "first": {
+        "anchor_ce": 1.7177385091781616,
+        "event_ce": 1.3511602878570557,
+        "issuance_ce": 1.9021198749542236,
+        "link_bce": 1.040481448173523,
+        "purpose_ce": 0.3097058832645416,
+        "status_ce": 4.9435954093933105,
+        "total": 7.55710506439209
+      }
+    },
+    "control": {
+      "final": {
+        "anchor_ce": 0.04071884974837303,
+        "event_ce": 0.011178559623658657,
+        "issuance_ce": 0.0004984542611055076,
+        "link_bce": 0.33997607231140137,
+        "purpose_ce": 0.3097058832645416,
+        "status_ce": 4.9435954093933105,
+        "total": 1.937976598739624
+      },
+      "first": {
+        "anchor_ce": 1.7177385091781616,
+        "event_ce": 1.3511602878570557,
+        "issuance_ce": 1.9021198749542236,
+        "link_bce": 1.040481448173523,
+        "purpose_ce": 0.3097058832645416,
+        "status_ce": 4.9435954093933105,
+        "total": 7.55710506439209
+      }
+    }
+  },
+  "parameters": {
+    "binding_trainable": 25966,
+    "control_trainable": 25878,
+    "original_tensors_frozen": 67,
+    "total_new": 25966
+  },
+  "parent_sha256": "de5e0b22c7a8234aab1458aa42844d7f68e84b5186e5b29cc44e700f8c444e7a",
+  "protocol_sha256": "3fb61c4f5dbe05a775d0461cf62aa77343f23b46ae00e08be4857a369aeb9146",
+  "recipe": {
+    "auxiliary_weights": {
+      "anchor_ce": 1.0,
+      "event_ce": 1.0,
+      "issuance_ce": 1.0,
+      "link_bce": 1.0
+    },
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "branch_lr": 0.003,
+    "correction_lr": 0.05,
+    "documents_per_update": 80,
+    "dropout": 0.0,
+    "eps": 1e-08,
+    "optimizer": "AdamW",
+    "seed": 17,
+    "status_ce_weight": 0.25,
+    "steps": 200,
+    "weight_decay": 0.0
+  },
+  "scope": "80 training rows from73 latent scenes; one seed and correlated synthetic views. No benchmark/generalization/deployment claim.",
+  "selection_sha256": "e13c227b8f47efd8f045302712f17829ca28432efa899dc48d0582ca00aaa002",
+  "strict_joint_by_stratum": {
+    "both_current": {
+      "binding_erase": 16,
+      "binding_oracle": 16,
+      "binding_predicted": 16,
+      "binding_shuffle": 15,
+      "control": 13,
+      "messages": 16
+    },
+    "both_old": {
+      "binding_erase": 1,
+      "binding_oracle": 1,
+      "binding_predicted": 6,
+      "binding_shuffle": 5,
+      "control": 3,
+      "messages": 16
+    },
+    "current_first": {
+      "binding_erase": 2,
+      "binding_oracle": 2,
+      "binding_predicted": 2,
+      "binding_shuffle": 1,
+      "control": 2,
+      "messages": 16
+    },
+    "old_first": {
+      "binding_erase": 0,
+      "binding_oracle": 1,
+      "binding_predicted": 2,
+      "binding_shuffle": 3,
+      "control": 1,
+      "messages": 16
+    },
+    "repeated_current": {
+      "binding_erase": 8,
+      "binding_oracle": 8,
+      "binding_predicted": 7,
+      "binding_shuffle": 7,
+      "control": 8,
+      "messages": 8
+    },
+    "repeated_old": {
+      "binding_erase": 0,
+      "binding_oracle": 8,
+      "binding_predicted": 8,
+      "binding_shuffle": 8,
+      "control": 1,
+      "messages": 8
+    }
+  }
+}
