@@ -1,0 +1,359 @@
+{
+  "experiment": "semantic_qa_warmup_v1",
+  "decision": "Question-to-occurrence retrieval remains weak; no OTP transfer claim.",
+  "scope": "One seed; native SQuAD2 TRAIN-derived grouped diagnostic, not official evaluation.",
+  "protocol": {
+    "path": "experiments/semantic_qa_warmup_v1.json",
+    "sha256": "9dd4a14f82385f8d7190eedfc9361449259c256a062236d549aab3924aae04b2"
+  },
+  "run": {
+    "path": "runs/semantic-qa-warmup-v1",
+    "completion_sha256": "7a6ab0ee5b5f5ec9b59292341322f8ce4aa6ac50bd0956306db9fe62d63de91b",
+    "config_sha256": "f3d5cfca3ab481ee3d95c6e0704914536120be4384cde33edf38b9fb9774a331",
+    "preparation_sha256": "a68f14718d3ec3d4dfcf6f9a40b447159f577aee672dec0e9f8b39bbf21affcc",
+    "initial_checkpoint_sha256": "ea993d87a128381cf069180998d8e9742062123c8fbf5fbe1f0738a3ba41ada8",
+    "final_checkpoint_sha256": "82526b1fd5119a1517c704370dd0b7b8344b107c59d5cf2f9ec9c5a9b6a7b493"
+  },
+  "independent_audit": {
+    "path": "artifacts/semantic-qa-warmup-v1-independent-recount.json",
+    "sha256": "add3491210ddfe54d072af2e65dc69854f3fb4b69416c99941565197d975dd94",
+    "script": "artifacts/recount_semantic_qa_warmup_v1.py",
+    "script_sha256": "5adf87421d909bce04dc79302323009cd853e5ebb32717f5ea829ac096305e43",
+    "checked_files": 95,
+    "model_calls": 0,
+    "actual_initial_clean_encoder": true,
+    "actual_smoke_full_initial_equality": true,
+    "data_audit_path": "artifacts/semantic-qa-data-v2-independent-recount.json",
+    "data_audit_sha256": "e3f48293b31673707c3c458906510056ae77d827049110f243cdcbc2ad994fd8"
+  },
+  "data": {
+    "native_source_sha256": "68dcfbb971bd3e96d5b46c7177b16c1a4e7d4bdef19fb204502738552dede002",
+    "manifest_sha256": "716f3f117ded6382e38733106604283223287ae6fa02270f9a2e118a3ec729a0",
+    "native_rows": 130319,
+    "native_contradictions_quarantined": 50,
+    "eligible_train": 122516,
+    "eligible_dev": 6358,
+    "excluded": 1395,
+    "alignment_excluded": 1205,
+    "overlength": 193,
+    "exclusion_overlap": 3,
+    "train_dev_connected_groups": [
+      420,
+      22
+    ],
+    "license": "CC-BY-SA-4.0",
+    "rejected_v1": "Raw-offset cohort preserved, ineligible. V2 applies uniform source-only edge-whitespace trim and exact full Unicode-piece intervals; no annotation or source text edits.",
+    "official_dev_test_read": false
+  },
+  "model": {
+    "clean_backbone_parameters": 16797440,
+    "pointer_parameters": 65920,
+    "total_parameters": 16863360,
+    "source_and_question": "Separate calls to the same trainable encoder; bilinear endpoint pointer plus contextual source-BOS NULL.",
+    "loss": "Paired annotated-interval marginal likelihood, explicit native impossible NULL, O(L) ordered-span partition.",
+    "actual_tensor_audit": {
+      "backbone": {
+        "tensors": 44,
+        "parameters": 16797440,
+        "changed_final": 44
+      },
+      "pointer": {
+        "tensors": 6,
+        "parameters": 65920,
+        "changed_final": 6
+      }
+    }
+  },
+  "training": {
+    "completed_updates": 3000,
+    "attempted_pairs": 96000,
+    "completed_pairs": 96000,
+    "source_tokens": 15335898,
+    "query_tokens": 1383192,
+    "padded_tokens": 34929376,
+    "source_encoder_calls": 3000,
+    "question_encoder_calls": 3000,
+    "head_calls": 3000,
+    "seconds": 350.2985750680091,
+    "peak_allocated_bytes": 2523484160,
+    "attempted_updates": 3000,
+    "loss_first": 9.220939636230469,
+    "loss_last": 2.67000412940979,
+    "finite_nonzero_gradients_all_updates": true,
+    "last_learning_rates": [
+      0.0,
+      0.0
+    ],
+    "steps_sha256": "ced6b53cb0f4db9b3bccfb69bf02b3ed353eb05b85ac77690315aaee9deae6e2"
+  },
+  "training_label_counts": {
+    "answerable": 63319,
+    "impossible": 32681
+  },
+  "smoke": {
+    "completion_sha256": "f87c310094897146ac042e03ee62396d69a2b19bc300bfdf4a1cd6f4d63dbd53",
+    "completed_updates": 2,
+    "attempted_pairs": 64,
+    "completed_pairs": 64,
+    "source_tokens": 9563,
+    "query_tokens": 949,
+    "padded_tokens": 23296,
+    "source_encoder_calls": 2,
+    "question_encoder_calls": 2,
+    "head_calls": 2,
+    "seconds": 5.188637981977081,
+    "peak_allocated_bytes": 1796438016,
+    "attempted_updates": 2,
+    "loss_first": 9.220939636230469,
+    "loss_last": 9.445657730102539,
+    "finite_nonzero_gradients_all_updates": true,
+    "last_learning_rates": [
+      4.0000000000000003e-07,
+      4e-06
+    ],
+    "steps_sha256": "23c27acaa546531687e9452678486dfd1cfa232392e3c13bbbdb3671971e80d0"
+  },
+  "diagnostic": {
+    "attempted_predictions": 2048,
+    "scored_predictions": 2048,
+    "errors": 0,
+    "pairs": 1024,
+    "native_groups": 22,
+    "exact_contexts": 644,
+    "stages": {
+      "before": {
+        "groups": {
+          "all": {
+            "attempted": 1024,
+            "scored": 1024,
+            "errors": 0,
+            "token_exact": 0,
+            "char_exact": 0,
+            "text_exact": 0,
+            "predicted_null": 0
+          },
+          "answerable": {
+            "attempted": 735,
+            "scored": 735,
+            "errors": 0,
+            "token_exact": 0,
+            "char_exact": 0,
+            "text_exact": 0,
+            "predicted_null": 0
+          },
+          "impossible": {
+            "attempted": 289,
+            "scored": 289,
+            "errors": 0,
+            "token_exact": 0,
+            "char_exact": 0,
+            "text_exact": 0,
+            "predicted_null": 0
+          }
+        },
+        "text_right_wrong_occurrence": 0,
+        "char_right_wrong_token_interval": 0,
+        "predictions_sha256": "84b4537c9743464b94dcaf927a072532ec056ce4c9da0f475a49588ca4ed69d8"
+      },
+      "after": {
+        "groups": {
+          "all": {
+            "attempted": 1024,
+            "scored": 1024,
+            "errors": 0,
+            "token_exact": 303,
+            "char_exact": 303,
+            "text_exact": 303,
+            "predicted_null": 789
+          },
+          "answerable": {
+            "attempted": 735,
+            "scored": 735,
+            "errors": 0,
+            "token_exact": 65,
+            "char_exact": 65,
+            "text_exact": 65,
+            "predicted_null": 551
+          },
+          "impossible": {
+            "attempted": 289,
+            "scored": 289,
+            "errors": 0,
+            "token_exact": 238,
+            "char_exact": 238,
+            "text_exact": 238,
+            "predicted_null": 238
+          }
+        },
+        "text_right_wrong_occurrence": 0,
+        "char_right_wrong_token_interval": 0,
+        "predictions_sha256": "74f09e28eac0b505ef512df42e972a30d80bed1ec5769793f00e0e6b60801768"
+      }
+    },
+    "paired_before_after": {
+      "all": {
+        "token_exact": {
+          "attempted": 1024,
+          "before_correct": 0,
+          "after_correct": 303,
+          "wins": 303,
+          "losses": 0,
+          "both_correct": 0,
+          "both_wrong": 721
+        },
+        "char_exact": {
+          "attempted": 1024,
+          "before_correct": 0,
+          "after_correct": 303,
+          "wins": 303,
+          "losses": 0,
+          "both_correct": 0,
+          "both_wrong": 721
+        },
+        "text_exact": {
+          "attempted": 1024,
+          "before_correct": 0,
+          "after_correct": 303,
+          "wins": 303,
+          "losses": 0,
+          "both_correct": 0,
+          "both_wrong": 721
+        }
+      },
+      "answerable": {
+        "token_exact": {
+          "attempted": 735,
+          "before_correct": 0,
+          "after_correct": 65,
+          "wins": 65,
+          "losses": 0,
+          "both_correct": 0,
+          "both_wrong": 670
+        },
+        "char_exact": {
+          "attempted": 735,
+          "before_correct": 0,
+          "after_correct": 65,
+          "wins": 65,
+          "losses": 0,
+          "both_correct": 0,
+          "both_wrong": 670
+        },
+        "text_exact": {
+          "attempted": 735,
+          "before_correct": 0,
+          "after_correct": 65,
+          "wins": 65,
+          "losses": 0,
+          "both_correct": 0,
+          "both_wrong": 670
+        }
+      },
+      "impossible": {
+        "token_exact": {
+          "attempted": 289,
+          "before_correct": 0,
+          "after_correct": 238,
+          "wins": 238,
+          "losses": 0,
+          "both_correct": 0,
+          "both_wrong": 51
+        },
+        "char_exact": {
+          "attempted": 289,
+          "before_correct": 0,
+          "after_correct": 238,
+          "wins": 238,
+          "losses": 0,
+          "both_correct": 0,
+          "both_wrong": 51
+        },
+        "text_exact": {
+          "attempted": 289,
+          "before_correct": 0,
+          "after_correct": 238,
+          "wins": 238,
+          "losses": 0,
+          "both_correct": 0,
+          "both_wrong": 51
+        }
+      }
+    },
+    "always_null_correct": 289,
+    "final_minus_always_null": 14
+  },
+  "query_conditional": {
+    "distinct_nonoverlapping_answers": {
+      "attempted_pairs": 223,
+      "unique_contexts": 162,
+      "unique_questions": 355,
+      "scored_pairs": {
+        "before": 223,
+        "after": 223
+      },
+      "pairs_with_errors": {
+        "before": 0,
+        "after": 0
+      },
+      "token_exact": {
+        "attempted": 223,
+        "before_correct": 0,
+        "after_correct": 1,
+        "wins": 1,
+        "losses": 0,
+        "both_correct": 0,
+        "both_wrong": 222
+      },
+      "char_exact": {
+        "attempted": 223,
+        "before_correct": 0,
+        "after_correct": 1,
+        "wins": 1,
+        "losses": 0,
+        "both_correct": 0,
+        "both_wrong": 222
+      }
+    },
+    "answerable_and_impossible": {
+      "attempted_pairs": 225,
+      "unique_contexts": 115,
+      "unique_questions": 319,
+      "scored_pairs": {
+        "before": 225,
+        "after": 225
+      },
+      "pairs_with_errors": {
+        "before": 0,
+        "after": 0
+      },
+      "token_exact": {
+        "attempted": 225,
+        "before_correct": 0,
+        "after_correct": 16,
+        "wins": 16,
+        "losses": 0,
+        "both_correct": 0,
+        "both_wrong": 209
+      },
+      "char_exact": {
+        "attempted": 225,
+        "before_correct": 0,
+        "after_correct": 16,
+        "wins": 16,
+        "losses": 0,
+        "both_correct": 0,
+        "both_wrong": 209
+      }
+    }
+  },
+  "limits": [
+    "Native TRAIN-derived diagnostic; not official SQuAD EM/F1 or OTP transfer.",
+    "Raw full logits were not serialized: independent validation checks copied source endpoints and native correctness, not re-decoding argmax.",
+    "Fixed question pairs overlap and share paragraph/article groups; descriptive counts, not iid significance tests.",
+    "Only native annotated positive alternatives are gold; annotations are incomplete.",
+    "No second native tokenizer pass; inherited IDs/offsets bound to independently audited v2 converter output.",
+    "65/735 answerable occurrences recovered;551 answerable rows predicted NULL. Only1/223 disjoint-answer same-context pairs both correct.",
+    "One seed and fixed final; no threshold or checkpoint tuning, no repeat-seed uncertainty estimate.",
+    "No CPU inference, deployment, latency, SOTA or OTP-quality claim. Downstream pointer transfer is separate and uncompleted at report creation."
+  ]
+}
