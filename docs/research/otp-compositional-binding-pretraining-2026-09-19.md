@@ -2,6 +2,8 @@
 
 **Recommendation:** train a mandatory, differentiable `code → owner referent → same request → evidence` path on top of the existing source encoder. Pretrain the primitive bindings and their counterfactual behavior; make the final decision depend on their composition. This is an unrun architectural hypothesis, not a claim of novelty or a decoder-only fix.
 
+**Scope:** the implemented explicit-referent path tests the controlled corpus's compositional mechanism. It is incomplete as a product architecture: ordinary messages such as “Your login code is BASIL” have no named request alias. They require source-anchored implicit request nodes, described below; the current detector must not invent a name to make the path feasible.
+
 The [17,193,498-parameter direct graph experiment](otp-joint-graph-results-2026-09-19.md) fits all 558 training swap pairs but none of 148 held-composition pairs. It recovers the composition nodes and unary labels, yet emits 1,894 links on gold nodes, only 1,006 correct. Thus the immediate question is whether reusable identity relations can replace a purpose-sensitive direct code–evidence association. More boundaries or an acceptance-threshold change does not answer that question.
 
 ## What the primary literature supports
@@ -56,6 +58,14 @@ NONE is the absence of any passing path, so it cannot assert currentness. Indepe
 Predicting issuance spans could replace learned local code→referent attachment with containment; evidence→referent containment already matches the controlled converter's labels. This is a stronger locality constraint, not established as a better language model. Perfect code/evidence detection does not establish issuance detection. [DyGIE++](https://aclanthology.org/D19-1585/) enumerates and scores contextual spans and their event arguments; it does not identify every contained mention as an argument. [StructuralLM](https://aclanthology.org/2021.acl-long.493.pdf) uses OCR-cell grouping and cell-position pretraining, supporting structural inputs without proving that textual containment identifies semantic ownership.
 
 For natural language, “A, not B” contains two referents but one target; pronouns can point outside the clause. Multiple true targets also preclude a one-referent rule. A later controlled comparison can first replace learned evidence→referent links with predicted-span containment, then test containment as a candidate mask with learned argument scope. Missing or ambiguous structure must remain explicit. Adding issuance detection and public argument/coreference pretraining is a separate intervention, not part of the first max–min comparison.
+
+## Required extension for alias-free messages
+
+Predict **issuance scopes** and create an implicit request node anchored to each predicted issuance occurrence. This is a typed source node, not generated text or an invented alias. A code binds to its owner scope; multiple codes may share one scope, and identical literals in different issuances remain distinct occurrences. Evidence binds to a predicted request-argument slot: an explicit mention, a pronoun, or an implicit local subject anchored to its evidence scope. A learned same-request resolver connects that slot to issuance request nodes. The mandatory path remains `code → owner request → resolved evidence request → evidence`; there is no free direct code→evidence fallback.
+
+An unambiguous local issuance assertion can share its request node with local evidence, using identity only for that same node. Currentness still requires the source semantic classifier to recognize a genuine issuance/validity assertion; absent revocation alone cannot supply it. Examples, conditionals and reported speech need their proper scope. Distant revocations or pronouns must pass request resolution; missing or ambiguous resolution yields NONE/unresolved. Multi-target evidence and several current codes remain possible.
+
+This extension requires new issuance-scope and implicit-argument targets, plus typed node representations: endpoint coordinates alone cannot always distinguish an evidence span from an implicit request at the same location. Pretrain explicit and implicit argument binding together, with alias deletion/paraphrase pairs and unresolved antecedents. Those additions are prospective; current named-alias results cannot establish this capability, and the registered diagnostic remains unchanged.
 
 ## Prospective primitive-pretraining factorial
 
