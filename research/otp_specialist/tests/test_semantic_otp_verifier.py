@@ -213,11 +213,16 @@ def test_nli_transplant_retains_only_encoder_and_verifier_and_resets_cache():
     original = deepcopy(model.state_dict())
     state = {k: v.clone() + .25 for k, v in original.items() if k.startswith(('backbone.', 'verifier.'))}
     payload = {'model_kind': 'semantic_nli_v1', 'label_order': ['entailment', 'neutral', 'contradiction'],
-               'head_config': model.verifier.config, 'model_state': state, 'step': 0}
+               'head_config': model.verifier.config, 'backbone_config': model.backbone.config.to_dict(),
+               'model_state': state, 'step': 0}
     model.load_nli_weights(payload)
     assert model._descriptors is None
     for name, value in model.state_dict().items():
         assert torch.equal(value, state.get(name, original[name]))
+    changed = deepcopy(payload)
+    changed['backbone_config']['local_attention'] = 1
+    with pytest.raises(ValueError, match='backbone configuration differs'):
+        model.load_nli_weights(changed)
     payload['label_order'] = ['entailment', 'contradiction', 'neutral']
     with pytest.raises(ValueError, match='Incompatible NLI'):
         model.load_nli_weights(payload)

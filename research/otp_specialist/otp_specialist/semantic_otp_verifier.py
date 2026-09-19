@@ -108,6 +108,8 @@ class SemanticOTPVerifier(EttinOTPModel):
                 or checkpoint.get("label_order") != list(LABELS)
                 or checkpoint.get("head_config") != self.verifier.config):
             raise ValueError("Incompatible NLI checkpoint identity or verifier configuration")
+        if checkpoint.get("backbone_config") != self.backbone.config.to_dict():
+            raise ValueError("NLI backbone configuration differs; matching tensor shapes are insufficient")
         state = checkpoint["model_state"]
         expected = {"backbone." + k for k in self.backbone.state_dict()} | {"verifier." + k for k in self.verifier.state_dict()}
         if set(state) != expected or any(not torch.isfinite(v).all() for v in state.values()):
