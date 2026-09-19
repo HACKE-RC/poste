@@ -84,7 +84,47 @@ and links as well as oracle-span diagnostics. This can show transferred binding;
 public-dataset F1 or lower pretraining loss alone cannot. No reviewed paper here
 establishes successful transfer to our 2.3M-parameter exact-copy specialist.
 
-Metadata, licenses, a paper, and bounded training/sample prefixes total under 1 MiB
+The initial inspection's metadata, licenses, a paper, and bounded training/sample prefixes total under 1 MiB
 in the ignored [inspection directory](../../research/otp_specialist/artifacts/structured-pretraining-data-2026-09-19/).
 `sources.json` records URLs, response status and hashes; `inspection.json` binds
-the saved files. No full dataset, pretrained model, or model call was used.
+the saved files. That inspection used no full dataset, pretrained model, or model call.
+
+## Prepared Re-DocRED training corpus
+
+The subsequent preparation downloaded **only the official training split** at
+[upstream commit `ccfb54f5ddf5836027c87badda10f6dfc56efaac`](https://github.com/tonytan48/Re-DocRED/tree/ccfb54f5ddf5836027c87badda10f6dfc56efaac).
+The 18,602,933-byte `train_revised.json` has SHA256
+`c40a137a1c57f3e2daaf5ebf511eaa1518f9305ffaa3052d46271921a91826f2`.
+The pinned MIT license and README are retained alongside it. No dev/test file was downloaded.
+
+The pure [adapter](../../research/otp_specialist/otp_specialist/structured_pretrain_data.py)
+converted all **3,053 documents, 24,256 sentences, 603,468 tokens, 59,359 entity
+clusters, 79,481 mentions and 85,932 relations across 96 original relation types**.
+Every emitted mention and evidence span was checked against the canonical source;
+all original sentence/token intervals and relation references are in bounds.
+Token strings, including internal whitespace, are preserved. Original annotated
+names remain separate from source slices: 1,821 differ, often through punctuation
+spacing. `global_pos` is ignored throughout.
+
+The conversion preserves and flags **390 duplicate-mention excess entries,
+19 source intervals assigned to multiple clusters, and 29 clusters with inconsistent
+entity types**. It does not merge or repair them. There are 38,996 within-cluster
+pairs of distinct source spans; the raw annotation-entry pair count is 40,110.
+These counts are annotation structure, not independently verified coreference accuracy.
+Masks expose coordinate ambiguity and supplied positive labels while keeping
+unannotated mentions, coreference, relations and evidence unknown. In particular,
+**1,125,284 unannotated directed entity pairs are not verified NONE edges**, and
+38,672 relations have empty evidence lists. No label is mapped to OTP purpose,
+currentness or factuality.
+
+Eight focused tests pass, covering Unicode, whitespace, repeated names, duplicate
+and conflicting annotations, direction, multiple relation types, missing evidence
+and invalid coordinates. The ignored
+[conversion report](../../research/otp_specialist/artifacts/structured-pretraining-data-2026-09-19/redocred/conversion.json)
+binds the source, license, converter, all counts and the 67,903,832-byte canonical
+JSONL. Report SHA256:
+`4286d26e6903c14dc1e72bd950a03caa373734d80faf719a60d12ad97883ff8f`;
+canonical JSONL SHA256:
+`5a402e1db8bc301fde3adcaf626b0cb27068a93419ba0f87e602b67522a875f7`.
+This is corpus preparation only: **zero model calls, zero training updates, no
+training admission or demonstrated transfer**.
