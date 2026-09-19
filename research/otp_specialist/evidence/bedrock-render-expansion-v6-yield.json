@@ -1,0 +1,431 @@
+{
+  "diagnostic": "Yield and semantic coverage of existing V6 Bedrock training collection",
+  "scope": "Read-only raw training-collection and source-audit recount; no model calls, new collection, source edits, or benchmark access. No raw message text, code values, or evidence quotes in this artifact.",
+  "inputs": {
+    "research/otp_specialist/artifacts/bedrock-render-expansion-v6/plans.jsonl": "1ca054f64a06bc1dec5aebd14c218137a3e78b01cfc2ad1c2d9c4a61a95909d0",
+    "research/otp_specialist/artifacts/bedrock-render-expansion-v6/attempts.jsonl": "0570bac2e87f881f5d9c94f42dcfbcbfe8c5a6f87c5078da7c747eefc6b61a57",
+    "research/otp_specialist/artifacts/bedrock-render-expansion-v6/completion.json": "ace6d4599e5d06dc327ceed38c34d2fbb2a6b7ad2fab1af9e642a58d0a77bb82",
+    "research/otp_specialist/artifacts/bedrock-render-expansion-v6/config.json": "54fc4b077faf517471b6b8190ac529c697fabb79f3a16e9285be1aae884fcceb",
+    "research/otp_specialist/artifacts/bedrock-render-expansion-v6-audit-0.json": "65813c1f3d4cc115d58dd70bc3642fd2eae8590c06d7f53f0c7d0ed22c69bad5",
+    "research/otp_specialist/artifacts/bedrock-render-expansion-v6-audit-1.json": "be606d06e37b1b0570fba01c6108e8d3afa69d1700c32d8d8c1e26fe18df0c9e",
+    "research/otp_specialist/artifacts/bedrock-render-expansion-v6-audit-2.json": "80ed8afb679e3fa468e597230cdddd7bd109e7296609d2b0430f0f259fd2dc07",
+    "research/otp_specialist/artifacts/bedrock-render-expansion-v6-audit-combined.json": "3e2041fd5904afadceb9a30e9e14bdad7a44284df2880cb4c889d8dc5f46a0aa",
+    "research/otp_specialist/otp_specialist/bedrock_render.py": "f6348e50d31f1b093b2bdbef0cefb48e74b253b941fcf92617efef2fe16b2c65"
+  },
+  "sources_unchanged_before_after": true,
+  "counts": {
+    "planned": 128,
+    "writer_attempted_completed": 128,
+    "writer_transport_or_truncation_failure": 0,
+    "writer_repeat_only_rejected": 28,
+    "writer_missing_or_modified_value_rejected": 0,
+    "judge_attempted_completed": 100,
+    "judge_transport_or_truncation_failure": 0,
+    "model_agreed": 84,
+    "independent_label_supported": 83,
+    "joint_label_rationale_supported": 70,
+    "label_only_rationale_rejected": 13,
+    "semantic_quarantine": 1,
+    "empty_rows": 10,
+    "label_supported_nonempty": 73,
+    "joint_supported_nonempty": 60
+  },
+  "usage": {
+    "inputTokens": 92995,
+    "outputTokens": 63840,
+    "totalTokens": 156835
+  },
+  "rejection_reasons": {
+    "Opaque value missing, modified or duplicated by writer": 28,
+    "Judge value is duplicated or not one exact source occurrence": 1,
+    "Judge evidence must identify one unique source interval": 4,
+    "Writer plan and blind adjudicator disagree": 11
+  },
+  "per_mode": [
+    {
+      "mode": "single_usable",
+      "planned": 11,
+      "repeat_only_writer_rejections": 2,
+      "model_agreed": 6,
+      "source_reviewed_labels": 6,
+      "joint_labels_rationale": 6
+    },
+    {
+      "mode": "single_revoked",
+      "planned": 11,
+      "repeat_only_writer_rejections": 0,
+      "model_agreed": 10,
+      "source_reviewed_labels": 10,
+      "joint_labels_rationale": 7
+    },
+    {
+      "mode": "illustrative",
+      "planned": 11,
+      "repeat_only_writer_rejections": 0,
+      "model_agreed": 9,
+      "source_reviewed_labels": 9,
+      "joint_labels_rationale": 7
+    },
+    {
+      "mode": "uncertain_validity",
+      "planned": 11,
+      "repeat_only_writer_rejections": 2,
+      "model_agreed": 7,
+      "source_reviewed_labels": 7,
+      "joint_labels_rationale": 4
+    },
+    {
+      "mode": "coupon_only",
+      "planned": 11,
+      "repeat_only_writer_rejections": 0,
+      "model_agreed": 11,
+      "source_reviewed_labels": 11,
+      "joint_labels_rationale": 11
+    },
+    {
+      "mode": "reference_only",
+      "planned": 11,
+      "repeat_only_writer_rejections": 9,
+      "model_agreed": 2,
+      "source_reviewed_labels": 2,
+      "joint_labels_rationale": 2
+    },
+    {
+      "mode": "two_usable",
+      "planned": 11,
+      "repeat_only_writer_rejections": 4,
+      "model_agreed": 6,
+      "source_reviewed_labels": 6,
+      "joint_labels_rationale": 6
+    },
+    {
+      "mode": "usable_and_revoked",
+      "planned": 11,
+      "repeat_only_writer_rejections": 1,
+      "model_agreed": 7,
+      "source_reviewed_labels": 7,
+      "joint_labels_rationale": 5
+    },
+    {
+      "mode": "usable_and_distractor",
+      "planned": 10,
+      "repeat_only_writer_rejections": 3,
+      "model_agreed": 6,
+      "source_reviewed_labels": 6,
+      "joint_labels_rationale": 6
+    },
+    {
+      "mode": "unrelated_revocation",
+      "planned": 10,
+      "repeat_only_writer_rejections": 3,
+      "model_agreed": 5,
+      "source_reviewed_labels": 5,
+      "joint_labels_rationale": 4
+    },
+    {
+      "mode": "no_opaque_values",
+      "planned": 10,
+      "repeat_only_writer_rejections": 0,
+      "model_agreed": 10,
+      "source_reviewed_labels": 10,
+      "joint_labels_rationale": 10
+    },
+    {
+      "mode": "unknown_purpose",
+      "planned": 10,
+      "repeat_only_writer_rejections": 4,
+      "model_agreed": 5,
+      "source_reviewed_labels": 4,
+      "joint_labels_rationale": 2
+    }
+  ],
+  "repeat_only_cases": [
+    {
+      "id": "bedrock-render-v3-73-00003",
+      "mode": "uncertain_validity",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "b15c5a664e1c19ce28fff765af8ab8110e8aee107b7c918bf28c60b5e0959657"
+    },
+    {
+      "id": "bedrock-render-v3-73-00005",
+      "mode": "reference_only",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "24dfb782ead9aa40ace8151175e0444fedf9aa74002b7a0a26d79be4b080f499"
+    },
+    {
+      "id": "bedrock-render-v3-73-00009",
+      "mode": "unrelated_revocation",
+      "planned_candidates": 2,
+      "literal_occurrence_counts": [
+        1,
+        2
+      ],
+      "writer_text_sha256": "62f71c462cf9e91a9d8606a1f6ee60e7a8e08cf306812fea473f7f2314174c23"
+    },
+    {
+      "id": "bedrock-render-v3-73-00017",
+      "mode": "reference_only",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "8a9e1de90939b37701279097a85be8b276b7072e1e3244579b777259ec18cbf2"
+    },
+    {
+      "id": "bedrock-render-v3-73-00020",
+      "mode": "usable_and_distractor",
+      "planned_candidates": 2,
+      "literal_occurrence_counts": [
+        2,
+        1
+      ],
+      "writer_text_sha256": "0a217dbcca5d6d9680c255603ad048ce975a044441d2dacf63d25e160184d2b8"
+    },
+    {
+      "id": "bedrock-render-v3-73-00023",
+      "mode": "unknown_purpose",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "734ea02b5d1a9e94ea2f0d0d7d1071eb213cf54e195a9165171ec2be3b678530"
+    },
+    {
+      "id": "bedrock-render-v3-73-00029",
+      "mode": "reference_only",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "d8beefd022ab71662fbf7c8f6a0afdb88331396123ac2abe3baef829213dcc1e"
+    },
+    {
+      "id": "bedrock-render-v3-73-00035",
+      "mode": "unknown_purpose",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "6bf3ec68f0f7a109163e498b74ededd676760d7e0723ee9e2ed857bbdd0099f5"
+    },
+    {
+      "id": "bedrock-render-v3-73-00041",
+      "mode": "reference_only",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "ef37183456ff18a7c963927a1da14e1c08308464e240aee44ecf693282c3f409"
+    },
+    {
+      "id": "bedrock-render-v3-73-00042",
+      "mode": "two_usable",
+      "planned_candidates": 2,
+      "literal_occurrence_counts": [
+        2,
+        2
+      ],
+      "writer_text_sha256": "040f9ee0609c06033a9e7ae71c8f42e94732f463ac66289fd511444e15312a32"
+    },
+    {
+      "id": "bedrock-render-v3-73-00047",
+      "mode": "unknown_purpose",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "b88cb282674b9e628a9c14cf07ccc0be35e9947b7a91f01730a5536b1e7ff3cd"
+    },
+    {
+      "id": "bedrock-render-v3-73-00053",
+      "mode": "reference_only",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "b5075cdee51d04592260ec62fe0c39b89ab54762ce80b41cc621d0bec6eb991d"
+    },
+    {
+      "id": "bedrock-render-v3-73-00054",
+      "mode": "two_usable",
+      "planned_candidates": 2,
+      "literal_occurrence_counts": [
+        2,
+        1
+      ],
+      "writer_text_sha256": "e208bbbece6c1c063d7a8b467a4943bfcf449c63c1b7f30482b7c5b1f2668625"
+    },
+    {
+      "id": "bedrock-render-v3-73-00056",
+      "mode": "usable_and_distractor",
+      "planned_candidates": 2,
+      "literal_occurrence_counts": [
+        2,
+        1
+      ],
+      "writer_text_sha256": "b6061995d640d4af9b5e0658dd1c7958c6ee23793101d245e53dfc79dff01527"
+    },
+    {
+      "id": "bedrock-render-v3-73-00063",
+      "mode": "uncertain_validity",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "7322690bf14ee968ec5c423f7271541ae8e8b392ecba164d1bdfc172cc04b058"
+    },
+    {
+      "id": "bedrock-render-v3-73-00067",
+      "mode": "usable_and_revoked",
+      "planned_candidates": 2,
+      "literal_occurrence_counts": [
+        3,
+        1
+      ],
+      "writer_text_sha256": "9be2974c86927ec0c6e28c8aa22d4eee397690c3e676bb0c517d3bcd3911a74a"
+    },
+    {
+      "id": "bedrock-render-v3-73-00068",
+      "mode": "usable_and_distractor",
+      "planned_candidates": 2,
+      "literal_occurrence_counts": [
+        2,
+        1
+      ],
+      "writer_text_sha256": "c6d846159f5bba8a7e9e79bada78abf29a0dd1e0c56f67894df87aceec09adc9"
+    },
+    {
+      "id": "bedrock-render-v3-73-00077",
+      "mode": "reference_only",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "bd48a7825e0da47e44888c0cc9f9c2b6af3e5f33544c528eb20558d7919a7485"
+    },
+    {
+      "id": "bedrock-render-v3-73-00084",
+      "mode": "single_usable",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "6de54ce208825666dff4e4ccc130e3d41d4b5dfdd379b2215395598b6ce6b416"
+    },
+    {
+      "id": "bedrock-render-v3-73-00089",
+      "mode": "reference_only",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "5b9fe6ddd0e91743935ce0a2e46fa78e77332e9872a8cebdf58e3258f17a42f5"
+    },
+    {
+      "id": "bedrock-render-v3-73-00090",
+      "mode": "two_usable",
+      "planned_candidates": 2,
+      "literal_occurrence_counts": [
+        2,
+        1
+      ],
+      "writer_text_sha256": "2e3633e176c951e905dd253b27e0273903dabce26e782caceb9146e2f87a6d5f"
+    },
+    {
+      "id": "bedrock-render-v3-73-00093",
+      "mode": "unrelated_revocation",
+      "planned_candidates": 2,
+      "literal_occurrence_counts": [
+        1,
+        2
+      ],
+      "writer_text_sha256": "78e49968c1b42059220f2d5349fae9c6e821a6548b1543278867a511f186d8dd"
+    },
+    {
+      "id": "bedrock-render-v3-73-00101",
+      "mode": "reference_only",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "72135dcfe806d14fbd398ed877b9120cc9786805292252fb17e79a9b769cbec1"
+    },
+    {
+      "id": "bedrock-render-v3-73-00107",
+      "mode": "unknown_purpose",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "71f400ef6befc68016e39692062920d336b6fdf0db437da2dca657f03e427728"
+    },
+    {
+      "id": "bedrock-render-v3-73-00113",
+      "mode": "reference_only",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "72bf35018ba16c7df9484f3a0653c885aa484e960973e33bb7ed9be354e07ec0"
+    },
+    {
+      "id": "bedrock-render-v3-73-00117",
+      "mode": "unrelated_revocation",
+      "planned_candidates": 2,
+      "literal_occurrence_counts": [
+        2,
+        1
+      ],
+      "writer_text_sha256": "ac84ed1f5540eb6bc2b62588d05dbc3ed9b9f7be1650dc7383af45cdfa2ae637"
+    },
+    {
+      "id": "bedrock-render-v3-73-00120",
+      "mode": "single_usable",
+      "planned_candidates": 1,
+      "literal_occurrence_counts": [
+        2
+      ],
+      "writer_text_sha256": "7b3ff41bc0204256876af4a6e89f3435b819bbf66298c4bc6883e7cb7a920119"
+    },
+    {
+      "id": "bedrock-render-v3-73-00126",
+      "mode": "two_usable",
+      "planned_candidates": 2,
+      "literal_occurrence_counts": [
+        2,
+        2
+      ],
+      "writer_text_sha256": "61b2d492c5b8b8d6c44563de6cf5cec48232baad430e12c90b54bc9bf45b3603"
+    }
+  ],
+  "limits": [
+    "Literal presence/repetition is checked here; semantic usability of these28 rejected sources has not been adjudicated.",
+    "AI source review is not human gold or independence certification.",
+    "All candidate-completeness flags remain false.",
+    "Mode is a fixed generator program, not an independent natural-email family.",
+    "New CE-only73-nonempty admission is separately approved by root; original joint70-row materialization remains unchanged."
+  ],
+  "minimal_unrun_proposal": {
+    "name": "Occurrence-aware source annotation for repetition-preserving unpaired training data",
+    "collection_scope": "Exactly the28 existing repetition-only rejected training sources, including9 reference-only; no writer calls, no source repair, no replenishment.",
+    "max_judge_calls": 28,
+    "judge_input": "Unlabelled exact source occurrence IDs and source clause/subject IDs; hide plans, intended labels and prior judgments.",
+    "judge_output": "Per-occurrence purpose/status plus separate purpose evidence IDs, status evidence IDs and necessary reference-bridge IDs; program copies source slices.",
+    "admission": "Every occurrence independently checked for source-supported meaning; exhaustive source review before any completeness upgrade. Separate labels from rationale admission.",
+    "proposed_preregistered_viability_gate": {
+      "source_review_admitted_rows_minimum": 21,
+      "reference_only_admitted_rows_minimum": 7,
+      "reference_only_attempted": 9,
+      "all_source_ids_valid": true,
+      "note": "Engineering collection-yield gate only, not accuracy certification; these thresholds are proposals not an authorized run."
+    },
+    "training_rule": "No training authorized. Later matched source-group/exposure comparison is required; duplicate mentions and value variants are not independent language examples."
+  },
+  "novelty_boundary": "Weak supervision, synthetic instruction generation, copy by source reference, and counterfactual augmentation are established method categories. The task-specific hypothesis is that exactly-once filtering selectively censors reference negatives, and occurrence-aware annotation can recover that coverage without changing source prose or weakening semantic admission."
+}
