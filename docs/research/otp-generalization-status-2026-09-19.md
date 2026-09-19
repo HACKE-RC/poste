@@ -40,6 +40,8 @@ Further pooling and equality variants are stopped. The next implemented architec
 
 The [concrete design](otp-source-graph-design-2026-09-19.md) ties that choice to joint extraction and recent document parsing research. The [semantic pretraining review](otp-semantic-pretraining-research-2026-09-19.md) explains the broad-language initialization and proposed diverse corpus. The first architecture capacity test still uses the old synthetic diagnostic to establish whether binding can be learned at all; it cannot establish natural-email generalization. Broader corpus collection, matched baselines, untouched evaluation and later CPU work remain separate requirements.
 
+That first joint-graph run is now complete: **558/558 training swaps,0/148 held-composition,46/150 held-wording**. Its17.19M parameters learn training bindings, but transfer still fails. Composition purpose and evidence meaning are correct; excessive predicted links make competing evidence conflict. [Results and diagnostic intervention](otp-joint-graph-results-2026-09-19.md). The current research priority is broader relational pretraining and transfer, not CPU optimization.
+
 ## Evidence
 
 - [V3 completion](../../research/otp_specialist/runs/relational-surface-v3-generalization/completion.json), [V4 completion](../../research/otp_specialist/runs/relational-surface-v4-duration/completion.json).

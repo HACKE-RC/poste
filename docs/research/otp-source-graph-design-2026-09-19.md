@@ -4,6 +4,8 @@
 
 The old scratch model could recognize local validity language yet failed almost every test that changed which request the language referred to. The V5 equality-broadcast variant still scored zero fully correct pairs on 558 training target swaps. That result rules out advancing the current variant; it does not prove that all small transformers lack binding capacity. The full [results history](otp-generalization-status-2026-09-19.md) preserves the failures.
 
+**Executed result:** the actual model has17,193,498 parameters. Its first GPU run reaches558/558 training swap pairs, but0/148 held-composition and46/150 held-wording pairs. The transfer gate fails. See the [complete results and over-linking diagnosis](otp-joint-graph-results-2026-09-19.md); the architecture below remains a research candidate.
+
 ## Exact architecture
 
 ```mermaid
@@ -37,6 +39,10 @@ Four low-rank source-grid banks operate on the same contextual states:
 Each bank uses distinct left/right projections of rank32 per channel: `score(i,j) = left(h_i) · right(h_j) / sqrt(32) + bias`. This adds345,429 grid parameters. No `L×L×hidden` representation is materialized. The four relations are `CODE→EVIDENCE`, `CODE→REFERENT`, `EVIDENCE→REFERENT`, and `SAME_REQUEST`. Span and endpoint logits are predicted before any candidate selection; labels never condition the forward pass.
 
 `CODE→EVIDENCE` is the primary decision edge. It directly answers “which source statement governs this code?” Ownership and coreference links supply additional supervision and diagnostics. We deliberately do not require the conjunction of three uncertain intermediate links for every action. This is an explicit experimental choice: direct edges may still learn positional shortcuts, so target-swap tests remain essential.
+
+**Context determines the role, not the character alphabet.** Required coverage includes digits, mixed letters/digits, letters-only strings and ordinary dictionary words used as codes. The same literal must occur in paired contexts as a usable OTP, a coupon/reference, a revoked or quoted value, and ordinary non-code prose. The byte decoder imposes no numeric-only candidate filter, but that architectural allowance is not trained coverage: the current capacity generator uses digit strings with optional prefixes and does not validate letters-only extraction. The next corpus must balance value shapes across semantic roles and include complete no-code sources. Measure boundary recall and contextual classification separately for every shape.
+
+Nearby instructions and distant relevant clauses both matter. Attention must establish purpose, ownership, validity, negation and quotation scope for each candidate, with all candidates processed in parallel. The [local-context research hypothesis](otp-local-context-binding-hypothesis-2026-09-19.md) concerns interference from unrelated content, not a rule that only adjacent words may affect an OTP. Any independently encoded local representation still needs global relational processing for remote references, pronouns and temporal updates. Tests must demand sensitivity to relevant changes alongside invariance to irrelevant ones; rejecting everything satisfies neither requirement.
 
 At inference, an edge requires both predicted endpoint links and an actually predicted evidence span. An unrelated event has no incoming code edge; one event can govern several codes. A code with no evidence or conflicting accepted evidence becomes unresolved. No rule forces one current code, merges identical strings, or chooses the last sentence. The inherited pooled status classifier is removed, so it cannot override this graph. Multiple conflicting updates requiring an explicit precedence relation remain outside this first canary's semantic scope.
 
