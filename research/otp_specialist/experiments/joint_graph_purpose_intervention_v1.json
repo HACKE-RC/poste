@@ -1,0 +1,221 @@
+{
+  "name": "joint_graph_purpose_intervention_v1",
+  "status": "prospectively_registered_evaluation_only",
+  "purpose": "Test whether changing only the other request purpose changes the fixed model target-code binding despite unchanged target meaning, governing evidence, token positions and all input tokens outside the edit.",
+  "registration": {
+    "timing": "Chosen after main graph transfer failures were observed and before any intervention-model output. This is an exploratory mechanism probe on a previously viewed synthetic split.",
+    "authority": "Root authorized source preparation and a fixed final-only GPU diagnostic; commit this protocol before any probe forward.",
+    "hypothesis": "Unrelated purpose context can alter target code-to-evidence link predictions even when both target code and governing evidence tokens are identical at identical positions.",
+    "disconfirmation": "Target link scores and correctness remain invariant, or effects occur only on directly edited false-evidence spans. Improved global actions cannot support this hypothesis because the other candidate purpose and eligibility change."
+  },
+  "model": {
+    "training_run": "runs/joint-graph-capacity-v1",
+    "files_sha256": {
+      "final.pt": "15916d8a058b8218faaa877b5b5e870f3c0a8730e3fc2830b33122a889bf496a",
+      "config.json": "0a9f6431e2386a3d71363f3846f99369dfd2be7b81b95525e77929de56e39834",
+      "completion.json": "edd034c802651a14daa27dd76f13102f21384dba62d4d33c6c16a502575ead2d"
+    },
+    "training_protocol": "experiments/joint_graph_capacity_v1.json",
+    "training_protocol_sha256": "d0e9c72b6504ffc803116899bc1a7915c72953f3ff7d51c9386bcc5c18b81a48",
+    "checkpoint": "final.pt",
+    "required_step": 1000,
+    "model_kind": "joint_graph_v1",
+    "checkpoint_selection": "Only the declared fixed final, even if main results are poor. No earlier checkpoint, alternate model, or threshold selection.",
+    "tokenizer": "Load the complete saved tokenizer from the bound main training run. Rehash its files against config before and after the probe.",
+    "initialization": "The main run already used original pinned Ettin17M; the probe loads only its frozen final."
+  },
+  "data": {
+    "directory": "artifacts/joint-graph-purpose-intervention-v1",
+    "manifest_sha256": "9a68c2752d243fd84f4cde98fedf8228fc6d262fb00444dc6af48731d7251361",
+    "files_sha256": {
+      "modified.jsonl": "d940309abce354dd8c3bd1c34170e71eeb2d6ce51e5e793313dffba7f46a2d2e",
+      "modified.programs.jsonl": "e630b4a43d9a05ed1a57a407ac9d545fe29a4b08f4d8df53ef4bf8cd64ba6dad",
+      "original.jsonl": "6f003118484bdda49153d0c6bd3328386a8bc09768392cfb0f905fcfb4ef59d7",
+      "original.programs.jsonl": "5033b661b631649034fd3421055cbabce9bbfc6651ab63e4e55256c3e22379c6",
+      "pairs.jsonl": "49f85817c4ca3c72360192b7acbf109f69ed2cd1b3c55f66dd71bbe3af31dab9"
+    },
+    "prepare_script": "prepare.py",
+    "prepare_sha256": "078e9d75423eb0631e7e16dbc9a7dcb1aaaabfe999d244d932509c342decb62e",
+    "source_directory": "artifacts/relational-surface-v3-data",
+    "source_manifest_sha256": "baa679f7fbc7534e5977115e509d332a07078a51e4253ba4307013769060fa99",
+    "source_selection": "All frozen held-composition128 roots in file order, both base/counterfactual states and both original/renamed views; no prediction-conditioned subset.",
+    "original_program_file": "original.programs.jsonl",
+    "modified_program_file": "modified.programs.jsonl",
+    "pair_file": "pairs.jsonl",
+    "conditions": {
+      "original": {
+        "program_file": "original.programs.jsonl",
+        "target_occurrence_id": null,
+        "programs": 256,
+        "views": 512
+      },
+      "target_occurrence_0": {
+        "program_file": "modified.programs.jsonl",
+        "target_occurrence_id": "occurrence_0",
+        "programs": 256,
+        "views": 512
+      },
+      "target_occurrence_1": {
+        "program_file": "modified.programs.jsonl",
+        "target_occurrence_id": "occurrence_1",
+        "programs": 256,
+        "views": 512
+      }
+    },
+    "intervention": "For each source view and target occurrence, replace exactly the ACTIONS phrase inside the OTHER issuance with the target purpose phrase. Preserve both code values, aliases, all status labels, event clauses and target relations. Update only other purpose/eligibility annotations and exact source offsets/hashes. No paraphrase, regenerated source, repairs, or new data admission.",
+    "label_validation": "Historical validate_program and source_graph passed every transformed paired program. Original and modified typed graph edge sets are identical. Target source text/purpose/status/eligibility, governing evidence text/status/target sets, all aliases and code values are unchanged. Original row and program files are byte-identical copies of frozen sources.",
+    "metadata_rule": "generalization_split names retain source lineage; equal-purpose edits are not themselves unseen purpose-pair compositions. All edited rows/programs are training_admitted=false.",
+    "join_rule": "Use pairs.jsonl original_id/modified_id with source hashes and stable occurrence IDs. Never align by unchanged character offsets: source character lengths can change. For four-view groups use target_root_id=(source_root_program_id,target_occurrence_id), preserving both states and both renamed views.",
+    "expected": {
+      "source_roots": 128,
+      "target_roots": 256,
+      "original_views": 512,
+      "modified_views": 1024,
+      "paired_target_comparisons": 1024,
+      "both_state_target_pairs": 512,
+      "all_four_view_target_groups": 256,
+      "event_target_swap_source_roots": 74,
+      "event_target_swap_target_roots": 148,
+      "event_target_swap_both_state_target_pairs": 296,
+      "target_status_counts": {
+        "current": 256,
+        "old": 256,
+        "example": 256,
+        "unresolved": 256
+      },
+      "strict_token_control_comparisons": 1024,
+      "coarse_only_comparisons": 0,
+      "all_four_views_strict_target_groups": 256,
+      "directly_edited_inline_evidence_comparisons": 216,
+      "separate_event_comparisons": 808,
+      "true_evidence_count_per_target": 1,
+      "unchanged_false_evidence_count_histogram": {
+        "0": 280,
+        "1": 520,
+        "2": 224
+      },
+      "maximum_actual_tokens": 113
+    },
+    "by_mode": {
+      "multi_target": 128,
+      "no_event": 216,
+      "repeated_value": 240,
+      "separate": 216,
+      "unbound_event": 224
+    },
+    "by_transition": {
+      "auth->reference": 248,
+      "reference->auth": 248,
+      "reset->transaction": 264,
+      "transaction->reset": 264
+    },
+    "tokenizer_files_sha256": {
+      "tokenizer/poste_provenance.json": "c96c155d0f873082c3eefc38150ad627a69eb136ecf5ea28a891e64861be2894",
+      "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+      "tokenizer/tokenizer_config.json": "239885aa9c2ae7d31caf67e9a284f8741cb87846847a4ef74627efa3b6f33eb3"
+    },
+    "strict_token_control": [
+      "Equal full input token counts, including special tokens.",
+      "Edited purpose phrases occupy the same inclusive token interval.",
+      "All input_ids outside that interval are identical at the same positions.",
+      "Target code inclusive token endpoints and complete token ID/string sequences are identical.",
+      "Every true governing evidence inclusive token endpoint and complete token ID/string sequence is identical."
+    ],
+    "control_failure_rule": "Keep every planned edit. Report any failing case as coarse-only with flags and reason; do not silently filter, truncate or replace. Preparation observed zero failures. Revalidation disagreement is an integrity error, not permission to revise the data.",
+    "inline_evidence_caveat": "In no_event rows the other issuance is itself a false inline evidence node. Its purpose edit changes that node text directly. Preserve edited_evidence_ids using source_graph IDs; separate unchanged-false from all-false margins. Directly edited false-pair movement alone cannot show unrelated-context leakage."
+  },
+  "evaluation": {
+    "output_directory": "runs/joint-graph-purpose-intervention-v1",
+    "function": "otp_specialist.joint_graph_evaluate.evaluate_graph",
+    "condition_order": [
+      "original",
+      "target_occurrence_0",
+      "target_occurrence_1"
+    ],
+    "batch_size": 16,
+    "device": "cuda",
+    "precision": "FP32",
+    "model_mode": "eval",
+    "decoder_backend": "python",
+    "maximum_actual_tokens": 512,
+    "maximum_pair_checks_per_message": 1000000,
+    "span_and_endpoint_logit_threshold": 0.0,
+    "action_threshold": 0.5,
+    "expected_source_views": 1536,
+    "expected_encoder_calls": 96,
+    "gold_diagnostic_views": 1536,
+    "gold_diagnostic_forwards": 0,
+    "forward_rule": "Only source tokenizer batches enter the unchanged model. No target occurrence ID, purpose labels, gold nodes, links, aliases or intervention metadata enter forward/actual decoding. Capture same-pass outputs without modification; annotation indexing occurs afterward.",
+    "observation_rule": "Save raw HH/TT code_evidence logits for every gold code x evidence pair, source character/byte/token intervals, stable code occurrence/evidence IDs, gold relation membership and source hash. Reuse each source forward for ordinary actual graph decoding and separate gold-endpoint observation; no extra neural pass.",
+    "context_rule": "Full source only; fail with all planned denominators retained on overflow, source mismatch, nonfinite output or graph work-limit failure. No crop or proposal pruning.",
+    "resource_rule": "One fresh output directory and one frozen final evaluation attempt. Preserve every failure and partial result. No automatic retries or continuation without a separate recorded decision.",
+    "wall_cap_seconds": 300
+  },
+  "metrics": {
+    "primary_target_only": [
+      "Target exact proposal presence, purpose correctness, composed status correctness, and their joint correctness before/after.",
+      "Exact target governing evidence-ID set from actual source-predicted graph, with missing/extraneous spans and edges treated as errors; compare through source intervals and annotation IDs only after decoding.",
+      "Strict target conjunction: exact proposal, correct purpose/status, and exact governing evidence set.",
+      "Paired correctness wins/losses/ties and prediction changes for all1024 comparisons; do not count unchanged wrong outputs as success.",
+      "Both-state target correctness by stable target root and view, plus all-four-view target correctness; event_target_swap subset fixed from source metadata.",
+      "Stratify target purpose/status, edit transition, no_event versus separate-event, event_target_swap, strict token control versus coarse-only."
+    ],
+    "same_pass_logit_diagnostics": {
+      "edge_score": "min(raw_HH_logit,raw_TT_logit), matching the fixed AND decoder at zero.",
+      "true_score": "Minimum edge_score over true governing evidence; all1024 target comparisons have exactly one true evidence.",
+      "all_false_score": "Maximum edge_score over all false evidence nodes, with edited false nodes included and separately flagged.",
+      "unchanged_false_score": "Maximum edge_score over false evidence nodes whose source text and semantic labels are unchanged by the edit.",
+      "margins": [
+        "minimum_true_score-minus-maximum_all_false_score",
+        "minimum_true_score-minus-maximum_unchanged_false_score"
+      ],
+      "missing_rule": "A target with no applicable false node has an undefined margin, not zero or infinity. Report attempted, finite/scored and undefined/error denominators separately; 280 comparisons have no unchanged false node.",
+      "paired": [
+        "Raw HH, TT, AND scores and margins before/after with signed deltas.",
+        "True and unchanged-false threshold crossings, retaining all pairs rather than selecting errors.",
+        "Relation fit at gold endpoints is an oracle diagnostic; actual target graph outcomes remain primary."
+      ],
+      "interpretation": "A score change on an unchanged true/false pair under strict token control establishes functional dependence on the other purpose words in this fixed model. It does not locate the causal internal layer or establish that this dependence explains all transfer errors. Movement on a directly edited false node is not this test."
+    },
+    "grouping": "Four source views per root and two target edits are correlated. Report counts at view, both-state pair and complete target-root levels; do not treat1024 comparisons as independent examples.",
+    "failure_accounting": "Every planned source view and target comparison/group remains in the attempted denominator. Missing observations/proposals, nonfinite values and errors cannot count as correct abstentions, invariant predictions or successful groups.",
+    "excluded_claim": "No global action improvement or release-quality claim: other-code purpose changes can legitimately change its eligibility and full-message output."
+  },
+  "decision": {
+    "selection_enabled": false,
+    "threshold_tuning": false,
+    "updates": 0,
+    "automatic_advance": false,
+    "interpretation": "A descriptive causal-input probe with fixed checkpoint and source-only decoding, not a new training recipe or architecture selection gate. Report whether unchanged target binding degrades, improves or stays fixed, including effects contrary to the shortcut hypothesis."
+  },
+  "limitations": [
+    "Previously viewed finite authored grammar and held-purpose pairs; this is not an untouched natural-email benchmark.",
+    "The intervention equalizes request purposes and can make a formerly held role pair familiar. Improved target correctness is consistent with a purpose-combination shortcut but does not by itself identify its mechanism.",
+    "All aliases, code formats, source ordering, event wording and evidence graph topology remain fixed; this does not test letters-only OTP coverage.",
+    "Independence is required only for these provably unrelated purpose edits. Nearby and distant relevant evidence, negation, quotation and request scope must still influence a correct extractor.",
+    "No CPU latency/memory measurement, hosted model call, retraining or automatic incorporation into training."
+  ],
+  "source_sha256": {
+    "joint_graph_evaluate.py": "aff65256528b3b67bcaa3c10093cdbd681324df337820bbfde5bc16f3cc26db3",
+    "joint_graph_data.py": "4e9c3c2b48ea6103dfd5f7c36ecbb9f6abcd8f59f831a13c5e8bf9891bde165e",
+    "joint_graph_model.py": "54d8a91ef68e6787066f2b0022fdbcccdef119f61f55696d02384e8c6695fd42",
+    "joint_graph_decode.py": "78f2e29462a069d9952cc5ee928b8620890c04043500f8d15285af1d43d05f96",
+    "pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+    "model.py": "72cbf33ee97bbee8f6ced15520b47b5c66157e78a82e0bbe8caee921764949cb",
+    "decoding.py": "bd18599edafc81b6a4916d800281e866abf75a843ed75bf0211c8d2aff1ead4a",
+    "source_alignment.py": "1c74adeee097cfefbd5ec4bb25fc883f6e265e4c3110fea8f6bda1dffdd64cef",
+    "tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6",
+    "tags.py": "b19185561a5499631c353bb45fa70ce83b92785b500fec687e08fd3d15d7565f",
+    "schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546",
+    "relational_surface_metrics.py": "dbd94394c938bfe9819e30f8d83960cd97313aad7bd0cb4bf3f0234fab5c2c3f"
+  },
+  "preparation_source_sha256": {
+    "joint_graph_data.py": "4e9c3c2b48ea6103dfd5f7c36ecbb9f6abcd8f59f831a13c5e8bf9891bde165e",
+    "pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+    "relational_pretrain_data.py": "7559221529bb205ea7ce898fa80dedaf2221298c3aa1d3ccc391b7032d849116",
+    "schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546",
+    "source_alignment.py": "1c74adeee097cfefbd5ec4bb25fc883f6e265e4c3110fea8f6bda1dffdd64cef",
+    "tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6"
+  },
+  "execution": "Commit this protocol before any intervention forward. Freeze the driver source snapshot before execution, and rehash model/config/completion/tokenizer/data/protocol/used sources before and after. GPU runner is owned by training_evaluation; do not edit historical model, data or evaluator."
+}
