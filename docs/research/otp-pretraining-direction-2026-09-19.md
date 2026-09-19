@@ -41,7 +41,7 @@ Our hypothesis is that a small model should learn a compact representation of th
 4. **Teach localized consequences.** Change one request's status in a generated source whose latent state is known. The corresponding output must change; unrelated requests must remain unchanged. Include both-current, both-old, unbound statements, absent events, conflicts, repeated values and arbitrary named references.
 5. **Give positions their actual meaning.** Test source-computable structural coordinates against ordinary one-dimensional positions. Semantic roles such as issuance, event or current status remain prediction targets. They cannot be supplied as input coordinates at evaluation.
 
-The loss for the proposed targeted arm combines contextual denoising, source-boundary prediction, relation verification/recovery, and correspondence-aware consistency across valid renamings. This is domain-specific pretraining with some automatically supervised components. It is not purely unsupervised learning, and it must be compared with simpler objectives on the same data.
+The first targeted arm combines source-boundary prediction, relation verification/recovery, and correspondence-aware consistency across valid renamings. This is automatically supervised domain pretraining, not purely unsupervised learning. Contextual denoising is a subsequent comparison rather than another component added to the first package.
 
 ## Small, concrete architecture
 
@@ -55,19 +55,20 @@ For inference parallelism, all token states and candidate scores are computed in
 
 ## First pretraining comparison
 
-Use one architecture, tokenizer, source corpus and downstream adaptation recipe. Train from random initialization. Keep a no-pretraining task-training control. Compare three pretraining objectives:
+Use one architecture, tokenizer, source corpus and downstream adaptation recipe. Train from random initialization. Give the article's output-only result a full, equally exposed control rather than relegating it to a shorter downstream baseline. Compare two objectives first:
 
 | Arm | Pretraining | Question |
 |---|---|---|
-| A | Ordinary MLM | Does general contextual denoising give the required representations? |
-| B | ELECTRA-style RTD | Does dense contextual discrimination help at comparable total training compute? |
-| C | RTD plus source-supported relation recovery and identity-consistent views | Does explicitly learning binding transfer beyond token plausibility? |
+| A | Output-only: exact source boundaries and purpose/status outputs | Can a modern scratch encoder learn the required representation directly? |
+| B | Same outputs plus source-supported relation recovery and identity-consistent supervision | Does the additional relational pretraining package transfer better to unfamiliar emails? |
 
-Initially use AdamW for all arms. Compare structural coordinates with1D positions only after determining whether the targeted objective helps; test NorMuon after that. This avoids attributing a combined optimizer/data/architecture change to the wrong mechanism. A direct task-only/output-only arm is also a useful falsifier of the claim that a distinct pretraining stage is necessary.
+Both arms see the same original and renamed source realizations, and both instantiate the auxiliary heads. Only their loss use differs. Both later receive identical email-task adaptation. This tests the added relational supervision package, not an isolated benefit of staging or denoising. Begin with64 diverse training programs as a trainability canary, then a prospective budget of10M visible source tokens per arm if that succeeds. Use short complete messages, initially below256 actual tokens; derive a full-run wall-clock cap from the canary throughput before launching the full run.
+
+Initially use AdamW for both arms. Hold structural coordinates fixed; compare them with1D positions after determining whether the objective helps, then test NorMuon. Ordinary MLM and ELECTRA-style RTD remain the next pretraining baselines if relational pretraining is promising. RTD must exclude independent random-value replacements that are unidentifiable from their context, or explicitly target broken consistency across linked occurrences. A swapped relation is negative only when the complete latent relation set excludes it; two supported targets cannot be manufactured into a false negative.
 
 The first corpus should combine existing admitted English training sources with newly generated variable-binding scenes whose complete latent state is known. Existing4,000-row evidence data supplies graph labels, but uses earlier/later aliases and has zero positive NONE examples. Repeating it alone does not meet the proposed curriculum. Add arbitrary names, shuffled mention order and source-valid counterfactuals; reserve whole compositions and surface-form families before training. No development, locked, sealed or private messages enter the pretraining pool.
 
-Start with a short fixed token budget, then extend only a promising branch from its stable checkpoint. Record total FLOPs or measured training time including the corruption generator, raw source exposure, actual scored targets and downstream adaptation. Masking a reconstruction loss does not eliminate encoder computation. Exact operational actions, occurrence binding, copy correctness and unfamiliar-composition transfer decide whether to scale; pretraining loss alone does not.
+Match source realizations and encoder forward/backward exposure in the first pair, including both renamed views, and report the extra auxiliary computation. Equal source exposure is not equal FLOPs or wall-clock time. Subsequent fixed-compute comparisons must include any corruption generator and downstream adaptation. Masking a reconstruction loss does not eliminate encoder computation. Exact operational actions, occurrence binding, copy correctness and unfamiliar-composition transfer decide whether to scale; pretraining loss alone does not. Prefer output-only training if it matches or beats the more complex package.
 
 The deployment comparison remains batch-one laptop CPU inference with measured p50/p95, package size and memory. A GPU training win is not a CPU runtime win. Finalists must subsequently face the existing strong reference models and untouched evaluations under the same product contract.
 
