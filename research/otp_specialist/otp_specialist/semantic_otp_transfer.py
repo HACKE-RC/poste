@@ -10,6 +10,7 @@ import argparse
 from collections import Counter, defaultdict
 from dataclasses import asdict
 import hashlib
+from importlib.metadata import version
 import json
 import os
 from pathlib import Path
@@ -31,7 +32,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 ARMS = ("original", "nli_uniform", "nli_softmax")
 SOURCES = ("semantic_otp_transfer.py", "train.py", "pretrained.py", "inference.py", "model.py",
            "decoding.py", "windowing.py", "tokenization.py", "source_alignment.py",
-           "evaluation.py", "schema.py", "tags.py", "experiment.py")
+           "evaluation.py", "schema.py", "tags.py", "experiment.py", "__init__.py", "native_decoding.py")
 
 
 def digest_state(state):
@@ -84,6 +85,8 @@ def verify(files):
 def prepare(protocol_path):
     """Zero model calls; freeze completed upstream weights, order, and lengths."""
     protocol = json.loads(protocol_path.read_text())
+    if protocol["evaluation"]["decoder_backend"] != "python" or os.environ.get("POSTE_OTP_DECODER", "python") != "python":
+        raise ValueError("Preparation requires POSTE_OTP_DECODER=python")
     if protocol["name"] != "semantic_otp_transfer_v1" or protocol["arms"] != list(ARMS):
         raise ValueError("Unexpected transfer protocol")
     output = PROJECT / protocol["prepared_path"]
@@ -142,6 +145,7 @@ def prepare(protocol_path):
     manifest = {"protocol_sha256": sha256(protocol_path), "input_sha256": inputs, "source_sha256": sources,
                 "rows": len(train), "source_tokens_per_arm": sum(lengths), "max_tokens": max(lengths),
                 "model_calls": 0, "upstream_compute": json.loads((upstream / "results.json").read_text()),
+                "versions": {name: version(name) for name in ("torch", "transformers", "tokenizers", "numpy")},
                 "note": "Only downstream exposure is matched; NLI arms have additional warmup compute."}
     write_json(output / "manifest.json", manifest)
     return manifest
@@ -268,11 +272,15 @@ def run(protocol_path, output):
     if output.exists() or not torch.cuda.is_available():
         raise ValueError("Require new output directory and CUDA; no CPU inference")
     protocol = json.loads(protocol_path.read_text())
+    if protocol["evaluation"]["decoder_backend"] != "python" or os.environ.get("POSTE_OTP_DECODER", "python") != "python":
+        raise ValueError("This transfer protocol requires POSTE_OTP_DECODER=python")
     prepared = PROJECT / protocol["prepared_path"]
     manifest = json.loads((prepared / "manifest.json").read_text())
     if manifest["protocol_sha256"] != sha256(protocol_path): raise ValueError("Protocol changed after preparation")
     frozen = manifest["input_sha256"] | manifest["source_sha256"] | {str(prepared / "manifest.json"): sha256(prepared / "manifest.json")}
     verify(frozen)
+    if any(version(name) != pinned for name, pinned in manifest["versions"].items()):
+        raise ValueError("Prepared dependency versions changed")
     tokenizer = EttinTokenizer.load(PROJECT / protocol["tokenizer_path"])
     foundation = torch.load(PROJECT / protocol["foundation"]["path"], map_location="cpu", weights_only=True)
     config = EttinConfig(**(foundation["model_config"]["ettin"] | {"dropout": protocol["training"]["head_dropout"]}))
@@ -287,7 +295,12 @@ def run(protocol_path, output):
     torch.save(heads, output / "initial_task_heads.pt")
     write_json(output / "config.json", {"protocol": protocol, "preparation": manifest, "code_state": code_state(),
                                         "head_sha256": head_digest, "gpu": torch.cuda.get_device_name(),
-                                        "parameters": sum(p.numel() for p in model.parameters()), "cpu_model_calls": 0})
+                                        "parameters": sum(p.numel() for p in model.parameters()), "cpu_model_calls": 0,
+                                        "runtime": {"decoder_backend": os.environ.get("POSTE_OTP_DECODER", "python"),
+                                                    "cuda_matmul_tf32": torch.backends.cuda.matmul.allow_tf32,
+                                                    "cudnn_tf32": torch.backends.cudnn.allow_tf32,
+                                                    "matmul_precision": torch.get_float32_matmul_precision(),
+                                                    "torch_threads": torch.get_num_threads()}})
     train_rows = read_rows(PROJECT / protocol["training_data"]["path"], {"train"})
     schedule = json.loads((prepared / "schedule.json").read_text())
     results = {}

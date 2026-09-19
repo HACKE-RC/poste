@@ -43,6 +43,7 @@
     "checkpoint": "Fixed final2500 saved as final.pt with legacy model_kind=ettin and tokenizer binding; best.pt is the same fixed artifact for the existing loader, not a selected checkpoint. Finish all three finals before any quality evaluation."
   },
   "evaluation": {
+    "decoder_backend": "python",
     "batch_size": 16,
     "max_tokens": 512,
     "overlap_tokens": 64,
