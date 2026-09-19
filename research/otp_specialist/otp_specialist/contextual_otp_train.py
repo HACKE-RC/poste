@@ -16,10 +16,15 @@ from .experiment import code_state, read_rows, sha256, write_json, write_rows
 from .joint_graph_data import make_graph_targets
 from .joint_graph_evaluate import evaluate_graph
 from .joint_graph_model import JointGraphModel, joint_graph_loss
-from .joint_graph_train import lr_scale, move
+from .joint_graph_train import SOURCE_NAMES as GRAPH_SOURCES, lr_scale, move
 from .pretrained import EttinConfig, EttinTokenizer
 
 PROJECT = Path(__file__).resolve().parents[1]
+SOURCE_NAMES = sorted(set(GRAPH_SOURCES) | {
+    "__init__.py", "tags.py", "contextual_otp_train.py", "contextual_otp_loss.py",
+    "contextual_otp_data.py", "contextual_otp_evaluate.py", "relational_surface_data.py",
+    "relational_transfer_data.py", "relational_pretrain_data.py",
+})
 
 
 def checked(path, digest):
@@ -215,7 +220,7 @@ def run(protocol_path, output):
     output.mkdir(parents=True)
     shutil.copytree(tokenizer_path, output / "tokenizer")
     (output / "sources").mkdir()
-    sources = {path.name: sha256(path) for path in Path(__file__).parent.glob("*.py")}
+    sources = {name: sha256(Path(__file__).with_name(name)) for name in SOURCE_NAMES}
     for name in sources:
         shutil.copyfile(Path(__file__).with_name(name), output / "sources" / name)
     config = {"protocol": protocol, "protocol_sha256": sha256(protocol_path), "source_sha256": sources,
