@@ -1,0 +1,61 @@
+{
+  "experiment": "V11 explicit issuance and validity binding: training-only learnability pilot",
+  "hypothesis": "A small typed relation branch can learn to retain the current code and reject the old code jointly, while retaining both codes when both are current, on a fixed training subset where the existing model fails.",
+  "scope": "Training fit only. Passing authorizes a subsequent separately specified generalization experiment; it does not establish benchmark improvement, novelty, deployment readiness or SOTA.",
+  "parent": {
+    "path": "runs/joint-context-v10-seed17/extra_common/best.pt",
+    "sha256": "de5e0b22c7a8234aab1458aa42844d7f68e84b5186e5b29cc44e700f8c444e7a",
+    "frozen": "All 67 existing state tensors. Cache complete raw 256-wide FP32 encoder states once per selected source, with original gold-span and actual-proposal class logits. No encoder updates."
+  },
+  "data": {
+    "selection": "artifacts/binding-graph-v11-selection.json",
+    "selection_sha256": "e13c227b8f47efd8f045302712f17829ca28432efa899dc48d0582ca00aaa002",
+    "source": "artifacts/evidence-v3-canary-v2/train.jsonl",
+    "source_sha256": "8ff6e22c16981bbb96fb5eb53bcd8926353dbf702b3613b2371de7dbca15f6b3",
+    "sidecar": "artifacts/evidence-v3-canary-v2/train.evidence.jsonl",
+    "sidecar_sha256": "104f03c62fce4bf42fe802f305dbf3fd66687ef89fb7b38e98b3b7b3d187d549",
+    "rows": 80,
+    "latent_scenes": 73,
+    "strata": {"old_first":16,"current_first":16,"both_current":16,"both_old":16,"repeated_current":8,"repeated_old":8},
+    "selection_rule": "Seed17 sampling from sorted source IDs, using source labels only; disjoint rows, correlated views disclosed. No selection by model predictions.",
+    "graph_targets": "Issuance support[0] contains its source-exact candidate; the single later support/contradiction/uncertainty note supplies the typed event and event-to-issuance edge. Deduplicate identical intervals and preserve multi-target edges. Fail on conflicting or overlapping annotations.",
+    "limits": "Complete source up to1024 tokens, no truncation. Existing earlier/later ordinal grammar only. All selected events are bound: this pilot has zero positive NONE examples and cannot establish unbound-event learning.",
+    "excluded": ["development data","public benchmarks","sealed provider fixtures","locked challenge","private email","new teacher calls"]
+  },
+  "architecture": {
+    "new_parameter_cap": 50000,
+    "expected_new_parameters": 25966,
+    "branch": "Shared256-to64 projection; BIO5 issuance/event anchors; seven-way issuance purpose; five-way event type; event-to-issuance links plus NONE, permitting multiple linked targets.",
+    "composition": "Source containment maps candidate occurrences to issuance nodes, with implicit candidate nodes when no issuance is predicted. Typed max-product reductions feed an88-parameter zero-initialized correction of the original purpose/status logits. Absence of revocation is not evidence of current validity. Multiple current values remain permitted.",
+    "arms": {
+      "control": "Identical initialized auxiliary branch; correction stays exactly zero and frozen, so original class logits are preserved.",
+      "binding": "Same initial branch; train the88 correction parameters along with the auxiliary branch."
+    }
+  },
+  "training": {
+    "seed": 17,
+    "updates_per_arm": 200,
+    "batch": "Full80-document mean per update; cached features, identical document order in both arms.",
+    "optimizer": "AdamW",
+    "branch_learning_rate": 0.003,
+    "correction_learning_rate": 0.05,
+    "betas": [0.9,0.999],
+    "epsilon": 1e-8,
+    "weight_decay": 0,
+    "dropout": 0,
+    "task_loss": "Per-document mean candidate purpose CE plus0.25 status CE.",
+    "auxiliary_losses": "Anchor, issuance-purpose, event-type and link losses each have coefficient1. Anchor CE averages the means of present BIO classes within each document, excluding padding. Other head losses average real targets within each document; link BCE includes explicit NONE negatives. Average the resulting total over80 documents.",
+    "gold_anchors": "Allowed only for auxiliary/task training and explicitly separate oracle diagnostics. Actual final proposal evaluation decodes anchors without gold.",
+    "selection": "Fixed final after200 updates; no checkpoint, threshold, learning-rate or loss-weight search in this pilot.",
+    "execution": "Cache source encoding on local CUDA FP32. Branch may run on CPU or CUDA with FP32; record device and elapsed time. No hosted reference model. Record failed or incomplete attempts without replacing their scores."
+  },
+  "evaluation": {
+    "threshold": 0.5,
+    "source_proposals": "Use original source-only decoded proposals, original boundary confidence and unchanged joint eligibility formula; extra or missing operational candidates cannot be repaired with gold.",
+    "paths": ["original control","binding with oracle anchors and gold spans","binding with predicted anchors and actual proposals"],
+    "gate": "Predicted-anchor/actual-proposal exact joint correctness at least95% separately in old_first,current_first,both_current,both_old,repeated_current,repeated_old. Count every selected row, proposal omission and erroneous extra acceptance. Report repeated occurrence decisions as well as deduplicated values.",
+    "interventions": "After encoding, roll event-target columns by one (NONE unchanged), and separately erase all non-NONE links. Preserve event-type predictions and source proposals. A binding claim additionally requires fewer joint successes under each intervention on the32 mixed old/current rows; both-current retention must be reported separately.",
+    "diagnostics": "Per-row outputs and auxiliary fit, purpose/status confusion, current retention and invalid acceptance, oracle-versus-predicted gap, complete attempted/scored/failed counts. No held-out or production accuracy claims.",
+    "cpu_check": "For the final binding branch on the same cache, compare CPU FP32 decisions and logits with the training-device result. Record branch-only latency separately from the frozen encoder; never present it as end-to-end application latency."
+  }
+}
