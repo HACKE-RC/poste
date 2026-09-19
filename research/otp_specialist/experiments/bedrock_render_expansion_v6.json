@@ -1,0 +1,53 @@
+{
+  "experiment": "Expand independently adjudicated unpaired compositional training language",
+  "status": "Prospective data collection only; no new training or development evaluation authorized by this protocol",
+  "motivation": "Current admitted79 nonempty teacher rows cover some failure-relevant V3 categories with only2-3 examples. Test whether another bounded batch produces usable varied supervision. This does not assume a quality gain.",
+  "generator": {
+    "module": "otp_specialist.bedrock_render",
+    "curriculum": "compositional-v3",
+    "seed": 73,
+    "attempted_plans": 128,
+    "concurrency": 4,
+    "writer_prompt_sha256": "7753b2ce7da2d3779aee334d09da5b4d0fb3ef5f00ef2ca0ccd3f88daaa99bc6",
+    "judge_prompt_sha256": "d96345a6ae77ab8bc31f36463d67c2be344ebbf9b7a393c477c4cd8c9cc44e52",
+    "plan_content_sha256": "1ca054f64a06bc1dec5aebd14c218137a3e78b01cfc2ad1c2d9c4a61a95909d0",
+    "plan_hash_encoding": "UTF8, each json.dumps(ensure_ascii=False) plus newline, plan order0..127",
+    "changes_allowed": "Incremental persistence, dependency closure and bounded scheduling only. Existing writer/judge prompts,12-mode plan generation, value generator, source validation and model-agreement semantics unchanged."
+  },
+  "bedrock": {
+    "writer": "openai.gpt-oss-120b-1:0",
+    "judge": "qwen.qwen3-next-80b-a3b",
+    "region": "us-east-1",
+    "max_output_tokens_per_call": 2048,
+    "max_calls": 256,
+    "max_output_token_capacity": 524288,
+    "connect_timeout_seconds": 10,
+    "read_timeout_seconds": 120,
+    "total_max_attempts": 1,
+    "scheduling_deadline_seconds": 1800,
+    "inflight_drain_seconds_at_most": 130,
+    "note": "Stop scheduling at deadline and cancel pending jobs; record unattempted/cancelled separately. Inflight calls drain under bounded SDK timeout. No replenishment or automatic retry."
+  },
+  "normalizer": {
+    "path": "artifacts/otp-normalize-unicode-v5b",
+    "sha256": "0a09ca8c91d450165dcb98deefb98d4076616ca351783f321b75d010c463e45c",
+    "change_from_prior": "Use verified Unicode-preserving normalizer; preserve olddatasets and their historicalnormalizer bindings."
+  },
+  "source_scope": "Only new typed training plans. Do not include development,public,locked,sealed,privateemail or prior evaluation examples in prompts.",
+  "admission": {
+    "model_agreement": "Same current schema, exact source values, every plannedcandidate, label agreement and exact rationale quote checks. This creates candidates only.",
+    "independent_review": "Review every model-admitted row and its rationale against visible normalizedsource. Quarantine unsupportedpurpose/status, ambiguous references, contradiction, changedcodecopy or insufficientrationale. Retain label-only versus jointlabel/rationale eligibility explicitly where existingadmissionsemanticspermit.",
+    "annotation_completeness": false,
+    "empty_rows": "Remainincomplete; cannot supervise negativeboundaries. Preserve incollection evenif excludedfromspantraining.",
+    "no_target_yield": "Do not pad, weaken filters or rerun rejecteditems to reach a desiredcount."
+  },
+  "accounting": [
+    "planned/writerattempted/writercomplete/writerfailed/writerunattempted",
+    "judgeeligible/judgeattempted/judgecomplete/judgefailed/judgeunattempted",
+    "modelagreed/independentlyaccepted/quarantined",
+    "percallrawresponse,stopreason,error,usage,elapsedtime",
+    "exact plan,source,prompt,normalizer,importeddependency andartifact hashes",
+    "incremental attemptrecords survive interruption; final summary derives from them"
+  ],
+  "next_decision": "After independent audit, compare a fixed admitted expanded cohort against repeated existing79 rows under matched training/retention/exposure in a separate prospectiveprotocol. No quality/SOTA/adoption claim follows from collection yield."
+}
