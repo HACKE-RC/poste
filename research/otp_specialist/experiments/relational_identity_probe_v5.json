@@ -1,0 +1,18 @@
+{
+  "name": "relational_identity_probe_v5",
+  "purpose": "Isolate replacement of trained request aliases with unseen aliases in the final V5 raw and broadcast models.",
+  "models": "Both fixed final6400 checkpoints from runs/relational-broadcast-v5; no updates or selection using this probe.",
+  "data": "artifacts/relational-identity-v5-probe",
+  "manifest_sha256": "624c6f08875be8c69abda52f5e04a788b7e02cb4ebe6d1cc44066996a12c1290",
+  "conditions": ["original", "dev_names"],
+  "views_per_condition": 256,
+  "roots_per_condition": 64,
+  "total_source_evaluations": 1024,
+  "total_gold_diagnostic_evaluations": 1024,
+  "device": "cuda",
+  "threshold": 0.5,
+  "readout": "Source-only extraction, exact occurrence and deduplicated literal metrics kept separate. Gold-span diagnostics reuse source encoder features and are never product predictions.",
+  "metrics": ["actionable exact decisions", "false accepts on no-action views", "both-state and all-four-view root correctness", "gold-span purpose and status", "paired original-to-new-name changes"],
+  "procedure": "Verify all frozen sources and both final checkpoints, evaluate all512 sources per model, preserve every prediction/error and count attempted/scored/errors. No threshold search, no model updates, no CPU model work.",
+  "interpretation": "Pure identity intervention on familiar semantic programs. Alias spellings are disjoint from training, but the development alias pool was historically viewed by researchers. This is exploratory transfer evidence, not an untouched benchmark, language-generalization proof or release gate. It does not replace the existing V5 gate."
+}
