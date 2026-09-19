@@ -96,6 +96,7 @@ def train_arm(model, model_config, tokenizer, protocol, fresh_path, output, weig
     torch.cuda.synchronize()
     started = time.perf_counter()
     source_tokens = source_bytes = attempted = completed = 0
+    encoder_tokens = encoder_padded_tokens = encoder_sequences = 0
     with fresh_path.open() as batches, (output / "steps.jsonl").open("x") as trace:
         for step, line in enumerate(batches, 1):
             if time.perf_counter() - started >= recipe["wall_cap_seconds"]:
@@ -127,9 +128,15 @@ def train_arm(model, model_config, tokenizer, protocol, fresh_path, output, weig
             optimizer.step()
             completed += 1
             ntokens, nbytes = int(cpu_batch["attention_mask"].sum()), int(cpu_batch["byte_mask"].sum())
+            encoder_mask = cpu_batch.get("block_attention_mask", cpu_batch["attention_mask"])
+            model_tokens, padded_tokens, sequences = int(encoder_mask.sum()), encoder_mask.numel(), encoder_mask.shape[0]
             source_tokens += ntokens
             source_bytes += nbytes
+            encoder_tokens += model_tokens
+            encoder_padded_tokens += padded_tokens
+            encoder_sequences += sequences
             item = {"event": "complete", "step": step, "source_tokens": ntokens, "source_bytes": nbytes,
+                    "encoder_tokens": model_tokens, "encoder_padded_tokens": padded_tokens, "encoder_sequences": sequences,
                     "learning_rates": [group["lr"] for group in optimizer.param_groups], "gradient_norm": float(norm),
                     "aligned_scores": alignment["score_count"], "aligned_row_pairs": len(alignment["pairs"]),
                     "losses": {key: float(value.detach()) for key, value in terms.items()},
@@ -148,6 +155,8 @@ def train_arm(model, model_config, tokenizer, protocol, fresh_path, output, weig
                 "invariance_weight": weight, "readout": readout}, output / "final.pt")
     result = {"attempted_updates": attempted, "completed_updates": completed,
               "source_tokens": source_tokens, "source_bytes": source_bytes,
+              "encoder_tokens": encoder_tokens, "encoder_padded_tokens": encoder_padded_tokens,
+              "encoder_sequences": encoder_sequences,
               "training_seconds": elapsed, "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
               "final_sha256": sha256(output / "final.pt"), "steps_sha256": sha256(output / "steps.jsonl"),
               "invariance_weight": weight}
@@ -193,7 +202,8 @@ def compact_result(evaluated, prior):
 
 
 def run(protocol_path, output, *, expected_name="contextual_otp_training_v1", loss_functions=None,
-        context_evaluators=None, graph_evaluators=None, extra_sources=()):
+        context_evaluators=None, graph_evaluators=None, extra_sources=(), model_loader=None,
+        tokenizer_transform=None):
     from .contextual_otp_evaluate import evaluate_context_corpus
 
     if output.exists() or not torch.cuda.is_available():
@@ -219,6 +229,8 @@ def run(protocol_path, output, *, expected_name="contextual_otp_training_v1", lo
     for path in tokenizer_path.rglob("*"):
         if path.is_file(): inputs[str(path)] = sha256(path)
     tokenizer = EttinTokenizer.load(tokenizer_path)
+    if tokenizer_transform is not None:
+        tokenizer = tokenizer_transform(tokenizer)
     output.mkdir(parents=True)
     shutil.copytree(tokenizer_path, output / "tokenizer")
     (output / "sources").mkdir()
@@ -233,7 +245,7 @@ def run(protocol_path, output, *, expected_name="contextual_otp_training_v1", lo
     # Fixed before/after comparison. No intermediate evaluation or checkpoint selection.
     for arm in protocol["arms"]:
         name, weight = arm["name"], arm["invariance_weight"]
-        model, model_config = load_initial(protocol)
+        model, model_config = (model_loader or load_initial)(protocol)
         arm_output = output / name
         if not arm.get("train", name != "initial"):
             arm_output.mkdir()
