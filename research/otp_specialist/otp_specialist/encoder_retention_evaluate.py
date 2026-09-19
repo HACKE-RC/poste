@@ -1,4 +1,4 @@
-"""Fixed six-model retention evaluation with audited, reused development controls.
+"""Fixed eight-model deterministic retention evaluation with audited, reused development controls.
 
 No training or threshold selection occurs here. Every final training arm must
 pass provenance and actual frozen-tensor checks before the first model forward.
@@ -16,18 +16,24 @@ from pathlib import Path
 import torch
 
 from .context_window_evaluate import compare_predictions, validate_control_pass
-from .encoder_adaptation_evaluate import PREFIXES, PARAMETERS, capture_adapted, capture_controls
+from .encoder_adaptation_evaluate import PREFIXES, PARAMETERS, capture_adapted, capture_controls, validate_parent_metadata
 from .evaluation import evaluate_predictions
 from .experiment import code_state, read_rows, sha256, write_json
 from .inference import load_checkpoint
 from .retained_decoder_evaluate import ADAPTED_ARMS, DATASETS, accounting, evaluate_dataset, runtime_hashes, verify_files
 from .retained_decoder_train import schedule, tensor_hash
 
-PROFILES = {"purpose_kl": {"purpose_kl_weight": 1., "boundary_ce_weight": 0.},
+PROFILES = {"no_retention": {"purpose_kl_weight": 0., "boundary_ce_weight": 0.},
+            "purpose_kl": {"purpose_kl_weight": 1., "boundary_ce_weight": 0.},
             "boundary_ce": {"purpose_kl_weight": 0., "boundary_ce_weight": 1.},
             "purpose_kl_boundary_ce": {"purpose_kl_weight": 1., "boundary_ce_weight": 1.}}
-RECIPE = "last_two1000_retention_v6"
-EXPECTED_ROWS = 9744
+ACTIVE_PROFILES = tuple(name for name in PROFILES if name != "no_retention")
+RECIPE = "last_two1000_retention_v6b"
+EXPECTED_ROWS = 12992
+DETERMINISM = {"algorithms": True, "warn_only": False, "cublas_workspace_config": ":4096:8",
+               "cudnn_deterministic": True, "cudnn_benchmark": False,
+               "cuda_matmul_allow_tf32": False, "cudnn_allow_tf32": False,
+               "matmul_precision": "highest", "torch_threads": 1}
 METRICS = ("correct_actions", "correct_positive_actions", "wrong_nonempty_actions", "no_code_false_positives",
            "true_positive_codes", "false_positive_codes", "false_negative_codes", "proposal_recall")
 
@@ -58,8 +64,17 @@ def bind(files, path, expected=None):
     return actual
 
 
+def validate_determinism(actual):
+    if (actual != DETERMINISM or any(type(actual[key]) is not type(value) for key, value in DETERMINISM.items())):
+        raise ValueError("Recorded actual deterministic training flags differ from the strict V6b contract")
+
+
 def validate_protocol(protocol):
     evaluation, training = protocol["evaluation"], protocol["training"]
+    flags = training["determinism"]
+    declared = {key: flags[key] for key in DETERMINISM if key not in {"cuda_matmul_allow_tf32", "cudnn_allow_tf32"}}
+    declared.update(cuda_matmul_allow_tf32=flags["tf32"], cudnn_allow_tf32=flags["tf32"])
+    validate_determinism(declared)
     expected = {"recipe": RECIPE, "updates": 1000, "seed": 17, "head_learning_rate": .001,
                 "encoder_learning_rate": .00001, "trainable_parameters": PARAMETERS,
                 "trainable_tensors": 18, "frozen_tensors": 49, "batch_size": 16,
@@ -70,7 +85,7 @@ def validate_protocol(protocol):
             or tuple(protocol["initialization"]["trainable_prefixes"]) != PREFIXES
             or (evaluation["expected_new_predictions"], evaluation["models"], evaluation["window_max_tokens"],
                 evaluation["window_overlap_tokens"], evaluation["threshold"], evaluation["batch_size"])
-            != (EXPECTED_ROWS, 6, 512, 64, .5, 16)
+            != (EXPECTED_ROWS, 8, 512, 64, .5, 16)
             or evaluation["datasets"] != {name: item[3] for name, item in DATASETS.items()}):
         raise ValueError("Unexpected retention profile, training or fixed evaluation contract")
 
@@ -164,13 +179,15 @@ def capture_v5_controls(root, protocol, datasets):
 
 
 def expected_retention(protocol, protocol_sha, profile, arm, anchor):
-    return {"profile": profile, "protocol_sha256": protocol_sha,
+    return {"profile": profile, "protocol_sha256": protocol_sha, "determinism": DETERMINISM,
             **protocol["profiles"][profile], "temperature": protocol["purpose_retention"]["temperature"],
             "anchor_checkpoint_sha256": anchor.get("checkpoint_sha256"),
             "anchor_cache_sha256": anchor.get("cache_sha256")}
 
 
 def validate_profile_config(protocol_path, protocol, profile, config, completion, initial_sha):
+    validate_determinism(config.get("determinism"))
+    validate_determinism(completion.get("determinism"))
     training = protocol["training"]
     expected = {"recipe": RECIPE, "steps": 1000, "execution_only_canary": False, "seed": 17,
                 "threshold": .5, "head_learning_rate": .001, "encoder_learning_rate": .00001,
@@ -183,6 +200,7 @@ def validate_profile_config(protocol_path, protocol, profile, config, completion
             or set(completion.get("arms", {})) != set(ADAPTED_ARMS)):
         raise ValueError("Require each completed fixed-final retention pair with unchanged inputs and sources")
     retention = config.get("encoder_retention", {})
+    validate_determinism(retention.get("determinism"))
     if (retention.get("profile") != profile
             or any(retention.get(key) != value for key, value in protocol["profiles"][profile].items())
             or retention.get("temperature") != 2. or retention.get("protocol_sha256") != sha256(protocol_path)
@@ -198,7 +216,7 @@ def validate_profile_config(protocol_path, protocol, profile, config, completion
 
 def factorial_effects(cells):
     """Descriptive differences, never a seed-level significance estimate."""
-    if set(cells) != {"no_retention", *PROFILES}:
+    if set(cells) != set(PROFILES):
         raise ValueError("The descriptive 2x2 requires all four cells")
     result = {}
     for metric in METRICS:
@@ -212,10 +230,12 @@ def factorial_effects(cells):
                           "interaction_difference": both - purpose - boundary + base,
                           "units": "recall fraction" if metric == "proposal_recall" else "messages or code values (count)"}
     return {"scope": "Descriptive one-seed differences on repeatedly used development; correlated views; no significance claim",
-            "baseline_reused": True, "effects": result}
+            "baseline_reused": False, "zero_cell": "contemporary deterministic no_retention", "effects": result}
 
 
 def validate_global_config(protocol_path, config_path, config, completion):
+    validate_determinism(config.get("determinism"))
+    validate_determinism(completion.get("determinism"))
     if (config.get("mode") != "full" or config.get("profiles") != list(PROFILES)
             or config.get("steps_per_arm") != 1000 or config.get("execution_only_canary") is not False
             or config.get("protocol_sha256") != sha256(protocol_path)
@@ -226,16 +246,109 @@ def validate_global_config(protocol_path, config_path, config, completion):
             or completion.get("protocol_sha256") != sha256(protocol_path)
             or completion.get("sources_unchanged") is not True or completion.get("inputs_unchanged") is not True
             or completion.get("development_evaluation_performed") is not False
-            or completion.get("completed_training_arms") != 6 or set(completion.get("profiles", {})) != set(PROFILES)
+            or completion.get("completed_training_arms") != 8 or set(completion.get("profiles", {})) != set(PROFILES)
+            or completion.get("base_reference") is not None
             or not isinstance(completion.get("training_seconds"), (int, float))
             or not math.isfinite(completion["training_seconds"]) or not 0 < completion["training_seconds"] <= 1200):
-        raise ValueError("Require the complete six-model fixed-final campaign within the shared budget")
+        raise ValueError("Require the complete eight-model fixed-final campaign within the shared budget")
     for record in completion["profiles"].values():
         if set(record.get("checkpoints", {})) != set(ADAPTED_ARMS):
-            raise ValueError("All six fixed-final checkpoints must be declared before inference")
+            raise ValueError("All eight fixed-final checkpoints must be declared before inference")
 
 
-def capture_training_inputs(root, protocol, protocol_path, directory, config, files):
+def validate_canary_tensor_parity(parent, base, zero):
+    original = parent["model_state"]
+    if (len(original) != 67 or set(base["model_state"]) != set(original)
+            or set(zero["model_state"]) != set(original)):
+        raise ValueError("Contemporary canary tensor inventory differs from the pinned parent")
+    for checkpoint in (base, zero):
+        validate_parent_metadata(checkpoint, parent)
+        for name, value in checkpoint["model_state"].items():
+            if (value.shape != original[name].shape or value.dtype != original[name].dtype
+                    or not bool(torch.isfinite(value).all())
+                    or (not name.startswith(PREFIXES) and not torch.equal(value, original[name]))):
+                raise ValueError("Contemporary canary changed frozen tensors or their shape/dtype")
+    if any(not torch.equal(value, zero["model_state"][name]) for name, value in base["model_state"].items()):
+        raise ValueError("Contemporary base and inactive extension are not exactly equal")
+
+
+def validate_contemporary_canary(root, protocol, protocol_path, canary, prerequisite, completion, files, parent):
+    """Recheck the actual four-step parity artifacts, not a truthy pass marker."""
+    base_binding = completion.get("base_reference")
+    if not base_binding or prerequisite.get("base_reference") != base_binding:
+        raise ValueError("Full run does not bind its contemporary base-reference canary")
+    validate_determinism(base_binding.get("determinism"))
+    if set(base_binding.get("training_records", {})) != set(ADAPTED_ARMS):
+        raise ValueError("Contemporary base-reference training records are not hash-bound")
+    base_directory = resolve(root, base_binding["directory"])
+    if base_directory != (canary / "base_reference").resolve():
+        raise ValueError("Contemporary reference must belong to this canary, not historical V5")
+    zero_directory = canary / "no_retention"
+    zero_binding = completion["profiles"]["no_retention"]
+    configs, completions = {}, {}
+    for name, directory, binding in (("base", base_directory, base_binding), ("zero", zero_directory, zero_binding)):
+        for kind in ("config", "completion"):
+            bind(files, directory / f"{kind}.json", binding[f"{kind}_sha256"])
+        configs[name], completions[name] = read_json(directory / "config.json"), read_json(directory / "completion.json")
+        validate_determinism(configs[name].get("determinism"))
+        validate_determinism(completions[name].get("determinism"))
+        if (configs[name].get("steps") != 4 or configs[name].get("execution_only_canary") is not True
+                or completions[name].get("complete") is not True
+                or completions[name].get("execution_only_canary") is not True
+                or completions[name].get("sources_unchanged") is not True
+                or completions[name].get("inputs_unchanged") is not True
+                or completions[name].get("development_evaluation_performed") is not False
+                or set(completions[name].get("arms", {})) != set(ADAPTED_ARMS)
+                or set(binding.get("checkpoints", {})) != set(ADAPTED_ARMS)):
+            raise ValueError("Contemporary reference/inactive canary is incomplete or not four steps")
+    validate_determinism(configs["zero"].get("encoder_retention", {}).get("determinism"))
+    base_spec = protocol["base_protocol"]
+    if (configs["base"].get("recipe") != "last_two1000"
+            or configs["base"].get("protocol_sha256") != base_spec["sha256"]
+            or resolve(root, configs["base"]["protocol"]) != resolve(root, base_spec["path"])
+            or configs["zero"].get("recipe") != RECIPE
+            or configs["zero"].get("protocol_sha256") != sha256(protocol_path)
+            or resolve(root, configs["zero"]["protocol"]) != protocol_path.resolve()
+            or configs["zero"].get("encoder_retention", {}).get("profile") != "no_retention"
+            or configs["base"].get("input_sha256") != {**configs["zero"]["input_sha256"], "protocol": base_spec["sha256"]}
+            or any(configs["zero"]["source_sha256"].get(name) != digest for name, digest in configs["base"]["source_sha256"].items())):
+        raise ValueError("Contemporary canary protocols, common sources or input identity differ")
+    orders = {key: hashlib.sha256(json.dumps(schedule(size, 4, count, seed)).encode()).hexdigest()
+              for key, size, count, seed in (("common_indices", 4000, 12, 17), ("auxiliary_indices", 79, 4, 29))}
+    initial = tensor_hash({name: value for name, value in parent["model_state"].items() if name.startswith(PREFIXES)})
+    for arm in ADAPTED_ARMS:
+        loaded, records, hashes = {}, {}, {}
+        for name, directory, binding in (("base", base_directory, base_binding), ("zero", zero_directory, zero_binding)):
+            hashes[name] = bind(files, directory / arm / "best.pt", binding["checkpoints"][arm])
+            bind(files, directory / arm / "training.json", binding.get("training_records", {}).get(arm))
+            loaded[name] = torch.load(directory / arm / "best.pt", weights_only=True, map_location="cpu")
+            records[name] = read_json(directory / arm / "training.json")
+            expected = {"parent_sha256": protocol["initialization"]["sha256"], "arm": arm,
+                        "config_sha256": binding["config_sha256"], "steps": 4, "execution_only_canary": True}
+            adaptation = loaded[name].get("encoder_adaptation", {})
+            if (any(adaptation.get(key) != value for key, value in expected.items())
+                    or records[name].get("steps") != 4 or records[name].get("initial_trainable_sha256") != initial
+                    or records[name].get("order_sha256") != orders or configs[name].get("order_sha256") != orders
+                    or len(records[name].get("training_loss", [])) != 4
+                    or any(not math.isfinite(value) for value in records[name]["training_loss"])
+                    or completions[name]["arms"][arm]["checkpoint_sha256"] != hashes[name]):
+                raise ValueError("Contemporary four-step source/order/checkpoint identity differs")
+        validate_canary_tensor_parity(parent, loaded["base"], loaded["zero"])
+        if "encoder_retention" in loaded["base"] or loaded["zero"].get("encoder_retention") != expected_retention(
+                protocol, sha256(protocol_path), "no_retention", arm, {}):
+            raise ValueError("Contemporary comparison is not base-only versus inactive retention")
+        final = tensor_hash({name: value for name, value in loaded["zero"]["model_state"].items() if name.startswith(PREFIXES)})
+        report = completion["zero_retention_parity"][arm]
+        if (records["base"]["training_loss"] != records["zero"]["training_loss"]
+                or any(records[name].get("final_trainable_sha256") != final for name in ("base", "zero"))
+                or report.get("all_67_tensors_exact") is not True or report.get("four_losses_exact") is not True
+                or report.get("order_exact") is not True or report.get("final_trainable_sha256") != final
+                or report.get("reference_checkpoint_sha256") != hashes["base"]
+                or report.get("new_checkpoint_sha256") != hashes["zero"]):
+            raise ValueError("Exact contemporary canary losses/tensors do not support its reported gate")
+
+
+def capture_training_inputs(root, protocol, protocol_path, directory, config, files, parent):
     """Resolve recorded paths, preserving the historical source snapshot as well."""
     if resolve(root, config["protocol"]) != protocol_path.resolve():
         raise ValueError("Global training protocol path differs")
@@ -267,11 +380,15 @@ def capture_training_inputs(root, protocol, protocol_path, directory, config, fi
     bind(files, canary / "config.json", prerequisites["config_sha256"])
     bind(files, canary / "completion.json", prerequisites["completion_sha256"])
     completed_canary = read_json(canary / "completion.json")
+    canary_config = read_json(canary / "config.json")
+    validate_determinism(canary_config.get("determinism"))
+    validate_determinism(completed_canary.get("determinism"))
     if (completed_canary.get("complete") is not True or completed_canary.get("execution_only_canary") is not True
             or completed_canary.get("protocol_sha256") != sha256(protocol_path)
-            or set(completed_canary.get("profiles", {})) != {"no_retention", *PROFILES}
+            or set(completed_canary.get("profiles", {})) != set(PROFILES)
             or set(completed_canary.get("zero_retention_parity") or {}) != set(ADAPTED_ARMS)):
         raise ValueError("Full training does not bind a successful zero-plus-three-profile canary")
+    validate_contemporary_canary(root, protocol, protocol_path, canary, prerequisites, completed_canary, files, parent)
     manifest_binding = prerequisites["anchor_manifest"]
     if completed_canary["anchor_manifest"] != manifest_binding:
         raise ValueError("Canary anchor binding differs from the validated prerequisite")
@@ -391,7 +508,7 @@ def prepare(root, output, protocol_path, training_run):
         raise ValueError("Initialization changed from the unchanged historical reference")
     parent = torch.load(parent_path, weights_only=True, map_location="cpu")
     initial = tensor_hash({name: value for name, value in parent["model_state"].items() if name.startswith(PREFIXES)})
-    selection, inputs = capture_training_inputs(root, protocol, protocol_path, training_run, config, files)
+    selection, inputs = capture_training_inputs(root, protocol, protocol_path, training_run, config, files, parent)
     cohort_ids = {name: selection["cohorts"][name]["ids"] for name in ("common_replay", *ADAPTED_ARMS)}
     if any(len(ids) != (4000 if name == "common_replay" else 79) or len(ids) != len(set(ids)) for name, ids in cohort_ids.items()):
         raise ValueError("Training cohort occurrence identity changed")
@@ -440,7 +557,7 @@ def prepare(root, output, protocol_path, training_run):
                 raise ValueError("Saved initial tensor bytes differ from the registered parent")
             record.update(profile=profile, arm=arm, encoder_retention=expected)
             models[f"{profile}/{arm}"] = record
-    if len(models) != 6 or sum(len(rows) for rows, _ in datasets.values()) * len(models) != EXPECTED_ROWS:
+    if len(models) != 8 or sum(len(rows) for rows, _ in datasets.values()) * len(models) != EXPECTED_ROWS:
         raise ValueError("Unexpected complete prediction denominator")
     for name, digest in sources().items():
         bind(files, Path(__file__).with_name(name), digest)
@@ -450,19 +567,25 @@ def prepare(root, output, protocol_path, training_run):
 
 
 def aggregate_comparisons(datasets, predictions, references, lengths):
-    """Preserve the matched data-arm contrast and the reused zero-retention cell."""
-    report = {"matched_data_arms": {}, "factorial": {}}
+    """Contemporary four-cell contrasts; historical outputs never supply a cell."""
+    report = {"matched_data_arms": {}, "factorial": {}, "versus_contemporary_zero": {},
+              "retention_selection_eligible_profiles": list(ACTIVE_PROFILES),
+              "zero_profile_role": "Contemporary comparison only; ineligible for retention-profile selection"}
     for profile in PROFILES:
         report["matched_data_arms"][profile] = {
             name: compare_predictions(rows, predictions[profile, ADAPTED_ARMS[0], name],
                                       predictions[profile, ADAPTED_ARMS[1], name], lengths[name])
             for name, (rows, _) in datasets.items()}
+    for profile in ACTIVE_PROFILES:
+        report["versus_contemporary_zero"][profile] = {
+            arm: {name: compare_predictions(rows, predictions["no_retention", arm, name],
+                                           predictions[profile, arm, name], lengths[name])
+                  for name, (rows, _) in datasets.items()} for arm in ADAPTED_ARMS}
     for arm in ADAPTED_ARMS:
         report["factorial"][arm] = {}
         for name, (rows, _) in datasets.items():
             cells = {profile: evaluate_predictions(rows, predictions[profile, arm, name], threshold=.5)["summary"]
                      for profile in PROFILES}
-            cells["no_retention"] = evaluate_predictions(rows, references["v5"][arm, name], threshold=.5)["summary"]
             report["factorial"][arm][name] = {"cells": cells, **factorial_effects(cells)}
     return report
 
@@ -490,10 +613,13 @@ def run(root, output, protocol_path, training_run, *, device="cuda", threads=4, 
     runtime = sources()
     output.mkdir(parents=True)
     campaign = {"complete": False, "processing_complete": False, "code_state": code_state(),
-                "scope": "Six fixed-final profiles/data arms on reused development; no latency, holdout or SOTA claim",
+                "scope": "Eight fixed-final profiles/data arms on reused development; no latency, holdout or SOTA claim",
                 "runtime_before": runtime, "frozen_artifacts": files,
                 "protocol": str(Path(protocol_path).resolve()), "protocol_sha256": sha256(protocol_path),
                 "training_run": str(Path(training_run).resolve()), "training_recipe": protocol["training"]["recipe"],
+                "retention_selection_eligible_profiles": list(ACTIVE_PROFILES),
+                "training_determinism": DETERMINISM,
+                "zero_cell": "New deterministic no_retention checkpoints, not historical V5",
                 "models": models, "expected_new_predictions": EXPECTED_ROWS,
                 "datasets": {name: metadata for name, (_, metadata) in datasets.items()},
                 "passes": [{"model": name, "profile": record["profile"], "arm": record["arm"], "dataset": dataset,
@@ -533,6 +659,9 @@ def run(root, output, protocol_path, training_run, *, device="cuda", threads=4, 
                 comparison = {"own_frozen": compare_predictions(rows, references["frozen"][arm, dataset], result, lengths[dataset]),
                               "own_v5": compare_predictions(rows, references["v5"][arm, dataset], result, lengths[dataset]),
                               "unchanged": compare_predictions(rows, references["frozen"]["unchanged", dataset], result, lengths[dataset])}
+                if profile != "no_retention":
+                    comparison["own_contemporary_zero"] = compare_predictions(
+                        rows, predictions["no_retention", arm, dataset], result, lengths[dataset])
                 comparison_path = target.with_suffix(".comparison.json")
                 write_json(comparison_path, comparison)
                 item.update(status="complete", source_records_valid=True, metrics_sha256=sha256(target.with_suffix(".metrics.json")),
@@ -580,7 +709,7 @@ def main():
     if args.threads < 1:
         parser.error("threads must be positive")
     os.environ["POSTE_OTP_DECODER"] = "python"
-    protocol_path = args.protocol or args.root / "experiments/encoder_retention_v6.json"
+    protocol_path = args.protocol or args.root / "experiments/encoder_retention_v6b.json"
     result = run(args.root, args.output, protocol_path, args.training_run,
                  device=args.device, threads=args.threads, preflight_only=args.preflight_only)
     print(json.dumps({key: value for key, value in result.items() if key in
