@@ -272,7 +272,11 @@
     "artifacts/encoder-adaptation-v5-full-independent-weights.json": "90258699b2c37bc10ac094fe04181986f2d13afea4d89d2db82c90afa59f7fed",
     "artifacts/encoder-adaptation-v5-independent-cohorts.json": "7dacc2a196222f5ce9670b12409d652237fd95e89e6aaeeb70e049d999df95c8",
     "artifacts/encoder-adaptation-v5-independent-recount.json": "3ab91dc676f80254fe5880e45002407ce4fb4e314bdbfe33802f155c4115a75a",
-    "runs/encoder-adaptation-v5-evaluation/campaign.json": "bae36440271f8b983905ecb60cf17d0c565a27840f6ec0ec928094a17bb7219c"
+    "runs/encoder-adaptation-v5-evaluation/campaign.json": "bae36440271f8b983905ecb60cf17d0c565a27840f6ec0ec928094a17bb7219c",
+    "artifacts/encoder-adaptation-v5-diagnostic/REPORT.md": "f74a3a5e6095136a0667e5ca36583a7610f112964085376d68f5f191a7ac88fd",
+    "artifacts/encoder-adaptation-v5-diagnostic/diagnostic.json": "1f4aab01f82086ed3e2de85bac2ed4d7a4db0705bf52d2e1ef6a3f1531623238",
+    "artifacts/encoder-adaptation-v5-diagnostic/natural-errors.json": "6c9cefae887c6f7f31a3e9e7aeb8d7ad872a8fca76db40a876ebe25093aa04db",
+    "artifacts/encoder-adaptation-v5-replay-coverage.json": "d7877bf42acd60a73b4943a0c2f153161ade6d16524ce48a0881abf56b46a349"
   },
   "evaluation_code_state": {
     "commit": "b115a2dd04a7e6313bfc28fe6e0037ad5f6a576d",
@@ -285,5 +289,26 @@
     "private mail",
     "new CPU inference latency",
     "new quantized inference parity"
-  ]
+  ],
+  "diagnostic": {
+    "scope": "Saved-output factor recombination and training-only frozen-cache anchor checks; no new encoder inference",
+    "v2_regressions": 11,
+    "v2_latent_scenes": 4,
+    "v2_phrase_families": 2,
+    "v2_regression_kind": "reference/current identifiers change to reset/current; original unchanged model also wrong on all11",
+    "natural_remaining_errors": {
+      "short_purpose_or_persistence": 7,
+      "short_invalid_status_accepted": 8,
+      "short_current_status_rejected": 2,
+      "long_candidate_note_separation": 4,
+      "long_purpose_with_local_evidence": 1
+    },
+    "saved_factor_limit": "Only boundaryconfidence and jointscore saved; individual purpose/status marginals cannot be reconstructed",
+    "factor_swaps": "On all30 correctness flips acrossnatural/V2, newboundary timesoldsemanticjoint reproducesoldaction; oldboundary timesnewsemanticjoint reproducesnewaction. Algebraicdiagnostic, not model intervention.",
+    "literal_sensitivity": "Same ticket wording and6ASCII-digit shape can change action; sensitivity predates V5, and rankings reverse",
+    "common_reference_spans": 1017,
+    "frozen_teacher_anchor_T2_reference_nongold_mass_mean": 0.02092,
+    "frozen_teacher_anchor_T2_reference_entropy_nats_mean": 0.1261,
+    "anchor_temperature_probe": "Trainingonly; no encoderforward or optimization; float summaries rounded in report"
+  }
 }
