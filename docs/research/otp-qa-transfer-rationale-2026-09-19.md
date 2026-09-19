@@ -1,7 +1,9 @@
 # Exact-occurrence pretraining and OTP transfer
 
-Status: prospective transfer rationale. The native QA warmup is running;
-neither QA nor downstream transfer quality is established by this document.
+Status: the initial native QA warmup completed with weak retrieval; see the
+[measured results](otp-semantic-qa-warmup-2026-09-19.md). The three-arm OTP
+transfer below remains held. A matched attention/optimization study is now
+testing that prerequisite. None of this establishes improved OTP quality.
 
 ## Why change the intermediate task
 
@@ -86,7 +88,11 @@ If native QA cannot reliably distinguish different questions over one passage,
 the bilinear interaction is a candidate bottleneck. A separate future branch
 can let question tokens read source states before endpoint scoring, following
 the evidence above. It must be trained in that architecture, and it must retain
-an otherwise matched independent-pointer control. No such branch has run yet.
+an otherwise matched independent-pointer control. That branch is now running
+under `semantic_qa_interaction_v1.json`: both arms start from the same QA final,
+then see the exact next 96,000 source/question pairs. Only the final question
+block reads source memory; source encoding remains unchanged. This is a
+narrower intervention than MICE and adds attention work without parameters.
 
 If QA succeeds but OTP transfer fails, inspect exact-occurrence coverage,
 positive/negative tradeoffs, and retained QA readout behavior after adaptation.
@@ -100,3 +106,50 @@ whitespace independently of gold labels, preserving source text and token IDs.
 Unicode pieces covering one character use their complete overlapping group.
 Byte-exact OTP proposals remain unchanged even when semantic endpoints cover
 a larger token. Those nonexact semantic mappings are counted explicitly.
+
+## Optimization control registered before the attention results
+
+`semantic_qa_interaction_lr1e4_v1.json` repeats both attention modes with
+encoder peak LR 1e-4 instead of 3e-5. It preserves the initial checkpoint,
+96,000-example schedule, 3,000 updates, pointer LR 3e-4, native loss and fixed
+final evaluation. These four arms form an exploratory attention-by-LR study,
+not a search-time best promoted as a verified result. Preparation and execution
+of the higher-LR arms follow the current run to avoid competing for laptop RAM.
+
+The [Ettin paper](https://arxiv.org/html/2507.11412v1) explicitly extends
+fine-tuning learning-rate sweeps through 8e-5 and 1e-4 for smaller encoders,
+using batch sizes 16/32 in classification. Its retrieval training has a
+different batch size and LR range. The inference for our QA task is limited:
+one low-LR run cannot separate an architecture limitation from insufficient
+adaptation. It does not establish that 1e-4 will help.
+
+The [May 2026 Ettin reranker release](https://huggingface.co/blog/ettin-reranker)
+uses 2.4e-4 for 17M, but at global batch 1,024 with teacher-score regression
+over roughly 143M triples. Its checkpoint choice uses development benchmarks.
+Those differences prevent directly importing either its LR or its reported
+ranking quality into our small-batch native span task. We retain our fixed-final
+policy and test the smaller 1e-4 intervention explicitly.
+
+## More direct binding supervision: a separate data option
+
+[QA-SRL Bank](https://aclanthology.org/P18-1191/) provides predicate-to-argument
+questions, a closer match to attaching a value to an action than sentence-level
+entailment. Its [native format](https://raw.githubusercontent.com/julianmichael/qasrl/master/data/FORMAT.md)
+preserves multiple annotators, sets of answer spans, a verb index and document
+metadata. Grammatical fields such as negation are deterministically derived
+from the question; they are not independent passage truth labels. An invalid
+question is also not automatically an unanswerable well-formed question.
+Consequently, neither field should be converted into OTP status or NULL gold.
+
+[QAMR](https://aclanthology.org/N18-2089/) adds free-form predicate/argument
+questions, including nominal relations. Its
+[format documentation](https://raw.githubusercontent.com/uwnlp/qamr/master/data/README.md)
+distinguishes Wikipedia text from Penn Treebank sentences requiring separate
+access, and preserves token sets that may be discontinuous. An adapter must
+retain that distinction rather than fill gaps or fabricate a contiguous answer.
+Both options require original-document splits, provenance and annotation
+admission before training. The later
+[QA-SRL quality study](https://aclanthology.org/2020.acl-main.626/) specifically
+finds coverage problems in earlier annotations, so unlisted arguments cannot
+be assumed to be negative examples. No QA-SRL or QAMR data has been admitted
+or used by this study.
