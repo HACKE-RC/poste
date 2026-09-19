@@ -1,0 +1,116 @@
+{
+  "annotated_occurrences": {
+    "attempted": 169,
+    "joint_correct": 9,
+    "no_predicted_evidence_link": 154,
+    "predicted_unresolved": 155,
+    "purpose_correct": 73,
+    "recovered": 161,
+    "scored": 169,
+    "status_correct": 19
+  },
+  "archived_source_files_rehashed": 16,
+  "checkpoint_sha256": "15916d8a058b8218faaa877b5b5e870f3c0a8730e3fc2830b33122a889bf496a",
+  "complete": true,
+  "completion_sha256": "388d55478c3f06b4ae9265ae5c4a0effb65b7ddff3fa9cdca0745042cc5fe4b6",
+  "decision": "Severe transfer failure on viewed authored natural-style development; no adoption claim.",
+  "eligible_annotated_occurrences": {
+    "attempted": 97,
+    "joint_correct": 2,
+    "no_predicted_evidence_link": 91,
+    "predicted_unresolved": 91,
+    "purpose_correct": 45,
+    "recovered": 94,
+    "scored": 97,
+    "status_correct": 3
+  },
+  "experiment": "graph_natural_initial_direct_v1",
+  "gold_sha256": "47e3d4feca2753957dcc5b5ef15122c54c64eb633b74a9f477fdd1537cb63616",
+  "independent_recount": {
+    "path": "artifacts/graph-natural-initial-direct-v1-independent-recount.json",
+    "sha256": "9f946e6c5ba4d309771166cd3faaab4f330c5e38710548f3c9cbb9b2f04d0550"
+  },
+  "inference_accounting": {
+    "attempted": 120,
+    "cpu_model_calls": 0,
+    "errors": 0,
+    "model_calls": 120,
+    "scored": 120,
+    "source_input_error": null
+  },
+  "input_files_rehashed": 20,
+  "limitations": [
+    "Authored natural-style development already repeatedly viewed, not real inbox mail or a fresh holdout.",
+    "Partial candidate annotation: no exhaustive proposal precision, graph accuracy or false-negative graph-link labels.",
+    "No-link/unresolved counts describe decoder outputs and do not establish the true evidence-link cause.",
+    "One named-request-trained checkpoint and fixed direct readout; no threshold tuning or CPU inference measurement."
+  ],
+  "long_sources_over1024": {
+    "attempted": 12,
+    "correct_actions": 8,
+    "scored": 12
+  },
+  "manifest_sha256": "ad6c4d26d64862b41fd7e6b66be6b13d03f61b5a3c8c41cc8b6a3372786a454a",
+  "method": "Independent stdlib arithmetic from original source gold and raw prediction spans; no scorer imports, gold graphs or model calls.",
+  "model_calls_in_audit": 0,
+  "operating_point": {
+    "batch_size": 1,
+    "coverage": {
+      "max_tokens": 1066,
+      "over_1024": 12,
+      "preflight_errors": 0,
+      "rows": 120
+    },
+    "device": "cuda",
+    "max_tokens": 2048,
+    "readout": "direct",
+    "registered_readout_override": "direct",
+    "threshold": 0.5
+  },
+  "output_files_rehashed": 19,
+  "predictions_sha256": "f35e0e1a33f83d988eb13fbb64923092399ff20567186137c754c4e010442117",
+  "proposal_purposes": {
+    "auth": 64,
+    "coupon": 22,
+    "reference": 5,
+    "reset": 69,
+    "transaction": 11
+  },
+  "proposal_statuses": {
+    "current": 5,
+    "old": 1,
+    "unresolved": 165
+  },
+  "readout": "direct",
+  "script_sha256": "164b53131db115728065ffcfb5110e887cc581709765b3c13a4d629f0f7268c6",
+  "summary": {
+    "accepted_nonempty_actions": 4,
+    "attempted": 120,
+    "correct_actions": 49,
+    "correct_no_code_actions": 47,
+    "correct_positive_actions": 2,
+    "errors": 0,
+    "false_negative_codes": 88,
+    "false_positive_codes": 2,
+    "no_code_false_positives": 1,
+    "no_code_messages": 48,
+    "positive_messages": 72,
+    "scored": 120,
+    "true_positive_codes": 3,
+    "wrong_nonempty_actions": 2
+  },
+  "synthetic_training_reference": {
+    "exact_actions": 2048,
+    "path": "runs/joint-graph-capacity-v1/train.metrics.json",
+    "positive_correct": 520,
+    "positive_views": 520,
+    "sha256": "5555f71eaa7b649c3abc7e29d6c3930266c29603548d0ace46dc2274ed55a8d5",
+    "views": 2048
+  },
+  "work": {
+    "encoder_padded_positions": 16658,
+    "encoder_sequences": 120,
+    "encoder_tokens": 16658,
+    "source_tokens": 16658
+  }
+}
