@@ -73,8 +73,14 @@ class SemanticSpanPointer(nn.Module):
         keys = self.project(clean_source).masked_fill(~source_mask[..., None], 0)
         queries = self.project(clean_questions).masked_fill(~question_mask[..., None], 0)
         queries = queries.sum(2) / question_mask.sum(2).clamp_min(1)[..., None]
-        start = torch.einsum("bld,bqd->bql", self.start_key(keys).float(), queries.float()) / math.sqrt(self.width)
-        end = torch.einsum("bld,bqd->bql", self.end_key(keys).float(), queries.float()) / math.sqrt(self.width)
+        # (source @ W.T) @ query.T == source @ (query @ W).T.
+        # Transform the small question set rather than every source position.
+        # Fixed-query deployment could cache these vectors while ALL relevant
+        # encoder/head weights remain unchanged; this module owns no cache.
+        start_query = queries @ self.start_key.weight
+        end_query = queries @ self.end_key.weight
+        start = torch.einsum("bld,bqd->bql", keys.float(), start_query.float()) / math.sqrt(self.width)
+        end = torch.einsum("bld,bqd->bql", keys.float(), end_query.float()) / math.sqrt(self.width)
         null_pos = null_index[:, None, None].expand(-1, questions.shape[1], 1)
         null = start.gather(2, null_pos).squeeze(-1) + end.gather(2, null_pos).squeeze(-1)
         valid = question_mask.any(2)

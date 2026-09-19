@@ -1,4 +1,6 @@
+import copy
 import itertools
+import math
 
 import pytest
 import torch
@@ -114,3 +116,22 @@ def test_empty_question_mask_is_explicitly_invalid():
     assert not o.pair_valid.any()
     starts = torch.ones(1, 1, 1, dtype=torch.long)
     with pytest.raises(ValueError): candidate_log_odds(o, starts, starts, starts.bool())
+
+
+def test_query_side_reassociation_preserves_bilinear_scores_and_gradients():
+    torch.manual_seed(2)
+    model, source, query = SemanticSpanPointer(8, 4), torch.randn(2, 6, 8), torch.randn(2, 3, 5, 8)
+    reference = copy.deepcopy(model)
+    sm, qm = torch.ones(2, 6, dtype=torch.bool), torch.ones(2, 3, 5, dtype=torch.bool)
+    tm = sm.clone()
+    tm[:, 0] = False
+    actual = model(source, query, sm, qm, tm, torch.zeros(2, dtype=torch.long))
+    keys, pooled = reference.project(source), reference.project(query).mean(2)
+    start = torch.einsum("bld,bqd->bql", reference.start_key(keys), pooled) / math.sqrt(4)
+    end = torch.einsum("bld,bqd->bql", reference.end_key(keys), pooled) / math.sqrt(4)
+    torch.testing.assert_close(actual.start[..., 1:], start[..., 1:])
+    torch.testing.assert_close(actual.end[..., 1:], end[..., 1:])
+    (actual.start[..., 1:].sum() + actual.end[..., 1:].sum() + actual.null.sum()).backward()
+    (start[..., 1:].sum() + end[..., 1:].sum() + (start[..., 0] + end[..., 0]).sum()).backward()
+    for a, b in zip(model.parameters(), reference.parameters(), strict=True):
+        torch.testing.assert_close(a.grad, b.grad, atol=2e-6, rtol=2e-5)
