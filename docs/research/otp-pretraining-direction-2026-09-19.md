@@ -45,7 +45,9 @@ The first targeted arm combines source-boundary prediction, relation verificatio
 
 ## Small, concrete architecture
 
-Start with a bidirectional encoder: six layers, width128, four attention heads, SwiGLU hidden width352, RMSNorm, and an8,192-entry byte-fallback vocabulary. The embedding plus six standard attention/FFN blocks is approximately2.26M parameters before small task heads and structural features. This is an analytical starting size, not a measured winning configuration.
+Start with a bidirectional encoder: six layers, width128, four attention heads, SwiGLU hidden width352, RMSNorm, and an8,192-entry byte-fallback vocabulary. Installed-code parameter arithmetic gives2,254,464 encoder parameters with biases disabled. Reusing the existing byte-copy and purpose/status apparatus adds59,600, for2,314,064 shipping parameters before optional structural features. These are analytical counts, not a trained or measured winning configuration.
+
+The existing `EttinOTPModel(..., load_pretrained=False)` already constructs a backbone from configuration without loading a checkpoint. This offers a small implementation change rather than a new model stack. One important implementation correction: installed Transformers5.17.0 ModernBERT uses LayerNorm, despite an RMS-related configuration description. Exact RMSNorm requires a deliberate replacement of its13 encoder norms; setting the epsilon does not change normalization type. The scratch tokenizer/provenance must also be independent of the original50,368-entry Ettin vocabulary. Training-only MLM/RTD heads are excluded from shipping counts.
 
 The semantic output is parallel source tagging and relation scoring. The returned code is copied from raw Unicode/UTF-8 source intervals; it is not generated token by token. Keep full-resolution boundary refinement available for genuine intra-token boundaries. A token-edge head with declared outer-whitespace trimming can represent all5,536 existing controlled training spans, but that corpus-specific fact is not a guarantee for arbitrary emails.
 
