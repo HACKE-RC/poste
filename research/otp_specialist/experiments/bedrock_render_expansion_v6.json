@@ -25,8 +25,15 @@
     "read_timeout_seconds": 120,
     "total_max_attempts": 1,
     "scheduling_deadline_seconds": 1800,
-    "inflight_drain_seconds_at_most": 130,
-    "note": "Stop scheduling at deadline and cancel pending jobs; record unattempted/cancelled separately. Inflight calls drain under bounded SDK timeout. No replenishment or automatic retry."
+    "note": "Stop scheduling at1800s and cancel pending jobs; record unattempted,cancelled and unresolved-inflight separately. Wait at most130s for remaining results. SDK connect/read timeouts remain10/120 with retries1. No replenishment or automatic retry.",
+    "inflight_result_wait_seconds": 130,
+    "thread_shutdown_limit": "The130s bounds waiting for results, not ThreadPoolExecutor shutdown or server-side completion. Preserve unresolved inflight calls separately; late trace writes must not silently change a finalized completion.",
+    "local_process_supervision": {
+      "term_after_seconds": 1940,
+      "kill_after_additional_seconds": 5,
+      "command_prefix": "timeout --signal=TERM --kill-after=5s 1940s",
+      "scope": "Outer local process group cap only. Interrupted runs retain incremental attempt records and are incomplete; remote requests already sent may finish and are not asserted cancelled."
+    }
   },
   "normalizer": {
     "path": "artifacts/otp-normalize-unicode-v5b",
