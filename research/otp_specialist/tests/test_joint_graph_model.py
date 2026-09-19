@@ -110,6 +110,17 @@ def test_conflicts_multitarget_and_incomplete_endpoint_links():
         compose_status(["invented"])
 
 
+def test_nonfinite_and_excess_work_are_errors_not_successful_abstention():
+    outputs, batch, _, _ = _source_case()
+    limited = decode_graph(outputs, batch, max_pair_checks=1)
+    assert limited[0]["error"] and limited[0]["proposals"] == []
+    assert limited[1]["error"] is None
+    outputs["endpoint_logits"][0, 0, 0, 0, 0] = float("nan")
+    invalid = decode_graph(outputs, batch)
+    assert "Nonfinite" in invalid[0]["error"]
+    assert invalid[1]["error"] is None
+
+
 def test_full_encoder_joint_gradients_and_offline_reload():
     torch.manual_seed(17)
     model = JointGraphModel(EttinConfig(dropout=0.), rank=8).cuda()

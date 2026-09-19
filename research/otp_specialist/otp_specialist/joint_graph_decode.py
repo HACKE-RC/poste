@@ -26,14 +26,18 @@ def source_token_mask(batch):
     return mask | (counts > 0)
 
 
-def decode_graph(outputs, batch):
+def decode_graph(outputs, batch, *, max_pair_checks=1_000_000):
     """Return all predicted source codes and the graph used for their decisions.
 
     Fixed zero-logit node and endpoint thresholds are an experimental decoding
     rule. There is no top-k cap, gold injection, spelling match, or requirement
     that exactly one code is current. Returned action scores are binary policy
-    outputs, not calibrated confidence estimates.
+    outputs, not calibrated confidence estimates. An explicit work guard turns
+    pathological quadratic proposal sets into per-message processing errors;
+    it never silently drops proposals or counts an error as a correct abstain.
     """
+    if type(max_pair_checks) is not int or max_pair_checks < 1:
+        raise ValueError("Decoder pair-work budget must be positive")
     spans = decode_spans(outputs["boundary_logits"], batch["metadata"], batch["byte_mask"])
     arrays = {key: value.detach().float().cpu().numpy() for key, value in outputs.items()
               if key != "boundary_logits"}
@@ -41,6 +45,10 @@ def decode_graph(outputs, batch):
     mapping = batch["byte_to_token"].detach().cpu().numpy()
     decoded = []
     for index, (source, codes) in enumerate(zip(batch["metadata"], spans, strict=True)):
+        if any(not np.isfinite(value[index]).all() for value in arrays.values()):
+            decoded.append({"proposals": [], "graph": {"codes": [], "referents": [], "evidence": [], "links": [[], [], [], []]},
+                            "error": "Nonfinite joint source-grid logits"})
+            continue
         length = valid.shape[1]
         allowed = valid[index, :, None] & valid[index, None, :] & np.triu(np.ones((length, length), dtype=bool))
         nodes = []
@@ -55,6 +63,13 @@ def decode_graph(outputs, batch):
                 entries.append(entry)
             nodes.append(entries)
         evidence = nodes[1]
+        c, e, r = len(codes), len(evidence), len(nodes[0])
+        pair_checks = c * e + c * r + e * r + r * max(0, r - 1)
+        if pair_checks > max_pair_checks:
+            decoded.append({"proposals": [], "graph": {"codes": [], "referents": [], "evidence": [], "links": [[], [], [], []]},
+                            "error": f"Source graph needs {pair_checks} pair checks, exceeding explicit budget {max_pair_checks}",
+                            "proposal_counts": {"codes": c, "referents": r, "evidence": e}})
+            continue
         proposals, code_nodes = [], []
         for code in codes:
             left, right = int(mapping[index, code.start_byte]), int(mapping[index, code.end_byte - 1])
