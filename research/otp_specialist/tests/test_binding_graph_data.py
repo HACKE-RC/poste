@@ -1,5 +1,6 @@
 import copy
 from collections import Counter
+import json
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -111,6 +112,7 @@ class BindingGraphDataTests(unittest.TestCase):
         repeated_records, repeated_manifest = select_rows(rows[::-1], sides[::-1])
         self.assertEqual(records, repeated_records)
         self.assertEqual(manifest, repeated_manifest)
+        self.assertEqual(manifest, json.loads(json.dumps(manifest)))
         self.assertEqual(len(set(manifest["ids"])), 80)
         self.assertEqual(manifest["strata"]["repeated_old"], 8)
         heldout = copy.deepcopy(rows)
