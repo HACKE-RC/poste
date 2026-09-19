@@ -1,0 +1,96 @@
+{
+  "name": "semantic_nli_warmup_v1",
+  "seed": 239,
+  "purpose": "Test semantic representation transfer from human-labelled NLI into OTP extraction. Warmup accuracy alone is not OTP transfer: compare identical downstream exposures and fresh heads.",
+  "initialization": {
+    "path": "runs/joint-graph-capacity-v1/initial.pt",
+    "sha256": "8f03c6aa86e53db2c47cbd17ac5de03d350c31ddb944c3430c6ed2f904290d52",
+    "description": "Clean pinned language-pretrained Ettin backbone only. All previously initialized joint graph heads discarded, never load capacity final."
+  },
+  "tokenizer_path": "runs/joint-graph-capacity-v1/tokenizer",
+  "token_cap": 512,
+  "data": {
+    "train": {
+      "path": "artifacts/semantic-nli-data-v1/train.eligible.jsonl",
+      "sha256": "62ace6164d07bf0b7cbbdbd78433190fad1cf7566a4bd10db7d7354110600729"
+    },
+    "dev": {
+      "path": "artifacts/semantic-nli-data-v1/dev.eligible.jsonl",
+      "sha256": "30a4378635ed86e1a95e16b65a757181f5df281f561c94ba981a29bb493b600d"
+    },
+    "manifest": {
+      "path": "artifacts/semantic-nli-data-v1/manifest.json",
+      "sha256": "408caa7e6573b5c1bd7aa57a6a03317750120fd24631d2a0cf2c175b7bad1300"
+    }
+  },
+  "prepared_path": "artifacts/semantic-nli-data-v1/warmup-v1",
+  "head": {
+    "input_dim": 256,
+    "width": 128
+  },
+  "arms": [
+    {
+      "name": "uniform",
+      "alignment": "uniform"
+    },
+    {
+      "name": "softmax",
+      "alignment": "softmax"
+    }
+  ],
+  "training": {
+    "updates": 3000,
+    "batch_size": 32,
+    "encoder_learning_rate": 3e-05,
+    "head_learning_rate": 0.0003,
+    "weight_decay": 0.01,
+    "gradient_clip_norm": 1.0,
+    "warmup_updates": 150,
+    "wall_cap_seconds": 1800,
+    "optimizer": "AdamW beta(.9,.999),epsilon1e-8",
+    "schedule": "min(s/150,(3000-s)/2850),clippednonnegative;laststepzeroLR",
+    "precision": "FP32",
+    "device": "cuda",
+    "objective": "Native E/N/C cross-entropy. Identical frozen pairs, order, and initial parameters across arms. Uniform alignment zeros token-pair scores before softmax; its alignment module has zero gradients. No MLM, distillation, or invented OTP labels."
+  },
+  "evaluation": {
+    "dev_rows": 1024,
+    "batch_size": 32,
+    "selection": "Stable SHA256(seed:id), first 1024 eligible development rows from premise/prompt-disjoint groups of native TRAIN. Freeze before model calls; never read official validation/test. Initial and fixed final only.",
+    "attempted_total": 4096,
+    "metrics": [
+      "allattempted/scored/errors",
+      "3wayexactaccuracy",
+      "confusion",
+      "pergenre"
+    ],
+    "interpretation": "Warmup integrity diagnostic only. Entailment is not automatically OTP currentness."
+  },
+  "transfer": {
+    "primary": "Restore identical fresh byte/span heads, then one fixed epoch on existing 80,000 OTP rows with all encoder weights trainable; compare original, uniform-NLI, and attention-NLI encoders.",
+    "additional_work": "Report warmup compute separately. The original encoder has no NLI warmup; equal total training compute is not claimed.",
+    "head_scope": "Both verifier heads are saved. The first OTP transfer comparison transfers only the encoder; retaining the verifier in OTP inference is a separate experiment."
+  },
+  "limits": [
+    "One seed and one fixed schedule; no state-of-the-art claim.",
+    "NLI labels are not OTP validity labels.",
+    "Group-disjoint task data does not establish disjoint foundation pretraining.",
+    "Native NLI contains annotation artifacts; preparation reports exclusions and cross-split hypothesis overlap.",
+    "No CPU model inference, private email, sealed80, or provider15."
+  ],
+  "execution": "Freeze data, tokenizer, code, and checkpoints before model calls; strict state restoration; preserve all attempts and failures; refuse existing run directories; check source and input hashes again at completion.",
+  "prepared": {
+    "batches": {
+      "path": "artifacts/semantic-nli-data-v1/warmup-v1/batches.jsonl",
+      "sha256": "f4f62465110c136587b02e4216c0a25764e2c00b34bcd590b1409d32256b24fa"
+    },
+    "dev": {
+      "path": "artifacts/semantic-nli-data-v1/warmup-v1/dev.jsonl",
+      "sha256": "e9b7bbf9f006593f7961ef885f435858511a5e1fbf1e9bbda24d485622935654"
+    },
+    "manifest": {
+      "path": "artifacts/semantic-nli-data-v1/warmup-v1/manifest.json",
+      "sha256": "146f2ecd4092dfa640b2c6ba5a5e285320bef7cacb39e822e7791cc10c10d5bc"
+    }
+  }
+}
