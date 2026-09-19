@@ -1,0 +1,6 @@
+# Generated artifacts stay out of Git (weights, datasets, runs, venvs).
+.venv/
+runs/
+artifacts/
+__pycache__/
+*.pyc
