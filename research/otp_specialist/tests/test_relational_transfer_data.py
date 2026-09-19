@@ -1,9 +1,11 @@
 import unittest
-from collections import Counter
+import random
+import unicodedata
 
 from otp_specialist import relational_pretrain_data as v1
 from otp_specialist.relational_transfer_data import (
-    CONDITIONS, generate_transfer_programs, render_views,
+    CONDITIONS, _fresh_values, fresh_exposure_programs, generate_transfer_programs,
+    refresh_program_literals, render_views,
 )
 
 
@@ -66,6 +68,42 @@ class TransferDataTest(unittest.TestCase):
                         self.assertEqual([c["text"] for c in left["events"]], [c["text"] for c in right["events"]])
                     if condition != "subject_only":
                         self.assertEqual(left["subject"], right["subject"])
+
+    def test_fresh_exposures_change_values_without_changing_semantics_or_wording(self):
+        before = self.programs[:8]
+        first = fresh_exposure_programs(before, 0, 17)
+        self.assertEqual(first, fresh_exposure_programs(before, 0, 17))
+        self.assertNotEqual(first, fresh_exposure_programs(before, 1, 17))
+        for original, fresh in zip(before, first, strict=True):
+            self.assertEqual(original["id"], fresh["id"])
+            self.assertEqual(original["event_program"], fresh["event_program"])
+            self.assertEqual(original["renaming"]["requests"], fresh["renaming"]["requests"])
+            for a, b in zip(original["views"], fresh["views"], strict=True):
+                self.assertEqual(masked(a), masked(b))
+                self.assertEqual(a["target_matrix"], b["target_matrix"])
+                self.assertEqual(a["expected_eligible_occurrence_ids"], b["expected_eligible_occurrence_ids"])
+                for x, y in zip(a["spans"], b["spans"], strict=True):
+                    self.assertNotEqual(x["text"], y["text"])
+                    self.assertEqual(list(map(unicodedata.category, x["text"])), list(map(unicodedata.category, y["text"])))
+                    self.assertEqual((x["purpose"], x["status"], x["occurrence_id"]),
+                                     (y["purpose"], y["status"], y["occurrence_id"]))
+            self.assertTrue(v1.validate_program(fresh))
+        self.assertEqual(before, v1.generate_programs(8, 17, "train"))
+
+    def test_fresh_values_do_not_preserve_repeated_digit_fingerprints(self):
+        mapping = _fresh_values(random.Random(17), ["111111", "222222", "111111", "a\u0301١١١١١١"])
+        self.assertEqual(len(mapping), 3)
+        self.assertEqual(len(set(mapping.values())), 3)
+        self.assertGreater(len(set(mapping["111111"])), 1)
+        self.assertEqual(mapping["a\u0301١١١١١١"][1], "\u0301")
+
+    def test_optional_name_refresh_recomputes_resized_source_offsets(self):
+        original = self.programs[5]
+        fresh = refresh_program_literals(original, 101, rename_names=True)
+        self.assertTrue(v1.validate_program(fresh))
+        self.assertNotEqual(original["renaming"]["requests"], fresh["renaming"]["requests"])
+        for a, b in zip(original["views"], fresh["views"], strict=True):
+            self.assertEqual(masked(a), masked(b))
 
 
 if __name__ == "__main__":

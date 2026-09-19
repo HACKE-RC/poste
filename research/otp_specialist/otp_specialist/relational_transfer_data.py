@@ -160,3 +160,85 @@ def generate_transfer_programs(programs, seed=29):
             v1.validate_program(changed)
             result[condition].append(changed)
     return result
+
+
+def _fresh_values(rng, values):
+    """Resample each literal, preserving format but not digit-pattern fingerprints."""
+    alphabets = (string.digits, "٠١٢٣٤٥٦٧٨٩", string.ascii_lowercase,
+                 string.ascii_uppercase, "αβγδεζηθ")
+    mapping = {}
+    for value in dict.fromkeys(values):
+        for _ in range(100):
+            fresh = "".join(rng.choice(next(alphabet for alphabet in alphabets if char in alphabet))
+                            if any(char in alphabet for alphabet in alphabets) else char
+                            for char in value)
+            if (fresh != value and all(fresh not in other and other not in fresh
+                                       for other in mapping.values())):
+                mapping[value] = fresh
+                break
+        else:
+            raise ValueError("Could not draw distinct fresh literals with unchanged formats")
+    return mapping
+
+
+def _replace_view_literals(view, name_map, value_map):
+    replacements = [(item, (name_map if item["kind"] == "request_name" else value_map).get(item["text"], item["text"]))
+                    for item in view["literals"]]
+    pieces, cursor = [], 0
+    for item, replacement in replacements:
+        if item["start"] < cursor or view["text"][item["start"]:item["end"]] != item["text"]:
+            raise ValueError("Literal inventory overlaps or differs from the source")
+        pieces.extend((view["text"][cursor:item["start"]], replacement))
+        cursor = item["end"]
+    pieces.append(view["text"][cursor:])
+    text = "".join(pieces)
+
+    def position(value):
+        change = 0
+        for item, replacement in replacements:
+            if item["end"] <= value:
+                change += len(replacement) - len(item["text"])
+            elif item["start"] < value < item["end"] and len(replacement) != len(item["text"]):
+                raise ValueError("Annotation endpoint lies inside a resized literal")
+        return value + change
+
+    result = copy.deepcopy(view)
+    for field in ("spans", "issuances", "events", "literals"):
+        result[field] = []
+        for item in view[field]:
+            start, end = position(item["start"]), position(item["end"])
+            result[field].append({**item, "start": start, "end": end, "text": text[start:end]})
+    result["candidates"] = result["spans"]
+    result["text"] = text
+    result["subject"], result["body"] = text.split("\n", 1)
+    result["source_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+    return result
+
+
+def refresh_program_literals(program, seed, rename_names=False):
+    """Fresh values for one exposure, preserving labels, source wording and IDs.
+
+    The seed must be shared across matched training arms. Each distinct old
+    literal gets one fresh literal across both views and every repetition;
+    original/renamed correspondence therefore remains bijective. Independent
+    character draws avoid retaining a value's repeated-digit pattern.
+    """
+    rng = random.Random(f"literal-refresh:{seed}:{program['id']}")
+    values = [*program["renaming"]["values"], *program["renaming"]["values"].values()]
+    value_map = _fresh_values(rng, values)
+    name_map = {}
+    if rename_names:
+        names = list(dict.fromkeys([*program["renaming"]["requests"], *program["renaming"]["requests"].values()]))
+        available = [name for name in v1.NAME_POOLS[program["split"]] if name not in names]
+        name_map = dict(zip(names, rng.sample(available, len(names)), strict=True))
+    result = _transform_literals(program, name_map, value_map)
+    result["views"] = [_replace_view_literals(view, name_map, value_map) for view in program["views"]]
+    v1.validate_program(result)
+    return result
+
+
+def fresh_exposure_programs(programs, step, seed=17):
+    """Refresh a selected batch; never include an arm identity in this seed."""
+    if type(step) is not int or step < 0 or type(seed) is not int:
+        raise ValueError("Require a nonnegative step and integer seed")
+    return [refresh_program_literals(program, f"{seed}:{step}") for program in programs]
