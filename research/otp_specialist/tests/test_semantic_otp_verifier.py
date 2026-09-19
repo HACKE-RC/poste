@@ -139,6 +139,40 @@ def test_real_verifier_chunk_invariance_and_finite_candidate_gradients():
         model.classify(features, *spans())
 
 
+def test_chunk_128_matches_32_outputs_gradients_and_complete_query_accounting():
+    # 15 candidates yield 165 queries: both settings cross chunk boundaries.
+    # Backbone is only the synthetic lookup; no real encoder/model execution.
+    source = {k: v.repeat(5, 1) for k, v in batch().items()}
+    starts, ends, mask = (value.repeat(5, 1) for value in spans())
+    results = []
+    for chunk in (32, 128):
+        model = make_model(chunk)
+        model.refresh_descriptors(StubTokenizer(), step=0)
+        features = model.encode(source)
+        output = model.classify(features, starts, ends, mask)
+        loss = sum(value[mask].square().sum() for value in output.values())
+        loss.backward()
+        results.append((output, {name: p.grad for name, p in model.named_parameters()}, model.work_counts))
+    left, right = results
+    for key in left[0]:
+        torch.testing.assert_close(left[0][key], right[0][key], atol=2e-6, rtol=2e-6)
+    for name, gradient in left[1].items():
+        other = right[1][name]
+        if gradient is None:
+            assert other is None
+        else:
+            assert torch.isfinite(gradient).all() and torch.isfinite(other).all()
+            torch.testing.assert_close(gradient, other, atol=2e-5, rtol=2e-5)
+    for counts in (left[2], right[2]):
+        assert counts['attempted_queries'] == counts['completed_queries'] == 165
+        assert counts['source_encoder_calls'] == counts['descriptor_encoder_calls'] == 1
+        assert counts['padded_interaction_elements'] == 165 * 5 * 5
+    assert left[2]['verifier_calls'] == 6 and right[2]['verifier_calls'] == 2
+    for invalid in (0, 129):
+        with pytest.raises(ValueError, match='between 1 and 128'):
+            make_model(invalid)
+
+
 def test_training_cache_requires_refresh_per_step_and_detects_weight_changes():
     model = make_model()
     with pytest.raises(ValueError, match='nonnegative step'):

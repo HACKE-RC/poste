@@ -11,6 +11,8 @@ as native NLI examples. Semantic verification is not an independent guarantee
 of safe actions. Inference can be slower: head work is O(C*K*L*H*width), K=11,
 despite one source encode and cached descriptors. No latency claim is made.
 Query chunking bounds each call, not the aggregate training autograd graph.
+The configurable cap is 128 queries; the default remains 32. Larger chunks
+change batching only, but increase per-call activation storage proportionally.
 Candidate indicators reuse the tokenizer's byte-owner mapping. Distinct byte
 subspans inside one BPE token may share a semantic mask; copied spans stay exact.
 """
@@ -55,8 +57,8 @@ class SemanticOTPVerifier(EttinOTPModel):
     def __init__(self, config: EttinConfig | None = None, *, verifier_config: dict | None = None,
                  load_pretrained: bool = False, query_batch_size: int = 32):
         super().__init__(config, load_pretrained=load_pretrained)
-        if not 1 <= query_batch_size <= 32:
-            raise ValueError("Query batch size must be between 1 and 32")
+        if not 1 <= query_batch_size <= 128:
+            raise ValueError("Query batch size must be between 1 and 128")
         self.verifier = SemanticVerifier(**(verifier_config or {"input_dim": self.backbone.config.hidden_size}))
         if self.verifier.input_dim != self.backbone.config.hidden_size:
             raise ValueError("Verifier input width must match the shared backbone")
