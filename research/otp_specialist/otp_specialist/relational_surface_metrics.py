@@ -140,6 +140,7 @@ def _root_summary(roots):
                 "all_four_occurrence_exact_roots": sum(r["all_four_occurrence_exact"] for r in items)}
     return {"all": count(roots),
             "action_changing": count([r for r in roots if r["action_changing"]]),
+            "occurrence_eligibility_changing": count([r for r in roots if r["occurrence_eligibility_changing"]]),
             "any_actionable": count([r for r in roots if r["any_actionable"]]),
             "binding_changing_action_invariant": count([r for r in roots if
                 r["occurrence_eligibility_changing"] and not r["action_changing"]])}
@@ -209,5 +210,9 @@ def compare_predictions(programs, raw_predictions, equality_predictions, thresho
                                                  [r for r in equality["records"] if r["actionable"]], "ui_exact_action"),
                "all_four_roots": paired(raw["roots"], equality["roots"], "all_four_ui_exact"),
                "all_four_action_changing_roots": paired([r for r in raw["roots"] if r["action_changing"]],
-                                                        [r for r in equality["roots"] if r["action_changing"]], "all_four_ui_exact")}
+                                                        [r for r in equality["roots"] if r["action_changing"]], "all_four_ui_exact"),
+               "all_four_occurrence_changing_roots": paired(
+                   [r for r in raw["roots"] if r["occurrence_eligibility_changing"]],
+                   [r for r in equality["roots"] if r["occurrence_eligibility_changing"]],
+                   "all_four_occurrence_exact")}
     return {"raw": raw, "equality": equality, "raw_to_equality": changes}

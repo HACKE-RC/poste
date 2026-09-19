@@ -58,6 +58,10 @@ class SurfaceMetricsTest(unittest.TestCase):
     def test_root_membership_uses_occurrence_identity_across_shifted_offsets(self):
         result = score_predictions(self.programs, perfect(self.programs))
         self.assertTrue(any(r["occurrence_eligibility_changing"] and not r["action_changing"] for r in result["roots"]))
+        strata = result["summary"]["root_metrics"]
+        changing = strata["occurrence_eligibility_changing"]
+        self.assertGreater(changing["roots"], strata["action_changing"]["roots"])
+        self.assertEqual(changing["roots"], changing["all_four_occurrence_exact_roots"])
         for root in result["roots"]:
             self.assertEqual(len(root["view_ids"]), 4)
         permuted = score_predictions(self.programs, list(reversed(perfect(self.programs))))
@@ -83,6 +87,8 @@ class SurfaceMetricsTest(unittest.TestCase):
         comparison = compare_predictions(self.programs, [], perfect(self.programs))
         self.assertEqual(comparison["raw_to_equality"]["ui_exact_actions"]["wins"], 320)
         self.assertEqual(comparison["raw_to_equality"]["ui_exact_actions"]["losses"], 0)
+        roots = comparison["raw_to_equality"]["all_four_occurrence_changing_roots"]
+        self.assertEqual(roots["wins"], roots["attempted"])
 
 
 if __name__ == "__main__":
