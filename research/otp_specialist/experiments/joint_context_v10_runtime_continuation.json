@@ -1,0 +1,58 @@
+{
+  "created_at": "2026-09-19T04:00:16.412250+00:00",
+  "scope": "One evaluation continuation after a native validation abort with zero quality calls; no training retry or parameter selection",
+  "parent_protocol": {
+    "path": "experiments/joint_context_v10.json",
+    "sha256": "51091c0ec24e89d6fddbc355dd83860b0144b34370fb4fe9bb2d86d7610bfb4a"
+  },
+  "original_attempt": {
+    "output": "runs/joint-context-v10-evaluation",
+    "exit_code": 134,
+    "signal": "SIGABRT",
+    "product_expected": 6496,
+    "product_attempted": 0,
+    "product_unattempted": 6496,
+    "gold_fit_expected": 16304,
+    "gold_fit_attempted": 0,
+    "gold_fit_unattempted": 16304,
+    "evidence": "Core shows PyEncoding destruction during common_replay input validation, prior to campaign creation and all model loading/inference"
+  },
+  "diagnosis": {
+    "cause": "unresolved intermittent native memory error",
+    "full_prepare_replays_passed": 1,
+    "tokenizer_only_calls_passed": 25000,
+    "exact_source_replays_included": 1000,
+    "packages_changed": false,
+    "source_or_model_fix_claimed": false
+  },
+  "next_attempt": {
+    "output": "runs/joint-context-v10-evaluation-resume1",
+    "same_model_checkpoints": {
+      "extra_common": "de5e0b22c7a8234aab1458aa42844d7f68e84b5186e5b29cc44e700f8c444e7a",
+      "extra_evidence": "67d2f447f0e52b1351549d65bd0ad5c8ce2ec39348d93539a2a54dacff73815e"
+    },
+    "device": "cuda",
+    "threads": 4,
+    "sole_changes": [
+      "fresh output directory",
+      "Python faulthandler enabled"
+    ],
+    "new_product_predictions": 6496,
+    "new_gold_fit_messages": 16304,
+    "gates": "All original gates unchanged.512 quality excluded; all registered passes must satisfy global processing integrity.",
+    "failure_rule": "Preserve any further failure and all attempted/scored/unattempted records; do not silently retry or select partial results"
+  },
+  "artifacts": {
+    "runs/joint-context-v10-evaluation/native-process-failure.json": "7ab383d22751e54d74ea120912ba0b6693f899c29b2f83fab6d1f26d92fc02f0",
+    "artifacts/joint-context-v10-runtime-debug-core/diagnosis.json": "07a1e7ecec3325b532675ece22850568d5b7b7a9d9ef900c847c9409e0a1ca9a",
+    "artifacts/joint-context-v10-runtime-debug-core/source-identity.json": "da332d32c7dc6e2628a2d81baea76c20c3c586cfe8266dcfa66bab51a05a3878",
+    "artifacts/joint-context-v10-runtime-prepare-01.log": "b97332877da0614599a8d713ef21c11fe5aea848c6b04f73eb53018f8ebdebc9",
+    "artifacts/joint-context-v10-runtime-tokenize-01.log": "c6222ade3aa2742bf8be94e27ad02aab6c335a142d4780805a1f0bc4b43e4ac9",
+    "artifacts/joint-context-v10-runtime-source-replay-01.log": "2919af578ce7a02de208038ab3b592d13297e0d25cd858c74e1b9c130f6fa9bc",
+    "artifacts/joint-context-v10-runtime-common-01.log": "dded88b22153c2725f248def515b686237a10c0b271b61ed3d2d0dd325617790",
+    "artifacts/diagnose_joint_context_runtime.py": "5b0cc961c0e30c9e11c10d05309fbfa7e73879a5851f2b9467df130d1aacf48e"
+  },
+  "model_calls_in_diagnostics": 0,
+  "optimizer_updates_in_diagnostics": 0,
+  "software_research": "No exact upstream PyEncoding live destruction invalid-free match established; no speculative package downgrade"
+}
