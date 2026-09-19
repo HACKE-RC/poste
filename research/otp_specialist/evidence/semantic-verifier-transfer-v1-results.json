@@ -1,0 +1,147 @@
+{
+  "accounting": {
+    "actual_predictions_attempted": 7152,
+    "actual_predictions_scored": 7152,
+    "checked_files": 104,
+    "cpu_model_calls": 0,
+    "distinct_training_rows_per_arm": 80000,
+    "errors": 0,
+    "full_attempted_updates": 5000,
+    "full_completed_updates": 5000,
+    "smoke_attempted_updates": 4,
+    "smoke_completed_updates": 4,
+    "training_rows_per_arm": 80000
+  },
+  "audit_correction": "Only normalize checkpoint model_config through JSON before comparison to config.json: integer id2label keys serialize as strings. Native checkpoint-to-parent equality remains exact. No scoring/model/data/threshold change.",
+  "complete": true,
+  "completion": {
+    "path": "runs/semantic-verifier-transfer-v1/completion.json",
+    "sha256": "d7c9a8c649918d6f43c0fbd3f5d92527fa28c4f1d5f1e45dc52818d9be6a312f"
+  },
+  "config": {
+    "path": "runs/semantic-verifier-transfer-v1/config.json",
+    "sha256": "9d9781294019777c7c596072903d1f4523c6df8954b57c307b655c33e071b8ff"
+  },
+  "date": "2026-09-19",
+  "decision": "Preserve as a mixed/negative transfer result. Do not promote the retained head from the99/120 total alone. Subsequent QA pretraining is separate and unmeasured here.",
+  "evaluation": {
+    "fresh_verifier": {"contextual_held": {"annotated_occurrences": {"attempted": 1536, "eligibility_correct": 891, "joint_correct": 354, "purpose_correct": 1281, "recovered": 1498, "scored": 1536, "status_correct": 391}, "counts": {"accepted_nonempty_actions": 557, "accepted_single_actions": 323, "correct_actions": 432, "correct_positive_actions": 100, "failure_messages": 0, "false_negative_codes": 18, "false_positive_codes": 637, "messages": 896, "no_code_false_positives": 368, "no_code_messages": 700, "positive_messages": 196, "prediction_failure_messages": 0, "preprocessing_loss_messages": 0, "proposal_reporting_messages": 896, "true_positive_codes": 184, "wrong_nonempty_actions": 457, "wrong_single_actions": 229}, "letter_shapes": {"common_word": {"attempted": 204, "eligibility_correct": 129, "joint_correct": 73, "purpose_correct": 184, "recovered": 204, "scored": 204, "status_correct": 76}, "mixed_letters": {"attempted": 192, "eligibility_correct": 126, "joint_correct": 40, "purpose_correct": 122, "recovered": 158, "scored": 192, "status_correct": 49}, "upper_letters": {"attempted": 192, "eligibility_correct": 112, "joint_correct": 44, "purpose_correct": 178, "recovered": 192, "scored": 192, "status_correct": 48}}, "occurrence_exact_actions": 401, "paired_contextual": {"current_role_flip_pairs": {"attempted": 128, "both_occurrence_exact": 38, "both_ui_exact": 42, "edited_joint_correct_both": 99, "scored": 128, "unrelated_joint_correct_both": 10}, "prose": {"attempted": 128, "boundary_proposal_views": 128, "false_accept_views": 0, "scored": 128}, "role_four_view_groups": {"all_correct": 2, "attempted": 128}, "role_pairs": {"attempted": 512, "both_occurrence_exact": 58, "both_ui_exact": 80, "edited_joint_correct_both": 99, "scored": 512, "unrelated_joint_correct_both": 106}}, "proposal_eligible_values": 202, "proposal_eligible_values_recovered": 199, "proposal_recall": 0.9851485148514851}, "natural": {"annotated_occurrences": {"attempted": 169, "eligibility_correct": 141, "joint_correct": 124, "purpose_correct": 140, "recovered": 168, "scored": 169, "status_correct": 148}, "counts": {"accepted_nonempty_actions": 71, "accepted_single_actions": 53, "correct_actions": 96, "correct_positive_actions": 56, "failure_messages": 0, "false_negative_codes": 14, "false_positive_codes": 14, "messages": 120, "no_code_false_positives": 8, "no_code_messages": 48, "positive_messages": 72, "prediction_failure_messages": 0, "preprocessing_loss_messages": 0, "proposal_reporting_messages": 120, "true_positive_codes": 77, "wrong_nonempty_actions": 15, "wrong_single_actions": 9}, "occurrence_exact_actions": 96, "proposal_eligible_values": 91, "proposal_eligible_values_recovered": 91, "proposal_recall": 1.0}, "prior_composition": {"annotated_occurrences": {"attempted": 1024, "eligibility_correct": 427, "joint_correct": 245, "purpose_correct": 871, "recovered": 1012, "scored": 1024, "status_correct": 280}, "counts": {"accepted_nonempty_actions": 481, "accepted_single_actions": 259, "correct_actions": 100, "correct_positive_actions": 81, "failure_messages": 0, "false_negative_codes": 18, "false_positive_codes": 553, "messages": 512, "no_code_false_positives": 315, "no_code_messages": 334, "positive_messages": 178, "prediction_failure_messages": 0, "preprocessing_loss_messages": 0, "proposal_reporting_messages": 512, "true_positive_codes": 168, "wrong_nonempty_actions": 400, "wrong_single_actions": 183}, "occurrence_exact_actions": 72, "paired_status": {"all_four_status_correct": 0, "both_states_all_purpose_status_correct": 0, "both_states_all_status_correct": 0, "both_states_occurrence_actions_correct": 2, "roots": 74, "scope": "Exact proposed candidate purpose/status and actions only; no graph edges inferred.", "state_pairs": 148}, "proposal_eligible_values": 186, "proposal_eligible_values_recovered": 181, "proposal_recall": 0.9731182795698925}, "v2_dev2048": {"annotated_occurrences": {"attempted": 3224, "eligibility_correct": 3224, "joint_correct": 3184, "purpose_correct": 3184, "recovered": 3224, "scored": 3224, "status_correct": 3224}, "counts": {"accepted_nonempty_actions": 1079, "accepted_single_actions": 894, "correct_actions": 2048, "correct_positive_actions": 1079, "failure_messages": 0, "false_negative_codes": 0, "false_positive_codes": 0, "messages": 2048, "no_code_false_positives": 0, "no_code_messages": 969, "positive_messages": 1079, "prediction_failure_messages": 0, "preprocessing_loss_messages": 0, "proposal_reporting_messages": 2048, "true_positive_codes": 1264, "wrong_nonempty_actions": 0, "wrong_single_actions": 0}, "occurrence_exact_actions": 2048, "proposal_eligible_values": 1264, "proposal_eligible_values_recovered": 1264, "proposal_recall": 1.0}, "work": {"attempted_queries": 76395, "candidates": 6945, "classify_calls": 226, "completed_queries": 76395, "descriptor_encoder_calls": 1, "descriptor_rows": 11, "independently_recounted_source_batches": 226, "independently_recounted_window_rows": 3600, "limitation": "Exact per-query evaluation count is telemetry; only merged proposals are saved, so duplicate window candidates cannot be independently reconstructed.", "padded_interaction_elements": 162326450, "source_encoder_calls": 226, "source_rows": 3600, "verifier_calls": 718}},
+    "retained_verifier": {"contextual_held": {"annotated_occurrences": {"attempted": 1536, "eligibility_correct": 1062, "joint_correct": 394, "purpose_correct": 1069, "recovered": 1416, "scored": 1536, "status_correct": 530}, "counts": {"accepted_nonempty_actions": 392, "accepted_single_actions": 238, "correct_actions": 537, "correct_positive_actions": 74, "failure_messages": 0, "false_negative_codes": 57, "false_positive_codes": 401, "messages": 896, "no_code_false_positives": 237, "no_code_messages": 700, "positive_messages": 196, "prediction_failure_messages": 0, "preprocessing_loss_messages": 0, "proposal_reporting_messages": 896, "true_positive_codes": 145, "wrong_nonempty_actions": 318, "wrong_single_actions": 170}, "letter_shapes": {"common_word": {"attempted": 204, "eligibility_correct": 124, "joint_correct": 72, "purpose_correct": 157, "recovered": 204, "scored": 204, "status_correct": 96}, "mixed_letters": {"attempted": 192, "eligibility_correct": 153, "joint_correct": 27, "purpose_correct": 66, "recovered": 105, "scored": 192, "status_correct": 37}, "upper_letters": {"attempted": 192, "eligibility_correct": 121, "joint_correct": 46, "purpose_correct": 139, "recovered": 192, "scored": 192, "status_correct": 65}}, "occurrence_exact_actions": 513, "paired_contextual": {"current_role_flip_pairs": {"attempted": 128, "both_occurrence_exact": 25, "both_ui_exact": 30, "edited_joint_correct_both": 53, "scored": 128, "unrelated_joint_correct_both": 16}, "prose": {"attempted": 128, "boundary_proposal_views": 128, "false_accept_views": 0, "scored": 128}, "role_four_view_groups": {"all_correct": 18, "attempted": 128}, "role_pairs": {"attempted": 512, "both_occurrence_exact": 139, "both_ui_exact": 155, "edited_joint_correct_both": 73, "scored": 512, "unrelated_joint_correct_both": 96}}, "proposal_eligible_values": 202, "proposal_eligible_values_recovered": 187, "proposal_recall": 0.9257425742574258}, "natural": {"annotated_occurrences": {"attempted": 169, "eligibility_correct": 146, "joint_correct": 118, "purpose_correct": 133, "recovered": 168, "scored": 169, "status_correct": 149}, "counts": {"accepted_nonempty_actions": 68, "accepted_single_actions": 50, "correct_actions": 99, "correct_positive_actions": 56, "failure_messages": 0, "false_negative_codes": 12, "false_positive_codes": 10, "messages": 120, "no_code_false_positives": 5, "no_code_messages": 48, "positive_messages": 72, "prediction_failure_messages": 0, "preprocessing_loss_messages": 0, "proposal_reporting_messages": 120, "true_positive_codes": 79, "wrong_nonempty_actions": 12, "wrong_single_actions": 7}, "occurrence_exact_actions": 99, "proposal_eligible_values": 91, "proposal_eligible_values_recovered": 91, "proposal_recall": 1.0}, "prior_composition": {"annotated_occurrences": {"attempted": 1024, "eligibility_correct": 475, "joint_correct": 249, "purpose_correct": 642, "recovered": 976, "scored": 1024, "status_correct": 369}, "counts": {"accepted_nonempty_actions": 365, "accepted_single_actions": 127, "correct_actions": 165, "correct_positive_actions": 44, "failure_messages": 0, "false_negative_codes": 46, "false_positive_codes": 470, "messages": 512, "no_code_false_positives": 213, "no_code_messages": 334, "positive_messages": 178, "prediction_failure_messages": 0, "preprocessing_loss_messages": 0, "proposal_reporting_messages": 512, "true_positive_codes": 140, "wrong_nonempty_actions": 321, "wrong_single_actions": 90}, "occurrence_exact_actions": 134, "paired_status": {"all_four_status_correct": 0, "both_states_all_purpose_status_correct": 0, "both_states_all_status_correct": 0, "both_states_occurrence_actions_correct": 37, "roots": 74, "scope": "Exact proposed candidate purpose/status and actions only; no graph edges inferred.", "state_pairs": 148}, "proposal_eligible_values": 186, "proposal_eligible_values_recovered": 175, "proposal_recall": 0.9408602150537635}, "v2_dev2048": {"annotated_occurrences": {"attempted": 3224, "eligibility_correct": 3171, "joint_correct": 3147, "purpose_correct": 3147, "recovered": 3224, "scored": 3224, "status_correct": 3224}, "counts": {"accepted_nonempty_actions": 1109, "accepted_single_actions": 901, "correct_actions": 2018, "correct_positive_actions": 1079, "failure_messages": 0, "false_negative_codes": 0, "false_positive_codes": 53, "messages": 2048, "no_code_false_positives": 30, "no_code_messages": 969, "positive_messages": 1079, "prediction_failure_messages": 0, "preprocessing_loss_messages": 0, "proposal_reporting_messages": 2048, "true_positive_codes": 1264, "wrong_nonempty_actions": 30, "wrong_single_actions": 7}, "occurrence_exact_actions": 2018, "proposal_eligible_values": 1264, "proposal_eligible_values_recovered": 1264, "proposal_recall": 1.0}, "work": {"attempted_queries": 70554, "candidates": 6414, "classify_calls": 226, "completed_queries": 70554, "descriptor_encoder_calls": 1, "descriptor_rows": 11, "independently_recounted_source_batches": 226, "independently_recounted_window_rows": 3600, "limitation": "Exact per-query evaluation count is telemetry; only merged proposals are saved, so duplicate window candidates cannot be independently reconstructed.", "padded_interaction_elements": 148347628, "source_encoder_calls": 226, "source_rows": 3600, "verifier_calls": 674}}
+  },
+  "finding": "Retained verifier increases negative-message rejection and total accuracy on three viewed sets, but reduces contextual/composition positive actions, worsens current-role pairs and V2 development, and does not recover full both-state status correctness. Not a qualified candidate.",
+  "independent_audit": {
+    "path": "artifacts/semantic-verifier-transfer-v1-independent-recount.json",
+    "sha256": "c6bfc5a9f9e118f6ee133029d32cf900531b07a19fe568c4a351952fa32aa03f"
+  },
+  "independent_script": {
+    "path": "artifacts/recount_semantic_verifier_transfer_v1_v2.py",
+    "sha256": "6c1445546143bfc3231fd3d4369d8eba887345897457b3311056f07cc1a782ef"
+  },
+  "limits": ["One seed, repeatedly viewed development; candidate labels only, no invented graph annotations.", "Chunk128 bounds single verifier calls, not accumulated training graph memory. No latency or equal-compute-to-legacy claim.", "Initial common heads/encoder are reconstructed from saved source tensors and matched recorded digests; no per-arm full preupdate tensor export.", "Natural120 is authored email-like text with partial candidate annotations, not real inbox validation.", "Existing80k outcome-only corpus is68 authored families with highly imbalanced purpose/status coverage; prior coverage audit remains applicable.", "Original NLI has no candidate-mask training or OTP descriptors. Native NLI weights provide initialization, not calibrated OTP guarantees.", "Compared with the earlier flat-head trial, architecture, query work, and active dropout differ; only fresh versus retained within this trial is the matched head-initialization effect.", "No independent inference latency or CPU measurement. No qualified deployment candidate."],
+  "matching": {
+    "active_comparison_head_dropout": 0,
+    "all_parameters_trainable": true,
+    "backbone_tensors": 44,
+    "both_finals_before_quality_evaluation": true,
+    "byte_head_learning_rate": 0.001,
+    "byte_head_tensors": 17,
+    "decoder": "python",
+    "encoder_learning_rate": 2e-05,
+    "inherited_config_dropout_metadata": 0.1,
+    "initial_group_digests": {"fresh_verifier": {"backbone": "0e0d13569fb66093d79ffc8443bda3976c98d107ce754a73f0e53ed20ae4e301", "byte_heads": "61eee51462fb0f1980c1d00f8cbba73f4271212cb0fcdc9ae880ea739b70d22a", "verifier": "2f6d781c44916180d3bb6cd1dab21f767a42a29affd1a4c701c83c3f6e2c0d75"}, "retained_verifier": {"backbone": "0e0d13569fb66093d79ffc8443bda3976c98d107ce754a73f0e53ed20ae4e301", "byte_heads": "61eee51462fb0f1980c1d00f8cbba73f4271212cb0fcdc9ae880ea739b70d22a", "verifier": "b496e0f4df8469757e2b49cd944f57dcb59e6d78b9eee77d3a500f7fe1f48cd3"}},
+    "initial_head_source": {"path": "runs/semantic-verifier-transfer-v1/initial_heads.pt", "sha256": "87856a304f9fed2745997cd7d2251ede66b7eb79d7d40130d6b728d2897264f0"},
+    "only_initial_difference": "verifier.*: fresh random versus native-NLI trained",
+    "overlap_tokens": 64,
+    "parameters": 17079112,
+    "per_arm_full_preupdate_export": false,
+    "same_fresh_byte_heads": true,
+    "same_losses_and_schedule": true,
+    "same_nli_softmax_backbone": true,
+    "same_source_order": true,
+    "seed": 239,
+    "source_only_inference": true,
+    "threshold": 0.5,
+    "verifier_learning_rate": 0.0003,
+    "verifier_tensors": 17,
+    "window_tokens": 512
+  },
+  "model_route": {
+    "chunk_memory_limit": "Per-call only; does not bound cumulative training activation graph.",
+    "descriptor_encodes_per_training_update": 1,
+    "descriptors": 11,
+    "evaluation_descriptor_cache": "Explicit detached refresh after final load; reused only while encoder weights unchanged.",
+    "label_score": "E-logsumexp(N,C), then ordinary categorical purpose/status softmax for extraction scoring",
+    "no_alphabet_filter": true,
+    "purpose_descriptors": 7,
+    "query_batch_size": 128,
+    "source_encodes_per_training_update": 1,
+    "status_descriptors": 4,
+    "training_descriptor_cache": "Refreshed with shared-backbone gradients each update; one backward consumes the graph."
+  },
+  "name": "semantic_verifier_transfer_v1",
+  "paired_comparisons": {
+    "composition_both_state_status": {"after_correct": 0, "attempted": 148, "before_correct": 0, "both_correct": 0, "losses": 0, "wins": 0},
+    "contextual_current_role_flip_occurrence_actions": {"after_correct": 25, "attempted": 128, "before_correct": 38, "both_correct": 18, "losses": 20, "wins": 7},
+    "contextual_held": {"after_correct": 537, "attempted": 896, "before_correct": 432, "both_correct": 380, "losses": 52, "wins": 157},
+    "natural": {"after_correct": 99, "attempted": 120, "before_correct": 96, "both_correct": 87, "losses": 9, "wins": 12},
+    "prior_composition": {"after_correct": 165, "attempted": 512, "before_correct": 100, "both_correct": 49, "losses": 51, "wins": 116},
+    "v2_dev2048": {"after_correct": 2018, "attempted": 2048, "before_correct": 2048, "both_correct": 2018, "losses": 30, "wins": 0}
+  },
+  "prediction_sha256": {
+    "fresh_verifier/contextual_held.predictions.jsonl": "151e4431145e1a0dd92e509968a623822b0a9ff05ff7298565a7e691ead990f3",
+    "fresh_verifier/natural.predictions.jsonl": "d6726e1fe6e2dc754a014276ceec57f4c4a01aa1fe3388485e8d5cbc027ecf79",
+    "fresh_verifier/prior_composition.predictions.jsonl": "f21187c57d9ab0c5e3587a63c5e5b967d8031542cb64e2afa5e505acc491ce2f",
+    "fresh_verifier/v2_dev2048.predictions.jsonl": "1fd595672c3ddc16092f77a37d8d47038257a2d7e5c82b2788f3b1cfe38ffce5",
+    "retained_verifier/contextual_held.predictions.jsonl": "cea983ca4f940a1cee35242405796f4c33796a4a44229349a0ba65120a7e8bcb",
+    "retained_verifier/natural.predictions.jsonl": "5cf6c37abfdd4bf56a69d29f2272ecbb467edddcef26f2be816a5fccf1dfe728",
+    "retained_verifier/prior_composition.predictions.jsonl": "d70cfdd5594daed2e4fb61728c3e804ea5bc63b829c157d55b12e8108817b6ef",
+    "retained_verifier/v2_dev2048.predictions.jsonl": "6336ca50027eb20a9f102759e02e710ca8790dfc9af869dd57bc77a2217e90c4"
+  },
+  "preserved_initial_audit_failure": {
+    "path": "artifacts/semantic-verifier-transfer-v1-recount-initial-failure.json",
+    "sha256": "9d7750f6d22a05f6718d0d6662724abf734e26083054d814e73c7879033fb555"
+  },
+  "protocol": {
+    "path": "experiments/semantic_verifier_transfer_v1.json",
+    "sha256": "fcc11098446d97cb289147a9f81e23efdfcb83334c31cea0cb78ea956908d566"
+  },
+  "raw_scorer": {
+    "path": "artifacts/recount_semantic_otp_transfer_v1.py",
+    "sha256": "d830403fbb33027f7a850f7d828c6a551cb945944a2113d25950688df5eadc77"
+  },
+  "security_status_supplement": {
+    "path": "artifacts/semantic-verifier-transfer-v1-security-status-recount.json",
+    "posthoc_descriptive": true,
+    "results": {"fresh_verifier": {"auth+reference": {"actions_and_security_statuses": 0, "all_security_statuses": 0, "both_occurrence_actions": 0, "pairs": 74}, "reset+transaction": {"actions_and_security_statuses": 0, "all_security_statuses": 0, "both_occurrence_actions": 2, "pairs": 74}}, "retained_verifier": {"auth+reference": {"actions_and_security_statuses": 0, "all_security_statuses": 0, "both_occurrence_actions": 15, "pairs": 74}, "reset+transaction": {"actions_and_security_statuses": 0, "all_security_statuses": 0, "both_occurrence_actions": 22, "pairs": 74}}},
+    "sha256": "c98252cbc8d358d448b119e3b712c49d088373632835717304803e26fa7d7dcb"
+  },
+  "smoke": {
+    "arms": {"fresh_verifier": {"attempted_rows": 64, "completed_rows": 64, "completed_updates": 2, "descriptor_padded_length": 26, "final_loss": 2.5604350566864014, "first_loss": 2.5778160095214844, "initialization": {"backbone": "0e0d13569fb66093d79ffc8443bda3976c98d107ce754a73f0e53ed20ae4e301", "byte_heads": "61eee51462fb0f1980c1d00f8cbba73f4271212cb0fcdc9ae880ea739b70d22a", "verifier": "2f6d781c44916180d3bb6cd1dab21f767a42a29affd1a4c701c83c3f6e2c0d75"}, "minimum_gradient_norm": 1.3550617694854736, "padded_token_positions": 10976, "peak_allocated_bytes": 2063383040, "peak_reserved_bytes": 2311061504, "seconds": 1.9455954539880622, "source_bytes": 13804, "source_tokens": 3260, "work_counts": {"attempted_queries": 1045, "candidates": 95, "classify_calls": 2, "completed_queries": 1045, "descriptor_encoder_calls": 2, "descriptor_rows": 22, "padded_interaction_elements": 4680390, "source_encoder_calls": 2, "source_rows": 64, "verifier_calls": 9}}, "retained_verifier": {"attempted_rows": 64, "completed_rows": 64, "completed_updates": 2, "descriptor_padded_length": 26, "final_loss": 1.9694098234176636, "first_loss": 2.2116589546203613, "initialization": {"backbone": "0e0d13569fb66093d79ffc8443bda3976c98d107ce754a73f0e53ed20ae4e301", "byte_heads": "61eee51462fb0f1980c1d00f8cbba73f4271212cb0fcdc9ae880ea739b70d22a", "verifier": "b496e0f4df8469757e2b49cd944f57dcb59e6d78b9eee77d3a500f7fe1f48cd3"}, "minimum_gradient_norm": 14.956425666809082, "padded_token_positions": 10976, "peak_allocated_bytes": 2200292864, "peak_reserved_bytes": 2453667840, "seconds": 0.21407167598954402, "source_bytes": 13804, "source_tokens": 3260, "work_counts": {"attempted_queries": 1045, "candidates": 95, "classify_calls": 2, "completed_queries": 1045, "descriptor_encoder_calls": 2, "descriptor_rows": 22, "padded_interaction_elements": 4680390, "source_encoder_calls": 2, "source_rows": 64, "verifier_calls": 9}}},
+    "completion_sha256": "cdc971d3ade35f4c706175e91762f4a1253fa0bb81d0bd467a608c644302e685",
+    "run": "runs/semantic-verifier-transfer-v1-smoke"
+  },
+  "source_archive_sha256": {
+    "__init__.py": "948a0bf6fbeec49215da98368c9b174b15a18ee6cbd9d5968ce8a3cdb15933cb",
+    "decoding.py": "bd18599edafc81b6a4916d800281e866abf75a843ed75bf0211c8d2aff1ead4a",
+    "evaluation.py": "8916fafe81ad0eb4f20989c3c43ff41b4f60d093f9ed5314cd20a617e1adaf60",
+    "experiment.py": "ab17c7945f6b831db4aec777431b23aeb2bee10bf70c4fd9f1449f8bb0184079",
+    "inference.py": "a419fec31ee84377abda8662124f427577ab89c0fa84f73672124e19bc7436a2",
+    "model.py": "72cbf33ee97bbee8f6ced15520b47b5c66157e78a82e0bbe8caee921764949cb",
+    "native_decoding.py": "0f1ca8e1a57c188205e2f877ce4539432d8641b58545c03c0e08017a2a281675",
+    "pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+    "schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546",
+    "semantic_otp_transfer.py": "dbf854cfddb4dbebb8ce735b71f657e83f676372acc4af993b4dfcfdd34a88ae",
+    "semantic_otp_verifier.py": "d193a22daa36f6492402b5dc2ad7d775d1adf20a7c596d25f9384dc9caa1af62",
+    "semantic_verifier.py": "21361a8c3059902f3112e694d883911578df893d0f65a4655575fc9c5cfdc424",
+    "semantic_verifier_transfer.py": "864ae1a61c784b4b14f682de649b4b16e65da184f2d140a9c8064da06dedb678",
+    "source_alignment.py": "1c74adeee097cfefbd5ec4bb25fc883f6e265e4c3110fea8f6bda1dffdd64cef",
+    "tags.py": "b19185561a5499631c353bb45fa70ce83b92785b500fec687e08fd3d15d7565f",
+    "tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6",
+    "train.py": "3bdf9208b2f0040ee3440bdf21b384e78b5ae1dffe438a95fb8ad9f0800db288",
+    "windowing.py": "873728700c9e9340d901c935b31017da15b9a09c2c6c3fdc6d151ee32c48701f"
+  },
+  "training": {
+    "fresh_verifier": {"attempted_rows": 80000, "changed_tensors": {"backbone": 44, "byte_heads": 17, "verifier": 17}, "completed_rows": 80000, "completed_updates": 2500, "descriptor_padded_length": 26, "final_loss": 5.2130813855910674e-05, "final_sha256": "cc5daecf947b3e1e0b7479671ff96a79f862292e73e6f3e8a091a86c81040a64", "first_loss": 2.5778160095214844, "group_tensors": {"backbone": 44, "byte_heads": 17, "verifier": 17}, "initialization": {"backbone": "0e0d13569fb66093d79ffc8443bda3976c98d107ce754a73f0e53ed20ae4e301", "byte_heads": "61eee51462fb0f1980c1d00f8cbba73f4271212cb0fcdc9ae880ea739b70d22a", "verifier": "2f6d781c44916180d3bb6cd1dab21f767a42a29affd1a4c701c83c3f6e2c0d75"}, "minimum_gradient_norm": 0.0004713704693131149, "padded_token_positions": 13039744, "parameters": 17079112, "peak_allocated_bytes": 2934419968, "peak_reserved_bytes": 3550478336, "seconds": 278.1490499260253, "source_bytes": 15930368, "source_tokens": 3880877, "work_counts": {"attempted_queries": 1244320, "candidates": 113120, "classify_calls": 2500, "completed_queries": 1244320, "descriptor_encoder_calls": 2500, "descriptor_rows": 27500, "padded_interaction_elements": 5256201522, "source_encoder_calls": 2500, "source_rows": 80000, "verifier_calls": 10841}},
+    "retained_verifier": {"attempted_rows": 80000, "changed_tensors": {"backbone": 44, "byte_heads": 17, "verifier": 17}, "completed_rows": 80000, "completed_updates": 2500, "descriptor_padded_length": 26, "final_loss": 1.63506374519784e-05, "final_sha256": "a6d84c360fae24516339fd3986581b4cab9a0d9e37bf4cc30ebf7048b2c1ec1f", "first_loss": 2.2116589546203613, "group_tensors": {"backbone": 44, "byte_heads": 17, "verifier": 17}, "initialization": {"backbone": "0e0d13569fb66093d79ffc8443bda3976c98d107ce754a73f0e53ed20ae4e301", "byte_heads": "61eee51462fb0f1980c1d00f8cbba73f4271212cb0fcdc9ae880ea739b70d22a", "verifier": "b496e0f4df8469757e2b49cd944f57dcb59e6d78b9eee77d3a500f7fe1f48cd3"}, "minimum_gradient_norm": 0.0002348182024434209, "padded_token_positions": 13039744, "parameters": 17079112, "peak_allocated_bytes": 3803556352, "peak_reserved_bytes": 4498391040, "seconds": 295.5173812120047, "source_bytes": 15930368, "source_tokens": 3880877, "work_counts": {"attempted_queries": 1244320, "candidates": 113120, "classify_calls": 2500, "completed_queries": 1244320, "descriptor_encoder_calls": 2500, "descriptor_rows": 27500, "padded_interaction_elements": 5256201522, "source_encoder_calls": 2500, "source_rows": 80000, "verifier_calls": 10841}}
+  }
+}
