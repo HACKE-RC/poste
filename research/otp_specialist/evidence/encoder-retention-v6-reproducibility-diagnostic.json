@@ -1,0 +1,498 @@
+{
+  "experiment": "Independent audit of the V6 forward/backward reproducibility diagnostic",
+  "scope": "CPU comparison of saved gradients and checkpoint tensors only; no new forward, backward, optimizer update, or development/evaluation source access.",
+  "protocol": {
+    "path": "research/otp_specialist/experiments/encoder_retention_v6_reproducibility_diagnostic.json",
+    "sha256": "be6c9765a83202456093dc2ca1e28b1bad196e8b5429b5d034b0f939ee241b36",
+    "commit": "0ece480ae5f9d722357d55f3c3c3c3437522fd80"
+  },
+  "modes": {
+    "nondeterministic": {
+      "calls": {
+        "scheduled": 12,
+        "forward_attempted": 12,
+        "forward_completed": 12,
+        "backward_attempted": 12,
+        "backward_completed": 12,
+        "preserved": 12,
+        "failed": 0,
+        "optimizer_updates": 0
+      },
+      "elapsed_seconds": 13.83132428699173,
+      "process_id": 4024136,
+      "flags": {
+        "deterministic_algorithms": false,
+        "cublas_workspace_config": null,
+        "cudnn_deterministic": false,
+        "cudnn_benchmark": false,
+        "cuda_matmul_allow_tf32": false,
+        "cudnn_allow_tf32": false,
+        "torch_num_threads": 1,
+        "float32_matmul_precision": "highest"
+      },
+      "versions": {
+        "torch": "2.14.0",
+        "transformers": "5.17.0",
+        "tokenizers": "0.23.2"
+      },
+      "cuda_version": "13.0",
+      "cuda_device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+      "arms": {
+        "old_auxiliary_control": {
+          "calls": 6,
+          "source_rows": 16,
+          "unique_row_ids": 16,
+          "source_spans": 22,
+          "ordered_ids_sha256": "46f153d67301dc6c621fbeee5fcd8432b68c86e7dfc6ab638f179deeaee554d8",
+          "rows_sha256": "a7a480a90aa7522ee39a4a683aac2cc5412799749acc3dfe30418bd7f3939aed",
+          "encoded_tensors_sha256": "66bf2f2c36e8bda94b94fb7c3a056320f6daf3a402e2d6cd8642ba62be0136da",
+          "raw_gradient_files": 6,
+          "gradient_tensors_per_call": 18,
+          "gradient_elements_per_call": 1132299,
+          "loss_values": [
+            0.0007730716606602073
+          ],
+          "categories": {
+            "within_legacy": {
+              "pairs": 3,
+              "gradient_exact_pairs": 0,
+              "loss_exact_pairs": 3,
+              "all_rng_exact_pairs": 3,
+              "maximum_abs_gradient_difference": 6.984919309616089e-10,
+              "differing_parameter_names": [
+                "backbone.layers.5.attn.Wo.weight",
+                "backbone.layers.5.attn.Wqkv.weight",
+                "backbone.layers.5.attn_norm.weight",
+                "backbone.layers.5.mlp.Wi.weight",
+                "backbone.layers.5.mlp.Wo.weight",
+                "backbone.layers.5.mlp_norm.weight",
+                "backbone.layers.6.attn.Wo.weight",
+                "backbone.layers.6.attn.Wqkv.weight",
+                "backbone.layers.6.attn_norm.weight",
+                "backbone.layers.6.mlp.Wi.weight",
+                "backbone.layers.6.mlp.Wo.weight",
+                "backbone.layers.6.mlp_norm.weight"
+              ]
+            },
+            "within_refactored": {
+              "pairs": 3,
+              "gradient_exact_pairs": 0,
+              "loss_exact_pairs": 3,
+              "all_rng_exact_pairs": 3,
+              "maximum_abs_gradient_difference": 4.3655745685100555e-10,
+              "differing_parameter_names": [
+                "backbone.layers.5.attn.Wo.weight",
+                "backbone.layers.5.attn.Wqkv.weight",
+                "backbone.layers.5.attn_norm.weight",
+                "backbone.layers.5.mlp.Wi.weight",
+                "backbone.layers.5.mlp.Wo.weight",
+                "backbone.layers.5.mlp_norm.weight",
+                "backbone.layers.6.attn.Wo.weight",
+                "backbone.layers.6.attn.Wqkv.weight",
+                "backbone.layers.6.attn_norm.weight",
+                "backbone.layers.6.mlp.Wi.weight",
+                "backbone.layers.6.mlp.Wo.weight",
+                "backbone.layers.6.mlp_norm.weight"
+              ]
+            },
+            "between_implementations": {
+              "pairs": 9,
+              "gradient_exact_pairs": 0,
+              "loss_exact_pairs": 9,
+              "all_rng_exact_pairs": 9,
+              "maximum_abs_gradient_difference": 8.731149137020111e-10,
+              "differing_parameter_names": [
+                "backbone.layers.5.attn.Wo.weight",
+                "backbone.layers.5.attn.Wqkv.weight",
+                "backbone.layers.5.attn_norm.weight",
+                "backbone.layers.5.mlp.Wi.weight",
+                "backbone.layers.5.mlp.Wo.weight",
+                "backbone.layers.5.mlp_norm.weight",
+                "backbone.layers.6.attn.Wo.weight",
+                "backbone.layers.6.attn.Wqkv.weight",
+                "backbone.layers.6.attn_norm.weight",
+                "backbone.layers.6.mlp.Wi.weight",
+                "backbone.layers.6.mlp.Wo.weight",
+                "backbone.layers.6.mlp_norm.weight"
+              ]
+            }
+          },
+          "max_abs_gradient_difference": 8.731149137020111e-10,
+          "all_saved_pairwise_summaries_match_independent_raw_tensors": true
+        },
+        "audited_teacher_auxiliary": {
+          "calls": 6,
+          "source_rows": 16,
+          "unique_row_ids": 16,
+          "source_spans": 23,
+          "ordered_ids_sha256": "edffeda18d97d9b8fb7f2e74c0a96a51b4842680393caee41fcea598fc4b9571",
+          "rows_sha256": "835db3364cabd3a72131ed7a6878daa3b8b57cf23c5a07060c79cb3a62523719",
+          "encoded_tensors_sha256": "1e32ad969d5ce60cda3940c2d4c86e580ac2d3a4870c48a6e041e9e50d43f91d",
+          "raw_gradient_files": 6,
+          "gradient_tensors_per_call": 18,
+          "gradient_elements_per_call": 1132299,
+          "loss_values": [
+            0.44343316555023193
+          ],
+          "categories": {
+            "within_legacy": {
+              "pairs": 3,
+              "gradient_exact_pairs": 0,
+              "loss_exact_pairs": 3,
+              "all_rng_exact_pairs": 3,
+              "maximum_abs_gradient_difference": 1.3597309589385986e-07,
+              "differing_parameter_names": [
+                "backbone.layers.5.attn.Wo.weight",
+                "backbone.layers.5.attn.Wqkv.weight",
+                "backbone.layers.5.attn_norm.weight",
+                "backbone.layers.5.mlp.Wi.weight",
+                "backbone.layers.5.mlp.Wo.weight",
+                "backbone.layers.5.mlp_norm.weight",
+                "backbone.layers.6.attn.Wo.weight",
+                "backbone.layers.6.attn.Wqkv.weight",
+                "backbone.layers.6.attn_norm.weight",
+                "backbone.layers.6.mlp.Wi.weight",
+                "backbone.layers.6.mlp.Wo.weight",
+                "backbone.layers.6.mlp_norm.weight"
+              ]
+            },
+            "within_refactored": {
+              "pairs": 3,
+              "gradient_exact_pairs": 0,
+              "loss_exact_pairs": 3,
+              "all_rng_exact_pairs": 3,
+              "maximum_abs_gradient_difference": 8.940696716308594e-08,
+              "differing_parameter_names": [
+                "backbone.layers.5.attn.Wo.weight",
+                "backbone.layers.5.attn.Wqkv.weight",
+                "backbone.layers.5.attn_norm.weight",
+                "backbone.layers.5.mlp.Wi.weight",
+                "backbone.layers.5.mlp.Wo.weight",
+                "backbone.layers.5.mlp_norm.weight",
+                "backbone.layers.6.attn.Wo.weight",
+                "backbone.layers.6.attn.Wqkv.weight",
+                "backbone.layers.6.attn_norm.weight",
+                "backbone.layers.6.mlp.Wi.weight",
+                "backbone.layers.6.mlp.Wo.weight",
+                "backbone.layers.6.mlp_norm.weight"
+              ]
+            },
+            "between_implementations": {
+              "pairs": 9,
+              "gradient_exact_pairs": 0,
+              "loss_exact_pairs": 9,
+              "all_rng_exact_pairs": 9,
+              "maximum_abs_gradient_difference": 1.6205012798309326e-07,
+              "differing_parameter_names": [
+                "backbone.layers.5.attn.Wo.weight",
+                "backbone.layers.5.attn.Wqkv.weight",
+                "backbone.layers.5.attn_norm.weight",
+                "backbone.layers.5.mlp.Wi.weight",
+                "backbone.layers.5.mlp.Wo.weight",
+                "backbone.layers.5.mlp_norm.weight",
+                "backbone.layers.6.attn.Wo.weight",
+                "backbone.layers.6.attn.Wqkv.weight",
+                "backbone.layers.6.attn_norm.weight",
+                "backbone.layers.6.mlp.Wi.weight",
+                "backbone.layers.6.mlp.Wo.weight",
+                "backbone.layers.6.mlp_norm.weight"
+              ]
+            }
+          },
+          "max_abs_gradient_difference": 1.6205012798309326e-07,
+          "all_saved_pairwise_summaries_match_independent_raw_tensors": true
+        }
+      }
+    },
+    "deterministic": {
+      "calls": {
+        "scheduled": 12,
+        "forward_attempted": 12,
+        "forward_completed": 12,
+        "backward_attempted": 12,
+        "backward_completed": 12,
+        "preserved": 12,
+        "failed": 0,
+        "optimizer_updates": 0
+      },
+      "elapsed_seconds": 12.487506958001177,
+      "process_id": 4029673,
+      "flags": {
+        "deterministic_algorithms": true,
+        "cublas_workspace_config": ":4096:8",
+        "cudnn_deterministic": true,
+        "cudnn_benchmark": false,
+        "cuda_matmul_allow_tf32": false,
+        "cudnn_allow_tf32": false,
+        "torch_num_threads": 1,
+        "float32_matmul_precision": "highest"
+      },
+      "versions": {
+        "torch": "2.14.0",
+        "transformers": "5.17.0",
+        "tokenizers": "0.23.2"
+      },
+      "cuda_version": "13.0",
+      "cuda_device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+      "arms": {
+        "old_auxiliary_control": {
+          "calls": 6,
+          "source_rows": 16,
+          "unique_row_ids": 16,
+          "source_spans": 22,
+          "ordered_ids_sha256": "46f153d67301dc6c621fbeee5fcd8432b68c86e7dfc6ab638f179deeaee554d8",
+          "rows_sha256": "a7a480a90aa7522ee39a4a683aac2cc5412799749acc3dfe30418bd7f3939aed",
+          "encoded_tensors_sha256": "66bf2f2c36e8bda94b94fb7c3a056320f6daf3a402e2d6cd8642ba62be0136da",
+          "raw_gradient_files": 6,
+          "gradient_tensors_per_call": 18,
+          "gradient_elements_per_call": 1132299,
+          "loss_values": [
+            0.0007730716606602073
+          ],
+          "categories": {
+            "within_legacy": {
+              "pairs": 3,
+              "gradient_exact_pairs": 3,
+              "loss_exact_pairs": 3,
+              "all_rng_exact_pairs": 3,
+              "maximum_abs_gradient_difference": 0.0,
+              "differing_parameter_names": []
+            },
+            "within_refactored": {
+              "pairs": 3,
+              "gradient_exact_pairs": 3,
+              "loss_exact_pairs": 3,
+              "all_rng_exact_pairs": 3,
+              "maximum_abs_gradient_difference": 0.0,
+              "differing_parameter_names": []
+            },
+            "between_implementations": {
+              "pairs": 9,
+              "gradient_exact_pairs": 9,
+              "loss_exact_pairs": 9,
+              "all_rng_exact_pairs": 9,
+              "maximum_abs_gradient_difference": 0.0,
+              "differing_parameter_names": []
+            }
+          },
+          "max_abs_gradient_difference": 0.0,
+          "all_saved_pairwise_summaries_match_independent_raw_tensors": true
+        },
+        "audited_teacher_auxiliary": {
+          "calls": 6,
+          "source_rows": 16,
+          "unique_row_ids": 16,
+          "source_spans": 23,
+          "ordered_ids_sha256": "edffeda18d97d9b8fb7f2e74c0a96a51b4842680393caee41fcea598fc4b9571",
+          "rows_sha256": "835db3364cabd3a72131ed7a6878daa3b8b57cf23c5a07060c79cb3a62523719",
+          "encoded_tensors_sha256": "1e32ad969d5ce60cda3940c2d4c86e580ac2d3a4870c48a6e041e9e50d43f91d",
+          "raw_gradient_files": 6,
+          "gradient_tensors_per_call": 18,
+          "gradient_elements_per_call": 1132299,
+          "loss_values": [
+            0.44343316555023193
+          ],
+          "categories": {
+            "within_legacy": {
+              "pairs": 3,
+              "gradient_exact_pairs": 3,
+              "loss_exact_pairs": 3,
+              "all_rng_exact_pairs": 3,
+              "maximum_abs_gradient_difference": 0.0,
+              "differing_parameter_names": []
+            },
+            "within_refactored": {
+              "pairs": 3,
+              "gradient_exact_pairs": 3,
+              "loss_exact_pairs": 3,
+              "all_rng_exact_pairs": 3,
+              "maximum_abs_gradient_difference": 0.0,
+              "differing_parameter_names": []
+            },
+            "between_implementations": {
+              "pairs": 9,
+              "gradient_exact_pairs": 9,
+              "loss_exact_pairs": 9,
+              "all_rng_exact_pairs": 9,
+              "maximum_abs_gradient_difference": 0.0,
+              "differing_parameter_names": []
+            }
+          },
+          "max_abs_gradient_difference": 0.0,
+          "all_saved_pairwise_summaries_match_independent_raw_tensors": true
+        }
+      }
+    }
+  },
+  "artifacts": {
+    "nondeterministic": {
+      "directory": "research/otp_specialist/artifacts/forward-parity-v6/nondeterministic",
+      "files_sha256": {
+        "audited_teacher_auxiliary.0.legacy.json": "77c3047d109c1771a4fe1fc7b5556c37a3b77b0d770695e181f481c974006ca8",
+        "audited_teacher_auxiliary.0.legacy.pt": "014a3a2e48d9644d164fbad5bb72cac946d0b14202bec2c303968288ce7d63f1",
+        "audited_teacher_auxiliary.0.refactored.json": "348ef4bdf63c90996fff40b5b4e49d768edd0ddf0d5c51b68012d3f3540f98be",
+        "audited_teacher_auxiliary.0.refactored.pt": "1ceb60f9b0103a701a777775fc72dca500c82737b846f30997560e208444d4b7",
+        "audited_teacher_auxiliary.1.legacy.json": "7cd55c152d0d1ecd9cebc7da82fba71886143e29e87b58ef15acc67c151507a5",
+        "audited_teacher_auxiliary.1.legacy.pt": "5e92dcd297471aa160dd07218f9d54bd71b6dc351fa854b3e7e41c76397b2440",
+        "audited_teacher_auxiliary.1.refactored.json": "da6ac52a69359c40038bdf23ba357dda6b4e08ebd7e3a1e89d8f5508b1a52a59",
+        "audited_teacher_auxiliary.1.refactored.pt": "5a54495984f1dac0dd6bfab4e65bf550d22dc67f1bd4db16697b163266ae5b1b",
+        "audited_teacher_auxiliary.2.legacy.json": "0620567ee8d7ae819049d1b21c92bb1ba235bc454b20965888c1335b5e9054f1",
+        "audited_teacher_auxiliary.2.legacy.pt": "a912c293e3d7a4704621faea1d27cf36690ed01541e53dcf59b04335e7d987d7",
+        "audited_teacher_auxiliary.2.refactored.json": "e26dd2eb36bf2800727c873fd4ec7c8f32d456ff896c2f91d73881ee391b999f",
+        "audited_teacher_auxiliary.2.refactored.pt": "c64ea67289a5519e922bb72facd18efa9059232212efec3e1eeb0a6b305c7938",
+        "audited_teacher_auxiliary.input.json": "c0227170d2248ae5194bd09afeb3fcd25fa6073c9573720ecc4527f02beed9b6",
+        "completion.json": "f4ce8bcfd17f3c817181b1ccc8f0c81295016d31298c044d92e1def83061c4ce",
+        "config.json": "6fbedcdbb11bebc2e1e2435266f74a1168f3dbb2ffbc487363eafe184cc47cb3",
+        "old_auxiliary_control.0.legacy.json": "727ba67cc13422e391cc991a5f6a238ec0363ceba96af460357ec74155fb3abd",
+        "old_auxiliary_control.0.legacy.pt": "9e12b3eaf323a35f64eaef7fc0a1b4bcea9638175f24aa1cf6260729c59c1e18",
+        "old_auxiliary_control.0.refactored.json": "19a5f441659532eceb5b8b1c11c150ed79b155d3e9ee67f135c5a0fbca0a13c0",
+        "old_auxiliary_control.0.refactored.pt": "1f458ac093f4f3c420793bbd2d0057f602fcb7b40846c05bfe50e6c32d2c4b03",
+        "old_auxiliary_control.1.legacy.json": "078532576d40d660a01ad652a19ad456ea54d08c151eb0b2a2291851b2d5ecb6",
+        "old_auxiliary_control.1.legacy.pt": "09f53b6fb2002293f25a1878bd8cf195e4c84e11c065af8d0264e9d28018afe8",
+        "old_auxiliary_control.1.refactored.json": "be32f489267c0b19b728fa9e5f4b1ab3abe99a4fb11459eac9b816756925defe",
+        "old_auxiliary_control.1.refactored.pt": "a31ea42fe2351550d0469a21380e96c2ff921e437b1c3ebf1ec024da26e7aaba",
+        "old_auxiliary_control.2.legacy.json": "d9b057a901543673bb3f49a991637686476f56a5c6357907326443682212bf2c",
+        "old_auxiliary_control.2.legacy.pt": "122a29aa5bf2eae96e0ed3ab67415291bac6566f068a61f6e9dcd8e09cdb9c0e",
+        "old_auxiliary_control.2.refactored.json": "7f8ef8248c7dac18208cdef4e7e0003d3aabadfaa87371b03c35bec13b95388c",
+        "old_auxiliary_control.2.refactored.pt": "b5a5262a6f2f80076c7832e2f2d4e8cceb7b799a8dc194ce7628edd0fb4437d6",
+        "old_auxiliary_control.input.json": "a51ab32733a6b4da29327fce5e9bdbbd00741023521263271e1a05aed2dc5004",
+        "pairwise.json": "89881318e00b3039dc0e65b5e849b6805e9a73ac0fde5e6d9e97645dd80c998c",
+        "progress.json": "7b17c3946f2e3c8b712d8d4f718da602bd65ca61c6c15badd6d9e11f032f9f2c"
+      }
+    },
+    "deterministic": {
+      "directory": "research/otp_specialist/artifacts/forward-parity-v6/deterministic",
+      "files_sha256": {
+        "audited_teacher_auxiliary.0.legacy.json": "a3657ae67ea59c26a32119c892d775a500361181430050be06349176e86bcbbc",
+        "audited_teacher_auxiliary.0.legacy.pt": "ee7a0865e8c240bb2d29a32e2df6540029d62f4526033146d344843912bf1767",
+        "audited_teacher_auxiliary.0.refactored.json": "b2be6ece08794c2d40e0e4e86cb009d57883e0ac208d61ade8e4aebe9178ae41",
+        "audited_teacher_auxiliary.0.refactored.pt": "f8a11254705a234ebb6f63f7d80fb3d2faaaf3d783bcda28472433dddac78bf9",
+        "audited_teacher_auxiliary.1.legacy.json": "d3c66fe3defb869675672a56b1585d619c4020e4e48ecd92534ae47de23277dd",
+        "audited_teacher_auxiliary.1.legacy.pt": "f41a09b276a653ffecb807ec452d2e1f7f83add39c768a6ed36938e25c0801d1",
+        "audited_teacher_auxiliary.1.refactored.json": "a8a3aa0b87c4fa87e280ece97bb6e62e74aa28d88587394f726bfd07e5a67ff6",
+        "audited_teacher_auxiliary.1.refactored.pt": "c6480510be732b17023677dbc7d5dd7995e97e22d10fb6e56418e0f04bfff5c1",
+        "audited_teacher_auxiliary.2.legacy.json": "87f714d022643fd17bc2b79e7a176d88917c6379fa3ba1633d812940c5344183",
+        "audited_teacher_auxiliary.2.legacy.pt": "67368f56724b7ee6c16063a85c41e63dd650b9dbedba52ab4feeb6fa00a8bfc7",
+        "audited_teacher_auxiliary.2.refactored.json": "d205233203fe4ae9a028a26216dc5584b48c30e934ba4659c052e4a017d8c3d5",
+        "audited_teacher_auxiliary.2.refactored.pt": "a192fed790a754a17fbe4287e44f11b28278cb526cfce5e2d12d0eeaed911148",
+        "audited_teacher_auxiliary.input.json": "c0227170d2248ae5194bd09afeb3fcd25fa6073c9573720ecc4527f02beed9b6",
+        "completion.json": "4f0b7938613d5122515f0fce5d3a0fb6fe4187b6772d2ec3f124571afae11ff7",
+        "config.json": "9f2938203ac36c35f3b9ae62edc153240bacee8436d80be01564f64b0b95b630",
+        "old_auxiliary_control.0.legacy.json": "4b376261a0a84b2e1938a9e47a09bbef8585c0e9944b20033caba432848196d9",
+        "old_auxiliary_control.0.legacy.pt": "b8e5051a75bc99d315092ed9148b10c07a9898d88a076cc57ce45b296bae5722",
+        "old_auxiliary_control.0.refactored.json": "72106cf0d306757706a2df3265a58e4994d6d7f82df5ec77dfa1ee202f439efd",
+        "old_auxiliary_control.0.refactored.pt": "3a9054f4f4292b6ca27f4fa00408a9f791fb593d0041003d81f724e4eeb93ee6",
+        "old_auxiliary_control.1.legacy.json": "15a4cfbc4b5d768a354cd53c5fc2187dda1514402ab12d73705a0ae8acc33a50",
+        "old_auxiliary_control.1.legacy.pt": "eb3c3a89710134349c55a70878d2b3a294763939b2623cafa1b2d0d60aa9e13d",
+        "old_auxiliary_control.1.refactored.json": "db8df1b00005c583e667d858d819179d5db9b0f2cba59e37e52012e268740051",
+        "old_auxiliary_control.1.refactored.pt": "0a5eeefc7293278d67168d6c29dd8978fc18f639bb3ad3ff1eb5ad44f65f3a4a",
+        "old_auxiliary_control.2.legacy.json": "5297ee801b5e575edd028431534207a24023946dcd8a2987f135c291b341bba0",
+        "old_auxiliary_control.2.legacy.pt": "1dcd4206266e75df5baabdb873a103277e9ac29ffef7e8a5d1e5a1a02bb9284f",
+        "old_auxiliary_control.2.refactored.json": "f05d8143651b94b4d9916764ba77ae4cee7485cb4d7511acae3030a22dc299f8",
+        "old_auxiliary_control.2.refactored.pt": "9276069aedefecb104a3e9586b25cfb7b780ab7a0381d7daedcb58554eab95ba",
+        "old_auxiliary_control.input.json": "a51ab32733a6b4da29327fce5e9bdbbd00741023521263271e1a05aed2dc5004",
+        "pairwise.json": "8a00b47b79133419bba62764f2d0c709c13dee9afac2cfa26a4e4b28e85e2fce",
+        "progress.json": "7b17c3946f2e3c8b712d8d4f718da602bd65ca61c6c15badd6d9e11f032f9f2c"
+      }
+    }
+  },
+  "source_sha256": {
+    "retained_decoder_data.py": "3b87460b9b0c815a2796f8aa03c733155db98e63415799804e37e7574eefebcf",
+    "model.py": "72cbf33ee97bbee8f6ced15520b47b5c66157e78a82e0bbe8caee921764949cb",
+    "pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+    "inference.py": "a419fec31ee84377abda8662124f427577ab89c0fa84f73672124e19bc7436a2",
+    "schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546",
+    "source_alignment.py": "1c74adeee097cfefbd5ec4bb25fc883f6e265e4c3110fea8f6bda1dffdd64cef",
+    "decoding.py": "bd18599edafc81b6a4916d800281e866abf75a843ed75bf0211c8d2aff1ead4a",
+    "windowing.py": "873728700c9e9340d901c935b31017da15b9a09c2c6c3fdc6d151ee32c48701f",
+    "tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6",
+    "experiment.py": "ab17c7945f6b831db4aec777431b23aeb2bee10bf70c4fd9f1449f8bb0184079",
+    "train.py": "3bdf9208b2f0040ee3440bdf21b384e78b5ae1dffe438a95fb8ad9f0800db288",
+    "encoder_adaptation_train.py": "7c44d31df660a78bd161401d360782462b751af12566bba234ebfa1b618e49fe",
+    "retained_decoder_train.py": "d1d96687b987a88e2eb0d3b58d341e9c610a6603beb47b1d79cfba974debb3ca",
+    "tags.py": "b19185561a5499631c353bb45fa70ce83b92785b500fec687e08fd3d15d7565f"
+  },
+  "original_checkpoint_sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+  "original_tensor_sha256": "395df2867055aad2a76df93d526de80f2e578525032165d8c92452d4984ef9dd",
+  "cross_mode": {
+    "old_auxiliary_control": {
+      "matched_calls": 6,
+      "loss_exact": 6,
+      "all_rng_exact": 6,
+      "gradients_exact": 0,
+      "max_abs_gradient_difference": 6.984919309616089e-10
+    },
+    "audited_teacher_auxiliary": {
+      "matched_calls": 6,
+      "loss_exact": 6,
+      "all_rng_exact": 6,
+      "gradients_exact": 0,
+      "max_abs_gradient_difference": 1.5832483768463135e-07
+    }
+  },
+  "independent_audit": {
+    "all24_gradient_file_hashes_verified": true,
+    "all432_per_parameter_gradient_hashes_verified": true,
+    "all60_within_mode_pairwise_results_recomputed_from_actual_tensors": true,
+    "first_scheduled_training_row_ids_and_source_hashes_recomputed": true,
+    "fresh_processes": true,
+    "model_state_limit": "The harness compared every one of67 model tensors with the original after each backward. This audit verifies its pinned source, original checkpoint tensor hash and24 successful assertions. Per-call model states were not saved, so their equality is not independently reconstructed from separate snapshots.",
+    "rng_limit": "Pre/post-forward/post-backward RNG hashes are preserved; raw RNG state tensors were not saved. Equality here is a check of the recorded hashes.",
+    "source_and_input_hashes_matched_at_audit_before_v6b_source_handoff": true,
+    "source_handoff": "After matching current source bytes against the recorded diagnostic snapshot, the auditor released shared sources to the separate V6b implementation. Subsequent V6b edits do not replace the historical diagnostic hashes."
+  },
+  "failed_zero_canary": {
+    "failure_path": "research/otp_specialist/runs/encoder-retention-v6-canary/failure.json",
+    "failure_sha256": "26adfa724b7881ff92d684f145f6c39a971350b9f3bfd6d865b31d7447e72d68",
+    "failure": {
+      "complete": false,
+      "mode": "canary",
+      "error_type": "ValueError",
+      "error": "Zero retention did not reproduce the exact saved V5 tensors"
+    },
+    "prior_saved_tensor_audit_path": "research/otp_specialist/artifacts/encoder-retention-v6-zero-failure-diagnosis.json",
+    "prior_saved_tensor_audit_sha256": "036ae9c3f39719c4342d2d34e39774ee5d162e8e940aa9dc00d9e8ac064b8cd3",
+    "status": "Preserved failed exact replay gate. No tolerance substitution and no V6 full retention profiles admitted by this diagnostic.",
+    "independent_checkpoint_recount": {
+      "old_auxiliary_control": {
+        "updates_each": 4,
+        "initial_trainable_tensors_exact": true,
+        "order_hashes_exact": true,
+        "frozen49_tensors_equal_original": true,
+        "different_final_tensors": 14,
+        "max_abs_final_tensor_difference": 9.08970832824707e-07,
+        "final_losses_exact": false,
+        "v5_checkpoint_sha256": "60639f26a7590393f6aecdedb33219869b758fc191c448626adde14769a2e227",
+        "v6_zero_checkpoint_sha256": "9a0368f2694bb2041880fe3022bc56da58ad43b9395ebb501558e51a115d7bf8"
+      },
+      "audited_teacher_auxiliary": {
+        "updates_each": 4,
+        "initial_trainable_tensors_exact": true,
+        "order_hashes_exact": true,
+        "frozen49_tensors_equal_original": true,
+        "different_final_tensors": 13,
+        "max_abs_final_tensor_difference": 3.3155083656311035e-07,
+        "final_losses_exact": false,
+        "v5_checkpoint_sha256": "259f17bd1316f81d068e30f2f338de41ac5b20877f8ce68380a0b7a2d5d81231",
+        "v6_zero_checkpoint_sha256": "2184ee3c082d236722b7ad3c5c52528d25d0495d4924b14829cb101decf1b22b"
+      }
+    },
+    "optimizer_updates_in_failed_zero_canary_total": 8,
+    "full_retention_training_profiles_executed": 0
+  },
+  "conclusions": [
+    "Repeated legacy execution itself has nonidentical gradients under the measured nondeterministic CUDA configuration at matching losses and recorded RNG states. A refactor alone therefore cannot explain the observed lack of bitwise reproducibility.",
+    "Enabling the declared deterministic execution package yields exact losses and gradients within and across the two implementations on both tested training batches.",
+    "This does not identify a particular CUDA kernel, establish reproducibility for every input/hardware/optimizer trajectory, or show an OTP quality improvement.",
+    "A prospective deterministic campaign must use contemporary no-retention controls with the same deterministic settings, preserve exact checks, and keep the original V5 results as historical comparisons."
+  ],
+  "prospective_followup": {
+    "protocol_path": "research/otp_specialist/experiments/encoder_retention_v6b.json",
+    "protocol_sha256": "225196069847599d5f12bcb5bd6909e62059a1d1dc3101d344b913186dea417e",
+    "commit": "904c057",
+    "status": "Declared separate deterministic campaign; not executed or evaluated by this audit.",
+    "control": "Fresh deterministic no-retention controls for both auxiliary-data arms; contemporary base-versus-inactive-extension four-step exact check before the full2x2 retention study.",
+    "historical_v5_role": "Historical comparison only; never the no-retention cell of the deterministic factorial.",
+    "gate": "No tolerance replacement for the failed historical exact check."
+  }
+}
