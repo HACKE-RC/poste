@@ -1,0 +1,87 @@
+{
+  "experiment": "Diagnose exact zero-retention replay failure without optimizer updates",
+  "status": "Prospective execution diagnostic only; commit before calls",
+  "failure": {
+    "path": "runs/encoder-retention-v6-canary/failure.json",
+    "sha256": "26adfa724b7881ff92d684f145f6c39a971350b9f3bfd6d865b31d7447e72d68",
+    "saved_diff_audit": "artifacts/encoder-retention-v6-zero-failure-diagnosis.json",
+    "audit_sha256": "036ae9c3f39719c4342d2d34e39774ee5d162e8e940aa9dc00d9e8ac064b8cd3"
+  },
+  "modes": [
+    "nondeterministic",
+    "deterministic"
+  ],
+  "fresh_process_per_mode": true,
+  "arms": [
+    "old_auxiliary_control",
+    "audited_teacher_auxiliary"
+  ],
+  "implementations": [
+    "legacy",
+    "refactored"
+  ],
+  "repeats_per_arm_implementation_mode": 3,
+  "forward_backward_calls_per_mode": 12,
+  "total_forward_backward_calls": 24,
+  "optimizer_updates": 0,
+  "budget_seconds_per_mode": 120,
+  "legacy": {
+    "commit": "761b703a980f2c6cc458c181e3f796471a4b43b8",
+    "path": "research/otp_specialist/otp_specialist/encoder_adaptation_train.py",
+    "sha256": "1d7606787af53f00b0bdc6be8cb36188ab1b5d108c8b1ec4a13a247c37a39304",
+    "function": "forward_documents",
+    "execution": "Extract only this function AST; compile against unchanged torch,F,span_targets,row_features globals, never execute the historic module main or training loop."
+  },
+  "current_source_sha256": {
+    "retained_decoder_data.py": "3b87460b9b0c815a2796f8aa03c733155db98e63415799804e37e7574eefebcf",
+    "model.py": "72cbf33ee97bbee8f6ced15520b47b5c66157e78a82e0bbe8caee921764949cb",
+    "pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+    "inference.py": "a419fec31ee84377abda8662124f427577ab89c0fa84f73672124e19bc7436a2",
+    "schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546",
+    "source_alignment.py": "1c74adeee097cfefbd5ec4bb25fc883f6e265e4c3110fea8f6bda1dffdd64cef",
+    "decoding.py": "bd18599edafc81b6a4916d800281e866abf75a843ed75bf0211c8d2aff1ead4a",
+    "windowing.py": "873728700c9e9340d901c935b31017da15b9a09c2c6c3fdc6d151ee32c48701f",
+    "tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6",
+    "experiment.py": "ab17c7945f6b831db4aec777431b23aeb2bee10bf70c4fd9f1449f8bb0184079",
+    "train.py": "3bdf9208b2f0040ee3440bdf21b384e78b5ae1dffe438a95fb8ad9f0800db288",
+    "encoder_adaptation_train.py": "7c44d31df660a78bd161401d360782462b751af12566bba234ebfa1b618e49fe",
+    "retained_decoder_train.py": "d1d96687b987a88e2eb0d3b58d341e9c610a6603beb47b1d79cfba974debb3ca",
+    "tags.py": "b19185561a5499631c353bb45fa70ce83b92785b500fec687e08fd3d15d7565f"
+  },
+  "initialization": {
+    "directory": "runs/ettin17m-full-v2-seed17",
+    "checkpoint_sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00"
+  },
+  "data": {
+    "selection": "artifacts/retained-decoder-data-v3/selection-v2.json",
+    "selection_sha256": "2879b9e5999ca9e56ca6f902ff64f1b6d4e262c5f210cdbb2c73c70eccee6273",
+    "cache": "artifacts/retained-decoder-data-v3/span-cache.pt",
+    "cache_sha256": "a822ac29d091dfee4d2fcf027b5de778229433845edee075d954acde90c411f5",
+    "scope": "Only first12common+4auxiliary scheduled training rows from each arm, exactly matching V5 update1. All raw inputs and row IDs/source hashes bound. No development, locked, sealed or public evaluation source."
+  },
+  "execution": {
+    "device": "cuda",
+    "dtype": "float32",
+    "threads": 1,
+    "seed_before_every_forward": 17,
+    "model_mode": "model.train and backbone.eval, original head dropout0.1 and encoder dropout0; same18 trainable tensors; no optimizer created",
+    "precision": "highest matmul precision, TF32disabled",
+    "deterministic_mode": "Set CUBLAS_WORKSPACE_CONFIG=:4096:8 beforeCUDA initialization; torch.use_deterministic_algorithms(True,warn_only=False),cudnn.deterministic=True,cudnn.benchmark=False. If unsupported op fails, preservefailure; do not silently substitute a backend.",
+    "nondeterministic_mode": "Reproduce recorded V5 defaults with deterministic algorithms disabled; record all actual flags and environment.",
+    "reset": "Restore original checkpoint state, zero gradients, seed17 before each repeated forward; require every model tensor still equals original after backward."
+  },
+  "outputs": [
+    "loss and all18 trainable gradients per call",
+    "gradient tensor hashes and maximum differences within each implementation and between implementations",
+    "CPU andCUDA RNGstate hashes after forward",
+    "parameter-state equality, selected source IDs/hashes, runtime/version/device/environment flags",
+    "elapsedtime andall attempted/completed/failed calls"
+  ],
+  "interpretation": {
+    "nondeterminism_evidence": "Repeated identical legacy forward/backward at matching post-forward RNG states yields different gradients. This can implicate nondeterministic backpropagation without proving a particular kernel.",
+    "refactor_evidence": "Under deterministic mode, require exact repeated legacy, repeated refactored, and legacy-versus-refactored losses/gradients/RNGstates.",
+    "no_gate_weakening": "Do not replace historical exact tensor replay with a tolerance. If nondeterminism explains it, declare a separate deterministic campaign with contemporary no-retention controls before training/evaluation. Historical V5 remains a historical comparison.",
+    "no_quality_claim": "No optimizer update or new quality evaluation; diagnostic success alone does not improve OTP extraction."
+  },
+  "execution_order": "Within each fresh-process mode: old_auxiliary_control then audited_teacher_auxiliary; for each arm repeat0legacy/refactored, repeat1legacy/refactored, repeat2legacy/refactored. Reset original tensors and seed17 each call; record pre-forward, post-forward and post-backward CPU/all-CUDA RNG hashes."
+}
