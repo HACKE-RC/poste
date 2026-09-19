@@ -1,0 +1,63 @@
+{
+  "name": "relational_surface_generalization_v3",
+  "purpose": "Compare ordinary and repeated-lexeme attention after expanding counterfactual and compositional training coverage; retain the successful fresh-value exposure intervention.",
+  "seed": 17,
+  "arms": ["raw_fresh", "equality_fresh"],
+  "data_directory": "artifacts/relational-surface-v3-data",
+  "data_manifest_sha256": "baa679f7fbc7534e5977115e509d332a07078a51e4253ba4307013769060fa99",
+  "data": {
+    "train_roots": 512,
+    "train_programs": 1024,
+    "train_views": 2048,
+    "held_composition_views": 512,
+    "held_wording_views": 512,
+    "counterfactuals": "Both semantic states share code values and renamings; target or validity changes require different purpose/status outputs.",
+    "exposure": "Shuffle roots; preserve both states and both renamed views in each batch. Refresh values per exposure with a root-shared seed, identical in both arms.",
+    "composition_holdout": "Reserve unordered purpose pairs auth/reference and reset/transaction, preserving counterfactual closure. All clause, name, role, layout and topology primitives must have actually appeared in training.",
+    "wording_holdout": "Disjoint authored clause families with seen name/action primitives and training-supported role pairs.",
+    "limits": "Authored fallback clauses, not external linguistic diversity. The rejected Bedrock bank is excluded. Correlated states/views and shared task grammar do not establish natural-email or algorithmic generalization."
+  },
+  "architecture": {
+    "backbone": "ScratchConfig: 6 layers, width128, 4 heads, FF352, RMSNorm, local128/full attention, 8192 vocabulary slots, context256, raw-byte span readout",
+    "initialization": "One fresh random initialization, no trained checkpoint. Copy every shared tensor exactly between arms; equality gains start at zero.",
+    "equality": "24 learned scalars add exact whole-lexeme identity bias to attention, respecting padding and sliding masks. Lexeme IDs derive only from Unicode source text; no gold entities or links.",
+    "tokenizer": "New tokenizer fit only to the frozen training corpus: 4930 lexical entries plus three reserved IDs. Both arms use identical EqualityTokenizer preprocessing.",
+    "initial_parity": "One CUDA forward batch before updates; maximum shared-output absolute difference <=1e-5. Count this separately from evaluation."
+  },
+  "training": {
+    "updates_per_arm": 1000,
+    "roots_per_batch": 4,
+    "programs_per_batch": 8,
+    "views_per_batch": 16,
+    "objective": "Unweighted document-mean byte-boundary CE plus purpose CE plus status CE",
+    "optimizer": "AdamW",
+    "learning_rate": 0.001,
+    "betas": [0.9, 0.95],
+    "epsilon": 1e-8,
+    "weight_decay": 0.01,
+    "schedule": "constant",
+    "dropout": 0,
+    "gradient_clip_norm": 1,
+    "precision": "FP32",
+    "device": "cuda",
+    "relation_and_consistency_losses": false,
+    "all_encoder_weights_trainable": true,
+    "wall_cap_seconds_per_arm": 900,
+    "checkpoint_selection": "Final1000 only; freeze both checkpoints before evaluation.",
+    "on_failure": "Preserve failed attempt and partial artifacts; no silent retry or recipe changes."
+  },
+  "evaluation": {
+    "splits": ["train", "held-composition", "held-wording", "dev"],
+    "dev_source": "runs/relational-pretrain-v1-canary/dev.jsonl,64 historically viewed exploratory views",
+    "attempted_per_arm": 3136,
+    "threshold": 0.5,
+    "source_only": true,
+    "reuse_features_for_gold_diagnostics": true,
+    "primary": "Exact source-occurrence actions separately for each held split; strict purpose/status correctness and full four-view root success guard against partial or no-action-only solutions.",
+    "advance_architecture_gate": "Equality strictly improves exact actions on BOTH held splits, retains at least the raw arm's train exact actions, and has zero inference errors. Otherwise retain ordinary attention pending a new prospectively specified experiment.",
+    "required_breakdowns": ["actionable versus no-action", "base versus counterfactual", "both-view program success", "all-four-view root success", "purpose and status with gold spans", "false and missed accepts", "paired wins and losses"],
+    "statistics": "One-seed exploratory comparison. Root is the independent unit; views are correlated. Report counts, not SOTA or statistical-significance claims. Natural-mail transfer and independent replication remain required.",
+    "cross_version_limit": "V3 changes corpus, tokenizer and update count together. Only its two attention arms are controlled comparisons; do not attribute a V2-to-V3 difference to a single factor."
+  },
+  "cpu": "Deferred until GPU quality and transfer are satisfactory, per user instruction."
+}
