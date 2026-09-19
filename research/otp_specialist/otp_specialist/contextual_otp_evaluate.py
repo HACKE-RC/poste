@@ -8,7 +8,7 @@ import torch
 
 from .joint_graph_data import source_graph
 from .joint_graph_decode import decode_graph
-from .joint_graph_evaluate import evaluate_graph, failed_diagnostic, summarize_diagnostics, swap_summary
+from .joint_graph_evaluate import evaluate_graph, failed_diagnostic, inspect_graph, summarize_diagnostics, swap_summary
 from .relational_surface_metrics import _accepted, score_predictions
 
 
@@ -16,10 +16,31 @@ def _ratio(numerator, denominator):
     return numerator / denominator if denominator else None
 
 
+def direct_relation_pairs(output, graph):
+    """Raw direct HH/TT observations indexed after the source forward."""
+    links = {(e['source'], e['target']) for e in graph['edges'] if e['type'] == 'code_evidence'}
+    grid = output['endpoint_logits'][0].detach().float().cpu()
+    return [{'occurrence_id': code['occurrence_id'], 'evidence_id': event['id'],
+             'gold_link': (code['id'], event['id']) in links,
+             'hh': float(grid[0, code['token_start'], event['token_start']]),
+             'tt': float(grid[1, code['token_end'], event['token_end']])}
+            for code in graph['codes'] for event in graph['evidence']]
+
+
+def _empty_path(pair):
+    return (pair.get('binding_operator') == 'widest_path_max_min' and pair.get('binding_path_exists') is False
+            and all(pair.get(k, 'missing') is None for k in ('hh', 'tt', 'path_score')))
+
+
+def _relation_accepted(pair):
+    return not _empty_path(pair) and pair['hh'] >= 0 and pair['tt'] >= 0
+
+
 class _RelationObserver:
     """Index gold endpoints only after the unchanged source-only forward."""
-    def __init__(self, model, rows):
+    def __init__(self, model, rows, relation_scorer=direct_relation_pairs):
         self.model, self.rows, self.offset = model, rows, 0
+        self.relation_scorer = relation_scorer
         self.records = []
         self.calls = 0
 
@@ -39,18 +60,12 @@ class _RelationObserver:
                     raise ValueError('Observer source order changed')
                 graph = source_graph(row)
                 mapping = batch['byte_to_token'][i].detach().cpu().tolist()
-                for field in ('codes', 'evidence'):
+                for field in ('codes', 'referents', 'evidence'):
                     for node in graph[field]:
                         start, end = metadata.byte_span(node['start'], node['end'])
                         node.update(token_start=mapping[start], token_end=mapping[end - 1])
-                links = {(e['source'], e['target']) for e in graph['edges'] if e['type'] == 'code_evidence'}
-                grid = output['endpoint_logits'][i, 0].detach().float().cpu()
-                pairs = [{'occurrence_id': code['occurrence_id'], 'evidence_id': event['id'],
-                          'gold_link': (code['id'], event['id']) in links,
-                          'hh': float(grid[0, code['token_start'], event['token_start']]),
-                          'tt': float(grid[1, code['token_end'], event['token_end']])}
-                         for code in graph['codes'] for event in graph['evidence']]
-                if any(not math.isfinite(p[k]) for p in pairs for k in ('hh', 'tt')):
+                pairs = self.relation_scorer({k: value[i] for k,value in output.items()}, graph)
+                if any(not _empty_path(p) and any(not math.isfinite(p[k]) for k in ('hh', 'tt')) for p in pairs):
                     raise ValueError('Nonfinite observed relation logits')
                 record = {'id': row['id'], 'source_sha256': row['source_sha256'], 'pairs': pairs, 'error': None}
             except Exception as error:
@@ -89,7 +104,7 @@ def _valid_relation_record(row, record):
         key = pair.get('occurrence_id'), pair.get('evidence_id')
         if key not in expected or key in seen or type(pair.get('gold_link')) is not bool or pair['gold_link'] != expected[key]:
             return False
-        if any(type(pair.get(k)) not in (int, float) or not math.isfinite(pair[k]) for k in ('hh', 'tt')):
+        if not _empty_path(pair) and any(type(pair.get(k)) not in (int, float) or not math.isfinite(pair[k]) for k in ('hh', 'tt')):
             return False
         seen.add(key)
     return seen == expected.keys()
@@ -123,6 +138,7 @@ def _count_pairs(records):
     result['relation_scored'] = sum(r['relation_scored'] for r in records)
     deltas = [d for r in records for d in r['relation_absolute_deltas']]
     result['relation_logit_elements'] = len(deltas)
+    result['relation_undefined_logit_elements'] = sum(r['relation_undefined_logit_elements'] for r in records)
     result['relation_mean_absolute_delta'] = sum(deltas) / len(deltas) if deltas else None
     result['relation_threshold_changes'] = sum(r['relation_threshold_changes'] for r in records)
     return result
@@ -193,13 +209,16 @@ def summarize_context(corpus, predictions, diagnostics, relation_observations):
         ra, rb = observed.get(baseline['id']), observed.get(row['id'])
         relation_scored = not bool({baseline['id'], row['id']} & invalid_observations)
         deltas, flips, invariant, relation_correct = [], 0, False, False
+        undefined_elements = 0
         if relation_scored:
             pa, pb = ({(p['occurrence_id'], p['evidence_id']): p for p in r['pairs']} for r in (ra, rb))
             if pa.keys() != pb.keys() or any(pa[k]['gold_link'] != pb[k]['gold_link'] for k in pa):
                 raise ValueError('Paired role edit changed annotated relation identity')
-            deltas = [abs(pa[k][field] - pb[k][field]) for k in pa for field in ('hh', 'tt')]
-            accepted_a = {k for k,p in pa.items() if p['hh'] >= 0 and p['tt'] >= 0}
-            accepted_b = {k for k,p in pb.items() if p['hh'] >= 0 and p['tt'] >= 0}
+            deltas = [abs(pa[k][field] - pb[k][field]) for k in pa for field in ('hh', 'tt')
+                      if not _empty_path(pa[k]) and not _empty_path(pb[k])]
+            undefined_elements = 2 * len(pa) - len(deltas)
+            accepted_a = {k for k,p in pa.items() if _relation_accepted(p)}
+            accepted_b = {k for k,p in pb.items() if _relation_accepted(p)}
             expected = {k for k,p in pa.items() if p['gold_link']}
             flips = len(accepted_a ^ accepted_b)
             invariant, relation_correct = accepted_a == accepted_b, accepted_a == accepted_b == expected
@@ -217,6 +236,7 @@ def summarize_context(corpus, predictions, diagnostics, relation_observations):
             'unrelated_status_invariant': oa['recovered'] and ob['recovered'] and oa['status'] == ob['status'],
             'relation_scored': bool(relation_scored), 'relation_invariant': bool(invariant),
             'both_relation_correct': bool(relation_correct), 'relation_absolute_deltas': deltas,
+            'relation_undefined_logit_elements': undefined_elements,
             'relation_threshold_changes': flips})
     prose = []
     for row in corpus['standalone_rows']:
@@ -278,14 +298,16 @@ def summarize_context(corpus, predictions, diagnostics, relation_observations):
 
 
 @torch.inference_mode()
-def evaluate_context_corpus(model, tokenizer, corpus, *, batch_size=16):
+def evaluate_context_corpus(model, tokenizer, corpus, *, batch_size=16, decoder=decode_graph,
+                            inspector=inspect_graph, relation_scorer=direct_relation_pairs):
     """One CUDA source forward per row; no labels are inputs to either decoder."""
     if not torch.cuda.is_available() or batch_size < 1:
         raise ValueError('CUDA and a positive batch size are required')
     program_rows = [v for p in corpus['programs'] for v in p['views']]
-    observer = _RelationObserver(model, program_rows)
+    observer = _RelationObserver(model, program_rows, relation_scorer)
     try:
-        evaluation = evaluate_graph(observer, tokenizer, corpus['programs'], batch_size=batch_size)
+        evaluation = evaluate_graph(observer, tokenizer, corpus['programs'], batch_size=batch_size,
+                                    decoder=decoder, inspector=inspector)
     except Exception as error:
         # The historical evaluator exposes no partial result on a preprocessing
         # exception. Account for every program row as unscored; never rerun it.
@@ -310,7 +332,7 @@ def evaluate_context_corpus(model, tokenizer, corpus, *, batch_size=16):
             batch = {k: v.cuda() if isinstance(v, torch.Tensor) else v for k,v in batch.items()}
             standalone_calls += 1
             output = model(batch)
-            decoded = decode_graph(output, batch)
+            decoded = decoder(output, batch)
         except Exception as error:
             message = type(error).__name__ + ': ' + str(error)
             decoded = [{'proposals': [], 'error': message} for _ in rows]

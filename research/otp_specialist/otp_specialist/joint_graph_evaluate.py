@@ -168,7 +168,7 @@ def summarize_diagnostics(records):
 
 
 @torch.inference_mode()
-def evaluate_graph(model, tokenizer, programs, *, batch_size=16):
+def evaluate_graph(model, tokenizer, programs, *, batch_size=16, decoder=decode_graph, inspector=inspect_graph):
     rows = [view for program in programs for view in program["views"]]
     predictions, diagnostics, calls = [], [], 0
     model.eval()
@@ -182,7 +182,7 @@ def evaluate_graph(model, tokenizer, programs, *, batch_size=16):
         calls += 1
         try:
             outputs = model(batch)
-            decoded = decode_graph(outputs, batch)
+            decoded = decoder(outputs, batch)
         except Exception as error:
             message = type(error).__name__ + ": " + str(error)
             for row, gold in zip(current, targets["graph_records"], strict=True):
@@ -193,7 +193,7 @@ def evaluate_graph(model, tokenizer, programs, *, batch_size=16):
             prediction.update(id=row["id"], source_sha256=row["source_sha256"])
             predictions.append(prediction)
             try:
-                diagnostics.append(inspect_graph({k: value[i] for k, value in outputs.items()}, prediction, gold))
+                diagnostics.append(inspector({k: value[i] for k, value in outputs.items()}, prediction, gold))
             except Exception as error:
                 message = type(error).__name__ + ": " + str(error)
                 diagnostics.append(failed_diagnostic(gold, message, prediction))

@@ -144,3 +144,19 @@ def test_empty_duplicate_wrong_membership_and_nonfinite_relation_records_fail_cl
         assert summary['role_pairs']['relation_scored'] == 14
         assert summary['role_pairs']['both_relation_correct'] == 14
         assert not summary['integrity_pass']
+
+
+def test_explicit_absent_paths_are_rejected_and_not_zero_logit_drift():
+    corpus, predictions, diagnostics, observations = perfect()
+    for observation in observations:
+        for pair in observation['pairs']:
+            pair.update(hh=None, tt=None, path_score=None, binding_path_exists=False,
+                        binding_operator='widest_path_max_min')
+    result = summarize_context(corpus, predictions, diagnostics, observations)
+    summary = result['summary']
+    assert summary['integrity_pass']
+    assert summary['role_pairs']['relation_invariant'] == 16
+    assert summary['role_pairs']['both_relation_correct'] == 0
+    assert summary['role_pairs']['relation_logit_elements'] == 0
+    assert summary['role_pairs']['relation_undefined_logit_elements'] > 0
+    assert summary['role_pairs']['relation_mean_absolute_delta'] is None
