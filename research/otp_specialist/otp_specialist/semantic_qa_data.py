@@ -184,9 +184,25 @@ def align_answer(answer, offsets):
     owners = [i for i, (left, right) in enumerate(offsets) if left < end and right > start and left < right]
     exact = bool(owners) and offsets[owners[0]][0] == start and offsets[owners[-1]][1] == end
     exact = exact and all(start <= offsets[i][0] < offsets[i][1] <= end for i in owners)
-    exact = exact and owners == list(range(owners[0], owners[-1] + 1))
+    exact = exact and all(start <= a <= b <= end for a, b in offsets[owners[0]:owners[-1]+1] if a < b)
     return answer | {"token_boundary_exact": bool(exact), "token_start": owners[0] if exact else None,
                      "token_end_exclusive": owners[-1] + 1 if exact else None}
+
+
+def content_offsets(text, offsets):
+    """Source-only endpoint coordinates: remove Unicode edge whitespace only.
+
+    Token IDs/states and raw offsets remain unchanged. Empty content intervals
+    are not legal pointer endpoints; interior whitespace still belongs to spans.
+    """
+    result = []
+    for left, right in offsets:
+        while left < right and text[left].isspace():
+            left += 1
+        while left < right and text[right-1].isspace():
+            right -= 1
+        result.append([left, right])
+    return result
 
 
 def tokenize_rows(rows, tokenizer, *, source_cap=512, query_cap=128, batch_size=512):
@@ -215,8 +231,26 @@ def tokenize_rows(rows, tokenizer, *, source_cap=512, query_cap=128, batch_size=
                 row[prefix + "_input_ids"] = ids
                 row[prefix + "_token_offsets"] = [list(bound) for bound in bounds]
                 row[prefix + "_special_tokens_mask"] = special
+            raw = row["source_token_offsets"]
+            row["source_content_offsets"] = content_offsets(row["context"], raw)
+            row["source_endpoint_mask"] = [not special and a < b for (a, b), special in
+                zip(row["source_content_offsets"], row["source_special_tokens_mask"], strict=True)]
             for key in ("answers", "plausible_answers"):
-                row[key] = [align_answer(answer, row["source_token_offsets"]) for answer in row[key]]
+                aligned = []
+                for answer in row[key]:
+                    before = align_answer(answer, raw)
+                    after = align_answer(answer, row["source_content_offsets"])
+                    first = [i for i, (a, b) in enumerate(raw) if a <= answer["answer_start"] < b]
+                    last = [i for i, (a, b) in enumerate(raw) if a < answer["answer_end"] <= b]
+                    after.update(raw_token_boundary_exact=before["token_boundary_exact"],
+                        raw_token_start=before["token_start"], raw_token_end_exclusive=before["token_end_exclusive"],
+                        whitespace_trim_only_rescue=after["token_boundary_exact"] and not before["token_boundary_exact"],
+                        native_answer_edge_whitespace=answer["text"][0].isspace() or answer["text"][-1].isspace(),
+                        overlapping_endpoint_offsets=len(first) > 1 or len(last) > 1,
+                        canonical_differs_from_first_cover=after["token_boundary_exact"] and bool(first) and bool(last)
+                            and (after["token_start"], after["token_end_exclusive"]-1) != (first[0], last[0]))
+                    aligned.append(after)
+                row[key] = aligned
             row["source_tokens"], row["query_tokens"] = lengths[2*i:2*i+2]
             row["exclusion_reasons"] = (["source_overlength"] if row["source_tokens"] > source_cap else []) + (
                 ["query_overlength"] if row["query_tokens"] > query_cap else [])
@@ -238,6 +272,12 @@ def summarize(splits):
             "exclusion_reasons": dict(Counter(x for r in rows for x in r["exclusion_reasons"])),
             "interval_alignment": {key: dict(Counter("exact" if a.get("token_boundary_exact", False) else "unaligned"
                 for r in rows for a in r[key])) for key in ("answers", "plausible_answers")},
+            "endpoint_diagnostics": {key: {flag: sum(a.get(flag, False) for r in rows for a in r[key])
+                for flag in ("raw_token_boundary_exact", "whitespace_trim_only_rescue", "native_answer_edge_whitespace",
+                             "overlapping_endpoint_offsets", "canonical_differs_from_first_cover")}
+                for key in ("answers", "plausible_answers")},
+            "native_edge_whitespace_excluded_rows": sum(any(a["native_answer_edge_whitespace"]
+                and not a["token_boundary_exact"] for a in r["answers"]) for r in rows),
             "max_source_tokens": max((r["source_tokens"] for r in rows), default=0),
             "max_query_tokens": max((r["query_tokens"] for r in rows), default=0),
             "eligible_answer_intervals": sum(len(r["answers"]) for r in eligible),
@@ -309,7 +349,7 @@ def main():
     for path, expected in bindings.items():
         if file_sha(path) != expected:
             raise ValueError("Source/tokenizer changed during preparation: " + path)
-    manifest = {"complete": True, "native_split": "train", "source_url": SOURCE_URL,
+    manifest = {"schema_version": 2, "complete": True, "native_split": "train", "source_url": SOURCE_URL,
         "source_revision": REVISION, "source_sha256": file_sha(source), "seed": args.seed,
         "dev_fraction": .05, "grouping": "Article identity OR NFC/casefold/whitespace-normalized title OR normalized paragraph connected components, formed before any filtering. Sorted group hashes shuffled with seed; rounded5% groups held out (at least1 when >1).",
         "summary": summary, "splits": counts, "outputs": outputs, "input_sha256": bindings,
@@ -319,7 +359,7 @@ def main():
                        "overlength_and_alignment_rows": overlength + alignment - excluded, "unaccounted_rows": 0},
         "tokenizer": {"provenance": provenance, "files_sha256": token_files, "source_cap": 512, "query_cap": 128,
                       "special_tokens_included": True, "truncation": False,
-                      "offsets": "Original character coordinates; all input IDs and special masks retained. Exact overlapping-piece group boundaries only, never rounded. token_end_exclusive minus1 is inclusive end target."},
+                      "offsets": "Raw source_token_offsets preserved. source_content_offsets trims ONLY Unicode whitespace at EACH token's edges, without using labels; empty intervals cannot be endpoints. Native answers never trimmed. Exact full overlapping-piece group boundaries against content offsets only; no non-whitespace rounding. token_end_exclusive minus1 is inclusive end. Decode using content offsets and exact original source slice, NEVER historical first-cover byte_to_token alone."},
         "annotation_policy": "Preserve native text/questions/labels. NULL only explicit is_impossible. Plausible answers separate, never positive and their alignment does not gate NULL. Exact interval alternatives deduplicated, raw lists retained. ANY unaligned positive alternative excludes the entire row; unannotated spans never receive exhaustive binary negatives. No OTP purpose/status labels.",
         "license": {"id": "CC-BY-SA-4.0", "source": "https://rajpurkar.github.io/SQuAD-explorer/",
                     "legalcode": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt",

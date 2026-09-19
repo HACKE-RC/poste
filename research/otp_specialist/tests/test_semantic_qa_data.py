@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import pytest
 
-from otp_specialist.semantic_qa_data import align_answer, exact_answers, prepare_rows, summarize, tokenize_rows
+from otp_specialist.semantic_qa_data import align_answer, content_offsets, exact_answers, prepare_rows, summarize, tokenize_rows
 
 
 def question(identifier, context, *, impossible=False):
@@ -180,10 +180,47 @@ def test_tokenizer_bad_offsets_fail_without_admission():
         tokenize_rows(all_rows(splits), tokenizer)
 
 
+def test_content_mapping_is_source_only_unicode_whitespace_not_answer_rounding():
+    text = "\u2003Houston, Texas \nBASIL"
+    raw = [(0, 0), (0, 8), (8, 9), (9, 15), (15, 17), (17, 22), (0, 0)]
+    pristine = deepcopy(raw)
+    offsets = content_offsets(text, raw)
+    assert raw == pristine and offsets == [[0, 0], [1, 8], [8, 9], [10, 15], [17, 17], [17, 22], [0, 0]]
+    native = exact_answers(text, [{"text": "Houston, Texas", "answer_start": 1}])[0]
+    assert not align_answer(native, raw)["token_boundary_exact"]
+    fixed = align_answer(native, offsets)
+    assert fixed["token_boundary_exact"] and (fixed["token_start"], fixed["token_end_exclusive"]) == (1, 4)
+    interior = exact_answers(text, [{"text": "Texas \nBASIL", "answer_start": 10}])[0]
+    assert align_answer(interior, offsets)["token_boundary_exact"]
+    partial = exact_answers(text, [{"text": "ASI", "answer_start": 18}])[0]
+    assert not align_answer(partial, offsets)["token_boundary_exact"]
+    leading = exact_answers(text, [{"text": "\u2003Houston", "answer_start": 0}])[0]
+    assert not align_answer(leading, offsets)["token_boundary_exact"]
+
+
+def test_bytelevel_whitespace_rescue_keeps_raw_offsets_and_native_answers():
+    q = question("p", " BASIL")
+    q["answers"][0]["answer_start"] = 1
+    splits, _, _ = prepare_rows(dataset(article("T", (" BASIL", [q]))))
+    def tokenizer(texts, **kwargs):
+        return {"input_ids": [[1, 9, 2] for _ in texts],
+                "offset_mapping": [[(0, 0), (0, len(t)), (0, 0)] for t in texts],
+                "special_tokens_mask": [[1, 0, 1] for _ in texts]}
+    tokenize_rows(all_rows(splits), tokenizer)
+    row = all_rows(splits)[0]
+    assert row["loss_eligible"] and row["native_answers"] == q["answers"]
+    assert row["source_token_offsets"] == [[0, 0], [0, 6], [0, 0]]
+    assert row["source_content_offsets"] == [[0, 0], [1, 6], [0, 0]]
+    assert row["source_endpoint_mask"] == [False, True, False]
+    assert row["answers"][0]["whitespace_trim_only_rescue"]
+    assert not row["answers"][0]["canonical_differs_from_first_cover"]
+
+
 def test_summary_detects_cross_split_source_component_leakage():
     text = "A source"
     splits, _, _ = prepare_rows(dataset(article("T", (text, [question("q", text)]))))
     row = all_rows(splits)[0]
     row.update(loss_eligible=True, exclusion_reasons=[], source_tokens=5, query_tokens=5)
+    row["answers"][0].update(native_answer_edge_whitespace=False, token_boundary_exact=True)
     with pytest.raises(ValueError, match="Cross-split"):
         summarize({"train": [row], "dev": [deepcopy(row)]})
