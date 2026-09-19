@@ -1,0 +1,180 @@
+{
+  "experiment": "semantic_qa_rank_probe_v1",
+  "scope": "Fixed QA final, same1024 native TRAIN-derived questions, no training or threshold selection.",
+  "finding": "NULL suppression explains some errors, but source-span ranking remains weak.",
+  "run": {
+    "path": "runs/semantic-qa-rank-probe-v1",
+    "results_sha256": "5e3c336759c65c08a35de237646e1b8914f733667e31b632a975baf9b3e4959d",
+    "protocol_sha256": "a812a1adf84494438cdb409383167a4fa5a1764e73631dce80168d791800d361",
+    "implementation_commit": "bf7b484",
+    "checkpoint_sha256": "82526b1fd5119a1517c704370dd0b7b8344b107c59d5cf2f9ec9c5a9b6a7b493"
+  },
+  "audit": {
+    "path": "artifacts/semantic-qa-rank-probe-v1-independent-recount.json",
+    "sha256": "d4a5c62e22a7ee0aaad3fc90e4e3053d46916c54fd3bd2242c52f6f15d1bf857",
+    "script": "artifacts/recount_semantic_qa_rank_probe_v1.py",
+    "script_sha256": "d7de39d319f12879e5d12668d41b327b1960ed1dafbd3004964ddede7160bf53",
+    "checked_files": {
+      "/home/rc/poste/research/otp_specialist/runs/semantic-qa-rank-probe-v1/protocol.json": "a812a1adf84494438cdb409383167a4fa5a1764e73631dce80168d791800d361",
+      "/home/rc/poste/research/otp_specialist/runs/semantic-qa-rank-probe-v1/attempts.jsonl": "12cd9488e643621e32b9bb063e5ebe8943ce86973f55245801d79880e2238f90",
+      "/home/rc/poste/research/otp_specialist/runs/semantic-qa-rank-probe-v1/normal.jsonl": "74f09e28eac0b505ef512df42e972a30d80bed1ec5769793f00e0e6b60801768",
+      "/home/rc/poste/research/otp_specialist/runs/semantic-qa-rank-probe-v1/forced_nonnull.jsonl": "897ba6a3650e6961eb60f671bfaa6938904aa5a2682997cf613528fb92e99180",
+      "/home/rc/poste/research/otp_specialist/runs/semantic-qa-warmup-v1/final.pt": "82526b1fd5119a1517c704370dd0b7b8344b107c59d5cf2f9ec9c5a9b6a7b493",
+      "/home/rc/poste/research/otp_specialist/runs/semantic-qa-warmup-v1/after/predictions.jsonl": "74f09e28eac0b505ef512df42e972a30d80bed1ec5769793f00e0e6b60801768",
+      "/home/rc/poste/research/otp_specialist/artifacts/semantic-qa-data-v2/warmup-v1/dev.jsonl": "5e6e97905417f070fca1ae3fb13bf959badf53d5358017c683e5fae77735aa10",
+      "/home/rc/poste/research/otp_specialist/otp_specialist/semantic_qa_rank_probe.py": "ca2e583240ceff3dd1510e59dad739baa41814379430dc899c5ad9b66a1f9ea8"
+    },
+    "model_calls": 0,
+    "source_rows": 1024,
+    "saved_decisions": 2048,
+    "errors": 0,
+    "normal_predictions_byte_identical_to_qa_final": true,
+    "normal_null_decisions_match_nonpositive_nonnull_minus_null_margins": true
+  },
+  "summaries": {
+    "normal": {
+      "all": {
+        "attempted": 1024,
+        "scored": 1024,
+        "errors": 0,
+        "token_exact": 303,
+        "char_exact": 303,
+        "text_exact": 303,
+        "predicted_null": 789
+      },
+      "answerable": {
+        "attempted": 735,
+        "scored": 735,
+        "errors": 0,
+        "token_exact": 65,
+        "char_exact": 65,
+        "text_exact": 65,
+        "predicted_null": 551
+      },
+      "impossible": {
+        "attempted": 289,
+        "scored": 289,
+        "errors": 0,
+        "token_exact": 238,
+        "char_exact": 238,
+        "text_exact": 238,
+        "predicted_null": 238
+      }
+    },
+    "forced_nonnull": {
+      "all": {
+        "attempted": 1024,
+        "scored": 1024,
+        "errors": 0,
+        "token_exact": 152,
+        "char_exact": 152,
+        "text_exact": 153,
+        "predicted_null": 0
+      },
+      "answerable": {
+        "attempted": 735,
+        "scored": 735,
+        "errors": 0,
+        "token_exact": 152,
+        "char_exact": 152,
+        "text_exact": 153,
+        "predicted_null": 0
+      },
+      "impossible": {
+        "attempted": 289,
+        "scored": 289,
+        "errors": 0,
+        "token_exact": 0,
+        "char_exact": 0,
+        "text_exact": 0,
+        "predicted_null": 0
+      }
+    }
+  },
+  "answerable_decomposition": {
+    "attempted": 735,
+    "normal_correct_occurrences": 65,
+    "normal_null": 551,
+    "normal_null_but_correct_forced_occurrence": 87,
+    "normal_null_still_wrong_forced_occurrence": 464,
+    "forced_correct_occurrences": 152,
+    "forced_wrong_occurrences": 583,
+    "forced_correct_strings": 153,
+    "correct_string_wrong_occurrence": 1
+  },
+  "fixed_source_question_pairs": {
+    "distinct_nonoverlapping_answers": {
+      "attempted_pairs": 223,
+      "unique_contexts": 162,
+      "scored": {
+        "normal": 223,
+        "forced_nonnull": 223
+      },
+      "errors": {
+        "normal": 0,
+        "forced_nonnull": 0
+      },
+      "metrics": {
+        "token_exact": {
+          "normal_both_correct": 1,
+          "forced_both_correct": 9,
+          "wins": 8,
+          "losses": 0
+        },
+        "char_exact": {
+          "normal_both_correct": 1,
+          "forced_both_correct": 9,
+          "wins": 8,
+          "losses": 0
+        },
+        "text_exact": {
+          "normal_both_correct": 1,
+          "forced_both_correct": 9,
+          "wins": 8,
+          "losses": 0
+        }
+      }
+    },
+    "answerable_and_impossible": {
+      "attempted_pairs": 225,
+      "unique_contexts": 115,
+      "scored": {
+        "normal": 225,
+        "forced_nonnull": 225
+      },
+      "errors": {
+        "normal": 0,
+        "forced_nonnull": 0
+      },
+      "metrics": {
+        "token_exact": {
+          "normal_both_correct": 16,
+          "forced_both_correct": 0,
+          "wins": 0,
+          "losses": 16
+        },
+        "char_exact": {
+          "normal_both_correct": 16,
+          "forced_both_correct": 0,
+          "wins": 0,
+          "losses": 16
+        },
+        "text_exact": {
+          "normal_both_correct": 16,
+          "forced_both_correct": 0,
+          "wins": 0,
+          "losses": 16
+        }
+      }
+    }
+  },
+  "limits": [
+    "Forced non-NULL ranking is diagnostic, not a deployable action score or a selected threshold.",
+    "No full endpoint grids saved: source/correctness/margin-sign audit does not re-execute argmax.",
+    "Same frozen native TRAIN-derived diagnostic; annotations incomplete and pairs correlated; no iid p-values.",
+    "No OTP transfer, weight update, extra evaluation or CPU neural inference by this audit.",
+    "Paired gains under forced decoding are not achievable-gain guarantees for a single new NULL threshold.",
+    "Ranking failures do not identify their architectural cause; a matched continuation test is separate.",
+    "Downstream pointer-transfer spending is held after the weak native QA prerequisite."
+  ]
+}
