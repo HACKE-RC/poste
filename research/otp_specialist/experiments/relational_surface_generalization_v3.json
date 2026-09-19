@@ -54,7 +54,8 @@
     "source_only": true,
     "reuse_features_for_gold_diagnostics": true,
     "primary": "Exact source-occurrence actions separately for each held split; strict purpose/status correctness and full four-view root success guard against partial or no-action-only solutions.",
-    "advance_architecture_gate": "Equality strictly improves exact actions on BOTH held splits, retains at least the raw arm's train exact actions, and has zero inference errors. Otherwise retain ordinary attention pending a new prospectively specified experiment.",
+    "advance_architecture_gate": "Equality strictly improves overall AND actionable-view exact actions on BOTH held splits, does not increase the number of no-action views with false accepts on either held split, retains at least the raw arm's train exact actions, and has zero inference errors. Otherwise retain ordinary attention pending a new prospectively specified experiment. This is exploratory advancement, not a release criterion.",
+    "action_profile": "Static held-composition has178 actionable and334 no-action views; held-wording has144 actionable and368 no-action views. Action-changing counterfactual roots number51 and44 respectively. Report these denominators explicitly; all-no-action performance is not generalization.",
     "required_breakdowns": ["actionable versus no-action", "base versus counterfactual", "both-view program success", "all-four-view root success", "purpose and status with gold spans", "false and missed accepts", "paired wins and losses"],
     "statistics": "One-seed exploratory comparison. Root is the independent unit; views are correlated. Report counts, not SOTA or statistical-significance claims. Natural-mail transfer and independent replication remain required.",
     "cross_version_limit": "V3 changes corpus, tokenizer and update count together. Only its two attention arms are controlled comparisons; do not attribute a V2-to-V3 difference to a single factor."
