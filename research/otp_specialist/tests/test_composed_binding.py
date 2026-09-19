@@ -56,6 +56,8 @@ def test_empty_nodes_none_and_work_guard():
         compose_binding_scores(torch.ones(2,3),torch.ones(3,3),torch.ones(2,3),max_path_checks=29)
     with pytest.raises(ValueError):
         compose_binding_scores(torch.ones(1,2),torch.ones(3,3),torch.ones(1,2))
+    assert compose_binding_scores(torch.ones(20,30),torch.ones(30,30),
+                                  torch.zeros(0,30),max_path_checks=1).shape == (20,0)
 
 
 @pytest.mark.parametrize('bottleneck',range(3))
@@ -129,8 +131,14 @@ def test_impossible_positive_and_empty_negative_reduction():
     assert loss == 0 and torch.isfinite(loss)
     loss.backward()
     assert logits.grad.count_nonzero()==0
-    rec['codes'] = []
-    assert composed_binding_loss({'endpoint_logits':grid()[None]},[rec],annotations_complete=True)==0
+    for empty in ('codes', 'evidence'):
+        item = record()
+        item[empty], item['edges'] = [], []
+        logits = grid().requires_grad_()
+        loss = composed_binding_loss({'endpoint_logits':logits[None]},[item],annotations_complete=True)
+        assert loss == 0 and torch.isfinite(loss)
+        loss.backward()
+        assert torch.isfinite(logits.grad).all() and logits.grad.count_nonzero() == 0
 
 
 def prediction():

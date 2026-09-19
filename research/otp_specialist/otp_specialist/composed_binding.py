@@ -35,7 +35,7 @@ def compose_binding_scores(code_ref, same_request, evidence_ref, *,
         raise ValueError('Binding matrices must share dtype and device')
     if type(max_path_checks) is not int or max_path_checks < 1:
         raise ValueError('Require a positive path-work budget')
-    work = c*r*r + c*r*e
+    work = c*r*r + c*r*e if c and r and e else 0
     if work > max_path_checks:
         raise BindingResourceError(f'Binding needs {work} path checks, exceeding {max_path_checks}')
     zero = sum(t.reshape(-1)[:0].sum() for t in tensors)
