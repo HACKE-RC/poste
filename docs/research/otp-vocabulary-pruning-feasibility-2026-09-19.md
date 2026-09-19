@@ -1,6 +1,6 @@
 # Vocabulary pruning feasibility for the OTP specialist
 
-19 September 2026. Training-data inventory and literature review only; no tokenizer, model, or inference path was modified. The current quality experiment remains the [V7 supervision comparison](../../research/otp_specialist/experiments/encoder_expansion_v7.json).
+19 September 2026. Training-data inventory and literature review only; no tokenizer, model, or inference path was modified. The first inventory used the [V7 supervision comparison](../../research/otp_specialist/experiments/encoder_expansion_v7.json); the final section extends it to the registered V10 training sources.
 
 The original specialist contains 16,865,232 tensor elements, including a 50,368×256 token embedding table. Repacking that table to 8,192 rows would leave 6,068,176 parameters; 4,096 rows would leave 5,019,600. These are analytic counts, including the unchanged remaining model. They are not trained models or measured artifacts. Embedding-only INT8 would still leave roughly 15.9 MB of other FP32 weights, before metadata and runtime memory, so vocabulary pruning alone does not yield a tiny fully quantized deployment.
 
@@ -17,3 +17,9 @@ The next bounded compression test, if prioritized, should compare unchanged embe
 Measure complete-action quality, proposal recall, wrong accepted actions, token/window inflation, cold/warm memory, and complete CPU request latency. Longer sequences can erase storage gains through additional attention and windows; the application has no vocabulary-wide output softmax to accelerate. Later languages can add valid BPE merges and embedding rows, but byte coverage alone does not establish multilingual understanding. No recovery, quantization, or CPU experiment for this proposal has run.
 
 The first inventory artifact undercounted atomic tokens because querying a mutable lookup inserted observed atoms before counting them. It is preserved; the corrected count is 271, recomputed directly from original merge outputs. The observed-token and ancestor-union counts did not change. Actual checkpoint tensor dimensions and totals were checked separately. This correction has no model or benchmark effect.
+
+## Inventory including the V10 evidence corpus
+
+Adding the existing 4,000 complete-message evidence rows gives 8,152 training-source rows and 1,421,556 token occurrences. These texts use 4,418 token IDs. Their merge-ancestor closure contains 5,442 entries; including all 271 atomic entries and all seven special entries gives a union of **5,599**. That leaves 2,593 entries within a prospective 8,192-entry budget. The original 4,152-row counts were reproduced exactly as a control. [Bound inventory](../../research/otp_specialist/evidence/vocabulary-pruning-v10-inventory.json).
+
+The inventory read only training sources and the original tokenizer; it made no model calls and changed no tokenizer. It keeps an 8,192-row compression experiment plausible after quality improves, but does not establish that such a vocabulary covers unseen English or other languages. The additional evidence text averages 302 tokens per row and reaches 604, so preserving tokenization and avoiding further length inflation remain relevant to CPU cost. V10 itself uses the unchanged full vocabulary. No pruned checkpoint, recovery run, accuracy result or device speedup follows from this count.

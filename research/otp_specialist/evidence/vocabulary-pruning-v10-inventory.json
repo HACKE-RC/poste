@@ -1,0 +1,53 @@
+{
+  "kind": "training_only_joint_context_vocabulary_inventory",
+  "model_forward_calls": 0,
+  "training_updates": 0,
+  "pruning_performed": false,
+  "inputs": {
+    "artifacts/retained-decoder-data-v3/selection-v2.json": "2879b9e5999ca9e56ca6f902ff64f1b6d4e262c5f210cdbb2c73c70eccee6273",
+    "artifacts/dataset-v2/train.jsonl": "ee5eb7262bfbd6b43ccf337065e26b0d7218ee5e06314f6a1b23f286000a6460",
+    "artifacts/bedrock-render-admitted-v1/train.jsonl": "ff3e0639ef06dbc5fa3b4e38b730bd902fa0e4da7030aff2066ca1a8d74d5da9",
+    "artifacts/bedrock-render-label-admitted-v6/train.jsonl": "644c3fa994c8f1da862e16cc0533ea1c8f4b6a94423f399e57cc5109b159e4a6",
+    "runs/ettin17m-full-v2-seed17/tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+    "experiments/joint_context_v10.json": "51091c0ec24e89d6fddbc355dd83860b0144b34370fb4fe9bb2d86d7610bfb4a",
+    "artifacts/vocabulary-inventory-v2.json": "bd953e4d9f36d32d3a5857260ca0677f51cbfd2a043c77caf8993ca4bfe1f537",
+    "artifacts/inventory_joint_context_vocabulary.py": "696d5142321d2b977f5637bf4aa5efa42d2d9bbd288c019bc21a2d57066e41b3",
+    "artifacts/evidence-v3-canary-v2/train.jsonl": "8ff6e22c16981bbb96fb5eb53bcd8926353dbf702b3613b2371de7dbca15f6b3"
+  },
+  "cohorts": {
+    "common": {
+      "rows": 4000,
+      "tokens": 199792,
+      "unique_ids": 2277,
+      "max_tokens": 203,
+      "over512": 0
+    },
+    "teacher": {
+      "rows": 152,
+      "tokens": 14516,
+      "unique_ids": 1285,
+      "max_tokens": 186,
+      "over512": 0
+    },
+    "evidence": {
+      "rows": 4000,
+      "tokens": 1207248,
+      "unique_ids": 2611,
+      "max_tokens": 604,
+      "over512": 1884
+    }
+  },
+  "rows": 8152,
+  "unique_token_ids": 4418,
+  "observed_merge_ancestor_closure": 5442,
+  "all_atomic_entries": 271,
+  "all_special_entries": 7,
+  "closure_plus_atomics_and_specials": 5599,
+  "fits_8192_entries": true,
+  "remaining_entries_in_8192_budget": 2593,
+  "limitation": "Narrow synthetic training vocabulary only; no development/public/sealed text. This does not establish vocabulary sufficiency for English or unchanged pruning segmentation, model quality, CPU latency or language transfer. No tokenizer or model was changed.",
+  "artifact": {
+    "path": "artifacts/vocabulary-inventory-joint-context-v10.json",
+    "sha256": "9fd39b57591ffdd2863990e9f21e3fc521a4955ab796e7d9c67fd30b5da11088"
+  }
+}
