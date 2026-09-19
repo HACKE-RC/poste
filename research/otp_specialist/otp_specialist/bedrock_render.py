@@ -8,11 +8,13 @@ Every request, rejection and token count stays in ignored artifacts.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import random
+import threading
 import time
 
 from .data import CommandNormalizer
@@ -222,6 +224,248 @@ def accept_render(plan, written, normalized, judgment):
     return row, sidecar
 
 
+def dependency_hashes():
+    names = ("__init__.py", "bedrock_render.py", "data.py", "scenes.py", "schema.py",
+             "evidence_scenes.py", "tokenization.py", "experiment.py")
+    return {name: sha256(Path(__file__).with_name(name)) for name in names}
+
+
+def plans_digest(plans):
+    serialized = "".join(json.dumps(plan, ensure_ascii=False) + "\n" for plan in plans)
+    return hashlib.sha256(serialized.encode()).hexdigest()
+
+
+def validate_collection_protocol(args, plans):
+    if args.protocol is None:
+        return None
+    protocol = json.loads(args.protocol.read_text())
+    expected = {"curriculum": args.curriculum, "seed": args.seed,
+                "attempted_plans": args.scenes, "concurrency": args.concurrency,
+                "writer_prompt_sha256": hashlib.sha256(WRITER.encode()).hexdigest(),
+                "judge_prompt_sha256": hashlib.sha256(JUDGE.encode()).hexdigest(),
+                "plan_content_sha256": plans_digest(plans)}
+    if any(protocol["generator"].get(key) != value for key, value in expected.items()):
+        raise ValueError("Plans or prompts differ from the collection protocol")
+    required = {"writer": args.writer, "judge": args.judge, "region": args.region,
+                "max_output_tokens_per_call": 2048, "max_calls": 2 * len(plans),
+                "connect_timeout_seconds": 10, "read_timeout_seconds": 120,
+                "total_max_attempts": 1, "scheduling_deadline_seconds": args.wall_seconds,
+                "inflight_result_wait_seconds": 130}
+    if any(protocol["bedrock"].get(key) != value for key, value in required.items()):
+        raise ValueError("Request settings differ from the collection protocol")
+    if (sha256(args.normalizer) != protocol["normalizer"]["sha256"] or
+            protocol["admission"]["annotation_completeness"] is not False):
+        raise ValueError("Normalizer or incomplete-annotation policy changed")
+    return {"path": str(args.protocol), "sha256": sha256(args.protocol)}
+
+
+def verify_collection_artifacts(args, config, config_digest):
+    protocol = config["protocol"]
+    if (dependency_hashes() != config["dependency_sha256"] or
+            sha256(args.normalizer) != config["normalizer_sha256"] or
+            sha256(args.output / "plans.jsonl") != config["plan_content_sha256"] or
+            sha256(args.output / "config.json") != config_digest or
+            (protocol is not None and sha256(args.protocol) != protocol["sha256"])):
+        raise RuntimeError("Generator dependency, normalizer, plans, config or protocol changed during collection")
+
+
+class AttemptJournal:
+    """Atomic per-attempt snapshots plus an append-only stage event journal."""
+
+    def __init__(self, output, plans, deadline=None, clock=time.monotonic):
+        self.output, self.deadline, self.clock = output, deadline, clock
+        self.lock, self.records = threading.Lock(), {}
+        (output / "attempts").mkdir(parents=True)
+        for plan in plans:
+            identifier = plan["id"]
+            if (not isinstance(identifier, str) or not identifier or identifier in self.records or
+                    any(character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_:." for character in identifier)):
+                raise ValueError("Invalid or duplicate deterministic plan identifier")
+            self.records[identifier] = {"id": identifier, "stage_status": {"writer": "not_started", "judge": "not_eligible"}}
+            self._persist(identifier, "planned")
+
+    def _persist(self, identifier, event):
+        write_json(self.output / "attempts" / f"{identifier}.json", self.records[identifier])
+        with (self.output / "events.jsonl").open("a") as stream:
+            stream.write(json.dumps({"id": identifier, "event": event, "monotonic_seconds": self.clock()}) + "\n")
+
+    def update(self, identifier, event, **fields):
+        with self.lock:
+            self.records[identifier].update(fields)
+            self._persist(identifier, event)
+
+    def eligible_for_judge(self, identifier, normalized):
+        with self.lock:
+            record = self.records[identifier]
+            record["stage_status"]["judge"] = "not_started"
+            record["normalized_text"] = normalized
+            self._persist(identifier, "judge_eligible")
+
+    def cancelled(self, identifier, stage):
+        with self.lock:
+            if self.records[identifier]["stage_status"][stage] == "not_started":
+                self.records[identifier]["stage_status"][stage] = "cancelled_before_start"
+                self._persist(identifier, f"{stage}_cancelled_before_start")
+
+    def invoke(self, identifier, stage, operation):
+        with self.lock:
+            record = self.records[identifier]
+            if record["stage_status"][stage] != "not_started":
+                raise ValueError("A model request cannot be repeated")
+            if self.deadline is not None and self.clock() >= self.deadline:
+                record["stage_status"][stage] = "cancelled_before_start"
+                self._persist(identifier, f"{stage}_cancelled_before_start")
+                return None
+            record["stage_status"][stage] = "started"
+            self._persist(identifier, f"{stage}_started")
+        result, trace = operation()
+        with self.lock:
+            record[stage] = trace
+            record["stage_status"][stage] = "failed" if trace.get("error") else "complete"
+            self._persist(identifier, f"{stage}_finished")
+        return result, trace
+
+    def snapshot(self):
+        with self.lock:
+            return json.loads(json.dumps(list(self.records.values())))
+
+
+def run_stage(pool, journal, items, stage, operation, receive, concurrency,
+              deadline=None, drain_seconds=130., clock=time.monotonic):
+    """Keep at most concurrency submitted; never start another call after cutoff."""
+    pending, offset, drain_until = {}, 0, None
+    try:
+        while pending or offset < len(items):
+            expired = deadline is not None and clock() >= deadline
+            if expired and drain_until is None:
+                drain_until = deadline + drain_seconds
+                for future, item in list(pending.items()):
+                    if future.cancel():
+                        journal.cancelled(item["id"], stage)
+                        del pending[future]
+            while not expired and len(pending) < concurrency and offset < len(items):
+                item = items[offset]
+                offset += 1
+                future = pool.submit(journal.invoke, item["id"], stage, lambda item=item: operation(item))
+                pending[future] = item
+                expired = deadline is not None and clock() >= deadline
+            if not pending:
+                break
+            remaining = None if deadline is None else max(0., (drain_until or deadline) - clock())
+            done, _ = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
+            if not done:
+                if drain_until is not None:
+                    raise TimeoutError("Inflight result wait reached; outstanding calls remain unresolved")
+                continue
+            for future in done:
+                item = pending.pop(future)
+                result = future.result()
+                if result is not None:
+                    receive(item, *result)
+    finally:
+        for future, item in pending.items():
+            if future.cancel():
+                journal.cancelled(item["id"], stage)
+    return {"submitted": offset, "unsubmitted": len(items) - offset}
+
+
+def persist_collection(output, plans, journal, complete, reason=None):
+    """Derive final counts from atomic attempt files, including incomplete runs."""
+    # Hold the same lock used by worker writes so the summary is one consistent
+    # snapshot. Late results may update attempt files only on an incomplete run.
+    with journal.lock:
+        traces = [json.loads((output / "attempts" / f"{plan['id']}.json").read_text()) for plan in plans]
+        if traces != list(journal.records.values()):
+            raise RuntimeError("Persisted attempt snapshots differ from memory")
+        if complete and any(trace["stage_status"][stage] == "started"
+                            for trace in traces for stage in ("writer", "judge")):
+            raise RuntimeError("An unresolved request cannot have a complete summary")
+    accepted = [trace for trace in traces if trace.get("model_agreed")]
+    prefix = "train" if complete else "train.partial"
+    write_rows(output / f"{prefix}.jsonl", [trace["row"] for trace in accepted])
+    write_rows(output / f"{prefix}.evidence.jsonl", [trace["sidecar"] for trace in accepted])
+    write_rows(output / "attempts.jsonl", traces)
+    counts = {}
+    for stage in ("writer", "judge"):
+        states = [trace["stage_status"][stage] for trace in traces]
+        counts[stage] = {"eligible": sum(state != "not_eligible" for state in states),
+                        "attempted": sum(state in {"started", "complete", "failed"} for state in states),
+                        "complete": states.count("complete"), "failed": states.count("failed"),
+                        "unresolved": states.count("started"),
+                        "unattempted": sum(state in {"not_started", "cancelled_before_start"} for state in states),
+                        "cancelled_before_start": states.count("cancelled_before_start")}
+    usage = {key: sum((trace.get(stage, {}).get("response") or {}).get("usage", {}).get(key, 0)
+                     for trace in traces for stage in ("writer", "judge"))
+             for key in ("inputTokens", "outputTokens", "totalTokens")}
+    artifacts = [f"{prefix}.jsonl", f"{prefix}.evidence.jsonl", "attempts.jsonl"]
+    if complete:
+        artifacts.append("events.jsonl")
+    summary = {"complete": complete, "snapshot_utc": datetime.now(timezone.utc).isoformat(),
+               "planned_scenes": len(plans),
+               "attempted_scenes": counts["writer"]["attempted"],
+               "writer_calls": counts["writer"]["attempted"], "judge_calls": counts["judge"]["attempted"],
+               "accepted_scenes": len(accepted), "rejected_scenes": sum("rejected" in trace for trace in traces),
+               "unresolved_scenes": sum(not trace.get("model_agreed") and "rejected" not in trace for trace in traces),
+               "request_accounting": counts, "usage": usage, "train_sha256": sha256(output / f"{prefix}.jsonl"),
+               "artifacts_sha256": {name: sha256(output / name) for name in artifacts},
+               "mutable_trace_paths": [] if complete else ["attempts/", "events.jsonl"],
+               "late_results_reconciled": complete,
+               "no_benchmark_inputs": True, "candidate_annotations_complete": False,
+               "independent_human_audit": False, "independent_training_admission": False,
+               "aborted_reason": reason,
+               "accounting_note": "Unattempted/unresolved calls are not model mistakes. Incomplete counts are a snapshot; recount atomic attempt files for late outcomes. Late trace writes never upgrade completion or admit rows."}
+    write_json(output / "completion.json", summary)
+    return summary
+
+
+def collect(client, args, plans, normalize, call=call_json, clock=time.monotonic, verify=None):
+    deadline = None if args.wall_seconds is None else clock() + args.wall_seconds
+    journal = AttemptJournal(args.output, plans, deadline, clock)
+    persist_collection(args.output, plans, journal, False, "Collection in progress; consult incremental attempt files")
+    normalized_inputs = {}
+    pool = ThreadPoolExecutor(max_workers=args.concurrency)
+    drained = True
+
+    def writer_result(plan, written, _trace):
+        try:
+            validate_written(plan, written)
+            normalized = normalize(written["subject"], written["body"], "")
+            if any(normalized.count(candidate["value"]) != 1 for candidate in plan["candidates"]):
+                raise ValueError("Candidate did not survive actual normalization uniquely")
+            normalized_inputs[plan["id"]] = written, normalized
+            journal.eligible_for_judge(plan["id"], normalized)
+        except (ValueError, RuntimeError) as error:
+            journal.update(plan["id"], "writer_rejected", rejected=str(error))
+
+    def judge_result(plan, judgment, _trace):
+        try:
+            row, sidecar = accept_render(plan, *normalized_inputs[plan["id"]], judgment)
+            journal.update(plan["id"], "model_agreed", model_agreed=True, row=row, sidecar=sidecar)
+        except (ValueError, TypeError) as error:
+            journal.update(plan["id"], "judge_rejected", rejected=str(error))
+
+    try:
+        run_stage(pool, journal, plans, "writer", lambda plan: call(client, args.writer, WRITER, plan),
+                  writer_result, args.concurrency, deadline, clock=clock)
+        eligible_plans = [plan for plan in plans if plan["id"] in normalized_inputs]
+        run_stage(pool, journal, eligible_plans, "judge",
+                  lambda plan: call(client, args.judge, JUDGE, {"message_text": normalized_inputs[plan["id"]][1]}),
+                  judge_result, args.concurrency, deadline, clock=clock)
+        complete = all(trace.get("model_agreed") or "rejected" in trace for trace in journal.snapshot())
+        if verify is not None:
+            verify()
+        return persist_collection(args.output, plans, journal, complete,
+                                  None if complete else "Scheduling deadline left unattempted requests")
+    except BaseException as error:
+        drained = False
+        persist_collection(args.output, plans, journal, False, f"{type(error).__name__}: {error}")
+        raise
+    finally:
+        # SDK timeouts still govern sockets. A timed-out drain is not a promise
+        # of hard process termination; interpreter shutdown can outlast it.
+        pool.shutdown(wait=drained, cancel_futures=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -233,11 +477,19 @@ def main():
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--curriculum", choices=("single-v2", "compositional-v3"), default="single-v2")
+    parser.add_argument("--protocol", type=Path, help="Verify prospective settings and content hashes before requests")
+    parser.add_argument("--wall-seconds", type=float, help="Stop scheduling after this many seconds, then wait up to 130 seconds for results; not a hard process or remote-request lifetime bound")
     args = parser.parse_args()
     if args.output.exists() or not 1 <= args.scenes <= 1024 or not 1 <= args.concurrency <= 8:
         parser.error("Choose a new directory and bounded positive scenes/concurrency")
+    if args.wall_seconds is not None and not 0 < args.wall_seconds < float("inf"):
+        parser.error("The optional scheduling deadline must be finite and positive")
     if args.writer == args.judge:
         parser.error("Writer and blind adjudicator must use different model IDs")
+    make = make_plan if args.curriculum == "single-v2" else make_curriculum_plan
+    plans = [make(i, args.seed) for i in range(args.scenes)]
+    protocol = validate_collection_protocol(args, plans)
+    dependencies = dependency_hashes()
     import boto3
     from botocore.config import Config
     client = boto3.client("bedrock-runtime", region_name=args.region, config=Config(connect_timeout=10,
@@ -247,53 +499,28 @@ def main():
               "curriculum": args.curriculum, "max_output_tokens_per_call": 2048,
               "max_calls": 2 * args.scenes, "region": args.region, "boto3_version": boto3.__version__,
               "normalizer_sha256": sha256(args.normalizer), "script_sha256": sha256(Path(__file__)),
+              "dependency_sha256": dependencies, "protocol": protocol, "plan_content_sha256": plans_digest(plans),
+              "scheduling_deadline_seconds": args.wall_seconds, "inflight_result_wait_seconds": 130,
+              "connect_timeout_seconds": 10, "read_timeout_seconds": 120, "total_max_attempts": 1,
+              "deadline_scope": "Scheduling starts with collection; result waiting ends 130 seconds after cutoff. SDK/thread shutdown can outlast this. Remote cancellation is not asserted.",
               "writer_prompt": WRITER, "judge_prompt": JUDGE,
               "limitation": "Model agreement is weak supervision; no human correctness or independence guarantee. No benchmark data included."}
     write_json(args.output / "config.json", config)
-    make = make_plan if args.curriculum == "single-v2" else make_curriculum_plan
-    plans = [make(i, args.seed) for i in range(args.scenes)]
     write_rows(args.output / "plans.jsonl", plans)
-    traces, normalized_inputs = {}, {}
-    with CommandNormalizer([str(args.normalizer.resolve())]) as normalize, ThreadPoolExecutor(max_workers=args.concurrency) as pool:
-        futures = {pool.submit(call_json, client, args.writer, WRITER, plan): plan for plan in plans}
-        for future in as_completed(futures):
-            plan = futures[future]
-            written, trace = future.result()
-            traces[plan["id"]] = {"id": plan["id"], "writer": trace}
-            try:
-                validate_written(plan, written)
-                normalized = normalize(written["subject"], written["body"], "")
-                if any(normalized.count(candidate["value"]) != 1 for candidate in plan["candidates"]):
-                    raise ValueError("Candidate did not survive actual normalization uniquely")
-                normalized_inputs[plan["id"]] = written, normalized
-            except (ValueError, RuntimeError) as error:
-                traces[plan["id"]]["rejected"] = str(error)
-        judge_jobs = {pool.submit(call_json, client, args.judge, JUDGE, {"message_text": item[1]}): identifier
-                      for identifier, item in normalized_inputs.items()}
-        by_id = {plan["id"]: plan for plan in plans}
-        accepted = {}
-        for future in as_completed(judge_jobs):
-            identifier = judge_jobs[future]
-            judgment, trace = future.result()
-            traces[identifier]["judge"] = trace
-            try:
-                accepted[identifier] = accept_render(by_id[identifier], *normalized_inputs[identifier], judgment)
-            except (ValueError, TypeError) as error:
-                traces[identifier]["rejected"] = str(error)
-    ordered = [accepted[plan["id"]] for plan in plans if plan["id"] in accepted]
-    write_rows(args.output / "train.jsonl", [row for row, _ in ordered])
-    write_rows(args.output / "train.evidence.jsonl", [sidecar for _, sidecar in ordered])
-    write_rows(args.output / "attempts.jsonl", [traces[plan["id"]] for plan in plans])
-    usage = {key: sum((trace.get(stage, {}).get("response") or {}).get("usage", {}).get(key, 0)
-                     for trace in traces.values() for stage in ("writer", "judge"))
-             for key in ("inputTokens", "outputTokens", "totalTokens")}
-    if sha256(Path(__file__)) != config["script_sha256"] or sha256(args.normalizer) != config["normalizer_sha256"]:
-        raise RuntimeError("Generator/normalizer changed during collection")
-    summary = {"attempted_scenes": len(plans), "writer_calls": len(plans), "judge_calls": len(judge_jobs),
-               "accepted_scenes": len(accepted), "rejected_scenes": len(plans) - len(accepted), "usage": usage,
-               "train_sha256": sha256(args.output / "train.jsonl"), "no_benchmark_inputs": True,
-               "candidate_annotations_complete": False, "independent_human_audit": False}
+    config_digest = sha256(args.output / "config.json")
+
+    def verify_source():
+        verify_collection_artifacts(args, config, config_digest)
+
+    verify_source()
+    with CommandNormalizer([str(args.normalizer.resolve())]) as normalize:
+        summary = collect(client, args, plans, normalize, verify=verify_source)
+    summary["source_unchanged"] = True
+    summary["config_sha256"] = sha256(args.output / "config.json")
+    summary["plans_sha256"] = sha256(args.output / "plans.jsonl")
     write_json(args.output / "completion.json", summary)
+    if not summary["complete"]:
+        raise RuntimeError(summary["aborted_reason"])
     print(summary, flush=True)
 
 
