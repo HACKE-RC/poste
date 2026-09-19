@@ -82,7 +82,8 @@ def load_initial(protocol):
     return model.cuda(), config
 
 
-def train_arm(model, model_config, tokenizer, protocol, fresh_path, output, weight):
+def train_arm(model, model_config, tokenizer, protocol, fresh_path, output, weight, *,
+              loss_function=joint_graph_loss, readout="direct"):
     recipe = protocol["training"]
     output.mkdir()
     encoder = [p for name, p in model.named_parameters() if name.startswith("backbone.")]
@@ -118,7 +119,7 @@ def train_arm(model, model_config, tokenizer, protocol, fresh_path, output, weig
             trace.flush()
             attempted += 1
             outputs = model(batch)
-            supervised, terms = joint_graph_loss(outputs, targets)
+            supervised, terms = loss_function(outputs, targets)
             consistency = relation_invariance_loss(outputs, alignment)
             loss = supervised + weight * consistency
             loss.backward()
@@ -144,7 +145,7 @@ def train_arm(model, model_config, tokenizer, protocol, fresh_path, output, weig
     torch.save({"model_kind": "joint_graph_v1", "model_config": model_config,
                 "model_state": {key: value.detach().cpu() for key, value in model.state_dict().items()},
                 "step": completed, "initial_sha256": protocol["initialization"]["sha256"],
-                "invariance_weight": weight}, output / "final.pt")
+                "invariance_weight": weight, "readout": readout}, output / "final.pt")
     result = {"attempted_updates": attempted, "completed_updates": completed,
               "source_tokens": source_tokens, "source_bytes": source_bytes,
               "training_seconds": elapsed, "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
@@ -191,13 +192,14 @@ def compact_result(evaluated, prior):
             "controlled_gate_passed": all(checks.values()), "deployment_or_sota_claim": False}
 
 
-def run(protocol_path, output):
+def run(protocol_path, output, *, expected_name="contextual_otp_training_v1", loss_functions=None,
+        context_evaluators=None, graph_evaluators=None, extra_sources=()):
     from .contextual_otp_evaluate import evaluate_context_corpus
 
     if output.exists() or not torch.cuda.is_available():
         raise ValueError("Require new output directory and CUDA; no CPU model fallback")
     protocol = json.loads(protocol_path.read_text())
-    if protocol["name"] != "contextual_otp_training_v1":
+    if protocol["name"] != expected_name:
         raise ValueError("Unexpected prospective protocol")
     fresh_path = checked(protocol["fresh_batches_path"], protocol["fresh_batches_sha256"])
     inputs = {str(protocol_path): sha256(protocol_path), str(fresh_path): protocol["fresh_batches_sha256"]}
@@ -220,7 +222,7 @@ def run(protocol_path, output):
     output.mkdir(parents=True)
     shutil.copytree(tokenizer_path, output / "tokenizer")
     (output / "sources").mkdir()
-    sources = {name: sha256(Path(__file__).with_name(name)) for name in SOURCE_NAMES}
+    sources = {name: sha256(Path(__file__).with_name(name)) for name in sorted(set(SOURCE_NAMES) | set(extra_sources))}
     for name in sources:
         shutil.copyfile(Path(__file__).with_name(name), output / "sources" / name)
     config = {"protocol": protocol, "protocol_sha256": sha256(protocol_path), "source_sha256": sources,
@@ -233,16 +235,20 @@ def run(protocol_path, output):
         name, weight = arm["name"], arm["invariance_weight"]
         model, model_config = load_initial(protocol)
         arm_output = output / name
-        if name == "initial":
+        if not arm.get("train", name != "initial"):
             arm_output.mkdir()
             training = None
         else:
-            training = train_arm(model, model_config, tokenizer, protocol, fresh_path, arm_output, weight)
-        evaluated = {key: save_evaluation(arm_output, key, evaluate_context_corpus(model, tokenizer, corpus))
+            training = train_arm(model, model_config, tokenizer, protocol, fresh_path, arm_output, weight,
+                                 loss_function=(loss_functions or {}).get(name, joint_graph_loss),
+                                 readout=arm.get("readout", "direct"))
+        context_evaluator = (context_evaluators or {}).get(name, evaluate_context_corpus)
+        graph_evaluator = (graph_evaluators or {}).get(name, evaluate_graph)
+        evaluated = {key: save_evaluation(arm_output, key, context_evaluator(model, tokenizer, corpus))
                      for key, corpus in corpora.items()}
         old = {}
         for key, programs in diagnostics.items():
-            result = evaluate_graph(model, tokenizer, programs)
+            result = graph_evaluator(model, tokenizer, programs)
             old[key] = save_evaluation(arm_output, protocol["diagnostic_file_prefix"] + key, result)
         results[name] = {"training": training, **compact_result(evaluated, old)}
         write_json(output / "results.json", results)
