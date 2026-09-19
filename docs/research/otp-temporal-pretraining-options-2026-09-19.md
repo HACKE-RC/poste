@@ -1,6 +1,6 @@
 # Native supervision for contextual and temporal binding
 
-Status: literature triage only. No data from these sources has entered an
+Status: literature and TRAIN-schema inspection only. No data from these sources has entered an
 experiment. The active experiment remains the matched QA attention continuation.
 
 General extractive QA supplies occurrence selection, but not necessarily the
@@ -34,3 +34,43 @@ arbitrary swapped questions as no-answer labels: multiple relations can hold,
 and absence of annotation is not a certified negative. Preserve native answer
 sets and empty-set labels. Test OTP occurrence/action pairs only after showing
 that the intermediate task itself has been learned.
+
+## TORQUE TRAIN inspection, 2026-09-19
+
+Inspected only [official TRAIN at revision
+ab27019cc6a317fde3c879900499f02acce8b16d](https://raw.githubusercontent.com/qiangning/TORQUE-dataset/ab27019cc6a317fde3c879900499f02acce8b16d/data/train.json),
+shared question-cluster metadata, README and LICENSE. No official dev/test gold
+was read. The [compact evidence record](../../research/otp_specialist/evidence/torque-train-inspection-v1.json)
+binds local manifests, source hashes, schema and counts; no news text is checked in.
+
+The file contains 24,523 questions over 2,531 passage annotations: 2,267 unique
+passages from 1,112 articles. Native answers comprise 12,350 multi-event sets,
+6,296 singletons and 5,877 empty sets; every question has `isAnswered=true`.
+These empty sets are explicit native answers, not missing labels or OTP
+currentness judgments. Event/answer arrays pair text with half-open character
+intervals. Keep each full set and annotation identity; neither a union across
+annotators nor marginal alternative-span likelihood preserves this supervision.
+
+Article identity is the `passageID` prefix before `_sentid_`. Group all annotations
+and contrast questions by article before a training-derived split. The official
+[cluster metadata](https://raw.githubusercontent.com/qiangning/TORQUE-dataset/ab27019cc6a317fde3c879900499f02acce8b16d/data/question_clustering.json)
+matches every TRAIN question exactly once after the official four warm-up
+wording normalizations: 9,222 groups, including 7,554 with multiple questions.
+Raw questions must remain unchanged; normalization is a metadata join only.
+
+Admission remains unresolved. Identical source/question pairs have disagreeing
+answer sets in 426 groups (906 rows); 204 repeated passage IDs have different
+event inventories. There are 44 questions with 54 answers outside their local
+event inventory, one invalid answer interval, and 47 dangling `derived_from`
+references. Preserve or prospectively quarantine these cases with counts;
+do not silently repair them or fabricate exhaustive BCE negatives.
+
+The [repository LICENSE](https://github.com/qiangning/TORQUE-dataset/blob/ab27019cc6a317fde3c879900499f02acce8b16d/LICENSE)
+is Apache-2.0, but does not document a separate permission covering the upstream
+news text. The [TempEval-3 paper](https://aclanthology.org/S13-2001.pdf) identifies
+TimeBank, AQUAINT and Gigaword sources; [official TimeML guidance](https://timeml.github.io/site/timebank/timebank.html)
+states academic-use restrictions, while [TimeBank](https://catalog.ldc.upenn.edu/LDC2006T08)
+and [Gigaword](https://catalog.ldc.upenn.edu/LDC2011T07) retain separate LDC
+agreements and content-holder copyrights. Public availability therefore does
+not establish unrestricted reuse. No adapter, training admission or model call
+was performed; source permissions and native disagreement policy need resolution first.

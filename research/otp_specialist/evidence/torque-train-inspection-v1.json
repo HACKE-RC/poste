@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "date": "2026-09-19",
+  "dataset": "TORQUE",
+  "status": "inspected_not_admitted",
+  "scope": "TRAIN, shared question-cluster metadata, README, LICENSE only; no official dev/test gold",
+  "repository_revision": "ab27019cc6a317fde3c879900499f02acce8b16d",
+  "sources": {
+    "train.json": {
+      "url": "https://raw.githubusercontent.com/qiangning/TORQUE-dataset/ab27019cc6a317fde3c879900499f02acce8b16d/data/train.json",
+      "sha256": "ad939c59ea81ad1efdc0d0d4b66f78737293bcf15d77ae00191247a33ca2923d",
+      "bytes": 16320336
+    },
+    "question_clustering.json": {
+      "url": "https://raw.githubusercontent.com/qiangning/TORQUE-dataset/ab27019cc6a317fde3c879900499f02acce8b16d/data/question_clustering.json",
+      "sha256": "7d20248ab1c08603a22cc1ce4d7419803394040c74146f728970ce9cddb351f9",
+      "bytes": 2270387
+    },
+    "README.md": {
+      "url": "https://raw.githubusercontent.com/qiangning/TORQUE-dataset/ab27019cc6a317fde3c879900499f02acce8b16d/README.md",
+      "sha256": "abbc068ca8ddbc3465d6626f5486ada3a038741e82f3700ea26dda633ac1af80",
+      "bytes": 1439
+    },
+    "LICENSE": {
+      "url": "https://raw.githubusercontent.com/qiangning/TORQUE-dataset/ab27019cc6a317fde3c879900499f02acce8b16d/LICENSE",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "bytes": 11357
+    }
+  },
+  "inspection_artifacts": {
+    "source-manifest.json": {
+      "path": "artifacts/torque-data-inspection-v1/source-manifest.json",
+      "sha256": "a2efbc64d408d4e2ac541ad02b8b7f96dc6d4e9bf1b53136d723144d7ac5c155"
+    },
+    "schema-inspection.json": {
+      "path": "artifacts/torque-data-inspection-v1/schema-inspection.json",
+      "sha256": "8ff429d30928e89b16333570f88bec6ae5ad2a0ffcd6c480519dcf920b28f7dc"
+    }
+  },
+  "counts": {
+    "assignments": 1253,
+    "passage_annotations": 2531,
+    "unique_passage_ids": 2267,
+    "unique_articles": 1112,
+    "questions": 24523,
+    "event_spans": 19756,
+    "answer_spans": 51635,
+    "singleton_answer_sets": 6296,
+    "multi_event_answer_sets": 12350,
+    "empty_answer_sets": 5877,
+    "default_questions": 7584,
+    "derived_questions": 8387,
+    "train_contrast_groups": 9222,
+    "train_multi_question_contrast_groups": 7554,
+    "duplicate_passage_ids": 234,
+    "passage_ids_disagreeing_event_inventory": 204,
+    "conflicting_exact_source_question_groups": 426,
+    "question_rows_in_conflicting_groups": 906,
+    "questions_answers_outside_event_inventory": 44,
+    "answer_spans_outside_event_inventory": 54,
+    "answer_source_mismatch": 1,
+    "unresolved_derived_question_ids": 47
+  },
+  "validation": {
+    "all_questions_isAnswered_true": true,
+    "event_source_offset_failures": 0,
+    "all_train_questions_have_one_cluster_match_after_official_warmup_normalization": true,
+    "article_id_rule": "passageID.rsplit(\"_sentid_\",1)[0]"
+  },
+  "native_semantics": {
+    "offsets": "Half-open source-character intervals encoded as strings (start,end), paired with spans; no token/byte rounding performed.",
+    "targets": "Each question has a SET of event occurrences. Multiple members are jointly required, not interchangeable alternatives.",
+    "empty": "Empty answer plus native isAnswered=true is an explicit empty set. It is not a missing label or an OTP validity label.",
+    "provenance": "Retain assignment/passage/question identity; local question_id alone is not globally unique.",
+    "grouping": "Keep article, repeated-passage annotations and contrast clusters together before any train-derived split.",
+    "cluster_join": "Use official four warm-up wording normalizations only for joining metadata; preserve original source and question strings.",
+    "negative_labels": "No synthetic swapped-question negatives or blanket unannotated-span BCE negatives were created."
+  },
+  "admission_gaps": [
+    "Upstream news-text grant not established by Apache-2.0 repository license.",
+    "Native duplicate source/question answer-set disagreements need an explicit policy; do not union or choose annotators silently.",
+    "Event-inventory disagreement and answer-outside-inventory cases prevent blind complement-as-negative labels.",
+    "One invalid answer interval and dangling derived_from links need counted handling; no repairs made.",
+    "Existing single-span marginal QA loss does not preserve multi-event set semantics."
+  ],
+  "primary_references": [
+    "https://timeml.github.io/site/timebank/timebank.html",
+    "https://catalog.ldc.upenn.edu/LDC2006T08",
+    "https://catalog.ldc.upenn.edu/LDC2011T07",
+    "https://aclanthology.org/S13-2001.pdf",
+    "https://aclanthology.org/2020.emnlp-main.88.pdf",
+    "https://raw.githubusercontent.com/qiangning/TORQUE-dataset/ab27019cc6a317fde3c879900499f02acce8b16d/basic_stats/basic_stats.py"
+  ],
+  "model_calls": 0,
+  "adapter_created": false,
+  "training_admitted": false,
+  "official_dev_test_gold_read": false,
+  "news_text_in_this_record": false
+}
