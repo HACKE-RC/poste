@@ -36,7 +36,11 @@ The [V5 protocol](../../research/otp_specialist/experiments/relational_broadcast
 
 This is an application of existing relational inductive biases, not an established originality claim. [Graph networks](https://arxiv.org/abs/1806.01261) motivate structured message passing; [abstract-symbol transformer research](https://arxiv.org/html/2310.09753v2) studies identity-sensitive parameterizations; [Entities as Experts](https://aclanthology.org/2020.emnlp-main.400/) combines contextual processing with entity memory and entity supervision. Our proposed route uses only within-message lexeme equality, with no external entity table or supplied semantic graph. None of these papers establishes that the proposed OTP variant will work.
 
+The closer antecedent is [Entity-GCN](https://aclanthology.org/N19-1240.pdf), which sends contextual information along exact-match mention edges. Its Table 3 reports lower WikiHop validation accuracy when those edges are removed. It uses supplied candidate entities and a learned graph network; our all-lexeme, occurrence-balanced fixed transport is a different implementation of that established idea. If the new branch helps, a matched retraining with peer memberships rewired while preserving group sizes can test whether identity correspondence caused the gain. Renaming group IDs alone would leave the graph unchanged.
+
 The extra group reductions require linear sequence-by-width arithmetic and can run for all words in parallel. Existing attention still has its original cost. Common words and repeated code values may transmit irrelevant or conflicting context; the experiment must measure that risk. CPU latency, quantization, export, long-context behavior, and multilingual accuracy remain unverified.
+
+Unicode letter/number/mark runs support the present English sources and Unicode literals, but do not supply word segmentation for unspaced CJK or Thai, multiword aliases, case variation, or equivalent Unicode spellings. The source-offset interface must allow later segmentation and alias-resolution changes while preserving copied bytes.
 
 ## Evidence
 
