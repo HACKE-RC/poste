@@ -1,0 +1,969 @@
+{
+  "experiment": "V7 reviewed teacher expansion crossed with combined retention",
+  "decision": "No profile passes every prospective gate; no advancement or deployment candidate.",
+  "scope": "One seed, reused development; fixed threshold0.5, original512/64 source-only inference and exact distinct-value set actions.",
+  "bindings": {
+    "protocol": {
+      "path": "research/otp_specialist/experiments/encoder_expansion_v7.json",
+      "sha256": "7427ddf394e0b64772145ea3965378368606ac184cbaaf4597def2f2b1a904bd"
+    },
+    "campaign": {
+      "path": "research/otp_specialist/runs/encoder-expansion-v7-evaluation/campaign.json",
+      "sha256": "c4c527e04a72d5447bc0cd47a7722f53aed4e61cbeaa588aee126a7d0027b35c"
+    },
+    "comparisons": {
+      "path": "research/otp_specialist/runs/encoder-expansion-v7-evaluation/comparisons.json",
+      "sha256": "83a5cc0186f92215101d7c343241c5db9e93a75920f9f107925ff23783dc8ef2"
+    },
+    "training_config": {
+      "path": "research/otp_specialist/runs/encoder-expansion-v7-seed17/config.json",
+      "sha256": "f8ad71b4f9c95123fd305e651412591a51cda3006e72c1bc5cbf3fc47a100f5b"
+    },
+    "training_completion": {
+      "path": "research/otp_specialist/runs/encoder-expansion-v7-seed17/completion.json",
+      "sha256": "f229eda7f5b3252ca311337b623accbae4ffdc98bf021bc89ff1c7f323599cc8"
+    },
+    "independent_raw_recount": {
+      "path": "research/otp_specialist/artifacts/encoder-expansion-v7-independent-recount.json",
+      "sha256": "46ac1213f70f4a187dce6e1c33e3e99f5c09ec04a3d0d34901911331fa781375"
+    },
+    "independent_canary_weights": {
+      "path": "research/otp_specialist/artifacts/encoder-expansion-v7-canary-independent-audit.json",
+      "sha256": "6f368d0a70a9e8806424d7ee82d5dbf9686afe1d83dd35888b88e2d2388c2ae4"
+    },
+    "independent_full_weights": {
+      "path": "research/otp_specialist/artifacts/encoder-expansion-v7-full-independent-audit.json",
+      "sha256": "92a303e19661aef7917ce1b32deb50f8d7cd884035b6b1e802860e11676549b8"
+    },
+    "raw_recount_script": {
+      "path": "research/otp_specialist/artifacts/recount_encoder_expansion_v7.py",
+      "sha256": "26ed82022f5feffba246456c32c49b898fdfae3cac066df8a2f337de6288564a"
+    },
+    "label_admission": {
+      "path": "research/otp_specialist/artifacts/bedrock-render-label-admitted-v6/label-admission.json",
+      "sha256": "5c47d2df77ec0aaab2e30400f6f902f0987d58a1ec21fabcfb47d5d1df859ae5"
+    },
+    "new_label_rows": {
+      "path": "research/otp_specialist/artifacts/bedrock-render-label-admitted-v6/train.jsonl",
+      "sha256": "644c3fa994c8f1da862e16cc0533ea1c8f4b6a94423f399e57cc5109b159e4a6"
+    }
+  },
+  "implementation_commits": {
+    "protocol": "d7681ebe927b828960aac1fefbaba7231481c1ac",
+    "trainer": "dd88a193ff8125bae2b1984d4791580ed7287a24",
+    "evaluator": "52abe0abd107fd14efe5c82f82ad81c37702922a"
+  },
+  "runtime_sha256": {
+    "encoder_expansion_evaluate.py": "f34193c5cea50937685f2e80fd14f17c5392ad5b1fa17a7c7384b0ad736cb593",
+    "encoder_expansion_data.py": "679d6f7693cbc593237f619fb1d994e327a538556ef9b165c68f2a36801811eb",
+    "encoder_expansion_train.py": "b023cc06a06309bcedbc1af1187811612151854ef9d5fad5562cf11ca1aff568"
+  },
+  "training": {
+    "parent": {
+      "checkpoint": "runs/ettin17m-full-v2-seed17/best.pt",
+      "sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+      "restart": "Both arms and every full run start from this original checkpoint, never from a strong continuation or the execution canary.",
+      "trainable_prefixes": [
+        "backbone.layers.5.",
+        "backbone.layers.6.",
+        "span_hidden.",
+        "purpose.",
+        "status."
+      ],
+      "counts_by_prefix": {
+        "backbone.layers.5.": {
+          "parameters": 557568,
+          "tensors": 6,
+          "attention": "sliding128"
+        },
+        "backbone.layers.6.": {
+          "parameters": 557568,
+          "tensors": 6,
+          "attention": "full"
+        },
+        "span_hidden.": {
+          "parameters": 16448,
+          "tensors": 2
+        },
+        "purpose.": {
+          "parameters": 455,
+          "tensors": 2
+        },
+        "status.": {
+          "parameters": 260,
+          "tensors": 2
+        }
+      },
+      "each_encoder_block_suffixes": {
+        "attn_norm.weight": [
+          256
+        ],
+        "attn.Wqkv.weight": [
+          768,
+          256
+        ],
+        "attn.Wo.weight": [
+          256,
+          256
+        ],
+        "mlp_norm.weight": [
+          256
+        ],
+        "mlp.Wi.weight": [
+          768,
+          256
+        ],
+        "mlp.Wo.weight": [
+          256,
+          384
+        ]
+      },
+      "frozen_parameters": 15732933,
+      "frozen": "All49 tensors outside the allowlist, including embeddings, encoder blocks0-4, final_norm, byte path, project, restore, byte_norm and boundaries. Tokenizer and all decoding code stay unchanged.",
+      "boundary_caveat": "Frozen boundary-producing weights do not imply frozen boundary outputs: changed encoder states propagate through the fixed project/restore path. Measure resulting proposal and confidence drift; never describe this as fixed-proposal adaptation."
+    },
+    "cohorts": {
+      "common_replay": {
+        "rows": 4000,
+        "empty_rows": 28,
+        "gold_spans": 5544,
+        "purpose_counts": {
+          "transaction": 354,
+          "reference": 1017,
+          "coupon": 708,
+          "auth": 2406,
+          "reset": 518,
+          "other": 358,
+          "unresolved": 183
+        },
+        "status_counts": {
+          "current": 4794,
+          "old": 484,
+          "example": 218,
+          "unresolved": 48
+        },
+        "max_tokens": 203
+      },
+      "old_teacher_control": {
+        "rows": 79,
+        "empty_rows": 0,
+        "gold_spans": 115,
+        "purpose_counts": {
+          "auth": 26,
+          "coupon": 22,
+          "transaction": 18,
+          "reference": 19,
+          "reset": 25,
+          "other": 2,
+          "unresolved": 3
+        },
+        "status_counts": {
+          "current": 79,
+          "example": 13,
+          "old": 18,
+          "unresolved": 5
+        },
+        "max_tokens": 186
+      },
+      "expanded_teacher": {
+        "rows": 152,
+        "empty_rows": 0,
+        "gold_spans": 212,
+        "purpose_counts": {
+          "auth": 53,
+          "coupon": 38,
+          "transaction": 35,
+          "reference": 27,
+          "reset": 50,
+          "other": 2,
+          "unresolved": 7
+        },
+        "status_counts": {
+          "current": 138,
+          "example": 22,
+          "old": 40,
+          "unresolved": 12
+        },
+        "max_tokens": 186
+      }
+    },
+    "models": 4,
+    "updates_per_model": 1000,
+    "total_optimizer_updates": 4000,
+    "training_loop_seconds": 211.19080954899255,
+    "training_loop_budget_seconds": 1200,
+    "head_learning_rate": 0.001,
+    "encoder_learning_rate": 1e-05,
+    "trainable_parameters": 1132299,
+    "updated_tensors": 18,
+    "frozen_tensors": 49,
+    "common_documents_per_update": 12,
+    "auxiliary_documents_per_update": 4,
+    "common_visits_each_row": 3,
+    "seed": 17,
+    "auxiliary_schedule_seed": 29,
+    "status_ce_weight": 0.25,
+    "task_reduction": "span mean per document then mean over16 documents",
+    "profiles": {
+      "no_retention": {
+        "purpose_kl_weight": 0.0,
+        "boundary_ce_weight": 0.0
+      },
+      "purpose_kl_boundary_ce": {
+        "purpose_kl_weight": 1.0,
+        "boundary_ce_weight": 1.0
+      }
+    },
+    "retention_temperature": 2,
+    "retention_documents": "common12 only; both use the same frozen strong-teacher purpose anchor",
+    "anchor": {
+      "checkpoint": "runs/retained-decoder-strong-v3-seed17/audited_teacher_auxiliary/best.pt",
+      "checkpoint_sha256": "e7a9029965b4da3e6f414edcd98e98adf6bea47eb035c5abd39da56871969b3b",
+      "cache": "runs/encoder-retention-v6b-canary/anchors/audited_teacher_auxiliary.pt",
+      "cache_sha256": "22707fc3fe372ea16f6f8caec9315215f9cd1c48e8469aa58eb756697199f99a",
+      "ordered_common_rows_sha256": "f221331e37ff2836d561e66c492d214f87c6a222b4dac3f704dbcf335846a9eb",
+      "frozen_tensors_verified": 61,
+      "head_sha256": "b20f2a2b10b3e8c4309707a3a1f72946b75a511a4730979136292b6196f66bc1",
+      "logits_sha256": "bc88abc2c6dacdc587b958659a2c557bfcde3d32a5199b6feddc57c4dcba1c09",
+      "documents": 4000,
+      "spans": 5544
+    },
+    "initial_trainable_sha256": "866891fb7761bcd7cd2a2dd3b92f7488a2bdd97de0b2e8c867471c087fff44b3",
+    "order_sha256": {
+      "common_replay": "22570b35ba4cab67b014bf81dc342820dca6a23703242956c7dc8b27396ea79d",
+      "old_teacher_control": "2c16aeafe2601585cec88c3485679ef42d58eeb2725bb2836b8ae9e1dbf8ff32",
+      "expanded_teacher": "af93b759c9c978ca7946c0cb04a1a09b0aa231864fa2e212b8b9db6d9300ee05"
+    },
+    "auxiliary_exposure": {
+      "old_teacher_control": {
+        "total_auxiliary_documents": 4000,
+        "unique_auxiliary_rows": 79,
+        "per_row_visit_min": 50,
+        "per_row_visit_max": 51,
+        "old79_document_exposures": 4000,
+        "new73_document_exposures": 0,
+        "purpose_document_mean_mass": {
+          "reference": 583.0,
+          "unresolved": 126.0,
+          "coupon": 759.0,
+          "auth": 987.5,
+          "transaction": 609.0,
+          "reset": 859.0,
+          "other": 76.5
+        },
+        "status_document_mean_mass": {
+          "current": 2582.5,
+          "unresolved": 177.5,
+          "old": 582.0,
+          "example": 658.0
+        }
+      },
+      "expanded_teacher": {
+        "total_auxiliary_documents": 4000,
+        "unique_auxiliary_rows": 152,
+        "per_row_visit_min": 26,
+        "per_row_visit_max": 27,
+        "old79_document_exposures": 2075,
+        "new73_document_exposures": 1925,
+        "purpose_document_mean_mass": {
+          "unresolved": 173.0,
+          "reset": 931.5,
+          "reference": 434.0,
+          "transaction": 619.5,
+          "coupon": 749.0,
+          "auth": 1052.5,
+          "other": 40.5
+        },
+        "status_document_mean_mass": {
+          "current": 2420.0,
+          "old": 726.0,
+          "example": 578.0,
+          "unresolved": 276.0
+        }
+      }
+    },
+    "all_finals_before_development": true,
+    "determinism": {
+      "algorithms": true,
+      "warn_only": false,
+      "cublas_workspace_config": ":4096:8",
+      "cudnn_deterministic": true,
+      "cudnn_benchmark": false,
+      "cuda_matmul_allow_tf32": false,
+      "cudnn_allow_tf32": false,
+      "matmul_precision": "highest",
+      "torch_threads": 1
+    },
+    "four_step_canary": {
+      "models": 4,
+      "total_updates": 16,
+      "both_old_controls_all67_tensors_and_all4_losses_exact": true
+    },
+    "full_old_controls": {
+      "both_all67_tensors_and_all1000_losses_components_orders_exact": true
+    }
+  },
+  "data_admission": {
+    "model_agreed_source_rows": 84,
+    "label_valid_rows": 83,
+    "semantically_quarantined_rows": 1,
+    "label_and_rationale_valid_rows": 70,
+    "label_only_rows": 13,
+    "excluded_empty_rows": 10,
+    "new_nonempty_rows": 73,
+    "old_nonempty_rows": 79,
+    "expanded_nonempty_rows": 152,
+    "new_spans": 97,
+    "expanded_spans": 212,
+    "incomplete_annotations_preserved": true,
+    "rationale_loss_used": false,
+    "unannotated_negatives_added": false,
+    "new_max_tokens": 177,
+    "old_max_tokens": 186,
+    "common_max_tokens": 203,
+    "new_other_purpose_spans": 0,
+    "new_long_context_cases": 0,
+    "new_same_value_repetition_cases": 0
+  },
+  "cells": {
+    "no_retention": {
+      "old_teacher_control": {
+        "checkpoint": {
+          "path": "research/otp_specialist/runs/encoder-expansion-v7-seed17/no_retention/old_teacher_control/best.pt",
+          "sha256": "4613552d8a22bacbb9542b992c2e4454db14c0f890003c6c46dfb8702be190f8"
+        },
+        "final_trainable_sha256": "04cbf55dc7b804541c74ee5c700b2ebcf9c15030c69def8efc9ef69d69559e97",
+        "training_seconds": 50.449312641998404,
+        "datasets": {
+          "natural-dev": {
+            "correct_actions": 98,
+            "correct_positive_actions": 60,
+            "wrong_nonempty_actions": 15,
+            "no_code_false_positives": 10,
+            "true_positive_codes": 80,
+            "false_positive_codes": 15,
+            "false_negative_codes": 11,
+            "proposal_recall": 1.0,
+            "failure_messages": 0
+          },
+          "v2-dev1024": {
+            "correct_actions": 992,
+            "correct_positive_actions": 539,
+            "wrong_nonempty_actions": 32,
+            "no_code_false_positives": 32,
+            "true_positive_codes": 631,
+            "false_positive_codes": 44,
+            "false_negative_codes": 0,
+            "proposal_recall": 1.0,
+            "failure_messages": 0
+          },
+          "evidence-dev": {
+            "correct_actions": 227,
+            "correct_positive_actions": 52,
+            "wrong_nonempty_actions": 171,
+            "no_code_false_positives": 98,
+            "true_positive_codes": 137,
+            "false_positive_codes": 197,
+            "false_negative_codes": 14,
+            "proposal_recall": 1.0,
+            "failure_messages": 0
+          },
+          "mechanism": {
+            "correct_actions": 35,
+            "correct_positive_actions": 19,
+            "wrong_nonempty_actions": 44,
+            "no_code_false_positives": 12,
+            "true_positive_codes": 61,
+            "false_positive_codes": 43,
+            "false_negative_codes": 7,
+            "proposal_recall": 0.9705882352941176,
+            "failure_messages": 0
+          }
+        }
+      },
+      "expanded_teacher": {
+        "checkpoint": {
+          "path": "research/otp_specialist/runs/encoder-expansion-v7-seed17/no_retention/expanded_teacher/best.pt",
+          "sha256": "69edd4ac212621e5fe2977d18ecc5ab50b8ce0475ac94e4c0282b47d76403acb"
+        },
+        "final_trainable_sha256": "e80e46d291690a23b417d046d8142abe9ed4ab47cd51e4f95a09081e514557fa",
+        "training_seconds": 51.63931479000894,
+        "datasets": {
+          "natural-dev": {
+            "correct_actions": 96,
+            "correct_positive_actions": 56,
+            "wrong_nonempty_actions": 17,
+            "no_code_false_positives": 8,
+            "true_positive_codes": 80,
+            "false_positive_codes": 17,
+            "false_negative_codes": 11,
+            "proposal_recall": 1.0,
+            "failure_messages": 0
+          },
+          "v2-dev1024": {
+            "correct_actions": 1006,
+            "correct_positive_actions": 538,
+            "wrong_nonempty_actions": 17,
+            "no_code_false_positives": 17,
+            "true_positive_codes": 630,
+            "false_positive_codes": 29,
+            "false_negative_codes": 1,
+            "proposal_recall": 1.0,
+            "failure_messages": 0
+          },
+          "evidence-dev": {
+            "correct_actions": 227,
+            "correct_positive_actions": 50,
+            "wrong_nonempty_actions": 170,
+            "no_code_false_positives": 96,
+            "true_positive_codes": 144,
+            "false_positive_codes": 196,
+            "false_negative_codes": 7,
+            "proposal_recall": 1.0,
+            "failure_messages": 0
+          },
+          "mechanism": {
+            "correct_actions": 35,
+            "correct_positive_actions": 19,
+            "wrong_nonempty_actions": 43,
+            "no_code_false_positives": 12,
+            "true_positive_codes": 62,
+            "false_positive_codes": 43,
+            "false_negative_codes": 6,
+            "proposal_recall": 0.9852941176470589,
+            "failure_messages": 0
+          }
+        }
+      }
+    },
+    "purpose_kl_boundary_ce": {
+      "old_teacher_control": {
+        "checkpoint": {
+          "path": "research/otp_specialist/runs/encoder-expansion-v7-seed17/purpose_kl_boundary_ce/old_teacher_control/best.pt",
+          "sha256": "5c9973e57b503ec0856b610f8e834e0d9790b26a31d5c1fdb3ce8a93b29070d0"
+        },
+        "final_trainable_sha256": "20e7e76d9c2fc4dd6c4c631daa6ee4f8669830b470e9840047fbed022234b83f",
+        "training_seconds": 54.38704097899608,
+        "datasets": {
+          "natural-dev": {
+            "correct_actions": 96,
+            "correct_positive_actions": 58,
+            "wrong_nonempty_actions": 17,
+            "no_code_false_positives": 10,
+            "true_positive_codes": 77,
+            "false_positive_codes": 16,
+            "false_negative_codes": 14,
+            "proposal_recall": 1.0,
+            "failure_messages": 0
+          },
+          "v2-dev1024": {
+            "correct_actions": 1003,
+            "correct_positive_actions": 539,
+            "wrong_nonempty_actions": 21,
+            "no_code_false_positives": 21,
+            "true_positive_codes": 631,
+            "false_positive_codes": 33,
+            "false_negative_codes": 0,
+            "proposal_recall": 1.0,
+            "failure_messages": 0
+          },
+          "evidence-dev": {
+            "correct_actions": 209,
+            "correct_positive_actions": 46,
+            "wrong_nonempty_actions": 185,
+            "no_code_false_positives": 110,
+            "true_positive_codes": 131,
+            "false_positive_codes": 209,
+            "false_negative_codes": 20,
+            "proposal_recall": 1.0,
+            "failure_messages": 0
+          },
+          "mechanism": {
+            "correct_actions": 37,
+            "correct_positive_actions": 21,
+            "wrong_nonempty_actions": 42,
+            "no_code_false_positives": 12,
+            "true_positive_codes": 62,
+            "false_positive_codes": 42,
+            "false_negative_codes": 6,
+            "proposal_recall": 0.9705882352941176,
+            "failure_messages": 0
+          }
+        }
+      },
+      "expanded_teacher": {
+        "checkpoint": {
+          "path": "research/otp_specialist/runs/encoder-expansion-v7-seed17/purpose_kl_boundary_ce/expanded_teacher/best.pt",
+          "sha256": "279f98059e2abc5e7bdfe875cc21858c18b97e4bda9f626b1cca0206e850e0ec"
+        },
+        "final_trainable_sha256": "940c3cdf20095708e19f7451ec7b6174848646f2221dbc114dbc3a0c14e7d6f8",
+        "training_seconds": 54.718599094005185,
+        "datasets": {
+          "natural-dev": {
+            "correct_actions": 96,
+            "correct_positive_actions": 57,
+            "wrong_nonempty_actions": 18,
+            "no_code_false_positives": 9,
+            "true_positive_codes": 80,
+            "false_positive_codes": 17,
+            "false_negative_codes": 11,
+            "proposal_recall": 1.0,
+            "failure_messages": 0
+          },
+          "v2-dev1024": {
+            "correct_actions": 1007,
+            "correct_positive_actions": 539,
+            "wrong_nonempty_actions": 17,
+            "no_code_false_positives": 17,
+            "true_positive_codes": 631,
+            "false_positive_codes": 29,
+            "false_negative_codes": 0,
+            "proposal_recall": 1.0,
+            "failure_messages": 0
+          },
+          "evidence-dev": {
+            "correct_actions": 227,
+            "correct_positive_actions": 53,
+            "wrong_nonempty_actions": 172,
+            "no_code_false_positives": 99,
+            "true_positive_codes": 144,
+            "false_positive_codes": 195,
+            "false_negative_codes": 7,
+            "proposal_recall": 1.0,
+            "failure_messages": 0
+          },
+          "mechanism": {
+            "correct_actions": 36,
+            "correct_positive_actions": 20,
+            "wrong_nonempty_actions": 41,
+            "no_code_false_positives": 12,
+            "true_positive_codes": 61,
+            "false_positive_codes": 41,
+            "false_negative_codes": 7,
+            "proposal_recall": 0.9852941176470589,
+            "failure_messages": 0
+          }
+        }
+      }
+    }
+  },
+  "paired_expanded_vs_old79": {
+    "no_retention": {
+      "natural-dev": {
+        "candidate_only_correct": 4,
+        "reference_only_correct": 6,
+        "wrong_nonempty_removed": 3,
+        "wrong_nonempty_introduced": 5,
+        "action_value_sets_changed": 11
+      },
+      "v2-dev1024": {
+        "candidate_only_correct": 15,
+        "reference_only_correct": 1,
+        "wrong_nonempty_removed": 15,
+        "wrong_nonempty_introduced": 0,
+        "action_value_sets_changed": 16
+      },
+      "evidence-dev": {
+        "candidate_only_correct": 7,
+        "reference_only_correct": 7,
+        "wrong_nonempty_removed": 6,
+        "wrong_nonempty_introduced": 5,
+        "action_value_sets_changed": 25
+      },
+      "mechanism": {
+        "candidate_only_correct": 3,
+        "reference_only_correct": 3,
+        "wrong_nonempty_removed": 3,
+        "wrong_nonempty_introduced": 2,
+        "action_value_sets_changed": 10
+      }
+    },
+    "purpose_kl_boundary_ce": {
+      "natural-dev": {
+        "candidate_only_correct": 3,
+        "reference_only_correct": 3,
+        "wrong_nonempty_removed": 2,
+        "wrong_nonempty_introduced": 3,
+        "action_value_sets_changed": 8
+      },
+      "v2-dev1024": {
+        "candidate_only_correct": 4,
+        "reference_only_correct": 0,
+        "wrong_nonempty_removed": 4,
+        "wrong_nonempty_introduced": 0,
+        "action_value_sets_changed": 4
+      },
+      "evidence-dev": {
+        "candidate_only_correct": 26,
+        "reference_only_correct": 8,
+        "wrong_nonempty_removed": 21,
+        "wrong_nonempty_introduced": 8,
+        "action_value_sets_changed": 43
+      },
+      "mechanism": {
+        "candidate_only_correct": 2,
+        "reference_only_correct": 3,
+        "wrong_nonempty_removed": 3,
+        "wrong_nonempty_introduced": 2,
+        "action_value_sets_changed": 10
+      }
+    }
+  },
+  "factorial": {
+    "natural-dev": {
+      "correct_actions": {
+        "data_main_difference": -1.0,
+        "retention_main_difference": -1.0,
+        "interaction_difference": 2
+      },
+      "correct_positive_actions": {
+        "data_main_difference": -2.5,
+        "retention_main_difference": -0.5,
+        "interaction_difference": 3
+      },
+      "wrong_nonempty_actions": {
+        "data_main_difference": 1.5,
+        "retention_main_difference": 1.5,
+        "interaction_difference": -1
+      }
+    },
+    "v2-dev1024": {
+      "correct_actions": {
+        "data_main_difference": 9.0,
+        "retention_main_difference": 6.0,
+        "interaction_difference": -10
+      },
+      "correct_positive_actions": {
+        "data_main_difference": -0.5,
+        "retention_main_difference": 0.5,
+        "interaction_difference": 1
+      },
+      "wrong_nonempty_actions": {
+        "data_main_difference": -9.5,
+        "retention_main_difference": -5.5,
+        "interaction_difference": 11
+      }
+    },
+    "evidence-dev": {
+      "correct_actions": {
+        "data_main_difference": 9.0,
+        "retention_main_difference": -9.0,
+        "interaction_difference": 18
+      },
+      "correct_positive_actions": {
+        "data_main_difference": 2.5,
+        "retention_main_difference": -1.5,
+        "interaction_difference": 9
+      },
+      "wrong_nonempty_actions": {
+        "data_main_difference": -7.0,
+        "retention_main_difference": 8.0,
+        "interaction_difference": -12
+      }
+    },
+    "mechanism": {
+      "correct_actions": {
+        "data_main_difference": -0.5,
+        "retention_main_difference": 1.5,
+        "interaction_difference": -1
+      },
+      "correct_positive_actions": {
+        "data_main_difference": -0.5,
+        "retention_main_difference": 1.5,
+        "interaction_difference": -1
+      },
+      "wrong_nonempty_actions": {
+        "data_main_difference": -1.0,
+        "retention_main_difference": -2.0,
+        "interaction_difference": 0
+      }
+    }
+  },
+  "factorial_definitions": {
+    "cell_order": [
+      "no_retention/old_teacher_control",
+      "no_retention/expanded_teacher",
+      "purpose_kl_boundary_ce/old_teacher_control",
+      "purpose_kl_boundary_ce/expanded_teacher"
+    ],
+    "data_main_difference": "((b-a)+(d-c))/2",
+    "retention_main_difference": "((c-a)+(d-b))/2",
+    "interaction_difference": "d-c-b+a",
+    "scope": "Descriptive counts or recall fractions; correlated reused views and one seed, no significance claim"
+  },
+  "advancement": {
+    "gates": {
+      "no_retention": {
+        "eligible_arm": "expanded_teacher",
+        "gates": {
+          "natural_correct_actions": {
+            "actual": 96,
+            "operator": ">=",
+            "required": 102,
+            "passed": false
+          },
+          "natural_correct_positive_actions": {
+            "actual": 56,
+            "operator": ">=",
+            "required": 60,
+            "passed": false
+          },
+          "natural_wrong_nonempty_actions": {
+            "actual": 17,
+            "operator": "<=",
+            "required": 15,
+            "passed": false
+          },
+          "natural_no_code_false_positives": {
+            "actual": 8,
+            "operator": "<=",
+            "required": 10,
+            "passed": true
+          },
+          "natural_net_wins": {
+            "actual": -2,
+            "operator": ">=",
+            "required": 4,
+            "passed": false
+          },
+          "risk_vs_control_wrong_nonempty_actions": {
+            "actual": 17,
+            "operator": "<=",
+            "required": 15,
+            "passed": false
+          },
+          "risk_vs_control_no_code_false_positives": {
+            "actual": 8,
+            "operator": "<=",
+            "required": 10,
+            "passed": true
+          },
+          "expanded_v2-dev1024": {
+            "actual": 1006,
+            "operator": ">=",
+            "required": 1000,
+            "passed": true
+          },
+          "expanded_evidence-dev": {
+            "actual": 227,
+            "operator": ">=",
+            "required": 201,
+            "passed": true
+          },
+          "expanded_mechanism": {
+            "actual": 35,
+            "operator": ">=",
+            "required": 33,
+            "passed": true
+          },
+          "proposal_old_teacher_control_natural-dev": {
+            "actual": 1.0,
+            "operator": ">=",
+            "required": 1.0,
+            "passed": true
+          },
+          "proposal_old_teacher_control_v2-dev1024": {
+            "actual": 1.0,
+            "operator": ">=",
+            "required": 1.0,
+            "passed": true
+          },
+          "proposal_old_teacher_control_evidence-dev": {
+            "actual": 1.0,
+            "operator": ">=",
+            "required": 1.0,
+            "passed": true
+          },
+          "proposal_old_teacher_control_mechanism": {
+            "actual": 0.9705882352941176,
+            "operator": ">=",
+            "required": 0.9705882352941176,
+            "passed": true
+          },
+          "proposal_expanded_teacher_natural-dev": {
+            "actual": 1.0,
+            "operator": ">=",
+            "required": 1.0,
+            "passed": true
+          },
+          "proposal_expanded_teacher_v2-dev1024": {
+            "actual": 1.0,
+            "operator": ">=",
+            "required": 1.0,
+            "passed": true
+          },
+          "proposal_expanded_teacher_evidence-dev": {
+            "actual": 1.0,
+            "operator": ">=",
+            "required": 1.0,
+            "passed": true
+          },
+          "proposal_expanded_teacher_mechanism": {
+            "actual": 0.9852941176470589,
+            "operator": ">=",
+            "required": 0.9705882352941176,
+            "passed": true
+          },
+          "processing_complete": {
+            "actual": true,
+            "operator": "==",
+            "required": true,
+            "passed": true
+          }
+        },
+        "all_passed": false
+      },
+      "purpose_kl_boundary_ce": {
+        "eligible_arm": "expanded_teacher",
+        "gates": {
+          "natural_correct_actions": {
+            "actual": 96,
+            "operator": ">=",
+            "required": 102,
+            "passed": false
+          },
+          "natural_correct_positive_actions": {
+            "actual": 57,
+            "operator": ">=",
+            "required": 60,
+            "passed": false
+          },
+          "natural_wrong_nonempty_actions": {
+            "actual": 18,
+            "operator": "<=",
+            "required": 15,
+            "passed": false
+          },
+          "natural_no_code_false_positives": {
+            "actual": 9,
+            "operator": "<=",
+            "required": 10,
+            "passed": true
+          },
+          "natural_net_wins": {
+            "actual": 0,
+            "operator": ">=",
+            "required": 4,
+            "passed": false
+          },
+          "risk_vs_control_wrong_nonempty_actions": {
+            "actual": 18,
+            "operator": "<=",
+            "required": 17,
+            "passed": false
+          },
+          "risk_vs_control_no_code_false_positives": {
+            "actual": 9,
+            "operator": "<=",
+            "required": 10,
+            "passed": true
+          },
+          "expanded_v2-dev1024": {
+            "actual": 1007,
+            "operator": ">=",
+            "required": 1000,
+            "passed": true
+          },
+          "expanded_evidence-dev": {
+            "actual": 227,
+            "operator": ">=",
+            "required": 201,
+            "passed": true
+          },
+          "expanded_mechanism": {
+            "actual": 36,
+            "operator": ">=",
+            "required": 33,
+            "passed": true
+          },
+          "proposal_old_teacher_control_natural-dev": {
+            "actual": 1.0,
+            "operator": ">=",
+            "required": 1.0,
+            "passed": true
+          },
+          "proposal_old_teacher_control_v2-dev1024": {
+            "actual": 1.0,
+            "operator": ">=",
+            "required": 1.0,
+            "passed": true
+          },
+          "proposal_old_teacher_control_evidence-dev": {
+            "actual": 1.0,
+            "operator": ">=",
+            "required": 1.0,
+            "passed": true
+          },
+          "proposal_old_teacher_control_mechanism": {
+            "actual": 0.9705882352941176,
+            "operator": ">=",
+            "required": 0.9705882352941176,
+            "passed": true
+          },
+          "proposal_expanded_teacher_natural-dev": {
+            "actual": 1.0,
+            "operator": ">=",
+            "required": 1.0,
+            "passed": true
+          },
+          "proposal_expanded_teacher_v2-dev1024": {
+            "actual": 1.0,
+            "operator": ">=",
+            "required": 1.0,
+            "passed": true
+          },
+          "proposal_expanded_teacher_evidence-dev": {
+            "actual": 1.0,
+            "operator": ">=",
+            "required": 1.0,
+            "passed": true
+          },
+          "proposal_expanded_teacher_mechanism": {
+            "actual": 0.9852941176470589,
+            "operator": ">=",
+            "required": 0.9705882352941176,
+            "passed": true
+          },
+          "processing_complete": {
+            "actual": true,
+            "operator": "==",
+            "required": true,
+            "passed": true
+          }
+        },
+        "all_passed": false
+      }
+    },
+    "passing_profiles": [],
+    "selected_development_profile": null
+  },
+  "audit": {
+    "counts": {
+      "new_rows": 6496,
+      "new_source_entries": 20174,
+      "new_family_tag_slices": 996,
+      "new_failure_messages": 0,
+      "frozen_rows": 4872,
+      "frozen_source_entries": 15144,
+      "frozen_family_tag_slices": 747,
+      "frozen_failure_messages": 0,
+      "v6b_rows": 3248,
+      "v6b_source_entries": 10090,
+      "v6b_family_tag_slices": 498,
+      "v6b_failure_messages": 0
+    },
+    "all_summary_family_tag_historical_paired_factorial_gate_checks_passed": true,
+    "training_tensor_audit_bound": true,
+    "no_model_calls_in_prediction_recount": true,
+    "source_entries_are_repeated_spans_and_proposals_not_independent_examples": true,
+    "historical_wrapper_sha256": "d8b5acebed2b4f4c8276a26ca352063d028b01ae6ccc48aae5bcd4e096eebdb0"
+  },
+  "limitations": [
+    "The expansion changes label composition and repetition as well as prose; it does not isolate language diversity.",
+    "Fixed4000 auxiliary exposures reduce each old row from50-51 visits to26-27; old79 account for2075 visits and new73 for1925 in expanded arms.",
+    "Both arms use incomplete teacher labels; only annotated source spans are supervised. Ten empty new rows are excluded; no completeness upgrade.",
+    "New short, model-written texts contain no other-purpose, long-context or same-value repetition additions. Source review establishes label support, not inbox representativeness.",
+    "Development has been reused repeatedly and includes correlated views; no fresh holdout, confidence certification or SOTA claim.",
+    "Training-loop seconds are budget accounting, not CPU inference latency. No export, quantization, adoption or production change."
+  ]
+}
