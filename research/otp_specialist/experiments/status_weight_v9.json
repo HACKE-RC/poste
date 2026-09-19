@@ -1,0 +1,207 @@
+{
+  "experiment": "Fixed-data purpose and validity loss weighting",
+  "recipe": "last_two1000_status_weight_v9",
+  "status": "Prospectively registered before implementation or model calls; root reviewed the fixed two-cell contract.",
+  "hypothesis": "Increasing relative status CE pressure improves local candidate-specific validity decisions without sacrificing current challenges or purpose rejection. The residuals motivate this test but do not prove that status is underweighted.",
+  "basis": {
+    "protocol": {
+      "path": "experiments/encoder_expansion_v7.json",
+      "sha256": "7427ddf394e0b64772145ea3965378368606ac184cbaaf4597def2f2b1a904bd"
+    },
+    "residual_analysis": {
+      "path": "artifacts/status-weight-v9-proposal.json",
+      "sha256": "192dabc160c2bc86e224d69ae3bd1865f3030d17df9e5f8b2f8bdf6013a7f336"
+    },
+    "v7_recount": {
+      "path": "artifacts/encoder-expansion-v7-independent-recount.json",
+      "sha256": "46ac1213f70f4a187dce6e1c33e3e99f5c09ec04a3d0d34901911331fa781375"
+    }
+  },
+  "cells": {
+    "status_025": 0.25,
+    "status_100": 1.0
+  },
+  "training": {
+    "data": "Exact V7 common4000 plus expanded152 (ordered old79+new73). No V8, new labels, rationale loss, negative targets for incomplete teacher rows, or completeness upgrades.",
+    "parent": "runs/ettin17m-full-v2-seed17/best.pt",
+    "parent_sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+    "parameters": "Same18 trainable tensors (1132299 parameters),49 frozen tensors; original last two encoder blocks and original semantic head.",
+    "steps_per_cell": 1000,
+    "cells": 2,
+    "batch_size": 16,
+    "common_auxiliary_documents": [
+      12,
+      4
+    ],
+    "seed": 17,
+    "auxiliary_seed": 29,
+    "order_sha256": {
+      "common_replay": "22570b35ba4cab67b014bf81dc342820dca6a23703242956c7dc8b27396ea79d",
+      "expanded_teacher": "af93b759c9c978ca7946c0cb04a1a09b0aa231864fa2e212b8b9db6d9300ee05"
+    },
+    "head_learning_rate": 0.001,
+    "encoder_learning_rate": 1e-05,
+    "optimizer": "AdamW betas0.9/0.999, epsilon1e-8, weight_decay0.01. Original head dropout0.1; backbone eval with zero encoder dropout. Same strict V7 determinism.",
+    "reduction": "Keep legacy forward_document_state unchanged. Its task loss is mean16 of document mean purposeCE+0.25*statusCE, with empty common rows zero. Reconstruct unweighted document-mean status CE from these same outputs. Control uses legacy task unchanged; candidate uses legacy_task+0.75*statusCE. Then add purposeKL followed by boundaryCE in the existing arithmetic order. This order is prospective and is not claimed bitwise identical to directly computing purposeCE+statusCE.",
+    "retention": "Same shared frozen strong-teacher anchor, common12 only, purpose KL T2 with T squared and lambda1; same weighted boundaryCE lambda1. No statusKL or other balancing.",
+    "anchor": {
+      "manifest": {
+        "path": "runs/encoder-retention-v6b-canary/anchors/manifest.json",
+        "sha256": "e9133ad459a3ee4ae3f68c41a1c1d2ae076acd730e718abe63f559199bd0e960"
+      },
+      "cache": {
+        "path": "runs/encoder-retention-v6b-canary/anchors/audited_teacher_auxiliary.pt",
+        "sha256": "22707fc3fe372ea16f6f8caec9315215f9cd1c48e8469aa58eb756697199f99a"
+      },
+      "checkpoint": {
+        "path": "runs/retained-decoder-strong-v3-seed17/audited_teacher_auxiliary/best.pt",
+        "sha256": "e7a9029965b4da3e6f414edcd98e98adf6bea47eb035c5abd39da56871969b3b"
+      },
+      "arm": "audited_teacher_auxiliary",
+      "common_documents": 4000,
+      "spans": 5544,
+      "rule": "Reuse exact detached CPUFP32 common purpose logits; bind existing manifest closure, ordered IDs/source digest and actual frozen61/head6 checkpoint validation. Identical anchor for both new arms."
+    },
+    "checkpoint": "Both full cells restart from the original parent. Fixed final1000 only, finish both before any new development evaluation.",
+    "recipe": "last_two1000_status_weight_v9",
+    "control_cell": "status_025",
+    "candidate_cell": "status_100"
+  },
+  "execution_canary": {
+    "steps_per_cell": 4,
+    "cells": 2,
+    "gates": [
+      "Weight0.25 must exactly reproduce V7 combined/expanded canary all67 actual tensors, all4 loss/component records and source IDs/orders.",
+      "Both cells initial67 tensors equal original; actual18 change and49 remain exact, finite gradients, tokenizer/source closure unchanged.",
+      "Instrumented control must reproduce all historical final canary tensors and losses exactly; the first-batch diagnostic check additionally verifies total gradients, RNG and accumulated .grad without a second forward.",
+      "Tiny synthetic tests prove document/candidate mean reduction, empty-row handling, unchanged .25 control and candidate=legacy+0.75*status. No monkey-patching or edits to historical base functions.",
+      "Failure stops full execution and preserves the failed canary."
+    ],
+    "budget_seconds_per_model": 120,
+    "instrumentation_check": "On the first canary batch compare total autograd gradients before and after diagnostics on the same retained graph; require exact tensors, unchanged RNG and unchanged accumulated .grad. This adds no forward or optimizer update. Exact four-step legacy checkpoint/loss/order replay remains required."
+  },
+  "full_run": {
+    "models": 2,
+    "steps_per_model": 1000,
+    "training_wall_budget_seconds": 600,
+    "order": [
+      "status_025",
+      "status_100"
+    ],
+    "rule": "Finish both final checkpoints before any new development scoring. No checkpoint or threshold search."
+  },
+  "gradient_diagnostics": {
+    "steps": [
+      1,
+      100,
+      500,
+      1000
+    ],
+    "same_forward_and_dropout": true,
+    "groups": [
+      "backbone.layers.5",
+      "backbone.layers.6",
+      "span_hidden",
+      "purpose",
+      "status"
+    ],
+    "components": [
+      "raw purpose CE",
+      "raw status CE",
+      "purpose KL including T squared",
+      "boundary CE"
+    ],
+    "records": [
+      "Raw and weighted gradient L2 per group; record both .25 and1 status-scaled norms on the same graph.",
+      "Purpose/status cosine separately for each shared encoder block and span_hidden, plus status versus retention cosine. Zero norms are undefined.",
+      "Private purpose/status head gradients separately, not mixed into the shared-layer cosine; record actual optimizer parameter delta norms.",
+      "Unweighted task components and per-cohort/per-status target counts. autograd.grad on the retained graph must not replace actual .grad or consume new RNG."
+    ],
+    "interpretation": "A .25 coefficient does not imply quarter-sized Adam updates in isolated status-only parameters: moment normalization largely cancels constant positive scaling, subject to epsilon, decay, history and representation changes. Relative weighting changes shared-gradient mixtures. Negative minibatch cosine is descriptive opposition, not causal proof of harmful conflict."
+  },
+  "final_diagnostics": [
+    "Training-only oracle purpose/status fit and CE separately for common4000 and auxiliary152, including purpose-by-status confusion and current/noncurrent candidate contrasts. Never substitute oracle spans for product predictions.",
+    "Four existing registered development sets, all IDs/failures, original512/64 windows and fixed0.5 threshold. Record exact actions, positive actions, wrong nonempty, no-code false positives and proposal recall.",
+    "Record all7 purpose probabilities and4 status probabilities, boundary score, source interval and winning window alongside unchanged scores. Prefer all window observations in a separate diagnostic artifact. No gold evidence enters inference; never combine marginal maxima from different observations.",
+    "Report16 adjacent old/current pairs by earlier-old versus later-old ordering,8 adjacent two-current messages, repeated values and actual accessible/inaccessible evidence descriptively. No slice threshold or new gate replacing whole-message metrics.",
+    "Separate accepted noncurrent errors from wrong purpose, current-value rejection, low product with correct argmax labels, and proposal/boundary failures. A global score reduction is not sufficient evidence of binding improvement."
+  ],
+  "evaluation": {
+    "models": 2,
+    "datasets": {
+      "natural-dev": 120,
+      "v2-dev1024": 1024,
+      "evidence-dev": 400,
+      "mechanism": 80
+    },
+    "expected_new_predictions": 3248,
+    "window_max_tokens": 512,
+    "window_overlap_tokens": 64,
+    "threshold": 0.5,
+    "batch_size": 16,
+    "decode": "Unchanged source-only original predict_rows and Python decoder, UTF8-legal copying, original complete-only maximum joint-score merge.",
+    "advancement_gate": {
+      "natural_actions_min": 102,
+      "paired_net_wins_min": 4,
+      "natural_positive_min": 60,
+      "natural_wrong_nonempty_max": 15,
+      "natural_nocode_fp_max": 10,
+      "v2_actions_min": 1000,
+      "controlled_actions_min": 201,
+      "mechanism_actions_min": 33
+    },
+    "relative_gates": "Preserve V7 gates: at least4 net natural wins over matched0.25 control, neither wrong-nonempty nor no-code FP worse, and frozen strong-teacher proposal recall retained on all four sets. No dropping/raising floors after results. Only weight1 is eligible to advance; all integrity checks must pass.",
+    "selection": "Only status_100 may advance, and only if every absolute/relative/integrity gate passes. status_025 is the matched control. No alternate candidate or tie-break.",
+    "report": "Per-source exact actions, positive actions, false positives, wrong nonempty, proposal/code recall, all attempted/completed/failed counts, paired changes, factor effects and family/tag slices. Existing development heavily reused/correlated; one training seed is exploratory, no significance or SOTA claim.",
+    "not_accessed": [
+      "locked challenge",
+      "sealed provider fixtures",
+      "public benchmark",
+      "entity-binding held phrasing",
+      "private email"
+    ],
+    "deployment": "No product integration, locked-holdout access, new quantization or CPU latency claim follows from this study alone.",
+    "observations": "Use an observational model proxy around original predict_rows to save purpose/status probabilities from the same classify outputs and every window observation. Return original tensors unchanged, consume no RNG, preserve original decoder/window merge; assert stripped product predictions equal historical V7 control on all four datasets. No extra model pass is required or budgeted for these observations.",
+    "training_fit": {
+      "messages_per_cell": 4152,
+      "total_messages": 8304,
+      "scope": "Once after both full checkpoints finish, original gold-span purpose/status diagnostic only on common4000 and expanded152. Separate from3248 product predictions; not a selection criterion."
+    }
+  },
+  "limitations": [
+    "Repeatedly reused development and correlated template/view families; no new unbiased accuracy or SOTA claim.",
+    "One seed and one fixed data/profile comparison tests a narrow intervention.",
+    "Higher status weight may push current reference/persistent credentials toward current without fixing their incorrect purpose.",
+    "No V8, new data, sealed/provider or public inputs used; no new model calls in this analysis."
+  ],
+  "root_decision": "Run the unchanged-data loss intervention before adding a raw-semantic readout or a task-specific hidden layer. No V8 data enters this comparison.",
+  "source_closure": "Before updates bind the inherited V7 data/anchor/model/tokenizer/input closure and exact imported source snapshots, lock and runtime flags. New modules only; historical modules stay unchanged.",
+  "historical_replay": {
+    "canary": {
+      "directory": "runs/encoder-expansion-v7-canary/purpose_kl_boundary_ce/expanded_teacher",
+      "files": {
+        "runs/encoder-expansion-v7-canary/config.json": "aa35dd410f2657e0729538824ea2521b1e5d98b35ef9f8eb0786b84cbaf56683",
+        "runs/encoder-expansion-v7-canary/completion.json": "14bb9c5daaef0bb31846d7b65e29cc27190ac6dbcae04bceca41776bd713f57b",
+        "runs/encoder-expansion-v7-canary/purpose_kl_boundary_ce/expanded_teacher/best.pt": "374618da6d5c6c80c6822d64ce728eedb1b1e2a9e87f2a6398c54b830b2fc331",
+        "runs/encoder-expansion-v7-canary/purpose_kl_boundary_ce/expanded_teacher/training.json": "4aa21ea070f74d6339efecbcbbceac6eb7fbafaef824b9b4f46c26ba6a37222f",
+        "runs/encoder-expansion-v7-canary/purpose_kl_boundary_ce/expanded_teacher/steps.jsonl": "c2e416f27cc2e4a358dcf8259cf5a8457ca7a87b3e6289b17e5955fb2b884293",
+        "runs/encoder-expansion-v7-canary/purpose_kl_boundary_ce/expanded_teacher/initial_trainable.pt": "61d8df97b65a19cf6bf0ac6077f1e7b19cce1392756967719f872117793d2d1b",
+        "runs/encoder-expansion-v7-canary/purpose_kl_boundary_ce/expanded_teacher/initialization.json": "25edfad9bb8c27e7a87cd401c8ca6ed7c40334076b464ef1c5d31cbc0dbf000a"
+      },
+      "rule": "Control all67 final model tensors, initial selected tensors, losses, source IDs and schedules must match; metadata may differ. Full replay is required before quality interpretation."
+    },
+    "full": {
+      "directory": "runs/encoder-expansion-v7-seed17/purpose_kl_boundary_ce/expanded_teacher",
+      "files": {
+        "runs/encoder-expansion-v7-seed17/config.json": "f8ad71b4f9c95123fd305e651412591a51cda3006e72c1bc5cbf3fc47a100f5b",
+        "runs/encoder-expansion-v7-seed17/completion.json": "f229eda7f5b3252ca311337b623accbae4ffdc98bf021bc89ff1c7f323599cc8",
+        "runs/encoder-expansion-v7-seed17/purpose_kl_boundary_ce/expanded_teacher/best.pt": "279f98059e2abc5e7bdfe875cc21858c18b97e4bda9f626b1cca0206e850e0ec",
+        "runs/encoder-expansion-v7-seed17/purpose_kl_boundary_ce/expanded_teacher/training.json": "e47cd9425cf3921355957a4ecce78b203b7defca50783c9a9f5607f85d41b570",
+        "runs/encoder-expansion-v7-seed17/purpose_kl_boundary_ce/expanded_teacher/steps.jsonl": "e3eb9135743a97038b569e8d9253adae89a075344cdd9ca5ef745060878a8fec",
+        "runs/encoder-expansion-v7-seed17/purpose_kl_boundary_ce/expanded_teacher/initial_trainable.pt": "61d8df97b65a19cf6bf0ac6077f1e7b19cce1392756967719f872117793d2d1b",
+        "runs/encoder-expansion-v7-seed17/purpose_kl_boundary_ce/expanded_teacher/initialization.json": "25edfad9bb8c27e7a87cd401c8ca6ed7c40334076b464ef1c5d31cbc0dbf000a"
+      },
+      "rule": "Control all67 final model tensors, initial selected tensors, losses, source IDs and schedules must match; metadata may differ. Full replay is required before quality interpretation."
+    }
+  }
+}
