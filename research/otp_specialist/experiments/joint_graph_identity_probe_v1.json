@@ -1,0 +1,154 @@
+{
+  "name": "joint_graph_identity_probe_v1",
+  "status": "prospectively_registered_evaluation_only",
+  "purpose": "Names-only transfer and target-binding diagnostic of the single fixed final graph checkpoint; no training, selection, tuning, or release-benchmark claim.",
+  "registration": {
+    "selection_time": "Chosen while final main evaluation was imminent, before this agent read any graph predictions or quality scores. Main training completed before exact final hashes were available; only artifact hashes were received.",
+    "main_results_used_for_selection": false,
+    "evaluation_authority": "Root requested this fixed probe; implementation and GPU launch remain with the training agent after registration."
+  },
+  "model": {
+    "training_run": "runs/joint-graph-capacity-v1",
+    "files_sha256": {
+      "final.pt": "15916d8a058b8218faaa877b5b5e870f3c0a8730e3fc2830b33122a889bf496a",
+      "config.json": "0a9f6431e2386a3d71363f3846f99369dfd2be7b81b95525e77929de56e39834",
+      "completion.json": "edd034c802651a14daa27dd76f13102f21384dba62d4d33c6c16a502575ead2d"
+    },
+    "training_protocol": "experiments/joint_graph_capacity_v1.json",
+    "training_protocol_sha256": "d0e9c72b6504ffc803116899bc1a7915c72953f3ff7d51c9386bcc5c18b81a48",
+    "checkpoint": "final.pt",
+    "required_step": 1000,
+    "model_kind": "joint_graph_v1",
+    "checkpoint_selection": "Only the declared fixed final, even if main results are poor. No earlier checkpoint, alternate model, or threshold selection.",
+    "tokenizer": "Load the complete saved tokenizer from the bound main training run. Rehash its files against config before and after the probe.",
+    "initialization": "The main run already used original pinned Ettin17M; the probe loads only its frozen final."
+  },
+  "data": {
+    "directory": "artifacts/relational-identity-v5-probe",
+    "manifest_sha256": "624c6f08875be8c69abda52f5e04a788b7e02cb4ebe6d1cc44066996a12c1290",
+    "plan_sha256": "7b09b1edd5a8548649a6b9bef882b8b7e6fead8fa6ab2aabac593d2c1d90b127",
+    "files_sha256": {
+      "dev_names.jsonl": "d7a04da606c599390312d85838ae959219b05f9113b88271932421dae244c82e",
+      "dev_names.programs.jsonl": "fbaffb35bf2ead2c4d6a2f408d37aa7eaddb72efa45f9b9aba875ac9508b9edd",
+      "name-mappings.json": "9fd525a83132d39d5a08fcc6bfb23371c0a0238b889804d96004be47fece3faa",
+      "original.jsonl": "72bb4497b56050e6462fc8233215e2c6237faffdb55bdb06d25c1632fc4c5970",
+      "original.programs.jsonl": "cc0e54a082b0713179c404881cbeaa30d73e397fb7b41b72593b728766089ade"
+    },
+    "conditions": [
+      "original",
+      "dev_names"
+    ],
+    "selection": "First64 roots in frozen V3 TRAIN file order, both semantic states, each original/renamed view. Selection and names were frozen for the earlier V5 probe.",
+    "transformation": "Use existing files unchanged. Per-root consistent alias bijection across both states and both views; code values, wording outside names, labels, graph identities and root correspondence are fixed.",
+    "program_files": {
+      "original": "original.programs.jsonl",
+      "dev_names": "dev_names.programs.jsonl"
+    },
+    "row_files": {
+      "original": "original.jsonl",
+      "dev_names": "dev_names.jsonl"
+    },
+    "group_key": [
+      "condition",
+      "root_program_id"
+    ],
+    "join_rule": "IDs are intentionally equal across condition files; never join on id alone across conditions. Within a root use program semantic state and view, and stable candidate occurrence_id.",
+    "expected_per_condition": {
+      "roots": 64,
+      "programs": 128,
+      "views": 256,
+      "candidate_occurrences": 512,
+      "actionable_views": 60,
+      "no_action_views": 196,
+      "event_target_swap_roots": 34,
+      "event_target_swap_pairs": 68,
+      "ui_action_changing_roots": 20,
+      "eligible_occurrence_changing_roots": 21
+    },
+    "complete_group_rule": "Exactly two programs/base-counterfactual and two original-renamed views per program. Program views must equal frozen JSONL rows byte-for-byte in parsed content.",
+    "completeness": "Reuse complete synthetic graph labels for diagnostics only; no new annotations or admission."
+  },
+  "evaluation": {
+    "output_directory": "runs/joint-graph-identity-v1",
+    "function": "otp_specialist.joint_graph_evaluate.evaluate_graph",
+    "condition_order": [
+      "original",
+      "dev_names"
+    ],
+    "batch_size": 16,
+    "device": "cuda",
+    "precision": "FP32",
+    "model_mode": "eval",
+    "decoder_backend": "python",
+    "maximum_actual_tokens": 512,
+    "maximum_pair_checks_per_message": 1000000,
+    "span_and_endpoint_logit_threshold": 0.0,
+    "action_threshold": 0.5,
+    "expected_source_views": 512,
+    "expected_encoder_calls": 32,
+    "gold_diagnostic_views": 512,
+    "gold_diagnostic_forwards": 0,
+    "forward_rule": "Each source is encoded once. No gold nodes, target matrices, request aliases, or annotations enter model forward or actual decoding. Same-pass gold endpoint diagnostics stay separate.",
+    "context_rule": "Preflight complete sources with the final model tokenizer; on an overflow, preserve affected whole-root IDs and fail rather than truncate or silently replace/drop any view. Existing V5 lengths used a different tokenizer and do not establish this gate.",
+    "main_parity": "Original condition reuses main TRAIN sources; compare saved predictions by id/source to corresponding main predictions when available, allowing only documented batch-padding floating differences and never replacing fresh observations. Report any actual action or graph change.",
+    "wall_cap_seconds": 180,
+    "resource_rule": "One attempt in a new directory, bound the entire evaluation after checkpoint load. Preserve partial outputs and all planned denominators on errors; no automatic retry or proposal pruning.",
+    "logit_observer": "A source-only model wrapper may observe the returned dense outputs and batch metadata in fixed row order. Only after the unchanged model(batch) call may source_graph(row) and source mapping index the grids for diagnostics. Verify observed source hash/order and exact512 observed rows. The wrapper must return the original output dictionary unchanged and must not trigger extra forwards or modify the historical evaluator."
+  },
+  "metrics": {
+    "actual": [
+      "attempted/scored/error views out of512 and percondition256",
+      "source-exact code proposal recall and purpose/status correctness",
+      "value-deduplicated exact actions and occurrence-exact actions",
+      "actionable correctness out of60 and no-action false accepts out of196 percondition",
+      "base and counterfactual condition counts",
+      "all-four-view root action correctness out of64",
+      "full-four-view UI-action-changing roots and eligible-occurrence-changing roots with distinct denominators",
+      "predicted referent/evidence node and all four typed-link precision/recall",
+      "event_target_swap: both states and both candidates have recovered source proposals with correct status,68 paired views percondition",
+      "event_target_swap: all-four-view roots correct,34 percondition",
+      "stricter target-swap conjunction of proposal/purpose/status and exact code_evidence edge sets, using stable source occurrence identities"
+    ],
+    "oracle": [
+      "Same-forward gold code/evidence endpoint purpose/status/link fit",
+      "Gold-node endpoint-link both-state correctness, reported separately from actual predicted-node correctness",
+      "For every gold code x gold evidence pair, retain raw same-forward code_evidence HH and TT logits, code occurrence_id and source character/byte/token endpoints, evidence id and endpoints, gold edge membership, and source hash. Preserve negatives, NONE and inline evidence pairs as well as positives; do not retain only wrong or selected examples."
+    ],
+    "paired": [
+      "Original to dev_names wins/losses/ties for actual actions, actionable views and full-root success",
+      "Original to dev_names target-swap status-pair and full-root gains/losses",
+      "Per-occurrence change in actual purpose/status and attached evidence correctness, matched through stable annotation IDs only for evaluation",
+      "Prediction invariance is reported separately from joint correctness; equal wrong outputs are not success"
+    ],
+    "failure_accounting": "Every planned view/root/pair stays in its attempted denominator. A missing code, graph-budget error, nonfinite output or absent observation cannot count as a correct abstention or invariance success."
+  },
+  "decision": {
+    "selection_enabled": false,
+    "threshold_tuning": false,
+    "updates": 0,
+    "automatic_advance": false,
+    "interpretation": "Descriptive paired transfer probe. Success means correct binding/actions after names change, not agreement alone. No gate here can substitute for a prospective untouched semantic evaluation."
+  },
+  "limitations": [
+    "Original latent roots and surface families are task-training sources, not a new held-out corpus.",
+    "This V1 dev name pool and the V5 probe were already viewed historically; this is exploratory reuse, not a release holdout.",
+    "Names are disjoint from task-training aliases, but the pretrained Ettin encoder may have seen these words.",
+    "Only names change; values, finite authored grammar, purpose/status composition and evidence topology remain fixed. This cannot establish generalization to natural email or new wording.",
+    "Four views within a root and two conditions are correlated; report grouped counts, not512 independent examples."
+  ],
+  "source_sha256": {
+    "joint_graph_evaluate.py": "aff65256528b3b67bcaa3c10093cdbd681324df337820bbfde5bc16f3cc26db3",
+    "joint_graph_data.py": "4e9c3c2b48ea6103dfd5f7c36ecbb9f6abcd8f59f831a13c5e8bf9891bde165e",
+    "joint_graph_model.py": "54d8a91ef68e6787066f2b0022fdbcccdef119f61f55696d02384e8c6695fd42",
+    "joint_graph_decode.py": "78f2e29462a069d9952cc5ee928b8620890c04043500f8d15285af1d43d05f96",
+    "pretrained.py": "7148387c8ad996a2e7c27fc31da10e8b2c590995b1cdb7faee798e8f2c089676",
+    "model.py": "72cbf33ee97bbee8f6ced15520b47b5c66157e78a82e0bbe8caee921764949cb",
+    "decoding.py": "bd18599edafc81b6a4916d800281e866abf75a843ed75bf0211c8d2aff1ead4a",
+    "source_alignment.py": "1c74adeee097cfefbd5ec4bb25fc883f6e265e4c3110fea8f6bda1dffdd64cef",
+    "tokenization.py": "90b398799f2f4f939f3456d0b84ede96f596f9a6e1499fa559e1a6fe15e663e6",
+    "tags.py": "b19185561a5499631c353bb45fa70ce83b92785b500fec687e08fd3d15d7565f",
+    "schema.py": "ef14e5bf72d438a4af24ee601be2da089a65f3524fb204d91cb9d8bfc1811546",
+    "relational_surface_metrics.py": "dbd94394c938bfe9819e30f8d83960cd97313aad7bd0cb4bf3f0234fab5c2c3f"
+  },
+  "execution": "Commit this protocol before any probe forward. Verify source/data/tokenizer/checkpoint/config/completion hashes before and after. Root/training agent executes GPU-only after main run closes. No CPU neural inference, cloud calls, new training data or model changes."
+}
