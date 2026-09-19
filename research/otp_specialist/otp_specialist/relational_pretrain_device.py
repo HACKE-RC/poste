@@ -46,7 +46,9 @@ def probe(checkpoint, tokenizer_path, data, reference, output, *, repeats=3, thr
         new_spans = {(p["start"], p["end"]): p for p in new["proposals"]}
         common = old_spans.keys() & new_spans.keys()
         comparisons.append({
-            "id": new["id"], "acceptance_changed": old["accepted_intervals"] != new["accepted_intervals"],
+            "id": new["id"], "acceptance_changed":
+                {tuple(span) for span in old["accepted_intervals"]} !=
+                {tuple(span) for span in new["accepted_intervals"]},
             "proposal_intervals_changed": old_spans.keys() != new_spans.keys(),
             "labels_changed": any((old_spans[k]["purpose"], old_spans[k]["status"]) !=
                                   (new_spans[k]["purpose"], new_spans[k]["status"]) for k in common),
