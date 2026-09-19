@@ -1,0 +1,120 @@
+{
+  "name": "semantic_qa_joint_control_v1",
+  "seed": 239,
+  "arms": [
+    "final_bidirectional",
+    "full_joint"
+  ],
+  "prior_updates": 3000,
+  "purpose": "Native QA capacity controls: add source conditioning in the final block and full encoder, using identical final3000 initialization, next96k exposures and encoder1e-4/pointer3e-4. Compare fixed native diagnostic outcomes to the existing matched independent/one-way memory arms. No OTP result or release claim.",
+  "inputs": {
+    "checkpoint": {
+      "path": "runs/semantic-qa-warmup-v1/final.pt",
+      "sha256": "82526b1fd5119a1517c704370dd0b7b8344b107c59d5cf2f9ec9c5a9b6a7b493"
+    },
+    "completion": {
+      "path": "runs/semantic-qa-warmup-v1/completion.json",
+      "sha256": "7a6ab0ee5b5f5ec9b59292341322f8ce4aa6ac50bd0956306db9fe62d63de91b"
+    },
+    "prior_manifest": {
+      "path": "artifacts/semantic-qa-data-v2/warmup-v1/manifest.json",
+      "sha256": "a68f14718d3ec3d4dfcf6f9a40b447159f577aee672dec0e9f8b39bbf21affcc"
+    },
+    "prior_batches": {
+      "path": "artifacts/semantic-qa-data-v2/warmup-v1/batches.jsonl",
+      "sha256": "9f25f7d731d649545e7f8a12b8d53e39ea1a750cbfccbee0e168527aecb6388e"
+    },
+    "prior_predictions": {
+      "path": "runs/semantic-qa-warmup-v1/after/predictions.jsonl",
+      "sha256": "74f09e28eac0b505ef512df42e972a30d80bed1ec5769793f00e0e6b60801768"
+    },
+    "dev": {
+      "path": "artifacts/semantic-qa-data-v2/warmup-v1/dev.jsonl",
+      "sha256": "5e6e97905417f070fca1ae3fb13bf959badf53d5358017c683e5fae77735aa10"
+    },
+    "prior_protocol": {
+      "path": "experiments/semantic_qa_warmup_v1.json",
+      "sha256": "9dd4a14f82385f8d7190eedfc9361449259c256a062236d549aab3924aae04b2"
+    },
+    "data_manifest": {
+      "path": "artifacts/semantic-qa-data-v2/manifest.json",
+      "sha256": "716f3f117ded6382e38733106604283223287ae6fa02270f9a2e118a3ec729a0"
+    },
+    "train": {
+      "path": "artifacts/semantic-qa-data-v2/train.jsonl",
+      "sha256": "248db6f3bd6fcb7563f95aaed27b08b14e7cc672f43ee59a5a866c0afea321c8"
+    },
+    "continuation_manifest": {
+      "path": "artifacts/semantic-qa-interaction-v1-prepared/manifest.json",
+      "sha256": "db413b404e572726aee302d34ccea599d588ca20b0781475ca643e6c715cb3b9"
+    },
+    "batches": {
+      "path": "artifacts/semantic-qa-interaction-v1-prepared/batches.jsonl",
+      "sha256": "cd520d15a547b4b9bacd247cb53c3c231c6f8aafc940f31cfbd9ae625506559c"
+    }
+  },
+  "prepared_path": "artifacts/semantic-qa-joint-control-v1-prepared",
+  "tokenizer_path": "runs/joint-graph-capacity-v1/tokenizer",
+  "source_cap": 512,
+  "query_cap": 128,
+  "initialization": "Strict-load every backbone.* and pointer.* tensor from fixed native-QA final3000 in both arms. No new trainable parameters or fresh head. Reject tensor/config mismatch; mode is explicit checkpoint metadata.",
+  "intervention": {
+    "final_bidirectional": "Independent source/question prefixes layers0..5. At actual global layer6 both streams attend the concatenation of their own and other-stream K/V; original self-attention retained. Source/question RoPE positions remain independently zero-based. Same layer weights/norms/MLP, live gradients both directions; no new tensors.",
+    "full_joint": "Pack complete original source token stream then complete question stream, preserving both BOS/EOS sequences and deleting only right padding between them. Continuous packed positions. One whole-backbone call with original local/global layer schedule and no cross-stream barrier. Gather final source/question states back to original grids, keep sourceBOS0 NULL. No source-offset/label/token edits or crops.",
+    "matching": "Exact same50 backbone.* and pointer.* initial tensors. All trainable; zero-dropout SDPA; fresh AdamW state in each arm. Same original source/query token exposures and optimizer steps, not equal FLOPs. Full-joint positions and all-layer interaction differ together; this is a capacity control, not a pure last-layer ablation.",
+    "work": "Record actual model work counters: bidirectional final QKV positions and active/padded cross/joint attention pairs including heads; full-joint actual joint_encoder_calls and packed active/padded positions. qa.train separate-source/query calls/padding are logical bookkeeping, renamed in result and never presented as physical backbone work."
+  },
+  "endpoint_contract": "V2 content offsets uniformly trim whitespace edges from each tokenizer source offset, using only unchanged source text. Keep raw offsets/IDs and content offsets. Native annotations untouched. Answers use full earliest-start/latest-end overlapping content-token groups with exact char boundaries; end_inclusive=token_end_exclusive-1. Entire answerable rows with ANY unrepresentable native alternative excluded before sampling and retained in adapter accounting. No rounding, no forced NULL, no byte-owner endpoints.",
+  "annotation_policy": "Native SQuAD2 TRAIN only; article identity/title and duplicate normalized paragraph groups disjoint before filtering. Official validation/test never read. Positive paired alternatives preserve exact native intervals; NULL iff explicit is_impossible=True. Plausible answers never positive; absent annotations never invented negatives. Partial marginal likelihood still competes against unannotated alternatives and is not exhaustive false-span supervision.",
+  "preparation": "Reuse exact already frozen interaction continuation manifest and batches3001..6000, local1..3000. Rehash old input/source closure and new model/runner/loader sources, verify every step/32IDs and version bindings. No regeneration, no JSON parsing of full train corpus during preparation. Runtime streaming loader keeps scheduled IDs only and interns exactly equal source fields without changing annotations.",
+  "training": {
+    "updates": 3000,
+    "batch_size": 32,
+    "encoder_learning_rate": 0.0001,
+    "head_learning_rate": 0.0003,
+    "weight_decay": 0.01,
+    "gradient_clip_norm": 1.0,
+    "warmup_updates": 150,
+    "wall_cap_seconds": 1200,
+    "optimizer": "AdamW beta(.9,.999),eps1e-8",
+    "schedule": "max(0,min(step/150,(3000-step)/2850)); step3000 zero LR, no quality selection. Reset torch RNG239+step.",
+    "precision": "CUDA FP32, no autocast, highest matmul precision, TF32 off, threads1. No CPU model forwards.",
+    "loss": "semantic_span_pointer.marginal_nll: mean across pairs of logZ minus logsumexp EXACT annotated (start,end) alternatives or explicit source-NULL. Z includes all ordered content-token endpoint pairs plus NULL via reverse logcumsumexp O(L), float64 partition stabilization. Never cross-product native alternative endpoints.",
+    "checkpoint": "Fixed local3000/cumulative6000 final only; common kind semantic_qa_joint_control_v1 plus explicit arm and full configs/state. Both finals before ANY quality evaluation; no initial-quality forward or best-checkpoint selection.",
+    "budget_scope": "Per training loop including collation/targets/trace, checks each step plus completion; preserve timeout/OOM/error without automatic retry or partial-success claim."
+  },
+  "evaluation": {
+    "dev_rows": 1024,
+    "batch_size": 32,
+    "phases": [
+      "fixed_final_local3000_cumulative6000"
+    ],
+    "attempted_total": 2048,
+    "ordering": "Save BOTH fixed finals before reading/evaluating the same1024 native QA diagnostic rows for either model. No initial quality call; normal and forced-nonNULL share each final forward.",
+    "decode": "O(L) reverse end cummax, each start competes with its best legal end. Max among ordered endpoint pairs and NULL. NULL wins exact score ties; otherwise earliest start then earliest end. No max answer-length heuristic or answer-string candidate injection. Source text copied through frozen content offsets.",
+    "forced_nonnull": "On the SAME forward replace only NULL competitor with negative infinity for a separate diagnostic; report best ordered nonNULL span and its margin against the original NULL score. No extra model call, label-conditioned decoding, fitted threshold or training-loss change.",
+    "metrics": [
+      "all attempted/scored/error",
+      "exact annotated inclusive token interval",
+      "exact annotated char occurrence",
+      "exact native answer string",
+      "native impossible NULL correctness",
+      "answerable NULL count and impossible non-NULL count",
+      "forced nonNULL token/char/text counts",
+      "answerable wrong-NULL with correct top nonNULL span"
+    ],
+    "limits": "Strict native annotated occurrence/text metrics, not official normalized SQuAD EM/F1; repeated equal-text occurrences reported separately. Group-disjoint native TRAIN-derived dev is repeatedly available diagnostic, not proof of foundation-pretraining isolation. No OTP quality, sealed/provider or private sources.",
+    "decision": "Report all nativeQA normal/forced exact occurrence, text and NULL outcomes with error denominators; compare bidirectional/full-joint against completed one-way/independent1e-4 controls. Development already viewed. No threshold/checkpoint choice or automatic OTP branch qualification."
+  },
+  "smoke": {
+    "updates": 2,
+    "scope": "First two exact continuation TRAIN batches perarm, fresh reload of same native QAfinal; no dev loading/quality. Finite nonzero encoder/pointer gradients and actual model work. Full run restarts both arms; preserve any failures."
+  },
+  "execution": "Root launches after source/protocol commit, review and CPU-only preparation. CUDA FP32 highest precision/TF32off/threads1; training-loop1200s cap perarm, samecomplete3000updates. No CPU pretrained inference, no silent retry and no frozen dependency edits.",
+  "training_note": "Fresh optimizer and learning-rate restart are shared controls; cumulative training doubles, but this is not uninterrupted optimizer continuation.",
+  "experiment_id": "semantic_qa_joint_control_v1",
+  "optimization_rationale": {
+    "encoder_lr": "Prespecified1e-4 to match current higher-LR independent/memory comparison; pointer3e-4. No additional LR axis.",
+    "scope": "Native source-conditioning/capacity controls only; all fixed outcomes preserved."
+  }
+}
