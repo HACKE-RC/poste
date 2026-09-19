@@ -32,3 +32,20 @@ All 127 bound files pass hashing. CPU-only checkpoint reads confirm matching par
 This uses one seed and the same repeatedly viewed, native SQuAD2-training-derived diagnostic. The 223 disjoint-answer pairs share 162 contexts; the 225 mixed pairs share 115 contexts. Pairs overlap, annotations are incomplete, and no independent-trial significance or official SQuAD score is claimed. The negative contrast applies to this late-memory intervention and training setting, not all source–question interaction architectures. Further native diagnostics and any higher-learning-rate continuation are separate experiments; downstream OTP transfer remains held.
 
 [Compact evidence](../../research/otp_specialist/evidence/semantic-qa-interaction-v1-results.json) binds the [independent recount](../../research/otp_specialist/artifacts/semantic-qa-interaction-v1-independent-recount.json), SHA256 `04817b7c2812563fbc5f8bb6984e3950431d5af3150346fb1f3e33de5441dd83`. Run completion SHA256: `765ef57ce65e2ae1fffb2c2ad16982d5bf111c66157f3e76bf99c34649d15188`.
+
+## Descriptive source-attention probe
+
+A subsequent fixed diagnostic reuses the **memory-arm final weights** and the same source/question H6 prefixes for both final question paths. It covers all **1,024 pairs in 32 completed batches**, with zero errors. This compares adding versus omitting source keys within one checkpoint; it does not compare the two separately trained checkpoints.
+
+| Head | Attention mass on all source keys | Mass on source content keys |
+|---|---:|---:|
+| 0 |8.74%|7.65%|
+| 1 |12.64%|9.25%|
+| 2 |7.53%|7.50%|
+| 3 |8.37%|7.55%|
+
+Each value first averages over a pair's active question tokens, then averages equally over all pairs. Content excludes special tokens and source tokens without content endpoints. The mean relative change in final question states, `||memory − independent|| / ||independent||` over active question tokens, is **0.8813%**.
+
+The independent recount reproduces these means from the saved per-pair rows and validates IDs, all attempts, finite bounds, content mass no greater than total source mass, and 27 bound files. Raw attention grids and hidden states were not saved, so the audit does not reconstruct probabilities or norms. Neither attention mass nor this normalized representation change establishes why retrieval fails, measures causal feature importance, or bounds changes in pointer scores. No weights, thresholds or OTP predictions change in this probe.
+
+[Attention evidence](../../research/otp_specialist/evidence/semantic-qa-attention-probe-v1-results.json) binds the [independent recount](../../research/otp_specialist/artifacts/semantic-qa-attention-probe-v1-independent-recount.json), SHA256 `62c19417d7c91d7b1076dbe0df55d95b4b3a8d12075d26673d6142ae58c5f4da`.
