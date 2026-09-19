@@ -1,0 +1,365 @@
+{
+  "experiment": "Broader audited label supervision crossed with semantic and boundary retention",
+  "status": "Prospective V7, before optimizer updates or new development evaluation",
+  "hypothesis": "At fixed model, common replay, optimizer updates and auxiliary exposure, adding independently source-reviewed teacher labels improves complete OTP actions beyond repeating79 old teacher messages; retention may moderate this data effect.",
+  "parent_protocol": {
+    "path": "experiments/encoder_retention_v6b.json",
+    "sha256": "225196069847599d5f12bcb5bd6909e62059a1d1dc3101d344b913186dea417e"
+  },
+  "base_protocol": {
+    "path": "experiments/encoder_adaptation_v5.json",
+    "sha256": "0b2ddb2d1f8bc5cd22e915faedd64df411f53732da90c32ad66202eced21b25a"
+  },
+  "arms": [
+    "old_teacher_control",
+    "expanded_teacher"
+  ],
+  "profiles": {
+    "no_retention": {
+      "purpose_kl_weight": 0.0,
+      "boundary_ce_weight": 0.0
+    },
+    "purpose_kl_boundary_ce": {
+      "purpose_kl_weight": 1.0,
+      "boundary_ce_weight": 1.0
+    }
+  },
+  "initialization": {
+    "checkpoint": "runs/ettin17m-full-v2-seed17/best.pt",
+    "sha256": "e95ba87a2761c91efc4093a8c29adc82930a6fdeeaeeae568a81c60c78215e00",
+    "restart": "Both arms and every full run start from this original checkpoint, never from a strong continuation or the execution canary.",
+    "trainable_prefixes": [
+      "backbone.layers.5.",
+      "backbone.layers.6.",
+      "span_hidden.",
+      "purpose.",
+      "status."
+    ],
+    "counts_by_prefix": {
+      "backbone.layers.5.": {
+        "parameters": 557568,
+        "tensors": 6,
+        "attention": "sliding128"
+      },
+      "backbone.layers.6.": {
+        "parameters": 557568,
+        "tensors": 6,
+        "attention": "full"
+      },
+      "span_hidden.": {
+        "parameters": 16448,
+        "tensors": 2
+      },
+      "purpose.": {
+        "parameters": 455,
+        "tensors": 2
+      },
+      "status.": {
+        "parameters": 260,
+        "tensors": 2
+      }
+    },
+    "each_encoder_block_suffixes": {
+      "attn_norm.weight": [
+        256
+      ],
+      "attn.Wqkv.weight": [
+        768,
+        256
+      ],
+      "attn.Wo.weight": [
+        256,
+        256
+      ],
+      "mlp_norm.weight": [
+        256
+      ],
+      "mlp.Wi.weight": [
+        768,
+        256
+      ],
+      "mlp.Wo.weight": [
+        256,
+        384
+      ]
+    },
+    "frozen_parameters": 15732933,
+    "frozen": "All49 tensors outside the allowlist, including embeddings, encoder blocks0-4, final_norm, byte path, project, restore, byte_norm and boundaries. Tokenizer and all decoding code stay unchanged.",
+    "boundary_caveat": "Frozen boundary-producing weights do not imply frozen boundary outputs: changed encoder states propagate through the fixed project/restore path. Measure resulting proposal and confidence drift; never describe this as fixed-proposal adaptation."
+  },
+  "data": {
+    "selection": {
+      "path": "artifacts/retained-decoder-data-v3/selection-v2.json",
+      "sha256": "2879b9e5999ca9e56ca6f902ff64f1b6d4e262c5f210cdbb2c73c70eccee6273"
+    },
+    "span_cache": {
+      "path": "artifacts/retained-decoder-data-v3/span-cache.pt",
+      "sha256": "a822ac29d091dfee4d2fcf027b5de778229433845edee075d954acde90c411f5"
+    },
+    "old_data": {
+      "path": "artifacts/dataset-v2/train.jsonl",
+      "sha256": "ee5eb7262bfbd6b43ccf337065e26b0d7218ee5e06314f6a1b23f286000a6460"
+    },
+    "old_teacher_data": {
+      "path": "artifacts/bedrock-render-admitted-v1/train.jsonl",
+      "sha256": "ff3e0639ef06dbc5fa3b4e38b730bd902fa0e4da7030aff2066ca1a8d74d5da9"
+    },
+    "old_teacher_sidecar": {
+      "path": "artifacts/bedrock-render-admitted-v1/train.evidence.jsonl",
+      "sha256": "dd01e4c902f84dab2f0708d89b570e85df096607e8799efe82d9b99d7aeebe19"
+    },
+    "label_source_directory": "artifacts/bedrock-render-label-admitted-v6",
+    "source_rows": 83,
+    "excluded_empty_rows": 10,
+    "new_nonempty_rows": 73,
+    "expected_rows": {
+      "common_replay": 4000,
+      "old_teacher_control": 79,
+      "expanded_teacher": 152
+    },
+    "ordering": "Common and old79 exactly as selection-v2; expanded is ordered old79 followed by all73 nonempty newly label-admitted rows in their original source order.",
+    "admission_policy": "Source labels independently approved for83 rows; thirteen have insufficient rationale quotes and are admitted ONLY for annotated purpose/status CE. Preserve separate joint70 corpus. All candidate annotations remain incomplete. No rationale loss, negative boundary target, semantic relabeling or completeness upgrade.",
+    "source_binding": "The label-admission manifest must bind all84 source rows and combined audit decisions, including the one semantic quarantine. Recompute exact selected IDs and source-object equality before training.",
+    "context_gate": "Every selected full text must fit512 with pinned original tokenizer; no truncation/crop label.",
+    "confounds": "Tests the joint supervision distribution and repetition policy: language, purpose/status composition, span count and old-example frequency change. Not an isolated language-diversity or causal sample-count effect. Same4000 auxiliary exposures; old79 receive50/51 visits in control, pooled152 receive26/27.",
+    "new_teacher": {
+      "path": "artifacts/bedrock-render-label-admitted-v6/train.jsonl",
+      "sha256": "644c3fa994c8f1da862e16cc0533ea1c8f4b6a94423f399e57cc5109b159e4a6"
+    },
+    "admission": {
+      "path": "artifacts/bedrock-render-label-admitted-v6/label-admission.json",
+      "sha256": "5c47d2df77ec0aaab2e30400f6f902f0987d58a1ec21fabcfb47d5d1df859ae5"
+    },
+    "new_source_data": {
+      "path": "artifacts/bedrock-render-expansion-v6/train.jsonl",
+      "sha256": "8aa5f5c36402e62bdafbd84131c3a5788ece87e7d78b7c28ddcb90e6dcaa7e82"
+    },
+    "new_source_sidecar": {
+      "path": "artifacts/bedrock-render-expansion-v6/train.evidence.jsonl",
+      "sha256": "9a69f8829ae586b61e544f722c7b60e6b8963bfd099f5de671f101dbbdb5f1b2"
+    },
+    "audit": {
+      "path": "artifacts/bedrock-render-expansion-v6-audit-combined.json",
+      "sha256": "3e2041fd5904afadceb9a30e9e14bdad7a44284df2880cb4c889d8dc5f46a0aa"
+    },
+    "path_resolution": "Protocol paths relative to research/otp_specialist. Manifest source_directory and combined_audit.path recorded relative to repository root; resolve explicitly, never infer from mutable cwd.",
+    "model_agreed_source_rows": 84,
+    "source_rows_definition": "83 rows in the distinct label-admitted view; the raw model-agreed source contains84 rows, including the semantic quarantine."
+  },
+  "training": {
+    "recipe": "last_two1000_expansion_v7",
+    "seed": 17,
+    "updates": 1000,
+    "batch_size": 16,
+    "common_documents_per_update": 12,
+    "auxiliary_documents_per_update": 4,
+    "head_learning_rate": 0.001,
+    "encoder_learning_rate": 1e-05,
+    "optimizer": "AdamW",
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "epsilon": 1e-08,
+    "weight_decay": 0.01,
+    "loss": "Mean16 document means of annotated span purposeCE+0.25statusCE. Empty common rows contribute zero. No rationale or incomplete-source negative loss.",
+    "purpose_kl_temperature": 2.0,
+    "boundary_weights": [
+      0.15,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "retention": "Existing V6b purpose KL and boundary CE reductions, each coefficient1 in combined profile; common12 only. Same frozen strong-teacher purpose anchor in both data arms, including control. No status KL.",
+    "trainable_parameters": 1132299,
+    "trainable_tensors": 18,
+    "frozen_tensors": 49,
+    "head_dropout": 0.1,
+    "dropout": "Identical original forward with each source document's actual candidate count, which can differ between data arms; common first, seed17+step, zero encoder dropout. Inference threshold0.5 unchanged.",
+    "expected_order_sha256": {
+      "common_replay": "22570b35ba4cab67b014bf81dc342820dca6a23703242956c7dc8b27396ea79d",
+      "old_teacher_control": "2c16aeafe2601585cec88c3485679ef42d58eeb2725bb2836b8ae9e1dbf8ff32",
+      "expanded_teacher": "af93b759c9c978ca7946c0cb04a1a09b0aa231864fa2e212b8b9db6d9300ee05"
+    },
+    "common_seed": 17,
+    "auxiliary_seed": 29,
+    "determinism": {
+      "algorithms": true,
+      "warn_only": false,
+      "cublas_workspace_config": ":4096:8",
+      "cudnn_deterministic": true,
+      "cudnn_benchmark": false,
+      "tf32": false,
+      "matmul_precision": "highest",
+      "torch_threads": 1,
+      "scope": "Set workspace environment before any CUDA initialization, strict flags before base/no-retention/new-loss calls. Capture actual flags for every profile and require them unchanged. Unsupported deterministic operation aborts; no silent backend replacement."
+    },
+    "checkpoint": "Only fixed final1000 after original-parent restart. Finish allfourmodels before any new development output; no midrun checkpoint selection."
+  },
+  "anchor": {
+    "manifest": {
+      "path": "runs/encoder-retention-v6b-canary/anchors/manifest.json",
+      "sha256": "e9133ad459a3ee4ae3f68c41a1c1d2ae076acd730e718abe63f559199bd0e960"
+    },
+    "cache": {
+      "path": "runs/encoder-retention-v6b-canary/anchors/audited_teacher_auxiliary.pt",
+      "sha256": "22707fc3fe372ea16f6f8caec9315215f9cd1c48e8469aa58eb756697199f99a"
+    },
+    "checkpoint": {
+      "path": "runs/retained-decoder-strong-v3-seed17/audited_teacher_auxiliary/best.pt",
+      "sha256": "e7a9029965b4da3e6f414edcd98e98adf6bea47eb035c5abd39da56871969b3b"
+    },
+    "arm": "audited_teacher_auxiliary",
+    "common_documents": 4000,
+    "spans": 5544,
+    "rule": "Reuse exact detached CPUFP32 common purpose logits; bind existing manifest closure, ordered IDs/source digest and actual frozen61/head6 checkpoint validation. Identical anchor for both new arms."
+  },
+  "historical_canary": {
+    "no_retention": {
+      "best.pt": {
+        "path": "runs/encoder-retention-v6b-canary/no_retention/audited_teacher_auxiliary/best.pt",
+        "sha256": "f72303bab384c8c804983a1a5db96d1887d1e2df8d7e0ec727d605f308e30028"
+      },
+      "training.json": {
+        "path": "runs/encoder-retention-v6b-canary/no_retention/audited_teacher_auxiliary/training.json",
+        "sha256": "fd8af44a92fe0b827af9760e651efb0c34d4195e100eff0e245f656cff7856c5"
+      },
+      "steps.jsonl": {
+        "path": "runs/encoder-retention-v6b-canary/no_retention/audited_teacher_auxiliary/steps.jsonl",
+        "sha256": "2cbab25a69ced13c956cc713eae1ce7eeddac1ad80acc39741c347d5dbe5d343"
+      },
+      "initial_trainable.pt": {
+        "path": "runs/encoder-retention-v6b-canary/no_retention/audited_teacher_auxiliary/initial_trainable.pt",
+        "sha256": "61d8df97b65a19cf6bf0ac6077f1e7b19cce1392756967719f872117793d2d1b"
+      },
+      "config.json": {
+        "path": "runs/encoder-retention-v6b-canary/no_retention/config.json",
+        "sha256": "4bd1bf8fdb80ba551e9c2add85ed7a62e0e93b575ff40365eb1a843db989a140"
+      },
+      "completion.json": {
+        "path": "runs/encoder-retention-v6b-canary/no_retention/completion.json",
+        "sha256": "d9900984cc00d41a91ea6d07a9063706a3d8a0882dd4672fab6f9b006fa586e8"
+      },
+      "directory": "runs/encoder-retention-v6b-canary/no_retention"
+    },
+    "purpose_kl_boundary_ce": {
+      "best.pt": {
+        "path": "runs/encoder-retention-v6b-canary/purpose_kl_boundary_ce/audited_teacher_auxiliary/best.pt",
+        "sha256": "c3bcd02475699ea0fb2313b5c6e08fa07afd24989eab608a031519cb7d10b9e0"
+      },
+      "training.json": {
+        "path": "runs/encoder-retention-v6b-canary/purpose_kl_boundary_ce/audited_teacher_auxiliary/training.json",
+        "sha256": "0d146d6b45a928f404e740745ec2406800e09a9b168a2200bb030bc82e8f41e7"
+      },
+      "steps.jsonl": {
+        "path": "runs/encoder-retention-v6b-canary/purpose_kl_boundary_ce/audited_teacher_auxiliary/steps.jsonl",
+        "sha256": "198b27a152ec46ecbe0d2868b4914ef7d0f4c1c0fe3c0a2d5780a6a934c80a48"
+      },
+      "initial_trainable.pt": {
+        "path": "runs/encoder-retention-v6b-canary/purpose_kl_boundary_ce/audited_teacher_auxiliary/initial_trainable.pt",
+        "sha256": "61d8df97b65a19cf6bf0ac6077f1e7b19cce1392756967719f872117793d2d1b"
+      },
+      "config.json": {
+        "path": "runs/encoder-retention-v6b-canary/purpose_kl_boundary_ce/config.json",
+        "sha256": "308431cff80838d77b69dd6bca7b42a3336cfc038c48aad5abc14a5aefccbc95"
+      },
+      "completion.json": {
+        "path": "runs/encoder-retention-v6b-canary/purpose_kl_boundary_ce/completion.json",
+        "sha256": "c75859178dcc29885e917bc4b55c775bc099fd85b642bdf8e44d5898abaef840"
+      },
+      "directory": "runs/encoder-retention-v6b-canary/purpose_kl_boundary_ce"
+    }
+  },
+  "historical_full": {
+    "directory": "runs/encoder-retention-v6b-seed17",
+    "completion": {
+      "path": "runs/encoder-retention-v6b-seed17/completion.json",
+      "sha256": "f054cec80b1df4242afac5d32a7c1b00aea2e00a3bc2483fabd2de2a372889e7"
+    }
+  },
+  "execution_canary": {
+    "steps_per_model": 4,
+    "models": 4,
+    "budget_seconds_per_model": 120,
+    "gates": [
+      "Both old79 cells reproduce corresponding deterministic V6b teacher canary all67 tensors and all4 losses exactly; no tolerance or historical-record editing.",
+      "All four cells have finite nonzero gradients in both last encoder blocks and head,18 updated and49 exactly frozen tensors, exact sources/orders/exposures and full-source token lengths.",
+      "Combined loss gradients reach encoder for both terms and purpose head only for KL; boundary does not reach semantic head. No extra RNG draw for inactive losses.",
+      "Serialize checkpoints and tokenizers without changing original architecture/config/source-copy behavior. Canary artifacts are training-only, never evaluated as quality candidates."
+    ],
+    "failure": "Stop full campaign on failed execution gate; preserve attempt. No recipe retries based on quality."
+  },
+  "full_run": {
+    "models": 4,
+    "steps_per_model": 1000,
+    "training_wall_budget_seconds": 1200,
+    "order": "no_retention old79, expanded152; combined old79, expanded152",
+    "historical_replay": "Independently compare both old79 full checkpoints all67 model tensors and loss histories to corresponding V6b teacher1000 controls. Checkpoint metadata may differ; tensor mismatch stops quality interpretation until explained."
+  },
+  "frozen_control": {
+    "campaign": "runs/retained-decoder-strong-evaluation-v3/campaign.json",
+    "campaign_sha256": "a45c45acedb5aac799aa6006151598f1b07a393943193e11c0963b41cc89e3f1",
+    "training_protocol": "experiments/retained_decoder_strong_v3.json",
+    "training_protocol_sha256": "b662c7785c604b913424a6824e390b6b62f497083fe9bf9a6ab97638186b9fe1",
+    "models": [
+      "unchanged",
+      "old_auxiliary_control",
+      "audited_teacher_auxiliary"
+    ],
+    "independent_recount": {
+      "path": "artifacts/retained-decoder-strong-independent-recount.json",
+      "sha256": "2bb8c953d95adbdd75a4ea2f763f4139155b1c40e231e76bc24f9da84394543c"
+    },
+    "source_audit": {
+      "path": "artifacts/retained-decoder-strong-independent-source-audit-v3.json",
+      "sha256": "f87b1d1ab4c2f13f4fcc661c7f8b02336bf718b756fdec470eeaa59e09a29139"
+    },
+    "reuse": "Bind and reuse all12 original/old-control/teacher512-token output, metric and provenance files; no duplicate control inference. Validate their fixed models, tokenizers, inputs and historical runtime against the independent audit."
+  },
+  "comparison_campaign": {
+    "path": "runs/encoder-retention-v6b-evaluation/campaign.json",
+    "sha256": "bafa768ef70032850ecc85d96dcce58d365b6b899d561da28c3d6e96d0aa39b7"
+  },
+  "comparison_recount": {
+    "path": "artifacts/encoder-retention-v6b-independent-recount.json",
+    "sha256": "c80b90d08605020157ed0055aa13de17a693dd3235f98816c5692d97de0e7826"
+  },
+  "evaluation": {
+    "models": 4,
+    "datasets": {
+      "natural-dev": 120,
+      "v2-dev1024": 1024,
+      "evidence-dev": 400,
+      "mechanism": 80
+    },
+    "expected_new_predictions": 6496,
+    "window_max_tokens": 512,
+    "window_overlap_tokens": 64,
+    "threshold": 0.5,
+    "batch_size": 16,
+    "decode": "Unchanged source-only original predict_rows and Python decoder, UTF8-legal copying, original complete-only maximum joint-score merge.",
+    "advancement_gate": {
+      "natural_actions_min": 102,
+      "paired_net_wins_min": 4,
+      "natural_positive_min": 60,
+      "natural_wrong_nonempty_max": 15,
+      "natural_nocode_fp_max": 10,
+      "v2_actions_min": 1000,
+      "controlled_actions_min": 201,
+      "mechanism_actions_min": 33
+    },
+    "relative_gates": "Expanded must have at least4 net natural wins versus same-profile new old79 control, with neither wrong nonempty nor no-code false-positive count worse. Both arms must retain frozen strong-teacher proposal recall on all four datasets. All processing/source/integrity checks must pass.",
+    "selection": "Only expanded cells eligible. If both pass, maximize natural actions then minimize wrong nonempty then no-code FP, then maximize V2 actions; exact tie selects no_retention. All cells and paired data/loss/interaction counts remain reported. No passing cell means no advancement, not a reason to change threshold.",
+    "report": "Per-source exact actions, positive actions, false positives, wrong nonempty, proposal/code recall, all attempted/completed/failed counts, paired changes, factor effects and family/tag slices. Existing development heavily reused/correlated; one training seed is exploratory, no significance or SOTA claim.",
+    "not_accessed": [
+      "locked challenge",
+      "sealed provider fixtures",
+      "public benchmark",
+      "entity-binding held phrasing",
+      "private email"
+    ],
+    "deployment": "No product integration, locked-holdout access, new quantization or CPU latency claim follows from this study alone."
+  },
+  "followups": "If no advancement, preserve result and consider fixed-data statusCE0.25vs1 with training gradient diagnostics. No automatic collection/architecture/loss sweep is part of V7."
+}
