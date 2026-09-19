@@ -1,0 +1,461 @@
+{
+  "name": "composed_binding_training_v1",
+  "complete": true,
+  "controlled_gate_passed": false,
+  "decision": "Reject this mandatory-path package as a transfer improvement under the registered matched test; preserve its training-fit result and lower false-accept tradeoff.",
+  "protocol": {
+    "path": "experiments/composed_binding_training_v1.json",
+    "sha256": "32756ca7653eca83205108a79e29269d4045795d49d156c2d9b539cd1138fc6c"
+  },
+  "run": {
+    "path": "runs/composed-binding-training-v1",
+    "completion_sha256": "f68b6800030dd508765de244165b81d07cfe0c5370b91b31060309808dbb0baa",
+    "config_sha256": "d316fca4b80b7a122204a432b5d45020c9e70ec4f902ca79decaad1c4db951cd",
+    "seed": 211,
+    "cpu_model_calls": 0
+  },
+  "independent_audit": {
+    "path": "artifacts/composed-binding-training-v1-independent-recount.json",
+    "sha256": "aafa0eed4f816b0ac29e50898f9b902fe95a850506bd4f3e72b7c298de484183",
+    "script": "artifacts/recount_composed_binding_training_v1.py",
+    "script_sha256": "0bd89f846135efefa0b2659149387540f6bd406139dd16992705397d5d9d10ca",
+    "input_files_rehashed": 11,
+    "output_files_rehashed": 114,
+    "archived_source_files_rehashed": 26,
+    "method": "Independent stdlib source/proposal recount plus oracle-status reconstruction from saved accepted gold-node links/evidence statuses and composed score matrices; no project scoring functions or model calls."
+  },
+  "accounting": {
+    "actual_errors": 0,
+    "attempted_updates": 2000,
+    "completed_updates": 2000,
+    "fresh_source_views_per_arm": 14000,
+    "model_calls_in_recount": 0,
+    "planned_source_views": 30208,
+    "prediction_rows": 30208,
+    "root_exposure_histogram": {
+      "3": 24,
+      "4": 232
+    },
+    "trained_arms": 2
+  },
+  "training": {
+    "composed_bottleneck": {
+      "attempt_trace_rows": 1000,
+      "attempted_updates": 1000,
+      "complete_trace_rows": 1000,
+      "completed_updates": 1000,
+      "final_sha256": "cd9c90c0b003ca01388bbd70cf68745b1bb8481efb9c3fc391162f4b74f1cf6e",
+      "final_step_learning_rates": [
+        0.0,
+        0.0
+      ],
+      "finite_gradient_and_loss": true,
+      "invariance_weight": 0.0,
+      "peak_allocated_bytes": 477198848,
+      "source_bytes": 3617344,
+      "source_tokens": 865566,
+      "steps_sha256": "d67c047926218a984cc091fdbeeff96d53ff61503605c4857bae55cfa16a4bcd",
+      "training_seconds": 77.05587338202167
+    },
+    "direct_bottleneck": {
+      "attempt_trace_rows": 1000,
+      "attempted_updates": 1000,
+      "complete_trace_rows": 1000,
+      "completed_updates": 1000,
+      "final_sha256": "4b18ef8d4b81ded3172aaa261a7f80e27f2c3457d5febf9e8b994d4903417042",
+      "final_step_learning_rates": [
+        0.0,
+        0.0
+      ],
+      "finite_gradient_and_loss": true,
+      "invariance_weight": 0.0,
+      "peak_allocated_bytes": 477198848,
+      "source_bytes": 3617344,
+      "source_tokens": 865566,
+      "steps_sha256": "22c346fec2ae17c8e90cdb161724841068e9b48bf6ea945eb662dd0446b4f5bb",
+      "training_seconds": 60.720198130002245
+    }
+  },
+  "initial_direct_default_parity": {
+    "historical_run": "runs/contextual-otp-training-v1/initial",
+    "exact_parsed_prediction_matches": 7552,
+    "per_dataset": {
+      "held_wording": {
+        "exact_parsed_prediction_matches": 896,
+        "new_sha256": "d3aae996bc072a74edf12ee78da1dfdf34a708b0a8fc73c75433d6a8ec549bb4",
+        "old_sha256": "d3aae996bc072a74edf12ee78da1dfdf34a708b0a8fc73c75433d6a8ec549bb4",
+        "views": 896
+      },
+      "prior-held-composition": {
+        "exact_parsed_prediction_matches": 512,
+        "new_sha256": "e4e74dab0b3840871ad9ae2cf2215081a909c2ad31e2be2fee4c3caa8f6abe37",
+        "old_sha256": "e4e74dab0b3840871ad9ae2cf2215081a909c2ad31e2be2fee4c3caa8f6abe37",
+        "views": 512
+      },
+      "prior-held-wording": {
+        "exact_parsed_prediction_matches": 512,
+        "new_sha256": "8a1719ba7aeda7a12ea8afbeccf504b1f6904bfc31604cc647e920d2d75417b9",
+        "old_sha256": "8a1719ba7aeda7a12ea8afbeccf504b1f6904bfc31604cc647e920d2d75417b9",
+        "views": 512
+      },
+      "prior-train": {
+        "exact_parsed_prediction_matches": 2048,
+        "new_sha256": "4d0672410d2fe0e4d772751922a20220f1a08e10cc7ac1d9b30ef11516f60343",
+        "old_sha256": "4d0672410d2fe0e4d772751922a20220f1a08e10cc7ac1d9b30ef11516f60343",
+        "views": 2048
+      },
+      "train": {
+        "exact_parsed_prediction_matches": 3584,
+        "new_sha256": "686e202f93431e22a38d3fd44dfab24e7bf7cd1655950b1c00e2955820d7fd31",
+        "old_sha256": "686e202f93431e22a38d3fd44dfab24e7bf7cd1655950b1c00e2955820d7fd31",
+        "views": 3584
+      }
+    }
+  },
+  "metric_denominators": {
+    "train_current_role_pairs": 512,
+    "held_current_role_pairs": 128,
+    "held_actionable": 196,
+    "held_no_action": 700,
+    "held_prose": 128,
+    "prior_train_swaps": 558,
+    "prior_composition_swaps": 148,
+    "prior_wording_swaps": 150
+  },
+  "arm_metrics": [
+    {
+      "arm": "initial_direct",
+      "train_current_role_pairs_correct": 446,
+      "held_current_role_pairs_correct": 55,
+      "held_actionable_correct": 91,
+      "held_no_action_false_accepts": 18,
+      "held_prose_boundary_false_positives": 128,
+      "prior_train_actual_swaps_correct": 558,
+      "prior_composition_actual_swaps_correct": 0,
+      "prior_wording_actual_swaps_correct": 46,
+      "prior_composition_gold_node_swaps_correct": 0,
+      "prior_wording_gold_node_swaps_correct": 53,
+      "failed_gates": [
+        "held_wording_prose",
+        "held_wording_role_flip",
+        "prior_held-composition_binding",
+        "train_prose",
+        "train_role_flip"
+      ]
+    },
+    {
+      "arm": "initial_composed",
+      "train_current_role_pairs_correct": 445,
+      "held_current_role_pairs_correct": 13,
+      "held_actionable_correct": 21,
+      "held_no_action_false_accepts": 0,
+      "held_prose_boundary_false_positives": 128,
+      "prior_train_actual_swaps_correct": 558,
+      "prior_composition_actual_swaps_correct": 2,
+      "prior_wording_actual_swaps_correct": 37,
+      "prior_composition_gold_node_swaps_correct": 2,
+      "prior_wording_gold_node_swaps_correct": 43,
+      "failed_gates": [
+        "held_wording_prose",
+        "held_wording_role_flip",
+        "prior_held-composition_binding",
+        "train_prose",
+        "train_role_flip"
+      ]
+    },
+    {
+      "arm": "direct_bottleneck",
+      "train_current_role_pairs_correct": 512,
+      "held_current_role_pairs_correct": 69,
+      "held_actionable_correct": 110,
+      "held_no_action_false_accepts": 62,
+      "held_prose_boundary_false_positives": 6,
+      "prior_train_actual_swaps_correct": 558,
+      "prior_composition_actual_swaps_correct": 0,
+      "prior_wording_actual_swaps_correct": 29,
+      "prior_composition_gold_node_swaps_correct": 0,
+      "prior_wording_gold_node_swaps_correct": 41,
+      "failed_gates": [
+        "held_wording_prose",
+        "held_wording_role_flip",
+        "prior_held-composition_binding"
+      ]
+    },
+    {
+      "arm": "composed_bottleneck",
+      "train_current_role_pairs_correct": 512,
+      "held_current_role_pairs_correct": 17,
+      "held_actionable_correct": 27,
+      "held_no_action_false_accepts": 6,
+      "held_prose_boundary_false_positives": 6,
+      "prior_train_actual_swaps_correct": 558,
+      "prior_composition_actual_swaps_correct": 0,
+      "prior_wording_actual_swaps_correct": 14,
+      "prior_composition_gold_node_swaps_correct": 0,
+      "prior_wording_gold_node_swaps_correct": 20,
+      "failed_gates": [
+        "held_wording_prose",
+        "held_wording_role_flip",
+        "prior_held-composition_binding"
+      ]
+    }
+  ],
+  "gold_node_oracle_metrics": [
+    {
+      "arm": "initial_direct",
+      "split": "prior-held-composition",
+      "attempted_messages": 512,
+      "errors": 0,
+      "candidate_occurrences": 1024,
+      "status_correct": 394,
+      "status_correct_with_gold_edges": 1024,
+      "predicted_links": 1894,
+      "gold_links": 1024,
+      "correct_links": 1006,
+      "saved_gold_C_R_E_path_matrices": 0,
+      "unavailable_gold_paths": 0
+    },
+    {
+      "arm": "initial_direct",
+      "split": "prior-held-wording",
+      "attempted_messages": 512,
+      "errors": 0,
+      "candidate_occurrences": 1024,
+      "status_correct": 717,
+      "status_correct_with_gold_edges": 860,
+      "predicted_links": 809,
+      "gold_links": 1024,
+      "correct_links": 809,
+      "saved_gold_C_R_E_path_matrices": 0,
+      "unavailable_gold_paths": 0
+    },
+    {
+      "arm": "initial_direct",
+      "split": "contextual-held",
+      "attempted_messages": 768,
+      "errors": 0,
+      "candidate_occurrences": 1536,
+      "status_correct": 1035,
+      "status_correct_with_gold_edges": 1350,
+      "predicted_links": 1084,
+      "gold_links": 1536,
+      "correct_links": 1084,
+      "saved_gold_C_R_E_path_matrices": 0,
+      "unavailable_gold_paths": 0
+    },
+    {
+      "arm": "initial_composed",
+      "split": "prior-held-composition",
+      "attempted_messages": 512,
+      "errors": 0,
+      "candidate_occurrences": 1024,
+      "status_correct": 427,
+      "status_correct_with_gold_edges": 1024,
+      "predicted_links": 1871,
+      "gold_links": 1024,
+      "correct_links": 1018,
+      "saved_gold_C_R_E_path_matrices": 512,
+      "unavailable_gold_paths": 0
+    },
+    {
+      "arm": "initial_composed",
+      "split": "prior-held-wording",
+      "attempted_messages": 512,
+      "errors": 0,
+      "candidate_occurrences": 1024,
+      "status_correct": 651,
+      "status_correct_with_gold_edges": 860,
+      "predicted_links": 707,
+      "gold_links": 1024,
+      "correct_links": 707,
+      "saved_gold_C_R_E_path_matrices": 512,
+      "unavailable_gold_paths": 0
+    },
+    {
+      "arm": "initial_composed",
+      "split": "contextual-held",
+      "attempted_messages": 768,
+      "errors": 0,
+      "candidate_occurrences": 1536,
+      "status_correct": 618,
+      "status_correct_with_gold_edges": 1350,
+      "predicted_links": 423,
+      "gold_links": 1536,
+      "correct_links": 423,
+      "saved_gold_C_R_E_path_matrices": 768,
+      "unavailable_gold_paths": 0
+    },
+    {
+      "arm": "direct_bottleneck",
+      "split": "prior-held-composition",
+      "attempted_messages": 512,
+      "errors": 0,
+      "candidate_occurrences": 1024,
+      "status_correct": 358,
+      "status_correct_with_gold_edges": 1024,
+      "predicted_links": 1978,
+      "gold_links": 1024,
+      "correct_links": 1024,
+      "saved_gold_C_R_E_path_matrices": 0,
+      "unavailable_gold_paths": 0
+    },
+    {
+      "arm": "direct_bottleneck",
+      "split": "prior-held-wording",
+      "attempted_messages": 512,
+      "errors": 0,
+      "candidate_occurrences": 1024,
+      "status_correct": 679,
+      "status_correct_with_gold_edges": 815,
+      "predicted_links": 796,
+      "gold_links": 1024,
+      "correct_links": 796,
+      "saved_gold_C_R_E_path_matrices": 0,
+      "unavailable_gold_paths": 0
+    },
+    {
+      "arm": "direct_bottleneck",
+      "split": "contextual-held",
+      "attempted_messages": 768,
+      "errors": 0,
+      "candidate_occurrences": 1536,
+      "status_correct": 1040,
+      "status_correct_with_gold_edges": 1270,
+      "predicted_links": 1214,
+      "gold_links": 1536,
+      "correct_links": 1214,
+      "saved_gold_C_R_E_path_matrices": 0,
+      "unavailable_gold_paths": 0
+    },
+    {
+      "arm": "composed_bottleneck",
+      "split": "prior-held-composition",
+      "attempted_messages": 512,
+      "errors": 0,
+      "candidate_occurrences": 1024,
+      "status_correct": 361,
+      "status_correct_with_gold_edges": 1024,
+      "predicted_links": 1970,
+      "gold_links": 1024,
+      "correct_links": 1023,
+      "saved_gold_C_R_E_path_matrices": 512,
+      "unavailable_gold_paths": 0
+    },
+    {
+      "arm": "composed_bottleneck",
+      "split": "prior-held-wording",
+      "attempted_messages": 512,
+      "errors": 0,
+      "candidate_occurrences": 1024,
+      "status_correct": 587,
+      "status_correct_with_gold_edges": 848,
+      "predicted_links": 588,
+      "gold_links": 1024,
+      "correct_links": 588,
+      "saved_gold_C_R_E_path_matrices": 512,
+      "unavailable_gold_paths": 0
+    },
+    {
+      "arm": "composed_bottleneck",
+      "split": "contextual-held",
+      "attempted_messages": 768,
+      "errors": 0,
+      "candidate_occurrences": 1536,
+      "status_correct": 643,
+      "status_correct_with_gold_edges": 1330,
+      "predicted_links": 434,
+      "gold_links": 1536,
+      "correct_links": 434,
+      "saved_gold_C_R_E_path_matrices": 768,
+      "unavailable_gold_paths": 0
+    }
+  ],
+  "matched_trained_pair": {
+    "held_wording": {
+      "current_role_flip_both_occurrence": {
+        "after_correct": 17,
+        "attempted": 128,
+        "before_correct": 69,
+        "both_correct": 16,
+        "losses": 53,
+        "wins": 1
+      },
+      "occurrence_exact": {
+        "after_correct": 720,
+        "attempted": 896,
+        "before_correct": 742,
+        "both_correct": 661,
+        "losses": 81,
+        "wins": 59
+      },
+      "ui_exact": {
+        "after_correct": 721,
+        "attempted": 896,
+        "before_correct": 748,
+        "both_correct": 662,
+        "losses": 86,
+        "wins": 59
+      }
+    },
+    "prior-held-composition": {
+      "actual_both_state_status_swaps": {
+        "after_correct": 0,
+        "attempted": 148,
+        "before_correct": 0,
+        "both_correct": 0,
+        "losses": 0,
+        "wins": 0
+      },
+      "occurrence_exact": {
+        "after_correct": 350,
+        "attempted": 512,
+        "before_correct": 351,
+        "both_correct": 350,
+        "losses": 1,
+        "wins": 0
+      },
+      "ui_exact": {
+        "after_correct": 350,
+        "attempted": 512,
+        "before_correct": 351,
+        "both_correct": 350,
+        "losses": 1,
+        "wins": 0
+      }
+    },
+    "prior-held-wording": {
+      "actual_both_state_status_swaps": {
+        "after_correct": 14,
+        "attempted": 150,
+        "before_correct": 29,
+        "both_correct": 11,
+        "losses": 18,
+        "wins": 3
+      },
+      "occurrence_exact": {
+        "after_correct": 411,
+        "attempted": 512,
+        "before_correct": 397,
+        "both_correct": 367,
+        "losses": 30,
+        "wins": 44
+      },
+      "ui_exact": {
+        "after_correct": 411,
+        "attempted": 512,
+        "before_correct": 401,
+        "both_correct": 367,
+        "losses": 34,
+        "wins": 44
+      }
+    }
+  },
+  "scope": [
+    "Actual paths use predicted source CODE/REFERENT/EVIDENCE nodes; oracle paths use gold nodes only after the same source forward and cannot satisfy product gates.",
+    "The learned three-edge route replaces direct code-evidence decisions; it adds no parameters. All underlying primitive features still come from the full-source encoder.",
+    "Both trained arms use the same parent,1000 frozen14-source batches,optimizer and full graph losses; each adds1.0balanced decision-link loss on its own direct or composed score. This is a matched decision-package comparison, not proof that one isolated component caused the difference.",
+    "Current scope requires explicit named referents in a complete synthetic graph. It is not a complete architecture for ordinary messages lacking aliases, implicit request ownership, pronouns or conversational evidence.",
+    "One seed, finite authored clauses and a combined wording/name/value shift. No new broad semantic or primitive-relation pretraining was run.",
+    "Low false accepts accompany sharply lower actionable recall. Both trained arms fail held role,held prose and prior composition gates; no adoption/SOTA/inference-speed claim."
+  ]
+}
