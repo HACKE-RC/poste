@@ -104,7 +104,7 @@ func (m Model) folderView() string {
 			text = "› " + m.folders[i].Name
 			style = themeStyles().accent.Bold(true).Background(themeStyles().selectedBG)
 		}
-		rows = append(rows, style.Width(min(48, m.width-12)).Render(clip(text, min(48, m.width-12))))
+		rows = append(rows, style.Width(min(48, m.width-12)).Render(m.clip(text, min(48, m.width-12))))
 	}
 	hint := "↑/↓ choose   Enter open   Esc cancel"
 	if m.busy {

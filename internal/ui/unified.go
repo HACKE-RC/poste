@@ -14,6 +14,7 @@ func (m *Model) openAllAccounts() tea.Cmd {
 	m.rememberView()
 	views, identities, width, height, prefs := m.accountViews, m.identities, m.width, m.height, m.prefs
 	if saved := views[allAccountsKey]; saved != nil && sameAccountKeys(saved.identities, identities) {
+		privacyChanged := saved.prefs.HideEmailAddresses != prefs.HideEmailAddresses
 		*m = *saved
 		m.accountViews = views
 		m.identities = identities
@@ -29,7 +30,12 @@ func (m *Model) openAllAccounts() tea.Cmd {
 		m.previewToken++
 		m.imageContent = ""
 		m.imageProtocol = ClearImages()
-		return tea.Batch(m.load(), m.spin.Tick, m.refreshTimer())
+		var previewCmd tea.Cmd
+		if privacyChanged || prefs.HideEmailAddresses {
+			previewCmd = m.resetPrivacyPreviews()
+		}
+		m.refreshTheme()
+		return tea.Batch(m.load(), previewCmd, m.spin.Tick, m.refreshTimer())
 	}
 	var sources []*mailbox.UnifiedSource
 	type cached struct {

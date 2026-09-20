@@ -73,11 +73,13 @@ Press **,** for settings. Changes save automatically:
 Choice rows show their current value; use Left/Right or Enter to cycle them. Press Enter on a number, type the exact value in place, and press Enter again. Invalid values stay in the editor with the accepted range visible.
 
 - **Accounts:** identities, credentials, signatures, and default sender.
-- **Appearance:** theme preview, list width, and compact rows.
+- **Appearance:** theme preview, list width, compact rows, and **Hide email addresses** for streaming.
 - **Reading:** mark read on preview (off by default), quoted history, and original HTML preference.
 - **Sync & storage:** background refresh (every two minutes by default; manual is available), last/default startup account, per-account disk-cache budget, and disk-cache clearing.
 - **Background service:** optional IMAP-push caching while Poste is closed, installed or removed from Sync & storage.
 - **Composing:** undo-send delay (10 seconds by default) and sending identities.
+
+**Hide email addresses** is off by default. Enable it under **Settings → Appearance** to mask account, sender, and recipient addresses, including the account picker, message text, search, and composer. It stays enabled when switching messages or accounts and after restarting Poste. Masking is display-only: stored mail, drafts, and actual sending recipients are unchanged. Image previews and original-HTML graphics are hidden while it is enabled, without changing your saved image preferences. Names and other message content remain visible; this is not a full-content privacy mode, and it does not redact copied/exported mail or external applications.
 
 New messages use the default sender if configured; replies and forwards stay with the account containing the original email. The composer always displays **From**. Ctrl+A in the composer saves its draft before switching accounts; returning resumes that account's editor. Startup can reopen the last active account or your default account. The old single-account file and local draft migrate automatically.
 
@@ -307,3 +309,5 @@ Version 0.5.1 fixes escaped color codes in nested HTML link labels, anchors redr
 Version 0.5.2 adds mouse selection with automatic clipboard copying, click-to-open HTML and plain-text links, and **y** to copy the opened message. Dragging across a link selects text without opening it. Clipboard integration uses the desktop clipboard tools (`wl-copy` on Wayland, `xclip`/`xsel` on X11).
 
 Version 0.6.0 adds saved themes with semantic colors, a structured status/shortcut bar, and extra-room Devanagari shaping in Kitty.
+
+Address privacy adds a saved streaming toggle under Appearance, masks addresses before wrapping or clipping, and preserves that protection across account switches and pending preview responses.

@@ -47,7 +47,7 @@ func (m Model) attachmentSidebar(h int) string {
 		parts := m.visibleLetter().Attachments
 		count := min(len(parts), max(1, (h-5)/2))
 		for _, part := range parts[:count] {
-			rows = append(rows, themeStyles().accent.Render(clip(oneLine(part.Name), w-5)), themeStyles().quiet.Render(fmt.Sprintf("%d KB", max(1, len(part.Data)/1024))))
+			rows = append(rows, themeStyles().accent.Render(m.clip(oneLine(part.Name), w-5)), themeStyles().quiet.Render(fmt.Sprintf("%d KB", max(1, len(part.Data)/1024))))
 		}
 		if count < len(parts) {
 			rows = append(rows, themeStyles().quiet.Render(fmt.Sprintf("+%d more", len(parts)-count)))

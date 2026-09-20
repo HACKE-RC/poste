@@ -18,6 +18,7 @@ type htmlTextRenderer struct {
 	links             []string
 	images            []remoteImageRef
 	folded, hasQuotes bool
+	hideEmails        bool
 	nodes             int
 }
 
@@ -33,17 +34,17 @@ func styledHTML(raw string, width int, folded bool) string {
 }
 
 func styledHTMLWithLinks(raw string, width int, folded bool) (string, []string) {
-	doc := renderStyledHTML(raw, width, folded)
+	doc := renderStyledHTML(raw, width, folded, false)
 	return resolveRemoteImageTokens(doc.text, doc.images, nil), doc.links
 }
 
-func renderStyledHTML(raw string, width int, folded bool) styledTextDocument {
+func renderStyledHTML(raw string, width int, folded, hideEmails bool) styledTextDocument {
 	root, err := htmlmail.Parse(raw)
 	if err != nil {
 		return styledTextDocument{}
 	}
-	r := htmlTextRenderer{folded: folded}
-	text := compactHTML(wrap(r.node(root, max(1, width), 0), width))
+	r := htmlTextRenderer{folded: folded, hideEmails: hideEmails}
+	text := compactHTML(r.wrap(r.node(root, max(1, width), 0), width))
 	if r.hasQuotes {
 		text += "\n\n" + themeStyles().quiet.Render(wrap("Quoted history · v expand", width))
 	}
@@ -51,7 +52,7 @@ func renderStyledHTML(raw string, width int, folded bool) styledTextDocument {
 		text += "\n\n" + readerDivider(width) + "\n" + themeStyles().strong.Render("Links") + themeStyles().quiet.Render("  Alt+key opens")
 		for i, link := range r.links {
 			label := fmt.Sprintf("[%s] %s", readerLinkKey(i), shortLink(link))
-			text += "\n" + terminalLink(link, themeStyles().link.Render(wrap(label, width)))
+			text += "\n" + r.link(link, themeStyles().link.Render(r.wrap(label, width)))
 		}
 	}
 	// Nested emphasis resets must restore poste's paper foreground instead of
@@ -62,6 +63,20 @@ func renderStyledHTML(raw string, width int, folded bool) styledTextDocument {
 		links:  append([]string(nil), r.links...),
 		images: append([]remoteImageRef(nil), r.images...),
 	}
+}
+
+func (r *htmlTextRenderer) wrap(text string, width int) string {
+	if r.hideEmails {
+		text = maskEmailAddresses(text)
+	}
+	return wrap(text, width)
+}
+
+func (r *htmlTextRenderer) link(href, label string) string {
+	if r.hideEmails {
+		return maskEmailAddresses(label)
+	}
+	return terminalLink(href, label)
 }
 
 // Lip Gloss v1 decorates individual runes for underline/strikethrough, which
@@ -141,7 +156,7 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 			return ""
 		}
 	}
-	block := func(text string) string { return "\n\n" + wrap(compactHTML(text), width) + "\n\n" }
+	block := func(text string) string { return "\n\n" + r.wrap(compactHTML(text), width) + "\n\n" }
 	switch n.Data {
 	case "br":
 		return "\n"
@@ -177,7 +192,7 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 	case "blockquote":
 		text := compactHTML(r.children(n, max(1, width-2), depth))
 		var lines []string
-		for _, line := range strings.Split(wrap(text, max(1, width-2)), "\n") {
+		for _, line := range strings.Split(r.wrap(text, max(1, width-2)), "\n") {
 			lines = append(lines, themeStyles().quiet.Render("│ ")+line)
 		}
 		return "\n\n" + strings.Join(lines, "\n") + "\n\n"
@@ -197,7 +212,7 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 				index++
 			}
 			indent := ansi.StringWidth(prefix)
-			text := wrap(compactHTML(r.children(c, max(1, width-indent), depth+1)), max(1, width-indent))
+			text := r.wrap(compactHTML(r.children(c, max(1, width-indent), depth+1)), max(1, width-indent))
 			rows = append(rows, themeStyles().accent.Render(prefix)+strings.ReplaceAll(text, "\n", "\n"+strings.Repeat(" ", indent)))
 		}
 		return "\n\n" + strings.Join(rows, "\n") + "\n\n"
@@ -234,9 +249,9 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 			idx = len(r.links) - 1
 		}
 		if idx < 0 {
-			return terminalLink(href, decorateHTML(themeStyles().link.Render(label), 4, 24))
+			return r.link(href, decorateHTML(themeStyles().link.Render(label), 4, 24))
 		}
-		return terminalLink(href, decorateHTML(themeStyles().link.Render(label), 4, 24)) + themeStyles().quiet.Render(fmt.Sprintf(" [%s]", readerLinkKey(idx)))
+		return r.link(href, decorateHTML(themeStyles().link.Render(label), 4, 24)) + themeStyles().quiet.Render(fmt.Sprintf(" [%s]", readerLinkKey(idx)))
 	case "img":
 		alt := oneLine(htmlmail.Attr(n, "alt"))
 		src := mailbox.Clean(strings.TrimSpace(htmlmail.Attr(n, "src")))
@@ -357,7 +372,7 @@ func (r *htmlTextRenderer) table(n *html.Node, width, depth int) (string, bool) 
 				text = themeStyles().strong.Render(text)
 				header = true
 			}
-			cells[i] = strings.Split(wrap(text, cellWidth), "\n")
+			cells[i] = strings.Split(r.wrap(text, cellWidth), "\n")
 			height = max(height, len(cells[i]))
 		}
 		for line := 0; line < height; line++ {

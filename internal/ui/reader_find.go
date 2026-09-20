@@ -257,6 +257,6 @@ func (m Model) readerFindView(width int) string {
 	badge := p.quiet.Render(count)
 	input := m.readerFind.input
 	input.Width = max(1, width-lipgloss.Width(badge)-2)
-	left := input.View()
+	left := m.inputView(input, false)
 	return left + strings.Repeat(" ", max(1, width-lipgloss.Width(left)-lipgloss.Width(badge))) + badge
 }

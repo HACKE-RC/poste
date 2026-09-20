@@ -198,7 +198,7 @@ func (m Model) searchCompletionRows(width int) []string {
 			text += "  · " + oneLine(item.description)
 		}
 		style := lipgloss.NewStyle().Background(bg).Foreground(fg)
-		rows = append(rows, "  "+fillSurface(style.Render(marker+clip(text, max(1, width-6))), bg, max(1, width-4)))
+		rows = append(rows, "  "+fillSurface(style.Render(marker+m.clip(text, max(1, width-6))), bg, max(1, width-4)))
 	}
 	return rows
 }

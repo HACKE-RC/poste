@@ -341,7 +341,7 @@ func (m *Model) updateBody() {
 	m.viewport.Width = m.readerWidth() - 6
 	m.viewport.Height = m.readerBodyHeight()
 	body := m.styledBody(l)
-	if m.html.original && m.html.content != "" {
+	if !m.prefs.HideEmailAddresses && m.html.original && m.html.content != "" {
 		body = m.html.content
 	}
 	text := ""
@@ -364,12 +364,14 @@ func (m *Model) updateBody() {
 	if len(l.Attachments) > 0 && m.attachmentSidebarWidth() == 0 {
 		text += "\n\n" + readerDivider(m.viewport.Width) + "\n" + themeStyles().strong.Render("Attachments") + "\n"
 		for _, a := range l.Attachments {
-			text += wrap("  ↳ "+themeStyles().strong.Render(oneLine(a.Name))+themeStyles().quiet.Render(fmt.Sprintf("  ·  %d KB", max(1, len(a.Data)/1024))), m.viewport.Width) + "\n"
+			text += m.wrap("  ↳ "+themeStyles().strong.Render(m.privateText(oneLine(a.Name)))+themeStyles().quiet.Render(fmt.Sprintf("  ·  %d KB", max(1, len(a.Data)/1024))), m.viewport.Width) + "\n"
 		}
 		text += "\n" + wrap("a preview attachments · D save all to Downloads/poste.", m.viewport.Width)
 	}
 	offset := m.viewport.YOffset
-	text += m.imageContent
+	if !m.prefs.HideEmailAddresses {
+		text += m.imageContent
+	}
 	if m.thread.open {
 		start := strings.Count(text, "\n") + 2
 		rows := m.threadRows(m.viewport.Width, true)
@@ -515,7 +517,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.with(m.showLetter(v.letter))
 	case imageResult:
-		if !m.prefs.RenderImages || v.token != m.imageToken {
+		if m.prefs.HideEmailAddresses || !m.prefs.RenderImages || v.token != m.imageToken {
 			return m, nil
 		}
 		m.imageContent = v.content
@@ -526,7 +528,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case remoteImageResult:
-		if !m.prefs.RenderImages || v.token != m.remoteImages.token {
+		if m.prefs.HideEmailAddresses || !m.prefs.RenderImages || v.token != m.remoteImages.token {
 			return m, nil
 		}
 		m.remoteImages.loading = false

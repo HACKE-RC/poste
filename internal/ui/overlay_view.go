@@ -121,7 +121,7 @@ func (m Model) menuView() string {
 	if strings.HasPrefix(m.menu.kind, "edit-") {
 		count = ""
 	}
-	header := p.accent.Bold(true).Render(clip(title, w-12))
+	header := p.accent.Bold(true).Render(m.clip(title, w-12))
 	header += strings.Repeat(" ", max(1, w-lipgloss.Width(header)-len(count))) + p.quiet.Render(count)
 	input := m.menu.filter
 	input.Width = w - 2
@@ -133,12 +133,12 @@ func (m Model) menuView() string {
 		context = p.quiet.Render("Choose the code to copy")
 	}
 	if m.menu.kind == "accounts" {
-		context = p.accent.Render("● ") + p.strong.Render(clip(m.accountAddressLabel(), max(1, w-2)))
+		context = p.accent.Render("● ") + p.strong.Render(m.clip(m.accountAddressLabel(), max(1, w-2)))
 	}
 	if m.menu.kind == "commands" {
 		context = p.label.Bold(true).Render(m.commandContextLabel())
 	}
-	rows := []string{header, context, input.View(), ""}
+	rows := []string{header, context, m.inputView(input, false), ""}
 	values := make([]string, len(items))
 	valueWidth := 10
 	for i, item := range items {
@@ -166,10 +166,10 @@ func (m Model) menuView() string {
 		if r.item == cursor {
 			prefix = "› "
 		}
-		value := clip(values[r.item], valueWidth)
-		label := p.normal.Render(clip(item.title, w-valueWidth-4))
+		value := m.clip(values[r.item], valueWidth)
+		label := p.normal.Render(m.clip(item.title, w-valueWidth-4))
 		if r.item == cursor {
-			label = p.strong.Render(clip(item.title, w-valueWidth-4))
+			label = p.strong.Render(m.clip(item.title, w-valueWidth-4))
 		}
 		value += strings.Repeat(" ", max(0, valueWidth-lipgloss.Width(value)))
 		line := prefix + label + strings.Repeat(" ", max(1, w-valueWidth-lipgloss.Width(prefix+label))) + p.accent.Render(value)
@@ -191,22 +191,22 @@ func (m Model) menuView() string {
 	}
 	// Selected descriptions have a dedicated two-line area instead of repeating
 	// boilerplate beneath every action. Keep both hints and values on small screens.
-	details := strings.Split(wrap(detail, w), "\n")
+	details := strings.Split(m.wrap(detail, w), "\n")
 	for i := 0; i < 2; i++ {
 		line := ""
 		if i < len(details) {
-			line = clip(details[i], w)
+			line = m.clip(details[i], w)
 		}
 		rows = append(rows, p.normal.Render(line))
 	}
 	for _, hint := range m.menuHints() {
-		rows = append(rows, p.quiet.Render(clip(hint, w)))
+		rows = append(rows, p.quiet.Render(m.clip(hint, w)))
 	}
 	status := ""
 	if m.menu.kind != "help" && m.menu.kind != "commands" && m.menu.kind != "otp" {
 		status = m.status
 	}
-	rows = append(rows, p.quiet.Render(clip(status, w)))
+	rows = append(rows, p.quiet.Render(m.clip(status, w)))
 	card := lipgloss.NewStyle().Width(w+2).Height(h).Padding(0, 1).Border(lipgloss.RoundedBorder()).BorderForeground(p.line).Render(strings.Join(rows, "\n"))
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
 }

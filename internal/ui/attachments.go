@@ -97,11 +97,17 @@ func (m *Model) acceptAttachment(r attachmentResult) {
 	a.reading = false
 	a.pages = max(1, r.pages)
 	a.page = min(a.page, a.pages)
-	m.imageProtocol = r.protocol
+	protocol := r.protocol
 	body := r.body
 	if r.err != nil {
 		body = mailbox.Clean(r.err.Error())
 	}
+	if m.prefs.HideEmailAddresses && protocol != "" && protocol != ClearImages() {
+		protocol = ClearImages()
+		body = "Image previews are hidden while Hide email addresses is enabled."
+	}
+	m.imageProtocol = protocol
+	body = m.privateText(body)
 	// Image placeholders carry their own positioning and must not be word-wrapped.
 	if !strings.Contains(body, "\x1b[") {
 		body = wrap(body, a.viewport.Width)
@@ -168,6 +174,10 @@ func (m *Model) attachmentKey(k tea.KeyMsg) tea.Cmd {
 		part := a.parts[a.selected]
 		return func() tea.Msg { return saveAttachments([]mailbox.Attachment{part}) }
 	case "v":
+		if attachmentIsPDF(a.parts[a.selected]) && m.prefs.HideEmailAddresses {
+			m.setStatus("Image previews are hidden while Hide email addresses is enabled", false)
+			return nil
+		}
 		if attachmentIsPDF(a.parts[a.selected]) && m.imagesEnabled() {
 			a.textOnly = !a.textOnly
 			return m.loadAttachment()
@@ -223,7 +233,7 @@ func (m *Model) attachmentMouse(v tea.MouseMsg) tea.Cmd {
 func (m Model) attachmentReader(w, h int) string {
 	a := m.attachments
 	width := max(1, w-6)
-	rows := []string{themeStyles().strong.Render(clip(fmt.Sprintf("Attachments  %d/%d", a.selected+1, len(a.parts)), width)), readerDivider(width)}
+	rows := []string{themeStyles().strong.Render(m.clip(fmt.Sprintf("Attachments  %d/%d", a.selected+1, len(a.parts)), width)), readerDivider(width)}
 	start, end := m.attachmentRange()
 	for i := start; i < end; i++ {
 		part := a.parts[i]
@@ -233,7 +243,7 @@ func (m Model) attachmentReader(w, h int) string {
 			label = "›" + label[1:]
 			style = themeStyles().accent.Bold(true).Background(themeStyles().selectedBG)
 		}
-		rows = append(rows, style.Width(width).Render(clip(label, width)))
+		rows = append(rows, style.Width(width).Render(m.clip(label, width)))
 	}
 	rows = append(rows, readerDivider(width))
 	label := "Preview"
@@ -246,7 +256,7 @@ func (m Model) attachmentReader(w, h int) string {
 			label += " · v text/image"
 		}
 	}
-	rows = append(rows, themeStyles().strong.Render(clip(label, width)), "")
+	rows = append(rows, themeStyles().strong.Render(m.clip(label, width)), "")
 	body := a.viewport.View()
 	if a.reading {
 		body = themeStyles().quiet.Render(m.spin.View() + " Preparing preview…")

@@ -110,7 +110,7 @@ func (m Model) selectionFooter() string {
 		buttons.WriteString(lipgloss.NewStyle().Background(p.selectedBG).Foreground(p.sage).Bold(true).Render(" " + button.text + " "))
 		buttons.WriteString(" ")
 	}
-	return readerDivider(m.width) + "\n" + fillSurface(p.label.Bold(true).Render(" "+clip(status, m.width-2)), p.barBG, m.width) +
+	return readerDivider(m.width) + "\n" + fillSurface(p.label.Bold(true).Render(" "+m.clip(status, m.width-2)), p.barBG, m.width) +
 		"\n" + fillSurface(buttons.String(), p.barBG, m.width)
 }
 

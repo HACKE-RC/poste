@@ -90,3 +90,33 @@ func TestOriginalHTMLIndependentOfImageSetting(t *testing.T) {
 		t.Fatal("returning to text kept the HTML image or enabled inline images")
 	}
 }
+
+func TestAddressPrivacySuppressesPendingGraphics(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("TERM", "xterm-kitty")
+	t.Setenv("TMUX", "")
+	t.Setenv("POSTE_NO_IMAGES", "")
+	m := fixture(t)
+	m.prefs.RenderImages, m.prefs.OriginalHTML = true, true
+	m.letter.HTML = `<p>Still readable</p><img src="https://cdn.example.com/logo.png">`
+	m.html.original = true
+	m.html.content = "PRIVATE HTML PIXELS"
+	m.imageProtocol = "PRIVATE GRAPHICS PROTOCOL"
+	m.updateBody()
+	imageToken, htmlToken, remoteToken := m.imageToken, m.html.token, m.remoteImages.token
+	m.changeSetting("hide-emails")
+	next, _ := m.Update(imageResult{token: imageToken, content: "PRIVATE IMAGE PIXELS", protocol: "PRIVATE GRAPHICS PROTOCOL"})
+	m = next.(Model)
+	next, _ = m.Update(remoteImageResult{token: remoteToken, rendered: map[string]string{"https://cdn.example.com/logo.png": "PRIVATE REMOTE PIXELS"}, protocol: "PRIVATE GRAPHICS PROTOCOL"})
+	m = next.(Model)
+	m.acceptHTML(htmlResult{token: htmlToken, content: "PRIVATE HTML PIXELS", protocol: "PRIVATE GRAPHICS PROTOCOL"})
+	if frame := m.View(); strings.Contains(frame, "PRIVATE") || !strings.Contains(frame, "Still readable") {
+		t.Fatalf("privacy did not replace pending graphics with readable text: %q", frame)
+	}
+	if m.toggleHTML() != nil || m.renderImages() != nil || m.loadRemoteImages(true) != nil {
+		t.Fatal("a graphics action bypassed privacy")
+	}
+	if !m.prefs.RenderImages || !m.prefs.OriginalHTML {
+		t.Fatal("privacy overwrote rendering preferences")
+	}
+}

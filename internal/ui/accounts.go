@@ -108,6 +108,7 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 		*m = newModel(demo, email)
 		cmd = m.initialCommands()
 	}
+	privacyChanged := m.prefs.HideEmailAddresses != prefs.HideEmailAddresses
 	m.accountViews, m.width, m.height, m.prefs = views, w, h, prefs
 	// The chosen identity owns both the cached view and the visible switcher.
 	m.email = email
@@ -127,8 +128,12 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 	if !m.demo {
 		m.refreshIdentities(email)
 	}
+	var previewCmd tea.Cmd
+	if privacyChanged || prefs.HideEmailAddresses {
+		previewCmd = m.resetPrivacyPreviews()
+	}
 	m.refreshTheme()
-	return tea.Batch(m.spin.Tick, cmd, m.refreshTimer())
+	return tea.Batch(m.spin.Tick, cmd, previewCmd, m.refreshTimer())
 }
 
 // Saved identities are authoritative; live session-only connections remain

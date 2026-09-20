@@ -157,7 +157,7 @@ func (m Model) footerView() string {
 	if m.failure || m.confirm == "trash" {
 		statusStyle = bar.Foreground(color)
 	}
-	left := badge + statusStyle.Render(" "+clip(status, room))
+	left := badge + statusStyle.Render(" "+m.clip(status, room))
 	statusRow := left + strings.Repeat(" ", max(0, m.width-lipgloss.Width(left)-lipgloss.Width(right))) + right
 	settings := m.renderHints(hintGroup{"", []keyHint{{"^K", "commands"}}})
 	if m.width >= 80 {

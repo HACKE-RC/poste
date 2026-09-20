@@ -60,7 +60,27 @@ func ClearImages() string {
 	return b.String()
 }
 func (m Model) imagesEnabled() bool {
-	return m.prefs.RenderImages && kittyEnabled()
+	return !m.prefs.HideEmailAddresses && m.prefs.RenderImages && kittyEnabled()
+}
+
+// resetPrivacyPreviews invalidates display-only content when the privacy setting
+// changes. The caller rebuilds the message body after restoring its preferences.
+func (m *Model) resetPrivacyPreviews() tea.Cmd {
+	m.resetHTML()
+	m.resetRemoteImages()
+	m.imageToken++
+	m.imageContent = ""
+	m.imageProtocol = ClearImages()
+	if m.attachments.cancel != nil {
+		m.attachments.cancel()
+	}
+	m.attachments.token++
+	m.attachments.reading = false
+	m.attachments.viewport.SetContent("")
+	if m.attachments.open && m.attachments.selected >= 0 && m.attachments.selected < len(m.attachments.parts) {
+		return m.loadAttachment()
+	}
+	return nil
 }
 
 func (m *Model) renderImages() tea.Cmd {

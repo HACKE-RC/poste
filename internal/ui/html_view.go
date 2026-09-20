@@ -21,6 +21,7 @@ type htmlView struct {
 	styledImages                []remoteImageRef
 	styledWidth                 int
 	styledFolded                bool
+	styledPrivate               bool
 }
 
 type htmlResult struct {
@@ -40,22 +41,30 @@ func (m *Model) styledBody(l *mailbox.Letter) string {
 	width, folded := m.viewport.Width, m.thread.open && !m.showQuotes
 	m.readerLinks = nil
 	if l.HTML != "" {
-		if m.html.styledSource != l.HTML || m.html.styledWidth != width || m.html.styledFolded != folded {
+		if m.html.styledSource != l.HTML || m.html.styledWidth != width || m.html.styledFolded != folded || m.html.styledPrivate != m.prefs.HideEmailAddresses {
 			m.html.styledSource, m.html.styledWidth, m.html.styledFolded = l.HTML, width, folded
-			doc := renderStyledHTML(l.HTML, width, folded)
+			m.html.styledPrivate = m.prefs.HideEmailAddresses
+			doc := renderStyledHTML(l.HTML, width, folded, m.prefs.HideEmailAddresses)
 			m.html.styledContent, m.html.styledLinks, m.html.styledImages = doc.text, doc.links, doc.images
 		}
 		if strings.TrimSpace(m.html.styledContent) != "" {
 			m.readerLinks = append([]string(nil), m.html.styledLinks...)
 			m.prepareRemoteImages(l, width, m.html.styledImages)
+			if m.prefs.HideEmailAddresses {
+				return resolveRemoteImageTokens(m.html.styledContent, m.html.styledImages, nil)
+			}
 			return resolveRemoteImageTokens(m.html.styledContent, m.html.styledImages, m.remoteImages.rendered)
 		}
 	}
 	m.prepareRemoteImages(l, width, nil)
-	return renderReply(l.Body, width, folded)
+	return renderReply(m.privateText(l.Body), width, folded)
 }
 
 func (m *Model) toggleHTML() tea.Cmd {
+	if m.prefs.HideEmailAddresses {
+		m.setStatus("Original HTML is hidden while Hide email addresses is on", false)
+		return nil
+	}
 	if m.html.original {
 		offset := m.html.textOffset
 		m.resetHTML()
@@ -89,7 +98,7 @@ func (m *Model) toggleHTML() tea.Cmd {
 
 func (m *Model) renderHTML() tea.Cmd {
 	l := m.visibleLetter()
-	if !kittyEnabled() || l == nil || !m.html.original || m.attachments.open {
+	if m.prefs.HideEmailAddresses || !kittyEnabled() || l == nil || !m.html.original || m.attachments.open {
 		return nil
 	}
 	if m.html.cancel != nil {
@@ -125,7 +134,7 @@ func (m *Model) renderHTML() tea.Cmd {
 }
 
 func (m *Model) acceptHTML(v htmlResult) tea.Cmd {
-	if !kittyEnabled() || !m.html.original || v.token != m.html.token || m.attachments.open {
+	if m.prefs.HideEmailAddresses || !kittyEnabled() || !m.html.original || v.token != m.html.token || m.attachments.open {
 		return nil
 	}
 	m.html.loading = false

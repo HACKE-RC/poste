@@ -111,7 +111,7 @@ func (m Model) menuItems() []menuItem {
 	case "settings":
 		for _, s := range []struct{ id, title, detail string }{
 			{"accounts", "Accounts", "Switch, add, rename, reconnect, signatures"},
-			{"appearance", "Appearance", "Theme, pane width, density"},
+			{"appearance", "Appearance", "Theme, pane width, density, hide email addresses"},
 			{"reading", "Reading", "Read state, quoted history, HTML, remote images"},
 			{"sync", "Sync & storage", "Refresh, startup, cache"},
 			{"composing", "Composing", "Send delay and sending identity"},

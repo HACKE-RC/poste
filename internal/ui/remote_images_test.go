@@ -30,7 +30,7 @@ func testRemotePNG(t *testing.T, width, height int) []byte {
 
 func TestRemoteImageHTMLHidesInformationAndKeepsLink(t *testing.T) {
 	raw := `<p>Before</p><a href="https://example.com/product"><img src="https://cdn.example.com/logo.png" alt="ASUS logo"></a><p>After</p>`
-	doc := renderStyledHTML(raw, 80, false)
+	doc := renderStyledHTML(raw, 80, false, false)
 	if len(doc.images) != 1 || doc.images[0].URL != "https://cdn.example.com/logo.png" || len(doc.links) != 1 {
 		t.Fatalf("remote assets were not extracted: images=%#v links=%#v", doc.images, doc.links)
 	}
@@ -53,7 +53,7 @@ func TestRemoteImageHTMLHidesInformationAndKeepsLink(t *testing.T) {
 	if !strings.Contains(loaded, "KITTY IMAGE") || strings.Contains(loaded, remoteImageMarker) || !strings.Contains(loaded, "[1]") {
 		t.Fatalf("loaded image did not replace its inline token or keep its link: %q", loaded)
 	}
-	if doc := renderStyledHTML(`<img src="http://insecure.example/logo.png" alt="fallback">`, 80, false); len(doc.images) != 0 {
+	if doc := renderStyledHTML(`<img src="http://insecure.example/logo.png" alt="fallback">`, 80, false, false); len(doc.images) != 0 {
 		t.Fatal("insecure remote image was offered for loading")
 	}
 }

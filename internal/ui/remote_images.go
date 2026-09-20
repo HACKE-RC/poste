@@ -128,6 +128,12 @@ func (m *Model) reloadRemoteImages(loadedBeforeResize bool) tea.Cmd {
 }
 
 func (m *Model) startRemoteImageLoad(manual, force bool) tea.Cmd {
+	if m.prefs.HideEmailAddresses {
+		if manual {
+			m.setStatus("Images are hidden while Hide email addresses is enabled in Settings → Appearance", false)
+		}
+		return nil
+	}
 	if !m.prefs.RenderImages {
 		if manual {
 			m.setStatus("Enable Image rendering in Settings → Reading first", false)

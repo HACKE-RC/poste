@@ -45,7 +45,12 @@ func (m Model) settingItems() []menuItem {
 		if p.ListWidth != 0 {
 			width = fmt.Sprintf("%d%%", p.ListWidth)
 		}
-		return []menuItem{action("theme", "Theme", "Open the theme picker.", themeStyles().theme.Name), number("width", "Message list width", width, "0 = automatic, or 25–50 percent"), option("density", "Compact message rows", onOff(p.Compact))}
+		return []menuItem{
+			action("theme", "Theme", "Open the theme picker.", themeStyles().theme.Name),
+			number("width", "Message list width", width, "0 = automatic, or 25–50 percent"),
+			option("density", "Compact message rows", onOff(p.Compact)),
+			{"hide-emails", "", "Hide email addresses", "Mask addresses across accounts for streaming. Image previews are hidden too; stored mail and recipients stay unchanged.", onOff(p.HideEmailAddresses)},
+		}
 	case "reading":
 		return []menuItem{
 			option("mark", "Mark read when previewed", onOff(p.MarkRead)),
@@ -96,7 +101,7 @@ func (m Model) numberSetting(id string) (numberSetting, bool) {
 
 func isCycleSetting(id string) bool {
 	switch id {
-	case "density", "mark", "quotes", "html", "images", "render-images", "startup":
+	case "density", "hide-emails", "mark", "quotes", "html", "images", "render-images", "startup":
 		return true
 	}
 	return false
@@ -178,6 +183,8 @@ func (m *Model) changeSetting(id string) tea.Cmd {
 		return nil
 	case "density":
 		m.prefs.Compact = !m.prefs.Compact
+	case "hide-emails":
+		m.prefs.HideEmailAddresses = !m.prefs.HideEmailAddresses
 	case "mark":
 		m.prefs.MarkRead = !m.prefs.MarkRead
 	case "quotes":
@@ -262,9 +269,16 @@ func (m *Model) persistSettings(before account.Preferences, id string) tea.Cmd {
 		m.remoteImages.protocol = ""
 		m.remoteImages.loadedOnce = false
 	}
+	var privacyCmd tea.Cmd
+	if id == "hide-emails" {
+		privacyCmd = m.resetPrivacyPreviews()
+	}
 	m.ensureVisible()
 	m.updateBody()
 	m.setStatus("Saved", false)
+	if id == "hide-emails" {
+		return tea.Batch(privacyCmd, m.renderImages(), m.loadRemoteImages(false))
+	}
 	if id == "refresh" {
 		m.refreshEpoch++
 		return m.refreshTimer()

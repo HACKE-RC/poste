@@ -24,6 +24,7 @@ Poste is a calm, keyboard-first reading room for Gmail. It should feel compact a
 - `V` starts or finishes range selection in the message list. Selected rows show checkboxes and expose the selection action bar immediately; checkboxes stay hidden outside selection mode.
 - Settings use one left-aligned value column without button-like prose or cycling chevrons. Numeric rows become validated inline inputs with Enter; theme rows show only the theme name; Left/Right and Enter still change enumerated values.
 - Account switching always anchors identity: show `● email@example.com` in the picker header, mark its row with only `●`, and place the opening cursor on that row.
+- Appearance's **Hide email addresses** setting masks displayed addresses before clipping or wrapping, including the account picker and composer. Preserve display names, provider labels, selection markers, and actual sending identities. The setting applies across accounts; suppress graphical previews while enabled because their text cannot be reliably masked.
 - Ctrl+K opens the global command palette with its search field already focused. Rank commands for the active work area first, align shortcuts on the right, keep one selected-action description below, and restrict the composer palette to actions that are safe while editing.
 - The footer has three jobs: state or mode on the left, page/theme context on the right, and grouped shortcuts beneath. Avoid repeating the mailbox name or account address in the content header; the active account belongs at the bottom-left of the mailbox rail.
 

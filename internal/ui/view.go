@@ -49,7 +49,11 @@ func (m Model) focusDivider(width int, focused bool, progress float64) string {
 }
 
 func (m Model) View() string {
-	return paintFrame(m.selectionView(m.viewContent()), m.width, m.height)
+	frame := m.selectionView(m.viewContent())
+	if m.prefs.HideEmailAddresses {
+		frame = ClearImages() + m.privateText(frame)
+	}
+	return paintFrame(frame, m.width, m.height)
 }
 func (m Model) viewContent() string {
 	if m.menu.kind != "" && m.width >= 60 && m.height >= 18 {
@@ -92,6 +96,9 @@ func (m Model) viewContent() string {
 	if !m.html.original && !m.attachments.open {
 		protocol += m.remoteImages.protocol
 	}
+	if m.prefs.HideEmailAddresses {
+		protocol = ""
+	}
 	return protocol + lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(strings.Repeat("\n", mailTopPadding)+content+"\n"+m.footerView())
 }
 func (m Model) sidebar(w, h int) string {
@@ -110,7 +117,7 @@ func (m Model) sidebar(w, h int) string {
 				text = "▎ " + icons[f.Role] + "  " + f.Name
 			}
 		}
-		rows = append(rows, style.Width(w-2).Render(clip(text, w-3)))
+		rows = append(rows, style.Width(w-2).Render(m.clip(text, w-3)))
 	}
 	for len(rows) < h-6 {
 		rows = append(rows, "")
@@ -141,15 +148,15 @@ func (m Model) messageList(w, h int) string {
 	}
 	var rows []string
 	if len(m.batchSelection) > 0 && !m.searching {
-		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+clip(fmt.Sprintf("%d selected · Actions ▾", len(m.batchSelection)), w-4)))
+		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+m.clip(fmt.Sprintf("%d selected · Actions ▾", len(m.batchSelection)), w-4)))
 	} else if m.searching {
 		input := m.search
 		input.Width = max(1, w-7)
-		rows = append(rows, "   "+input.View())
+		rows = append(rows, "   "+m.inputView(input, false))
 	} else if title == "" {
 		rows = append(rows, themeStyles().quiet.Render("   / Search"))
 	} else {
-		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+clip(title, w-13))+themeStyles().quiet.Render("  / Search"))
+		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+m.clip(title, w-13))+themeStyles().quiet.Render("  / Search"))
 	}
 	divider := m.focusDivider(w-5, m.focus == 1, 0)
 	if m.searching {
@@ -180,7 +187,7 @@ func (m Model) messageList(w, h int) string {
 			star = " ★"
 		}
 		date := localListDate(msg.Date, time.Now())
-		who := clip(oneLine(msg.From), w-14)
+		who := m.clip(oneLine(msg.From), w-14)
 		p := themeStyles()
 		bg := p.ink
 		if i == m.cursor || m.batchSelection[msg.UID] {
@@ -196,11 +203,11 @@ func (m Model) messageList(w, h int) string {
 			prefix = "▎"
 		}
 		first := base.Foreground(p.sage).Render(prefix) + base.Foreground(p.labelColor).Render(dot) + " " + senderStyle.Render(who) + strings.Repeat(" ", max(1, w-6-ansi.StringWidth(who)-len(date))) + base.Foreground(p.muted).Render(date)
-		second := "   " + base.Foreground(p.paper).Render(clip(oneLine(msg.Subject), w-6-len(star)))
+		second := "   " + base.Foreground(p.paper).Render(m.clip(oneLine(msg.Subject), w-6-len(star)))
 		if msg.Starred {
 			second += base.Foreground(p.brass).Render(" ★")
 		}
-		rows = append(rows, fillSurface(clip(first, w-2), bg, w-1), fillSurface(second, bg, w-1))
+		rows = append(rows, fillSurface(m.clip(first, w-2), bg, w-1), fillSurface(second, bg, w-1))
 		if !m.prefs.Compact {
 			rows = append(rows, "")
 		}
@@ -242,24 +249,24 @@ func (m Model) reader(w, h int) string {
 		headingText = "\n" + strings.ReplaceAll(headingText, "\n", "\n\n")
 	}
 	heading := themeStyles().strong.Render(headingText) + star
-	sender := themeStyles().sender.Bold(true).Render(clip(oneLine(l.From), w-7))
+	sender := themeStyles().sender.Bold(true).Render(m.clip(oneLine(l.From), w-7))
 	if m.thread.open {
 		position := fmt.Sprintf("  %d/%d", m.thread.active+1, len(m.thread.entries))
-		sender = themeStyles().sender.Bold(true).Render(clip(oneLine(l.From), w-7-len(position))) + themeStyles().quiet.Render(position)
+		sender = themeStyles().sender.Bold(true).Render(m.clip(oneLine(l.From), w-7-len(position))) + themeStyles().quiet.Render(position)
 	}
 	meta := m.readerMetaLine(l.Address, l.Date, w-6)
-	recipient := themeStyles().label.Bold(true).Render("to ") + themeStyles().quiet.Render(clip(oneLine(l.To), w-9))
+	recipient := themeStyles().label.Bold(true).Render("to ") + themeStyles().quiet.Render(m.clip(oneLine(l.To), w-9))
 	if l.Source != nil {
 		identity := account.IdentityFor(l.Source.Account)
 		label := identity.Email
 		if m.sharedAddress(identity) {
 			label += " · " + identity.ProviderLabel()
 		}
-		recipient = themeStyles().label.Bold(true).Render("account ") + themeStyles().quiet.Render(clip(label, w-14)) + " · " + recipient
-		recipient = clip(recipient, w-6)
+		recipient = themeStyles().label.Bold(true).Render("account ") + themeStyles().quiet.Render(m.clip(label, w-14)) + " · " + recipient
+		recipient = m.clip(recipient, w-6)
 	}
 	if m.thread.open {
-		recipient += "\n" + themeStyles().accent.Bold(true).Render(clip(m.replySummary(m.thread.active), w-6))
+		recipient += "\n" + themeStyles().accent.Bold(true).Render(m.clip(m.replySummary(m.thread.active), w-6))
 	}
 	vp := m.viewport
 	vp.Width = w - 6
@@ -279,9 +286,9 @@ func (m Model) readerMetaLine(address string, date time.Time, width int) string 
 	stamp := date.Local().Format("Jan 2, 15:04 MST")
 	stampWidth := ansi.StringWidth(stamp)
 	if stampWidth >= width {
-		return themeStyles().quiet.Render(clip(stamp, width))
+		return themeStyles().quiet.Render(m.clip(stamp, width))
 	}
-	address = clip(oneLine(address), max(0, width-stampWidth-2))
+	address = m.clip(oneLine(address), max(0, width-stampWidth-2))
 	gap := strings.Repeat(" ", max(1, width-terminaltext.Width(address)-stampWidth))
 	return themeStyles().quiet.Render(address + gap + stamp)
 }
@@ -300,12 +307,12 @@ func (m Model) setupView() string {
 		if m.failure {
 			s = themeStyles().warning
 		}
-		status = s.Render(wrap(m.status, w-4))
+		status = s.Render(m.wrap(m.status, w-4))
 	}
 	if m.busy {
 		status = m.spin.View() + " " + status
 	}
-	content := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  make room for your mail") + "\n\n" + themeStyles().strong.Render("Your inbox. A little quieter.") + "\n\n" + themeStyles().normal.Render("Connect Gmail in one small step.") + "\n" + themeStyles().quiet.Render("Use your email and a Google app password.") + "\n\n" + themeStyles().quiet.Render("EMAIL ADDRESS") + "\n" + m.inputs[0].View() + "\n\n" + themeStyles().quiet.Render("APP PASSWORD") + "\n" + m.inputs[1].View() + "\n\n" + themeStyles().accent.Render(check+" Remember in system keyring") + themeStyles().quiet.Render("  ctrl+r") + "\n\n" + themeStyles().normal.Render("1. Open myaccount.google.com/apppasswords") + "\n" + themeStyles().normal.Render("2. Name it “poste”, then paste the generated code") + "\n" + themeStyles().quiet.Render("Requires 2-Step Verification. Managed accounts may restrict it.") + "\n\n" + status + "\n\n" + themeStyles().accent.Render("enter connect") + themeStyles().quiet.Render("   tab next   ctrl+o open Google   esc quit")
+	content := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  make room for your mail") + "\n\n" + themeStyles().strong.Render("Your inbox. A little quieter.") + "\n\n" + themeStyles().normal.Render("Connect Gmail in one small step.") + "\n" + themeStyles().quiet.Render("Use your email and a Google app password.") + "\n\n" + themeStyles().quiet.Render("EMAIL ADDRESS") + "\n" + m.inputView(m.inputs[0], true) + "\n\n" + themeStyles().quiet.Render("APP PASSWORD") + "\n" + m.inputs[1].View() + "\n\n" + themeStyles().accent.Render(check+" Remember in system keyring") + themeStyles().quiet.Render("  ctrl+r") + "\n\n" + themeStyles().normal.Render("1. Open myaccount.google.com/apppasswords") + "\n" + themeStyles().normal.Render("2. Name it “poste”, then paste the generated code") + "\n" + themeStyles().quiet.Render("Requires 2-Step Verification. Managed accounts may restrict it.") + "\n\n" + status + "\n\n" + themeStyles().accent.Render("enter connect") + themeStyles().quiet.Render("   tab next   ctrl+o open Google   esc quit")
 	content += "\n\n" + themeStyles().accent.Render("ctrl+p  Sign in with Microsoft")
 	card := lipgloss.NewStyle().Padding(1, 2).Width(w).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(content)
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
@@ -332,7 +339,7 @@ func (m Model) composeView() string {
 		status = "Keep this draft?   s / Enter save · d discard · Esc keep writing"
 		style = themeStyles().accent
 	}
-	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.mailAddress()) + "\n" + themeStyles().quiet.Render("To      ") + m.compose[0].View() + "\n" + themeStyles().quiet.Render("Cc      ") + m.compose[2].View() + "\n" + themeStyles().quiet.Render("Bcc     ") + m.compose[3].View() + "\n" + themeStyles().quiet.Render("Subject ") + m.compose[1].View() + "\n\n" + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.body.View() + "\n" + themeStyles().link.Render(fmt.Sprintf("%d attachments · Ctrl+N recipients · Ctrl+A account", len(m.draftFiles))) + "\n" + style.Render(wrap(status, w-4)) + "\n\n" + themeStyles().quiet.Render("Ctrl+X send · Ctrl+S save · Ctrl+O attach · Ctrl+D files · Esc close")
+	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.privateText(m.mailAddress())) + "\n" + themeStyles().quiet.Render("To      ") + m.inputView(m.compose[0], true) + "\n" + themeStyles().quiet.Render("Cc      ") + m.inputView(m.compose[2], true) + "\n" + themeStyles().quiet.Render("Bcc     ") + m.inputView(m.compose[3], true) + "\n" + themeStyles().quiet.Render("Subject ") + m.inputView(m.compose[1], false) + "\n\n" + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.bodyView() + "\n" + themeStyles().link.Render(fmt.Sprintf("%d attachments · Ctrl+N recipients · Ctrl+A account", len(m.draftFiles))) + "\n" + style.Render(m.wrap(status, w-4)) + "\n\n" + themeStyles().quiet.Render("Ctrl+X send · Ctrl+S save · Ctrl+O attach · Ctrl+D files · Esc close")
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Width(w).Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(text))
 }
 func (m Model) helpView() string { m.openMenu("help"); return m.menuView() }
@@ -344,7 +351,7 @@ func (m Model) listHeaderHeight() int {
 	return 3 + end - start
 }
 func (m Model) accountSwitcher(w int) string {
-	return themeStyles().quiet.Render("  " + clip(m.accountAddressLabel(), w-6) + " ▾")
+	return themeStyles().quiet.Render("  " + m.clip(m.accountAddressLabel(), w-6) + " ▾")
 }
 func (m Model) listWidth() int {
 	if m.prefs.ListWidth >= 25 && m.prefs.ListWidth <= 50 {
@@ -368,7 +375,7 @@ func (m Model) subjectHeading() string {
 	if l == nil {
 		return ""
 	}
-	text := oneLine(l.Subject)
+	text := m.privateText(oneLine(l.Subject))
 	limit := 3
 	if m.largeSubject() {
 		text = terminaltext.Large(text)
@@ -378,7 +385,7 @@ func (m Model) subjectHeading() string {
 	if l.Starred {
 		width-- // Leave room for the star and both reader gutters.
 	}
-	lines := strings.Split(wrap(text, width), "\n")
+	lines := strings.Split(m.wrap(text, width), "\n")
 	if len(lines) > limit {
 		lines = lines[:limit]
 		tail := "…"

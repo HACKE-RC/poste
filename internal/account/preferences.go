@@ -10,6 +10,7 @@ type Preferences struct {
 	Theme               string              `json:"theme"`
 	ListWidth           int                 `json:"list_width"`
 	Compact             bool                `json:"compact"`
+	HideEmailAddresses  bool                `json:"hide_email_addresses"`
 	MarkRead            bool                `json:"mark_read_on_preview"`
 	ExpandQuotes        bool                `json:"expand_quotes"`
 	RenderImages        bool                `json:"render_images"`

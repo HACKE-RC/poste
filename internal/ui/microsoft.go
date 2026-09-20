@@ -82,7 +82,7 @@ func (m Model) microsoftSetupView() string {
 	if m.failure {
 		style = s.warning
 	}
-	content += style.Render(wrap(m.status, w-4)) + "\n\n"
+	content += style.Render(m.wrap(m.status, w-4)) + "\n\n"
 	if m.busy {
 		content += s.quiet.Render("ctrl+o open browser   esc cancel")
 	} else {
