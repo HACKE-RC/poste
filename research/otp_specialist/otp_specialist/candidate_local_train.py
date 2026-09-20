@@ -5,8 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from pathlib import Path
 import time
+from pathlib import Path
 
 import torch
 from torch.nn import functional as F
@@ -15,11 +15,11 @@ from .candidate_local import CandidateLocalConfig, CandidateLocalHead, checkpoin
 from .candidate_local import predict_rows as predict_candidate_local
 from .evaluation import evaluate_predictions
 from .experiment import read_rows, sha256, write_json, write_rows
-from .inference import load_checkpoint, predict_rows as predict_parent
+from .inference import load_checkpoint
+from .inference import predict_rows as predict_parent
 from .retained_decoder_data import read_training, select_cohorts
 from .retained_decoder_train import schedule
 from .train import span_targets
-
 
 ARMS = ("common_replay", "audited_teacher_auxiliary")
 
@@ -94,6 +94,8 @@ def validate_protocol(protocol, args):
         raise ValueError("Runtime training constants differ from the registered protocol")
     if args.steps not in (4, protocol["training"]["steps"]):
         raise ValueError("Only the four-step execution check or registered training run is allowed")
+    if args.batch_size != protocol["training"]["batch_size"]:
+        raise ValueError("Evaluation batch size differs from the registered protocol")
     if sha256(args.parent / "best.pt") != protocol["parent"]["sha256"]:
         raise ValueError("Frozen parent checkpoint differs from the registered protocol")
     if sha256(args.selection) != protocol["data"]["selection_sha256"]:
@@ -135,8 +137,20 @@ def run(args):
     ), args.output / "best.pt")
 
     rows = read_rows(args.evaluation)
+    if not rows:
+        raise ValueError("Development evaluation must contain at least one message")
+    if args.device == "cuda":
+        torch.cuda.synchronize()
+    evaluation_started = time.perf_counter()
     parent_predictions = predict_parent(parent, tokenizer, rows, args.device, args.batch_size)
+    if args.device == "cuda":
+        torch.cuda.synchronize()
+    parent_seconds = time.perf_counter() - evaluation_started
+    evaluation_started = time.perf_counter()
     candidate_predictions = predict_candidate_local(parent, head, tokenizer, rows, args.device, args.batch_size)
+    if args.device == "cuda":
+        torch.cuda.synchronize()
+    candidate_seconds = time.perf_counter() - evaluation_started
     write_rows(args.output / "parent.predictions.jsonl", parent_predictions)
     write_rows(args.output / "candidate_local.predictions.jsonl", candidate_predictions)
     threshold = protocol["training"]["threshold"]
@@ -151,6 +165,14 @@ def run(args):
             "training_seconds": training_seconds,
             "gradient_norm_min": min(gradients),
             "gradient_norm_max": max(gradients),
+        },
+        "inference": {
+            "batch_size": args.batch_size,
+            "messages": len(rows),
+            "parent_seconds": parent_seconds,
+            "candidate_local_seconds": candidate_seconds,
+            "parent_ms_per_message": parent_seconds * 1000 / len(rows),
+            "candidate_local_ms_per_message": candidate_seconds * 1000 / len(rows),
         },
     }
     write_json(args.output / "metrics.json", metrics)

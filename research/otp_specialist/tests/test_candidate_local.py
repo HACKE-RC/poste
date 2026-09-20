@@ -73,6 +73,11 @@ def test_context_attention_is_bounded_and_masks_candidate_tokens():
         candidate, candidate_content, attention_mask, byte_to_token, starts, ends, mask))
     assert not torch.equal(reference, head._local_context(
         candidate, nearby, attention_mask, byte_to_token, starts, ends, mask))
+    isolated = head._local_context(
+        candidate, memory[:, :1], attention_mask[:, :1], torch.zeros(1, 1, dtype=torch.long),
+        torch.tensor([[0]]), torch.tensor([[1]]), mask,
+    )
+    assert isolated.count_nonzero() == 0
 
 
 def test_active_invalid_candidate_fails_closed(tokenizer, parent):

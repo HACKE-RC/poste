@@ -7,8 +7,8 @@ query, while the frozen classifier supplies a no-op residual baseline.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
 import math
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import torch
@@ -100,9 +100,11 @@ class CandidateLocalHead(nn.Module):
         candidate_tokens = (positions >= start_token[..., None]) & (positions <= end_token[..., None])
         allowed &= ~candidate_tokens
         allowed &= span_mask[..., None]
-        fallback = attention_mask[:, None, :] & span_mask[..., None]
-        empty = ~allowed.any(-1, keepdim=True)
-        allowed = torch.where(empty, fallback, allowed)
+        has_context = allowed.any(-1, keepdim=True)
+        fallback = torch.zeros_like(allowed)
+        first_token = attention_mask.long().argmax(-1)
+        fallback.scatter_(2, first_token[:, None, None].expand(-1, candidates, 1), True)
+        safe_allowed = allowed | (~has_context & fallback)
 
         query = self.query(candidate).view(batch, candidates, heads, head_width)
         key = self.key(memory).view(batch, tokens, heads, head_width)
@@ -113,8 +115,8 @@ class CandidateLocalHead(nn.Module):
             (distance.abs() / self.config.radius).clamp(0, 1),
         ), -1)
         scores = scores + self.relative_bias(relative).permute(0, 1, 3, 2)
-        scores = scores.masked_fill(~allowed[:, :, None, :], torch.finfo(scores.dtype).min)
-        weights = scores.softmax(-1) * span_mask[:, :, None, None]
+        scores = scores.masked_fill(~safe_allowed[:, :, None, :], torch.finfo(scores.dtype).min)
+        weights = scores.softmax(-1) * span_mask[:, :, None, None] * has_context[:, :, None, :]
         context = torch.einsum("bcht,bthd->bchd", weights, value)
         return context.reshape(batch, candidates, self.config.width)
 
