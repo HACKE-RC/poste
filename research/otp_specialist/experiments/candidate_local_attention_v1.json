@@ -1,0 +1,53 @@
+{
+  "name": "candidate-local-attention-v1",
+  "hypothesis": "A candidate-specific bounded context query can improve semantic selection over the frozen parent without changing proposal recall.",
+  "parent": {
+    "path": "runs/joint-context-v10-seed17/extra_common",
+    "sha256": "de5e0b22c7a8234aab1458aa42844d7f68e84b5186e5b29cc44e700f8c444e7a",
+    "frozen": true
+  },
+  "data": {
+    "selection": "artifacts/retained-decoder-data-v3/selection-v2.json",
+    "selection_sha256": "2879b9e5999ca9e56ca6f902ff64f1b6d4e262c5f210cdbb2c73c70eccee6273",
+    "cohorts": {
+      "common_replay": 4000,
+      "audited_teacher_auxiliary": 79
+    }
+  },
+  "head": {
+    "source_width": 256,
+    "byte_width": 64,
+    "width": 64,
+    "heads": 4,
+    "radius": 64,
+    "dropout": 0.1
+  },
+  "training": {
+    "steps": 1000,
+    "batch_size": 16,
+    "common_documents_per_update": 12,
+    "auxiliary_documents_per_update": 4,
+    "learning_rate": 0.001,
+    "weight_decay": 0.01,
+    "seed": 17,
+    "threshold": 0.5,
+    "loss": "mean document purpose CE plus 0.25 status CE",
+    "checkpoint_selection": "fixed final update; development metrics cannot select a checkpoint"
+  },
+  "evaluation": {
+    "path": "fixtures/natural_development.jsonl",
+    "sha256": "47e3d4feca2753957dcc5b5ef15122c54c64eb633b74a9f477fdd1537cb63616",
+    "messages": 120,
+    "comparison": "same frozen parent boundary proposals and fixed threshold"
+  },
+  "advancement_gates": {
+    "prediction_failures": 0,
+    "correct_actions": "strictly greater than frozen parent",
+    "wrong_nonempty_actions": "not greater than frozen parent",
+    "proposal_recall": "exactly equal to frozen parent"
+  },
+  "locked_inputs_excluded": [
+    "fixtures/independent_challenge.jsonl",
+    "fixtures/public_certification.jsonl"
+  ]
+}
