@@ -5,19 +5,19 @@
   "protocol": {
     "path": "experiments/candidate_local_attention_v1.json",
     "sha256": "6eb4e552bfafbe193e813695e80d624ddec897444a7c77e17e5cea812d16578d",
-    "code_commit": "bf4fc4bfb847c7065752f65cabc594df134ef26d"
+    "code_commit": "4aacfa0172f52970097c1343de0c7db1dae641d4"
   },
   "run": {
-    "path": "runs/candidate-local-v1",
+    "path": "runs/candidate-local-v1-final",
     "steps": 1000,
     "head_parameters": 59031,
-    "training_seconds": 21.211034874999314,
+    "training_seconds": 21.014739559999725,
     "initial_loss": 0.01210507657378912,
     "final_loss": 0.000010394276614533737,
     "gradient_norm_min": 0.00006811097409809008,
     "gradient_norm_max": 0.09575910121202469,
-    "checkpoint_sha256": "318a830e96002d9f9c8b50455e5661ad49af19ab133049554f056be16f1b1ca5",
-    "metrics_sha256": "99b47c54c47ba466e73a2963287f2e078e3f7870b24baf7cb057c8ab8bd966ae",
+    "checkpoint_sha256": "923fe6be14e42f7f63e5d706a5a95b03a593ca9234a3f6ec963fb8bbea468e2f",
+    "metrics_sha256": "706ceb7c18b6c2580ff3d8c1ba1212f678f74bf2eeb457f00321ec45201a60e0",
     "parent_predictions_sha256": "2d483a34e30a351e3f6f3bda24104bd583edd8154f72b4f64b51537d0824dffb",
     "candidate_predictions_sha256": "24ed61c0578b8018b4703a736c53fc2cfe87ada0a4bd7028af9236027b3179d2"
   },
@@ -27,6 +27,12 @@
     "max_tokens": 512,
     "overlap_tokens": 64,
     "threshold": 0.5,
+    "batched_cuda_timing": {
+      "batch_size": 16,
+      "parent_ms_per_message": 3.413107724979151,
+      "candidate_local_ms_per_message": 3.401073308365691,
+      "note": "Single paired run on one workstation; not a deployment latency claim."
+    },
     "parent": {
       "correct_actions": 97,
       "correct_positive_actions": 58,
