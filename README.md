@@ -26,7 +26,7 @@ The local executable is installed at `~/.local/bin/poste`. Use `make install` (o
 
 The updater builds and validates a temporary binary before replacing the installed executable by atomic rename. Build failures leave the installed version untouched. If the local daemon is active, the updater restarts it with enough time for its 45-second stop grace and verifies its loaded executable matches the installed file. A failed restart restores the previous binary and attempts to restart it. Stopped or uninstalled daemons stay stopped. Open terminal sessions must be restarted separately. Installation provenance (checkout, release, revision, dirty state, timestamp and SHA-256) is saved privately in `$XDG_CONFIG_HOME/poste/installation.json`.
 
-`poste --background-status` reports the daemon's PID, executable and **loaded** build identity, not merely the binary currently on disk. `--version-json` exposes `version`, `revision`, `commit_time`, `go_version`, and `dirty`. Release version **0.15.0** is maintained in `internal/buildinfo`; Go's embedded VCS metadata distinguishes every commit and marks uncommitted builds instead of repeatedly reporting the old fixed version.
+`poste --background-status` reports the daemon's PID, executable and **loaded** build identity, not merely the binary currently on disk. `--version-json` exposes `version`, `revision`, `commit_time`, `go_version`, and `dirty`. The release version is maintained in `internal/buildinfo`; Go's embedded VCS metadata distinguishes every commit and marks uncommitted builds instead of repeatedly reporting the old fixed version.
 
 ## Microsoft setup
 
@@ -87,7 +87,7 @@ Choice rows show their current value; use Left/Right or Enter to cycle them. Pre
 **Ctrl+K** also searches the settings catalog, showing each setting's current value. Enter toggles a choice, opens a numeric editor, or runs its existing settings action. Search **Hide email addresses** to toggle streaming privacy directly, including while composing. Settings and palette entries share their definitions; adding a setting makes it discoverable without a separate palette registration. The composer exposes only in-place preferences, not service or account-navigation settings actions.
 
 - **Accounts:** identities, credentials, signatures, and default sender.
-- **Appearance:** theme preview, list width, compact rows, and **Hide email addresses** for streaming.
+- **Appearance:** theme preview, list width, compact rows, **Hide email addresses** for streaming, and **Show unread counts** (off by default).
 - **Reading:** mark read on preview (off by default), quoted history, and original HTML preference.
 - **Sync & storage:** background refresh (every two minutes by default; manual is available), last/default startup account, per-account disk-cache budget, and disk-cache clearing.
 - **Background service:** optional IMAP-push caching while Poste is closed, installed or removed from Sync & storage.
@@ -102,7 +102,7 @@ New messages use the default sender if configured; replies and forwards stay wit
 
 Enable **Settings → Notifications → Desktop notifications** or find it in **Ctrl+K**. First synchronization establishes a baseline without alerting old mail; subsequent unread arrivals are grouped per account and deduplicated across the TUI and background worker. Quiet hours use `HH:MM-HH:MM` in local time. Muting applies to the selected account; choose a real account rather than All accounts to change it. **Hide email addresses** makes alerts generic, without sender, subject or body. Notification clicks reopen the exact account/message; an existing Poste session consumes the request, otherwise a terminal is launched. This uses the local freedesktop notification service and requires action support for clicks. Background alerts while Poste is closed require the installed local sync service; nothing runs while the machine is off.
 
-Folder badges show provider unread counts. Account badges count Inbox only, so overlapping Gmail labels are never summed. `0` means known empty, `?` means unknown, and `~` marks a cached/stale count. Counts refresh asynchronously and invalidate after mailbox changes.
+Unread-count badges are hidden by default. Enable **Settings → Appearance → Show unread counts**, or search **Show unread counts** in **Ctrl+K**. This controls totals beside folders and accounts without hiding individual unread-message markers. When enabled, folder badges show provider counts and account badges count Inbox only, so overlapping Gmail labels are never summed. `0` means known empty, `?` means unknown, and `~` marks a cached/stale count. Counts refresh asynchronously and invalidate after mailbox changes.
 
 ### Draft synchronization and offline work
 

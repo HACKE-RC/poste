@@ -103,6 +103,7 @@ func (m Model) settingItems() []menuItem {
 			number("width", "Message list width", width, "0 = automatic, or 25–50 percent"),
 			option("density", "Compact message rows", onOff(p.Compact)),
 			{"hide-emails", "", "Hide email addresses", "Mask addresses across accounts for streaming. Image previews are hidden too; stored mail and recipients stay unchanged.", onOff(p.HideEmailAddresses)},
+			{"unread-counts", "", "Show unread counts", "Show unread totals beside folders and accounts. Individual unread message markers stay visible.", onOff(p.ShowUnreadCounts)},
 		}
 	case "reading":
 		return []menuItem{
@@ -162,7 +163,7 @@ func (m Model) numberSetting(id string) (numberSetting, bool) {
 
 func isCycleSetting(id string) bool {
 	switch id {
-	case "density", "hide-emails", "mark", "quotes", "html", "images", "render-images", "startup", "vim", "sync-drafts", "notify", "notify-sound", "notify-quiet", "notify-account":
+	case "density", "hide-emails", "unread-counts", "mark", "quotes", "html", "images", "render-images", "startup", "vim", "sync-drafts", "notify", "notify-sound", "notify-quiet", "notify-account":
 		return true
 	}
 	return false
@@ -270,6 +271,8 @@ func (m *Model) changeSetting(id string) tea.Cmd {
 		m.menu = overlay{}
 		m.openThemes()
 		return nil
+	case "unread-counts":
+		m.prefs.ShowUnreadCounts = !m.prefs.ShowUnreadCounts
 	case "density":
 		m.prefs.Compact = !m.prefs.Compact
 	case "hide-emails":

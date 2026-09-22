@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"poste/internal/account"
 )
 
@@ -56,5 +57,63 @@ func TestPaletteNumericSettingOpensMatchingEditor(t *testing.T) {
 	saved, err := account.LoadPreferences()
 	if err != nil || saved.ListWidth != 45 {
 		t.Fatalf("numeric preference not saved: %v", err)
+	}
+}
+
+func TestUnreadCountsToggleAcrossSettingsAndPalette(t *testing.T) {
+	m := privacyFixture(t)
+	runUnreadCommand(t, &m, m.refreshUnread())
+	if m.folderUnreadBadge("INBOX") != "3" {
+		t.Fatal("demo counts did not load")
+	}
+	assertVisible := func(m Model, visible bool) {
+		t.Helper()
+		rows := strings.Split(ansi.Strip(m.sidebar(22, 32)), "\n")
+		found := false
+		for _, row := range rows {
+			if strings.Contains(row, "Inbox") {
+				found = true
+				if strings.Contains(row, "3") != visible {
+					t.Fatalf("Inbox badge visibility=%v: %q", visible, row)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("Inbox folder disappeared")
+		}
+		m.openMenu("accounts")
+		if strings.Contains(m.menuItems()[0].key, "3") != visible {
+			t.Fatalf("account count visibility=%v: %#v", visible, m.menuItems()[0])
+		}
+		if !strings.Contains(m.menuItems()[0].key, "●") {
+			t.Fatal("hiding counts removed active account marker")
+		}
+	}
+	assertVisible(m, false)
+	m = runSettingFromPalette(t, m, "show unread counts")
+	assertVisible(m, true)
+	prefs, err := account.LoadPreferences()
+	if err != nil || !prefs.ShowUnreadCounts {
+		t.Fatalf("enabled counts not saved: %v", err)
+	}
+	restarted := fixture(t)
+	runUnreadCommand(t, &restarted, restarted.refreshUnread())
+	assertVisible(restarted, true)
+	m.openMenu("appearance")
+	for i, item := range m.menuItems() {
+		if item.id == "unread-counts" {
+			m.menu.cursor = i
+			break
+		}
+	}
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	m = next.(Model)
+	assertVisible(m, false)
+	prefs, err = account.LoadPreferences()
+	if err != nil || prefs.ShowUnreadCounts {
+		t.Fatalf("hidden counts not saved: %v", err)
+	}
+	if !m.messages[0].Unread {
+		t.Fatal("hiding counts marked a message read")
 	}
 }

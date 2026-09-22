@@ -103,10 +103,18 @@ func (m Model) menuItems() []menuItem {
 			if strings.EqualFold(a.Key(), registry.Default) {
 				detail += " · default sender"
 			}
-			items = append(items, menuItem{a.Key(), "ACCOUNTS", a.Label(), detail + " · Inbox unread " + m.accountUnreadBadge(a.Key()), strings.TrimSpace(key + " " + m.accountUnreadBadge(a.Key()))})
+			if m.prefs.ShowUnreadCounts {
+				badge := m.accountUnreadBadge(a.Key())
+				detail += " · Inbox unread " + badge
+				key = strings.TrimSpace(key + " " + badge)
+			}
+			items = append(items, menuItem{a.Key(), "ACCOUNTS", a.Label(), detail, key})
 		}
 		if m.mode != "compose" {
-			items = append(items, menuItem{allAccountsKey, "ACCOUNTS", "All accounts", "Combined inboxes · unread total", strings.TrimSpace(marker + " " + m.accountUnreadBadge(allAccountsKey))})
+			if m.prefs.ShowUnreadCounts {
+				marker = strings.TrimSpace(marker + " " + m.accountUnreadBadge(allAccountsKey))
+			}
+			items = append(items, menuItem{allAccountsKey, "ACCOUNTS", "All accounts", "Combined inboxes", marker})
 		}
 		items = append(items, menuItem{"add", "ACCOUNTS", "Add account", "Gmail or Microsoft Outlook", "+"})
 	case "providers":

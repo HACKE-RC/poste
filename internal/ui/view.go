@@ -117,9 +117,13 @@ func (m Model) sidebar(w, h int) string {
 				text = "▎ " + icons[f.Role] + "  " + f.Name
 			}
 		}
-		badge := m.folderUnreadBadge(f.Path)
-		label := m.clip(text, w-4-len(badge))
-		rows = append(rows, style.Width(w-2).Render(label+strings.Repeat(" ", max(1, w-3-lipgloss.Width(label)-len(badge)))+badge))
+		label := m.clip(text, w-3)
+		if m.prefs.ShowUnreadCounts {
+			badge := m.folderUnreadBadge(f.Path)
+			label = m.clip(text, w-4-len(badge))
+			label += strings.Repeat(" ", max(1, w-3-lipgloss.Width(label)-len(badge))) + badge
+		}
+		rows = append(rows, style.Width(w-2).Render(label))
 	}
 	for len(rows) < h-6 {
 		rows = append(rows, "")
