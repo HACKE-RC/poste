@@ -31,6 +31,7 @@ Poste is a calm, keyboard-first reading room for Gmail. It should feel compact a
 ## Reader structure
 
 - Separate subject, sender details, body, attachments, and generated link references with quiet rules.
+- The focused reader's subject divider fills from left to right in proportion to scroll progress. Keep a small focus cue at the start and a full accent rule at the end; background activity must not alter it.
 - Keep the sender address left-aligned and anchor its timestamp to the reader's right edge. In enlarged Kitty headings, leave emoji graphemes at native size, paint them on the upper row of the two-row band, and keep the surrounding text 1.5x.
 - Render safe HTML into styled terminal text by default. Keep links selectable and clickable; label the first 36 references `1` through `9`, `0`, then `a` through `z`, and open them with the matching Alt chord. Image rendering is off until enabled explicitly in Settings → Reading; inline images and graphical attachment previews respect this switch. Original HTML via H or the HTML preference works independently, including when image rendering is off. Hide image labels and blocked-image notices; collapse empty image spacing. Remote images load inline: `i` loads once and `Shift+I` manages exact-sender trust. Automatic loading is limited to explicitly trusted senders, and Never mode disables even manual loads.
 - Render full Gmail conversations with explicit parent and child relationships. Do not infer reply relationships from chronology when headers are missing.

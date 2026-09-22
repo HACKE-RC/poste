@@ -25,7 +25,7 @@ func TestPaneFocusFollowsNavigationWithoutMovingContent(t *testing.T) {
 			t.Fatal("list retained focus cue")
 		}
 		reader := ansi.Strip(m.reader(m.readerWidth(), m.contentHeight()))
-		if strings.Count(reader, "━━━") != 1 {
+		if strings.Count(reader, "\n   ━") != 1 {
 			t.Fatal("reader must accent only its subject divider")
 		}
 		// Focus changes the rule, not the pane's text positions or dimensions.
@@ -37,7 +37,7 @@ func TestPaneFocusFollowsNavigationWithoutMovingContent(t *testing.T) {
 			}
 		}
 		m.toggleReaderFullscreen()
-		if strings.Count(ansi.Strip(m.reader(m.readerWidth(), m.contentHeight())), "━━━") != 1 {
+		if strings.Count(ansi.Strip(m.reader(m.readerWidth(), m.contentHeight())), "\n   ━") != 1 {
 			t.Fatal("fullscreen reader lost focus cue")
 		}
 		m.attachments.focused = true
@@ -58,20 +58,23 @@ func TestReaderMarkerTracksScrollNotBackgroundWork(t *testing.T) {
 		marker := func() int {
 			for _, row := range strings.Split(ansi.Strip(m.reader(m.readerWidth(), m.contentHeight())), "\n") {
 				if i := strings.Index(row, "━━━"); i >= 0 {
-					return ansi.StringWidth(row[:i]) - 3
+					if ansi.StringWidth(row[:i]) != 3 {
+						t.Fatal("reading progress must stay anchored on the left")
+					}
+					return strings.Count(row, "━")
 				}
 			}
 			t.Fatal("reader marker missing")
 			return -1
 		}
 		m.viewport.GotoTop()
-		if marker() != 0 {
-			t.Fatal("start should be on the left")
+		if marker() != 3 {
+			t.Fatal("start should retain the small focus cue")
 		}
 		m.viewport.SetYOffset((m.viewport.TotalLineCount() - m.readerBodyHeight()) / 2)
 		middle := marker()
-		if middle <= 0 || middle >= width-3 {
-			t.Fatal("middle should be between endpoints", middle)
+		if middle <= 3 || middle >= width || middle != int(float64(width)*m.viewport.ScrollPercent()) {
+			t.Fatal("fill should match scroll progress", middle)
 		}
 		m.syncing, m.otp.busy = true, true
 		next, _ := m.Update(spinner.TickMsg{})
@@ -80,16 +83,16 @@ func TestReaderMarkerTracksScrollNotBackgroundWork(t *testing.T) {
 			t.Fatal("background work changed reading progress")
 		}
 		m.viewport.GotoBottom()
-		if marker() != width-3 {
-			t.Fatal("end should be on the right", marker(), width)
+		if marker() != width {
+			t.Fatal("end should fill the divider", marker(), width)
 		}
 		m.viewport.SetContent("Short message")
-		if marker() != width-3 {
+		if marker() != width {
 			t.Fatal("a fully visible message should be complete")
 		}
 		m.viewport.SetContent(strings.Repeat("New message\n", 200))
 		m.viewport.GotoTop()
-		if marker() != 0 {
+		if marker() != 3 {
 			t.Fatal("new long message retained previous progress")
 		}
 	}

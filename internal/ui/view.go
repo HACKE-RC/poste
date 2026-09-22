@@ -38,14 +38,14 @@ func readerDivider(width int) string {
 	return lipgloss.NewStyle().Foreground(themeStyles().line).Render(strings.Repeat("─", max(0, width)))
 }
 
-// The reader's focus marker doubles as a thumb for its scroll position.
+// The reader's focus marker grows from the left with its scroll progress.
 func (m Model) focusDivider(width int, focused bool, progress float64) string {
 	if !focused {
 		return readerDivider(width)
 	}
-	mark := min(3, max(0, width))
-	position := int(float64(max(0, width-mark)) * min(1, max(0, progress)))
-	return readerDivider(position) + themeStyles().accent.Render(strings.Repeat("━", mark)) + readerDivider(width-mark-position)
+	width = max(0, width)
+	filled := min(width, max(3, int(float64(width)*min(1, max(0, progress)))))
+	return themeStyles().accent.Render(strings.Repeat("━", filled)) + readerDivider(width-filled)
 }
 
 func (m Model) View() string {
