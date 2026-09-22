@@ -126,10 +126,11 @@ func Document(l mailbox.Letter, folded bool, colors Colors) (string, error) {
 						}
 					}
 					child.Attr = attrs
-					if child.Data == "html" || child.Data == "body" {
-						// Inline important declarations beat sender canvas styling;
-						// nested branded panels retain their own colors.
-						style := Attr(child, "style") + fmt.Sprintf(";background:%s!important;color:%s!important", colors.Background, colors.Foreground)
+					if child.Data != "head" && child.Data != "style" && child.Data != "title" {
+						// Email layouts commonly paint nested tables and cells white.
+						// Override every surface and its text together for contrast;
+						// embedded image pixels themselves remain untouched.
+						style := Attr(child, "style") + fmt.Sprintf(";background:%s!important;color:%s!important;-webkit-text-fill-color:%s!important", colors.Background, colors.Foreground, colors.Foreground)
 						for i := range child.Attr {
 							if child.Attr[i].Key == "style" {
 								child.Attr[i].Val = style

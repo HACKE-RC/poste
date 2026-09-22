@@ -44,7 +44,7 @@ func TestLocalBrowserBlocksRequestsAndPreservesDesign(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); w.Write([]byte("blocked")) }))
 	defer server.Close()
-	l := mailbox.Letter{HTML: `<style>@import url("` + server.URL + `/style");body{margin:0!important;background:#123456!important}p{background-image:url("` + server.URL + `/css")}</style><body><script>document.body.style.background='red';fetch('` + server.URL + `')</script><p>Offline rendering</p><img src="` + server.URL + `/pixel"></body>`}
+	l := mailbox.Letter{HTML: `<style>@import url("` + server.URL + `/style");body{margin:0!important;background:#123456!important}p{background-image:url("` + server.URL + `/css")}</style><body><script>document.body.style.background='red';fetch('` + server.URL + `')</script><table bgcolor="#f4f4f4" style="width:600px;height:500px;background:#fff!important;color:#222!important"><tr><td style="background:linear-gradient(white,#eee)!important"><div style="height:450px;background:#fafafa!important;color:black!important"><p>Offline rendering</p><img src="` + server.URL + `/pixel"></div></td></tr></table></body>`}
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	r := &Renderer{}
