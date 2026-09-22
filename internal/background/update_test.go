@@ -207,3 +207,27 @@ func TestDaemonOperationsRespectCancellation(t *testing.T) {
 		t.Fatalf("interrupted restart lost cancellation: %v", err)
 	}
 }
+
+func TestRestartWaitsForChildExecutable(t *testing.T) {
+	installDaemonFixture(t)
+	reads := 0
+	run := func(ctx context.Context, args ...string) ([]byte, error) {
+		if len(args) >= 2 && args[1] == "restart" {
+			return nil, nil
+		}
+		reads++
+		pid := 2147483647 // No such Linux PID during the synthetic pre-exec window.
+		if reads > 1 {
+			pid = os.Getpid()
+		}
+		return []byte(fmt.Sprintf("LoadState=loaded\nActiveState=active\nSubState=running\nMainPID=%d\n", pid)), nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := restartDaemon(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	if reads != 2 {
+		t.Fatalf("executable readiness reads=%d", reads)
+	}
+}

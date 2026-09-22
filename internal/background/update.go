@@ -2,6 +2,7 @@ package background
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -94,14 +95,29 @@ func restartDaemon(ctx context.Context, run systemctlRunner) error {
 	if _, err := daemonCommand(ctx, run, "restart", ServiceName); err != nil {
 		return err
 	}
-	state, err := inspectDaemon(ctx, run)
-	if err != nil {
-		return fmt.Errorf("verify restarted background service: %w", err)
+	ready := time.NewTimer(5 * time.Second)
+	defer ready.Stop()
+	for {
+		state, err := inspectDaemon(ctx, run)
+		if err == nil {
+			if state.State != "active" || state.SubState != "running" || state.PID <= 0 {
+				return fmt.Errorf("background service is not running after restart: state=%s substate=%s pid=%d", state.State, state.SubState, state.PID)
+			}
+			return nil
+		}
+		// Type=simple can report running before the child has completed exec.
+		// During systemd's setup /proc/PID/exe may be absent or inaccessible.
+		if state.State != "active" || state.SubState != "running" || state.PID <= 0 || (!errors.Is(err, os.ErrPermission) && !errors.Is(err, os.ErrNotExist)) {
+			return fmt.Errorf("verify restarted background service: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ready.C:
+			return fmt.Errorf("daemon executable did not become accessible: %w", err)
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
-	if state.State != "active" || state.SubState != "running" || state.PID <= 0 {
-		return fmt.Errorf("background service is not running after restart: state=%s substate=%s pid=%d", state.State, state.SubState, state.PID)
-	}
-	return nil
 }
 
 // DetailedStatus reports the live executable's identity, even after its file was replaced.
