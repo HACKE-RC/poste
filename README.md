@@ -126,7 +126,7 @@ Use **Ctrl+K → Snooze on this device**, **Remind me about this email**, or **R
 
 Enable **Settings → Composing → Vim composer bindings** (also in Ctrl+K). New drafts start in Insert mode. **Esc** enters Normal mode; **i/a/I/A** enter Insert, **h/j/k/l**, **w/b/e**, **0/^/$**, **gg/G** move, **x**, **dd/dw/d$**, **cc/cw/c$**, **yy**, **p/P**, **r**, **o/O** edit, and **u/Ctrl+R** undo/redo. Counts such as **3dd** are supported. These bindings apply to recipients, subject and body; Tab still switches fields. **Ctrl+S** saves, **Ctrl+X** reviews sending and **Ctrl+C** opens the close/save prompt. This is a focused Vim-style editing mode, not an embedded full Vim runtime.
 
-The composer footer places mode-specific shortcuts after the send/save actions, then shows **VIM INSERT / VIM NORMAL** on its own bottom row with any pending command/count. With Vim disabled, **VIM OFF** appears below Ctrl+K enable guidance. Short terminals retain essential keys; wrapped status messages do not push the editing guide offscreen.
+The composer shows only **INSERT** or **NORMAL** on the terminal's last row. No mode badge or shortcut guide is shown while writing. Sending displays a short confirmation prompt; **Y**, **y**, or **Enter** confirms and **Esc** cancels.
 
 ## Keys
 

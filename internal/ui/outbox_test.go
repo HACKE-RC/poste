@@ -52,6 +52,31 @@ func TestSendCountdownUpdatesWithoutOtherInput(t *testing.T) {
 	}
 }
 
+func TestUppercaseYConfirmsSendInVimMode(t *testing.T) {
+	m := privacyFixture(t)
+	m.prefs.VimBindings = true
+	m.prefs.SendDelay = 0
+	m.openDraft(mailbox.Draft{To: "test@example.com", Subject: "Confirmed send", Body: "Synthetic message"})
+	m, _ = key(m, "esc")
+	m, _ = key(m, "ctrl+x")
+	if m.confirm != "send" {
+		t.Fatal("send review did not open")
+	}
+	m, _ = key(m, "Y")
+	if m.confirm != "" || m.mode != "mail" {
+		t.Fatal("uppercase Y did not confirm sending")
+	}
+	cmd := m.beginDelivery(sendDue{m.email, m.draftID})
+	if cmd == nil {
+		t.Fatal("confirmed send was not queued")
+	}
+	m.finishDelivery(cmd().(deliveryResult))
+	page, err := m.service.List("Sent", "", 20)
+	if err != nil || page.Total != 1 || page.Messages[0].Subject != "Confirmed send" {
+		t.Fatalf("confirmed message not delivered to demo Sent: %#v %v", page, err)
+	}
+}
+
 func TestComposerBlinkSupportsEveryRecipientField(t *testing.T) {
 	m := fixture(t)
 	m.openDraft(mailbox.Draft{})

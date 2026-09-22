@@ -26,28 +26,20 @@ func TestComposerModeGuidanceFitsBelowActions(t *testing.T) {
 					if len(rows) != height {
 						t.Fatalf("frame height=%d want %d", len(rows), height)
 					}
-					actionRow, modeRow, bodyRow := -1, -1, -1
+					modeRow, bodyRow := -1, -1
 					for i, row := range rows {
 						if ansi.StringWidth(row) != width {
 							t.Fatalf("row %d width=%d", i, ansi.StringWidth(row))
 						}
-						if strings.Contains(row, "Ctrl+X") {
-							actionRow = i
-						}
-						if strings.Contains(row, "VIM ") {
+						if strings.TrimSpace(row) == m.composeMode() {
 							modeRow = i
 						}
 						if strings.Contains(row, "Draft body") {
 							bodyRow = i
 						}
 					}
-					if actionRow < 0 || modeRow <= actionRow || modeRow >= height-1 {
-						t.Fatalf("missing lower mode guidance: %s", frame)
-					}
-					for _, row := range rows[modeRow+1:] {
-						if strings.Contains(row, "Ctrl+") || strings.Contains(row, "hjkl") || strings.Contains(row, "Esc") {
-							t.Fatal("shortcut appeared below Vim mode row")
-						}
+					if modeRow != height-1 {
+						t.Fatalf("mode is not at the terminal bottom: %s", frame)
 					}
 					if bodyRow < 0 {
 						t.Fatal("footer displaced entire message body")

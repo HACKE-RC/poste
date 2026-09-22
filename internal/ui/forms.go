@@ -188,11 +188,11 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	key := k.String()
 	if m.confirm == "send" {
-		if key == "esc" || key == "n" {
+		if key == "esc" || strings.EqualFold(key, "n") {
 			m.confirm = ""
 			return m, nil
 		}
-		if key == "y" || key == "enter" {
+		if strings.EqualFold(key, "y") || key == "enter" {
 			return m.with(m.queueSend())
 		}
 		return m, nil
