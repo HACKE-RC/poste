@@ -116,7 +116,7 @@ func (m *Model) resizeCompose() {
 		m.compose[i].Width = w - 12
 	}
 	m.body.SetWidth(w - 4)
-	m.body.SetHeight(max(3, m.height-22))
+	m.body.SetHeight(m.composeBodyHeight(m.composeBottom(w - 4)))
 }
 func (m *Model) openDraft(d mailbox.Draft) {
 	m.mode = "compose"

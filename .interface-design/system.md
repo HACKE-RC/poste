@@ -28,7 +28,7 @@ Poste is a calm, keyboard-first reading room for Gmail. It should feel compact a
 - Ctrl+K opens the global command palette with its search field already focused. Rank commands for the active work area first, align shortcuts on the right, keep one selected-action description below, and restrict the composer palette to actions that are safe while editing.
 - The footer has three jobs: state or mode on the left, page/theme context on the right, and grouped shortcuts beneath. Avoid repeating the mailbox name or account address in the content header; the active account belongs at the bottom-left of the mailbox rail.
 - Notification and reminder controls are discoverable in the shared Settings/command catalog. Clearly label local-only snooze and reminders; never imply provider synchronization or cloud delivery. Privacy mode uses generic desktop notification content.
-- Optional Vim composing starts in Insert mode, shows Insert/Normal state, uses Escape for Normal mode, and reserves Ctrl+C for the draft-close prompt. Editing must preserve autosave and actual recipient values.
+- Optional Vim composing starts in Insert mode. Place a clear VIM INSERT / VIM NORMAL badge and mode-specific keys below the send/save actions, never only in the title or transient status. Show VIM OFF with enable guidance when disabled. Reserve equal footer space across editing modes; short terminals retain essential keys. Escape enters Normal mode and Ctrl+C opens the draft-close prompt. Editing must preserve autosave and actual recipient values.
 
 ## Reader structure
 

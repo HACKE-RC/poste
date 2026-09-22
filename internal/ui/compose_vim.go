@@ -399,14 +399,3 @@ func (m *Model) vimKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	m.vim.count = 0
 	return nil, true
 }
-
-func (m Model) vimModeLabel() string {
-	if !m.prefs.VimBindings {
-		return ""
-	}
-	mode := "INSERT"
-	if m.vim.normal {
-		mode = "NORMAL"
-	}
-	return " · " + mode + " · Esc normal / i insert / Ctrl+C close"
-}
