@@ -32,8 +32,8 @@ type Renderer struct {
 	bytes int
 }
 
-func (r *Renderer) Render(ctx context.Context, l mailbox.Letter, width int, folded bool) (Snapshot, error) {
-	doc, err := Document(l, folded)
+func (r *Renderer) Render(ctx context.Context, l mailbox.Letter, width int, folded bool, colors Colors) (Snapshot, error) {
+	doc, err := Document(l, folded, colors)
 	if err != nil {
 		return Snapshot{}, err
 	}

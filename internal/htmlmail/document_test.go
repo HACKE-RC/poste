@@ -21,7 +21,7 @@ func TestDocumentKeepsCSSAndCIDButBlocksActiveContent(t *testing.T) {
 	var b bytes.Buffer
 	_ = png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 2, 2)))
 	l := mailbox.Letter{HTML: `<head><meta http-equiv="refresh" content="0;url=https://tracker.test"><base href="file:///tmp/"><style>p{font-weight:bold}</style></head><body onload="alert(1)"><p>Hello</p><img src="cid:picture"><img src="https://tracker.test/pixel"><img src="file:///private.png"><script>evil()</script><iframe srcdoc="unsafe"></iframe><svg onload="evil()"></svg><blockquote>old quote</blockquote></body>`, Attachments: []mailbox.Attachment{{ContentID: "picture", Data: b.Bytes()}}}
-	doc, err := Document(l, true)
+	doc, err := Document(l, true, Colors{"#123456", "#eeeeee"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestLocalBrowserBlocksRequestsAndPreservesDesign(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	r := &Renderer{}
-	snap, err := r.Render(ctx, l, 600, false)
+	snap, err := r.Render(ctx, l, 600, false, Colors{"#242738", "#eeeeee"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,8 +57,8 @@ func TestLocalBrowserBlocksRequestsAndPreservesDesign(t *testing.T) {
 		t.Fatal(err)
 	}
 	pixel := color.NRGBAModel.Convert(img.At(400, 300)).(color.NRGBA)
-	if pixel.R != 0x12 || pixel.G != 0x34 || pixel.B != 0x56 {
-		t.Fatalf("CSS background lost: %+v", pixel)
+	if pixel.R != 0x24 || pixel.G != 0x27 || pixel.B != 0x38 {
+		t.Fatalf("theme background lost: %+v", pixel)
 	}
 	if requests.Load() != 0 {
 		t.Fatal("HTML preview contacted a server")
@@ -68,8 +68,11 @@ func TestLocalBrowserBlocksRequestsAndPreservesDesign(t *testing.T) {
 	}
 	// A cancelled context can still retrieve the already-rendered preview.
 	cancel()
-	cached, err := r.Render(ctx, l, 600, false)
+	cached, err := r.Render(ctx, l, 600, false, Colors{"#242738", "#eeeeee"})
 	if err != nil || !bytes.Equal(cached.PNG, snap.PNG) {
 		t.Fatal("preview was not cached")
+	}
+	if _, err := r.Render(ctx, l, 600, false, Colors{"#ffffff", "#222222"}); err == nil {
+		t.Fatal("different theme reused the old snapshot with a cancelled render context")
 	}
 }

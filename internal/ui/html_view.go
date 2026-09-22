@@ -117,10 +117,11 @@ func (m *Model) renderHTML() tea.Cmd {
 		m.htmlRenderer = &htmlmail.Renderer{}
 	}
 	renderer, letter, token, width, folded := m.htmlRenderer, *l, m.html.token, max(10, m.readerWidth()-6), m.thread.open && !m.showQuotes
+	colors := htmlmail.Colors{Background: string(themeStyles().ink), Foreground: string(themeStyles().paper)}
 	m.setStatus("Rendering original HTML locally · remote images blocked", false)
 	return func() tea.Msg {
 		defer cancel()
-		snap, err := renderer.Render(ctx, letter, width*10, folded)
+		snap, err := renderer.Render(ctx, letter, width*10, folded, colors)
 		if err != nil {
 			return htmlResult{token: token, err: err}
 		}

@@ -55,11 +55,17 @@ func (m *Model) themeKey(k tea.KeyMsg) tea.Cmd {
 		}
 		m.themePicker = false
 		m.setStatus("Theme saved · "+themes[m.themeChoice].Name+" · T change", false)
+		if m.html.original {
+			return m.renderHTML()
+		}
 		return nil
 	case "esc", "T":
 		_ = SetTheme(m.themeBefore)
 		m.refreshTheme()
 		m.themePicker = false
+		if m.html.original {
+			return m.renderHTML()
+		}
 		return nil
 	case "ctrl+c":
 		return tea.Quit

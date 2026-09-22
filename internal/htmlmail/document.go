@@ -10,6 +10,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -58,7 +59,26 @@ func Hidden(n *html.Node) bool {
 const tags = " html head body title style p div span br hr h1 h2 h3 h4 h5 h6 strong b em i u s small sub sup pre code blockquote ul ol li dl dt dd table thead tbody tfoot tr td th caption col colgroup a img center section article header footer main font "
 const attributes = " class id style title lang dir align valign width height bgcolor color face size border cellpadding cellspacing colspan rowspan start type "
 
-func Document(l mailbox.Letter, folded bool) (string, error) {
+type Colors struct {
+	Background, Foreground string
+}
+
+func (c Colors) valid() bool {
+	for _, value := range []string{c.Background, c.Foreground} {
+		if len(value) != 7 || value[0] != '#' {
+			return false
+		}
+		if _, err := strconv.ParseUint(value[1:], 16, 24); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func Document(l mailbox.Letter, folded bool, colors Colors) (string, error) {
+	if !colors.valid() {
+		return "", fmt.Errorf("invalid HTML theme colors")
+	}
 	root, err := Parse(l.HTML)
 	if err != nil {
 		return "", err
@@ -106,6 +126,21 @@ func Document(l mailbox.Letter, folded bool) (string, error) {
 						}
 					}
 					child.Attr = attrs
+					if child.Data == "html" || child.Data == "body" {
+						// Inline important declarations beat sender canvas styling;
+						// nested branded panels retain their own colors.
+						style := Attr(child, "style") + fmt.Sprintf(";background:%s!important;color:%s!important", colors.Background, colors.Foreground)
+						for i := range child.Attr {
+							if child.Attr[i].Key == "style" {
+								child.Attr[i].Val = style
+								style = ""
+								break
+							}
+						}
+						if style != "" {
+							child.Attr = append(child.Attr, html.Attribute{Key: "style", Val: style})
+						}
+					}
 				}
 			}
 			if remove {
@@ -138,7 +173,7 @@ func Document(l mailbox.Letter, folded bool) (string, error) {
 	}}
 	head.InsertBefore(policy, head.FirstChild)
 	style := &html.Node{Type: html.ElementNode, Data: "style"}
-	style.AppendChild(&html.Node{Type: html.TextNode, Data: `html{color:#222;font:18px/1.5 sans-serif}body{background:#fff;margin:16px;overflow-wrap:anywhere}img{max-width:100%;height:auto}pre{white-space:pre-wrap}a{color:#356947;text-decoration:underline}*{animation:none!important;transition:none!important;caret-color:transparent!important}`})
+	style.AppendChild(&html.Node{Type: html.TextNode, Data: `html{font:18px/1.5 sans-serif}body{margin:16px;overflow-wrap:anywhere}img{max-width:100%;height:auto}pre{white-space:pre-wrap}a{text-decoration:underline}*{animation:none!important;transition:none!important;caret-color:transparent!important}`})
 	head.InsertBefore(style, policy.NextSibling)
 	var out documentBuffer
 	err = html.Render(&out, root)
