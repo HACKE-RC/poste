@@ -1,0 +1,167 @@
+package background
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+
+	"poste/internal/buildinfo"
+)
+
+// DaemonState describes the service and its currently running executable.
+type DaemonState struct {
+	State      string
+	SubState   string
+	PID        int
+	Executable string
+}
+
+type systemctlRunner func(context.Context, ...string) ([]byte, error)
+
+// InspectDaemon reads systemd's runtime state rather than the configured ExecStart.
+func InspectDaemon(ctx context.Context) (DaemonState, error) {
+	return inspectDaemon(ctx, runSystemctl)
+}
+
+func inspectDaemon(ctx context.Context, run systemctlRunner) (DaemonState, error) {
+	if !Installed() {
+		return DaemonState{State: "not installed"}, nil
+	}
+	out, err := daemonCommand(ctx, run, "show", ServiceName, "--property=LoadState,ActiveState,SubState,MainPID")
+	if err != nil {
+		return DaemonState{}, err
+	}
+
+	var state DaemonState
+	var loadState, mainPID string
+	for line := range strings.Lines(string(out)) {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			return state, fmt.Errorf("invalid systemctl show property %q", line)
+		}
+		switch key {
+		case "LoadState":
+			loadState = value
+		case "ActiveState":
+			state.State = value
+		case "SubState":
+			state.SubState = value
+		case "MainPID":
+			mainPID = value
+		}
+	}
+	if loadState == "not-found" {
+		return DaemonState{State: "not installed"}, nil
+	}
+	if loadState != "loaded" && loadState != "masked" {
+		return state, fmt.Errorf("background service has unexpected LoadState %q", loadState)
+	}
+	if state.State == "" || state.SubState == "" || mainPID == "" {
+		return state, fmt.Errorf("systemctl show omitted background service state or MainPID")
+	}
+	state.PID, err = strconv.Atoi(mainPID)
+	if err != nil || state.PID < 0 {
+		return state, fmt.Errorf("invalid background service MainPID %q", mainPID)
+	}
+	if state.PID > 0 {
+		state.Executable, err = os.Readlink(fmt.Sprintf("/proc/%d/exe", state.PID))
+		if err != nil {
+			return state, fmt.Errorf("read background process %d executable: %w", state.PID, err)
+		}
+		state.Executable = strings.TrimSuffix(state.Executable, " (deleted)")
+	}
+	return state, nil
+}
+
+// RestartDaemon waits for systemd's restart job and verifies the running process.
+// The caller owns the deadline, which must allow for the unit's 45-second stop grace.
+func RestartDaemon(ctx context.Context) error {
+	return restartDaemon(ctx, runSystemctl)
+}
+
+func restartDaemon(ctx context.Context, run systemctlRunner) error {
+	if !Installed() {
+		return fmt.Errorf("background service is not installed")
+	}
+	if _, err := daemonCommand(ctx, run, "restart", ServiceName); err != nil {
+		return err
+	}
+	state, err := inspectDaemon(ctx, run)
+	if err != nil {
+		return fmt.Errorf("verify restarted background service: %w", err)
+	}
+	if state.State != "active" || state.SubState != "running" || state.PID <= 0 {
+		return fmt.Errorf("background service is not running after restart: state=%s substate=%s pid=%d", state.State, state.SubState, state.PID)
+	}
+	return nil
+}
+
+// DetailedStatus reports the live executable's identity, even after its file was replaced.
+func DetailedStatus(ctx context.Context) (string, error) {
+	state, err := InspectDaemon(ctx)
+	if err != nil {
+		return "", err
+	}
+	status := state.State
+	if state.SubState != "" {
+		status += " (" + state.SubState + ")"
+	}
+	if state.PID == 0 {
+		return status, nil
+	}
+	status += fmt.Sprintf("\nPID: %d\nExecutable: %s", state.PID, state.Executable)
+	processPath := fmt.Sprintf("/proc/%d/exe", state.PID)
+	info, err := buildinfo.ReadBinary(processPath)
+	if err != nil {
+		return status, fmt.Errorf("read background process %d build identity: %w", state.PID, err)
+	}
+	status += "\nBuild: " + info.String()
+	versionCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(versionCtx, processPath, "--version").Output()
+	if err != nil {
+		if versionCtx.Err() != nil {
+			err = versionCtx.Err()
+		}
+		return status, fmt.Errorf("read background process %d release: %w", state.PID, err)
+	}
+	version := strings.TrimSpace(string(out))
+	if version == "" {
+		return status, fmt.Errorf("background process %d returned no release identity", state.PID)
+	}
+	return status + "\nReported version: " + version, nil
+}
+
+func runSystemctl(ctx context.Context, args ...string) ([]byte, error) {
+	return exec.CommandContext(ctx, "systemctl", args...).CombinedOutput()
+}
+
+func daemonCommand(ctx context.Context, run systemctlRunner, args ...string) ([]byte, error) {
+	if ctx == nil {
+		return nil, fmt.Errorf("background service operation requires a context")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	args = append([]string{"--user"}, args...)
+	out, err := run(ctx, args...)
+	if err != nil {
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		message := strings.TrimSpace(string(out))
+		if message != "" {
+			return nil, fmt.Errorf("systemctl %s: %s: %w", strings.Join(args, " "), message, err)
+		}
+		return nil, fmt.Errorf("systemctl %s: %w", strings.Join(args, " "), err)
+	}
+	return out, nil
+}

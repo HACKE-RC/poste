@@ -1,8 +1,8 @@
-.PHONY: build test install
+.PHONY: build test install update
 build:
-	go build -trimpath -ldflags='-s -w' -o poste .
+	go build -buildvcs=true -trimpath -ldflags='-s -w' -o poste .
 test:
 	go test -race ./...
 	go vet ./...
-install: build
-	install -Dm755 poste $(HOME)/.local/bin/poste
+install update:
+	go run . --update --source "$(CURDIR)"

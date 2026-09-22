@@ -2,20 +2,24 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
 	"poste/internal/background"
+	"poste/internal/buildinfo"
 	"poste/internal/mailbox"
 	"poste/internal/notify"
 	"poste/internal/otp"
 	"poste/internal/terminaltext"
 	"poste/internal/ui"
+	"poste/internal/update"
 )
 
 func main() {
@@ -23,6 +27,9 @@ func main() {
 	logout := flag.Bool("logout", false, "remove the last active account and its saved credentials")
 	clearCache := flag.Bool("clear-cache", false, "remove cached mail for the last active account")
 	version := flag.Bool("version", false, "print version")
+	versionJSON := flag.Bool("version-json", false, "print machine-readable release and Git build identity")
+	updateBuild := flag.Bool("update", false, "build and install the local checkout; restart an active daemon")
+	source := flag.String("source", "", "local Poste checkout to use with --update")
 	microsoftClientID := flag.String("microsoft-client-id", "", "save the public Microsoft Application (client) ID")
 	microsoftTenant := flag.String("microsoft-tenant", "", "save the Microsoft Directory (tenant) ID, or common")
 	addMicrosoft := flag.Bool("add-microsoft", false, "sign in to a Microsoft mailbox in your browser")
@@ -36,6 +43,30 @@ func main() {
 	notificationListen := flag.String("notification-listen", "", "internal desktop notification listener")
 	openMessage := flag.String("open-message", "", "open a private notification target")
 	flag.Parse()
+	if *versionJSON {
+		if err := json.NewEncoder(os.Stdout).Encode(buildinfo.Current()); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *version {
+		fmt.Println(buildinfo.Current().String())
+		return
+	}
+	if *updateBuild {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := update.Run(ctx, update.Options{Source: *source, Output: os.Stdout}); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *source != "" {
+		fmt.Fprintln(os.Stderr, "--source requires --update")
+		os.Exit(1)
+	}
 	if *notificationListen != "" {
 		if err := notify.Listen(context.Background(), *notificationListen); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -104,10 +135,6 @@ func main() {
 		}
 		return
 	}
-	if *version {
-		fmt.Println("poste 0.14.1")
-		return
-	}
 	if *listThemes {
 		for _, t := range ui.Themes() {
 			fmt.Printf("%-24s %s\n", t.ID, t.Name)
@@ -117,6 +144,7 @@ func main() {
 	if *backgroundSync {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
+		fmt.Println("Starting background mail sync:", buildinfo.Current().String())
 		if err := background.Run(ctx, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -140,7 +168,16 @@ func main() {
 		return
 	}
 	if *backgroundStatus {
-		fmt.Println("Background mail sync:", background.Status())
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		status, err := background.DetailedStatus(ctx)
+		if status != "" {
+			fmt.Println("Background mail sync:", status)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		return
 	}
 	if *clearCache {

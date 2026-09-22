@@ -12,9 +12,21 @@ poste --clear-cache # remove disk cache for the last active account
 poste --install-background # install and start background mail sync
 poste --background-status  # show whether background sync is running
 poste --remove-background  # stop and remove background sync
+poste --update             # build/install the remembered local checkout; restart active daemon
+poste --update --source /path/to/poste # select a checkout or Git worktree explicitly
+poste --version            # release, full Git revision, dirty marker and Go toolchain
+poste --version-json       # machine-readable build identity
 ```
 
-The local executable is installed at `~/.local/bin/poste`. Build another copy with `go build -o poste .`. Requires Go 1.26 or newer to build; Go is not needed to run the binary.
+The local executable is installed at `~/.local/bin/poste`. Use `make install` (or `make update`) from this repository for the first install; both use the same updater as `poste --update`. Use `make build` for a standalone local binary. Requires Go 1.26 or newer and Git to build; Go is not needed to run the client.
+
+### Updating safely
+
+`poste --update` builds the current local checkout, not a remote release. It uses the current directory when it is a Poste checkout, otherwise the source path saved by the last successful install. `--source` selects a different checkout/worktree. It never pulls, switches branches, commits, or pushes. Update your checkout explicitly first if you want newer source.
+
+The updater builds and validates a temporary binary before replacing the installed executable by atomic rename. Build failures leave the installed version untouched. If the local daemon is active, the updater restarts it with enough time for its 45-second stop grace and verifies its loaded executable matches the installed file. A failed restart restores the previous binary and attempts to restart it. Stopped or uninstalled daemons stay stopped. Open terminal sessions must be restarted separately. Installation provenance (checkout, release, revision, dirty state, timestamp and SHA-256) is saved privately in `$XDG_CONFIG_HOME/poste/installation.json`.
+
+`poste --background-status` reports the daemon's PID, executable and **loaded** build identity, not merely the binary currently on disk. `--version-json` exposes `version`, `revision`, `commit_time`, `go_version`, and `dirty`. Release version **0.15.0** is maintained in `internal/buildinfo`; Go's embedded VCS metadata distinguishes every commit and marks uncommitted builds instead of repeatedly reporting the old fixed version.
 
 ## Microsoft setup
 
