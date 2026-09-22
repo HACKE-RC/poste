@@ -8,7 +8,7 @@ import (
 )
 
 // Version is the semantic version of this release.
-const Version = "0.15.2"
+const Version = "0.15.3"
 
 // Info describes a build. Missing metadata remains empty; Dirty is true only
 // when the embedded metadata explicitly records local modifications.

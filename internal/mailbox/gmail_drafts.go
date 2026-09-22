@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/mail"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/emersion/go-imap"
 	"github.com/emersion/go-imap/client"
+	messagemail "github.com/emersion/go-message/mail"
 )
 
 func (g *Gmail) draftFolder() (string, error) {
@@ -86,14 +86,16 @@ func gmailDraftFetch(c *client.Client, folder string, uid uint32, full bool) (Re
 				continue
 			}
 		} else {
-			header, e := mail.ReadMessage(bytes.NewReader(data))
+			header, e := messagemail.CreateReader(bytes.NewReader(data))
 			if e != nil {
 				decodeErr = e
 				continue
 			}
+			header.Close()
+			subject, _ := header.Header.Subject()
 			out.Ref.Key = header.Header.Get("X-Poste-Draft")
 			out.Operation = header.Header.Get("X-Poste-Operation")
-			out.Draft = Draft{Subject: header.Header.Get("Subject"), To: header.Header.Get("To")}
+			out.Draft = Draft{Subject: subject, To: header.Header.Get("To")}
 		}
 		if out.Ref.Key == "" {
 			out.Ref.Key = "gmail-" + id

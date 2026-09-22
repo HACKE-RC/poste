@@ -40,7 +40,9 @@ func TestDraftSyncRetainsTypingDuringUploadAndSendMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &draftSyncFixture{}
+	var uploaded mailbox.Draft
 	service.save = func(w mailbox.DraftWrite) (mailbox.RemoteDraft, error) {
+		uploaded = w.Draft
 		newer := r
 		newer.Draft.Body = "typed during upload"
 		if err := SaveDraftRecord(newer); err != nil {
@@ -55,8 +57,8 @@ func TestDraftSyncRetainsTypingDuringUploadAndSendMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if current.Draft.Body != "typed during upload" || current.SyncState != "pending" || current.Remote.ID != "42" {
-		t.Fatalf("upload overwrote new local generation: %+v", current)
+	if current.Draft.Body != "typed during upload" || uploaded.Body != "typed during upload" || current.SyncState != "synced" || current.Remote.ID != "42" {
+		t.Fatalf("sync failed to preserve and upload the latest generation: %+v", current)
 	}
 	current.State = "queued"
 	current.SendAt = time.Now().Add(time.Minute)

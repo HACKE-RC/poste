@@ -33,6 +33,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		email = v.email
 	case deliveryResult:
 		email = v.email
+	case draftSyncResult:
+		email = v.email
+	case draftSyncDue:
+		email = v.email
 	}
 	if email != "" {
 		target := &a.Model
@@ -107,7 +111,7 @@ func scopeCommand(id uint64, cmd tea.Cmd) tea.Cmd {
 		switch value := msg.(type) {
 		case nil:
 			return nil
-		case sendDue, deliveryResult, unreadResult, notificationTick, notificationPulseResult, reminderTick, localWorkTick, localWorkResult:
+		case sendDue, deliveryResult, draftSyncResult, draftSyncDue, unreadResult, notificationTick, notificationPulseResult, reminderTick, localWorkTick, localWorkResult:
 			return value
 		case tea.QuitMsg:
 			return value

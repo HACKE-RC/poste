@@ -189,6 +189,9 @@ func (g *Microsoft) request(ctx context.Context, method, path, contentType strin
 			return nil, err
 		}
 		req.Header.Set("Prefer", `IdType="ImmutableId"`)
+		if text, _ := ctx.Value(graphDraftTextKey{}).(bool); text && method == http.MethodGet {
+			req.Header.Set("Prefer", `IdType="ImmutableId", outlook.body-content-type="text"`)
+		}
 		if revision, ok := ctx.Value(graphDraftMatchKey{}).(string); ok {
 			req.Header.Set("If-Match", revision)
 		}

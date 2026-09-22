@@ -149,15 +149,15 @@ func (p *Persistent) isLocalPage(folder, query string, validity uint32) bool {
 }
 func (p *Persistent) Read(folder string, m Message) (Letter, error) {
 	cached, cacheErr := p.Store.Letter(folder, m)
-	if cacheErr == nil && cached.HTMLKnown {
+	if !m.IsDraft && cacheErr == nil && cached.HTMLKnown {
 		return cached, nil
 	}
 	l, e := p.Service.Read(folder, m)
 	if e == nil {
 		p.Store.SaveLetter(folder, l)
 	} else if cacheErr == nil {
-		// Old caches remain readable offline. Upgrade their MIME content on
-		// the next successful read without discarding the existing body.
+		// Keep draft snapshots and older cached bodies readable offline; refresh
+		// them on the next successful provider read.
 		return cached, nil
 	}
 	return l, e

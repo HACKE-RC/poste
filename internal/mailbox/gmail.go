@@ -333,6 +333,9 @@ func envelope(raw *imap.Message, validity uint32) Message {
 		if f == imap.FlaggedFlag {
 			m.Starred = true
 		}
+		if f == imap.DraftFlag {
+			m.IsDraft = true
+		}
 	}
 	return m
 }

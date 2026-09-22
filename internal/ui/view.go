@@ -331,7 +331,11 @@ func (m Model) composeView() string {
 	}
 	bottom := m.composeBottom(w - 4)
 	m.body.SetHeight(m.composeBodyHeight(bottom))
-	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.privateText(m.mailAddress())) + "\n" + themeStyles().quiet.Render("To      ") + m.inputView(m.compose[0], true) + "\n" + themeStyles().quiet.Render("Cc      ") + m.inputView(m.compose[2], true) + "\n" + themeStyles().quiet.Render("Bcc     ") + m.inputView(m.compose[3], true) + "\n" + themeStyles().quiet.Render("Subject ") + m.inputView(m.compose[1], false) + "\n\n" + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.bodyView() + "\n" + bottom
+	bodyGap := "\n\n"
+	if m.height < 22 {
+		bodyGap = "\n"
+	}
+	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.privateText(m.mailAddress())) + "\n" + themeStyles().quiet.Render("To      ") + m.inputView(m.compose[0], true) + "\n" + themeStyles().quiet.Render("Cc      ") + m.inputView(m.compose[2], true) + "\n" + themeStyles().quiet.Render("Bcc     ") + m.inputView(m.compose[3], true) + "\n" + themeStyles().quiet.Render("Subject ") + m.inputView(m.compose[1], false) + bodyGap + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.bodyView() + "\n" + bottom
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Width(w).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(text))
 }
 func (m Model) helpView() string { m.openMenu("help"); return m.menuView() }

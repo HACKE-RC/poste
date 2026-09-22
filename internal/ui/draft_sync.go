@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
@@ -14,6 +15,8 @@ type draftSyncResult struct {
 	refresh   bool
 	err       error
 }
+
+type draftSyncDue struct{ email, id string }
 
 // Call only after local autosave has succeeded. This runs network I/O as a Tea
 // command, never in Update; per-record flock coalesces TUI and worker activity.
@@ -33,23 +36,42 @@ func (m Model) refreshDraftsCmd() tea.Cmd {
 	return func() tea.Msg { return draftSyncResult{email: email, refresh: true, err: account.SyncDrafts(s, email)} }
 }
 
-func (m *Model) finishDraftSync(v draftSyncResult) {
+func (m *Model) finishDraftSync(v draftSyncResult) tea.Cmd {
 	if !strings.EqualFold(v.email, m.email) {
-		return
+		return nil
+	}
+	if errors.Is(v.err, account.ErrDraftBusy) && v.id != "" {
+		return tea.Tick(250*time.Millisecond, func(time.Time) tea.Msg { return draftSyncDue{v.email, v.id} })
 	}
 	if m.menu.kind == "drafts" || m.menu.kind == "outbox" {
+		selectedID := ""
+		if items := m.menuItems(); len(items) > 0 {
+			selectedID = items[min(m.menu.cursor, len(items)-1)].id
+		}
 		if records, err := m.savedDrafts(); err == nil {
 			m.draftRecords = records
-			m.openMenu(m.menu.kind)
+			items := m.menuItems()
+			m.menu.cursor = min(m.menu.cursor, max(0, len(items)-1))
+			for i, item := range items {
+				if item.id == selectedID {
+					m.menu.cursor = i
+					break
+				}
+			}
 		}
 	}
 	if v.err != nil && !errors.Is(v.err, account.ErrDraftBusy) && !errors.Is(v.err, mailbox.ErrDraftUnsupported) {
 		m.setStatus("Draft kept locally · "+v.err.Error(), true)
-	} else if v.err == nil && m.mode == "compose" && v.id == m.draftID {
+	} else if v.err == nil && v.id != "" && v.id == m.draftID {
 		if r, err := account.LoadDraftRecord(m.email, v.id); err == nil {
 			m.setStatus("Draft saved · "+account.DraftSyncNotice(r), r.SyncState == "conflict")
 		}
 	}
+	if v.err == nil && m.mode == "mail" && m.menu.kind == "" && m.draftsMailbox() {
+		m.connectionNotice = m.status
+		return m.load()
+	}
+	return nil
 }
 
 // Conflicted drafts can always be kept as separate drafts; no command silently

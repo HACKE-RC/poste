@@ -20,12 +20,12 @@ type graphMessage struct {
 	ReceivedDateTime                                               time.Time
 	From                                                           graphAddress
 	ToRecipients, CCRecipients, ReplyTo                            []graphAddress
-	IsRead                                                         bool
+	IsRead, IsDraft                                                bool
 	Flag                                                           struct{ FlagStatus string }
 	InternetMessageHeaders                                         []struct{ Name, Value string }
 }
 
-const graphFields = "id,subject,conversationId,internetMessageId,parentFolderId,receivedDateTime,from,toRecipients,ccRecipients,replyTo,isRead,flag,internetMessageHeaders"
+const graphFields = "id,subject,conversationId,internetMessageId,parentFolderId,receivedDateTime,from,toRecipients,ccRecipients,replyTo,isRead,isDraft,flag,internetMessageHeaders"
 
 func graphAddresses(list []graphAddress) string {
 	var out []string
@@ -42,7 +42,7 @@ func (g *Microsoft) message(raw graphMessage) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
-	m := Message{RemoteID: raw.ID, ThreadID: raw.ConversationID, UID: uid, Validity: g.validity, Subject: Clean(raw.Subject), From: Clean(raw.From.EmailAddress.Name), Address: Clean(raw.From.EmailAddress.Address), To: graphAddresses(raw.ToRecipients), CC: graphAddresses(raw.CCRecipients), ReplyTo: graphAddresses(raw.ReplyTo), MessageID: Clean(raw.InternetMessageID), Date: raw.ReceivedDateTime, Unread: !raw.IsRead, Starred: raw.Flag.FlagStatus == "flagged", ReplyHeadersKnown: true}
+	m := Message{RemoteID: raw.ID, ThreadID: raw.ConversationID, UID: uid, Validity: g.validity, Subject: Clean(raw.Subject), From: Clean(raw.From.EmailAddress.Name), Address: Clean(raw.From.EmailAddress.Address), To: graphAddresses(raw.ToRecipients), CC: graphAddresses(raw.CCRecipients), ReplyTo: graphAddresses(raw.ReplyTo), MessageID: Clean(raw.InternetMessageID), Date: raw.ReceivedDateTime, Unread: !raw.IsRead, IsDraft: raw.IsDraft, Starred: raw.Flag.FlagStatus == "flagged", ReplyHeadersKnown: true}
 	if m.From == "" {
 		m.From = m.Address
 	}

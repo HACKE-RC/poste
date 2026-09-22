@@ -5,8 +5,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -15,6 +17,7 @@ import (
 )
 
 type graphDraftMatchKey struct{}
+type graphDraftTextKey struct{}
 
 const graphDraftProperty = "String {5bd33a42-d0ab-42ae-934a-2fd00d1b8908} Name PosteDraft"
 const graphOperationProperty = "String {5bd33a42-d0ab-42ae-934a-2fd00d1b8908} Name PosteOperation"
@@ -33,6 +36,16 @@ type graphDraftMessage struct {
 
 func graphDraftQuery() url.Values {
 	return url.Values{"$select": {graphDraftSelect}, "$expand": {"singleValueExtendedProperties($filter=id eq '" + graphDraftProperty + "' or id eq '" + graphOperationProperty + "' or id eq 'String 0x1042')"}}
+}
+
+func (g *Microsoft) draftJSON(path string, out any) error {
+	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), graphDraftTextKey{}, true), 90*time.Second)
+	defer cancel()
+	data, err := g.request(ctx, http.MethodGet, path, "application/json", nil)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, out)
 }
 
 func (v graphDraftMessage) remote() RemoteDraft {
@@ -103,7 +116,7 @@ func (g *Microsoft) ListDrafts() ([]RemoteDraft, error) {
 			Value []graphDraftMessage
 			Next  string `json:"@odata.nextLink"`
 		}
-		if err := g.json(http.MethodGet, next, nil, &page); err != nil {
+		if err := g.draftJSON(next, &page); err != nil {
 			return nil, err
 		}
 		for _, v := range page.Value {
@@ -121,7 +134,7 @@ func (g *Microsoft) draftMetadata(r DraftRef) (RemoteDraft, error) {
 		return RemoteDraft{}, fmt.Errorf("invalid Microsoft draft reference")
 	}
 	var raw graphDraftMessage
-	err := g.json(http.MethodGet, "/me/mailFolders/drafts/messages/"+url.PathEscape(r.ID)+"?"+graphDraftQuery().Encode(), nil, &raw)
+	err := g.draftJSON("/me/mailFolders/drafts/messages/"+url.PathEscape(r.ID)+"?"+graphDraftQuery().Encode(), &raw)
 	if err != nil {
 		return RemoteDraft{}, graphDraftError(err)
 	}
@@ -224,7 +237,7 @@ func (g *Microsoft) findDraftOperation(operation string) (RemoteDraft, error) {
 		Value []graphDraftMessage
 		Next  string `json:"@odata.nextLink"`
 	}
-	if err := g.json(http.MethodGet, "/me/mailFolders/drafts/messages?"+q.Encode(), nil, &page); err != nil {
+	if err := g.draftJSON("/me/mailFolders/drafts/messages?"+q.Encode(), &page); err != nil {
 		return RemoteDraft{}, err
 	}
 	if len(page.Value) == 0 {
@@ -347,8 +360,8 @@ func (g *Microsoft) SaveDraft(w DraftWrite) (RemoteDraft, error) {
 }
 
 func sameRemoteDraft(a, b Draft) bool {
-	// Graph canonicalizes address labels and CRLF. Compare semantics rather than
-	// formatting; attachment bytes and ordering remain significant.
+	// Providers canonicalize header syntax and CRLF. Body whitespace, attachment
+	// bytes, parameter values and ordering remain significant.
 	for _, pair := range [][2]string{{a.To, b.To}, {a.CC, b.CC}, {a.BCC, b.BCC}, {a.ReplyTo, b.ReplyTo}} {
 		if pair[0] == pair[1] {
 			continue
@@ -367,19 +380,25 @@ func sameRemoteDraft(a, b Draft) bool {
 	}
 	a.Body = strings.ReplaceAll(a.Body, "\r\n", "\n")
 	b.Body = strings.ReplaceAll(b.Body, "\r\n", "\n")
-	if a.Body != b.Body || a.Subject != b.Subject || strings.Trim(a.InReplyTo, "<> ") != strings.Trim(b.InReplyTo, "<> ") || len(a.Attachments) != len(b.Attachments) {
+	if a.Body != b.Body || strings.Trim(a.Subject, " \t") != strings.Trim(b.Subject, " \t") || strings.Trim(a.InReplyTo, "<> ") != strings.Trim(b.InReplyTo, "<> ") || len(a.Attachments) != len(b.Attachments) {
 		return false
+	}
+	mediaType := func(value string) string {
+		if value == "" {
+			return "application/octet-stream"
+		}
+		kind, params, err := mime.ParseMediaType(value)
+		if err != nil {
+			return value
+		}
+		if charset, ok := params["charset"]; ok {
+			params["charset"] = strings.ToLower(charset)
+		}
+		return mime.FormatMediaType(kind, params)
 	}
 	for i, x := range a.Attachments {
 		y := b.Attachments[i]
-		xType, yType := x.ContentType, y.ContentType
-		if xType == "" {
-			xType = "application/octet-stream"
-		}
-		if yType == "" {
-			yType = "application/octet-stream"
-		}
-		if x.Name != y.Name || !strings.EqualFold(xType, yType) || strings.Trim(x.ContentID, "<> ") != strings.Trim(y.ContentID, "<> ") || !bytes.Equal(x.Data, y.Data) {
+		if x.Name != y.Name || mediaType(x.ContentType) != mediaType(y.ContentType) || strings.Trim(x.ContentID, "<> ") != strings.Trim(y.ContentID, "<> ") || !bytes.Equal(x.Data, y.Data) {
 			return false
 		}
 	}

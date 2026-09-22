@@ -68,9 +68,15 @@ func (m *Model) workflowMessage(msg tea.Msg) (tea.Cmd, bool) {
 	switch v := msg.(type) {
 	case unreadResult:
 		return m.acceptUnread(v), true
+	case editDraftResult:
+		return m.acceptEditDraft(v), true
 	case draftSyncResult:
-		m.finishDraftSync(v)
-		return nil, true
+		return m.finishDraftSync(v), true
+	case draftSyncDue:
+		if !strings.EqualFold(v.email, m.email) {
+			return nil, true
+		}
+		return m.syncDraftCmd(v.id), true
 	case offlineMutationResult:
 		return tea.Batch(m.acceptOfflineMutation(v), m.invalidateUnread()), true
 	case offlineReplayResult:

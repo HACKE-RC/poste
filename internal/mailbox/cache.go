@@ -15,13 +15,14 @@ type cachedLetter struct {
 	bytes  int
 }
 type pendingRead struct {
-	done   chan struct{}
-	letter Letter
-	err    error
+	done    chan struct{}
+	letter  Letter
+	err     error
+	isDraft bool
 }
 
 // Cached keeps at most 32 messages / 32 MiB in memory. No mail is written to disk.
-// Body data is immutable for a mailbox UID; current envelope/flags come from List.
+// Non-draft bodies are immutable for a mailbox UID; current metadata comes from List.
 type Cached struct {
 	Service
 	mu      sync.Mutex
@@ -40,12 +41,22 @@ func (c *Cached) ListPageBackground(folder, query string, before, validity uint3
 func (c *Cached) Read(folder string, msg Message) (Letter, error) {
 	key := messageKey{folder, msg.Validity, msg.UID}
 	c.mu.Lock()
-	if e := c.entries[key]; e != nil {
-		c.lru.MoveToFront(e)
-		letter := e.Value.(cachedLetter).letter
+	for p := c.pending[key]; p != nil && p.isDraft != msg.IsDraft; p = c.pending[key] {
 		c.mu.Unlock()
-		letter.Message = msg
-		return letter, nil
+		<-p.done
+		c.mu.Lock()
+	}
+	if e := c.entries[key]; e != nil {
+		if !msg.IsDraft {
+			c.lru.MoveToFront(e)
+			letter := e.Value.(cachedLetter).letter
+			c.mu.Unlock()
+			letter.Message = msg
+			return letter, nil
+		}
+		c.bytes -= e.Value.(cachedLetter).bytes
+		delete(c.entries, key)
+		c.lru.Remove(e)
 	}
 	if p := c.pending[key]; p != nil {
 		c.mu.Unlock()
@@ -54,7 +65,7 @@ func (c *Cached) Read(folder string, msg Message) (Letter, error) {
 		letter.Message = msg
 		return letter, p.err
 	}
-	p := &pendingRead{done: make(chan struct{})}
+	p := &pendingRead{done: make(chan struct{}), isDraft: msg.IsDraft}
 	c.pending[key] = p
 	c.mu.Unlock()
 	letter, err := c.Service.Read(folder, msg)
@@ -63,7 +74,7 @@ func (c *Cached) Read(folder string, msg Message) (Letter, error) {
 	p.letter, p.err = letter, err
 	delete(c.pending, key)
 	close(p.done)
-	if err == nil && letter.HTMLKnown {
+	if err == nil && letter.HTMLKnown && !msg.IsDraft {
 		size := len(letter.Body) + len(letter.HTML)
 		for _, a := range letter.Attachments {
 			size += len(a.Data)

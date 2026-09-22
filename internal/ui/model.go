@@ -299,12 +299,12 @@ func (m *Model) preview() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	if service, ok := m.service.(*mailbox.Unified); ok {
+	if service, ok := m.service.(*mailbox.Unified); ok && !selected.IsDraft {
 		if cached, err := service.CachedLetter(selected); err == nil && cached.HTMLKnown {
 			return tea.Batch(m.showLetter(cached), m.prefetchMessages())
 		}
 	}
-	if m.store != nil {
+	if m.store != nil && (!m.online || !selected.IsDraft && !m.draftsMailbox()) {
 		if cached, err := m.store.Letter(m.folderPath(), selected); err == nil && cached.HTMLKnown {
 			m.reading = false
 			return tea.Batch(m.showLetter(cached), m.prefetchMessages())
@@ -419,7 +419,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if err := m.persistDraft("draft"); err != nil {
 				m.setStatus("Autosave failed: "+err.Error(), true)
 			} else {
-				m.setStatus("Draft saved", false)
+				m.setStatus("Draft saved locally", false)
 				return m, m.syncDraftCmd(m.draftID)
 			}
 		}

@@ -44,6 +44,11 @@ func TestComposerModeGuidanceFitsBelowActions(t *testing.T) {
 					if actionRow < 0 || modeRow <= actionRow || modeRow >= height-1 {
 						t.Fatalf("missing lower mode guidance: %s", frame)
 					}
+					for _, row := range rows[modeRow+1:] {
+						if strings.Contains(row, "Ctrl+") || strings.Contains(row, "hjkl") || strings.Contains(row, "Esc") {
+							t.Fatal("shortcut appeared below Vim mode row")
+						}
+					}
 					if bodyRow < 0 {
 						t.Fatal("footer displaced entire message body")
 					}

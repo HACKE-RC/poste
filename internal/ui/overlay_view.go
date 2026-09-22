@@ -68,8 +68,10 @@ func (m Model) menuHints() []string {
 		return []string{"Enter switch · + add · r rename · x remove", "s signature · d default sender · R reconnect"}
 	case "providers":
 		return []string{"↑/↓ choose · Enter continue · Esc back"}
-	case "drafts", "outbox":
-		return []string{"Enter review · x delete · c keep conflicted copy · Esc back"}
+	case "drafts":
+		return []string{"↑/↓ select · Enter edit draft · x delete", "c keep conflicted copy · Esc back"}
+	case "outbox":
+		return []string{"↑/↓ select · Enter review · x delete · Esc back"}
 	case "labels":
 		return []string{"Enter apply · - remove · + create", "r rename · x delete · / filter · Esc back"}
 	case "help":

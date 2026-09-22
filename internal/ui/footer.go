@@ -107,6 +107,10 @@ func (m Model) footerView() string {
 	} else if !m.attachments.open {
 		groups[0].keys = append(groups[0].keys, keyHint{"R", "refresh"}, keyHint{"F", "expand"})
 	}
+	if m.canEditDraft() && !m.attachments.open {
+		mode = "DRAFT"
+		groups = append([]hintGroup{{"DRAFT", []keyHint{{"Enter", "edit draft"}, {"d", "all drafts"}}}}, groups...)
+	}
 	if m.searching {
 		groups = []hintGroup{{"SEARCH", []keyHint{{"↑/↓", "choose"}, {"Tab", "complete"}, {"Enter", "search"}, {"Esc", "cancel"}}}}
 	}

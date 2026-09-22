@@ -14,6 +14,7 @@ type Message struct {
 	Subject, From, Address, To, CC, ReplyTo, MessageID string
 	Date                                               time.Time
 	Unread, Starred                                    bool
+	IsDraft                                            bool
 	Size                                               uint32
 }
 type Attachment struct {

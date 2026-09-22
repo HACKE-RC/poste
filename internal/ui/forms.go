@@ -279,7 +279,7 @@ func (m *Model) saveDraft() tea.Cmd {
 		m.setStatus("Could not save draft: "+err.Error(), true)
 		return nil
 	}
-	m.setStatus("Draft saved · d to resume", false)
+	m.setStatus("Draft saved locally · d to resume", false)
 	m.confirm = ""
 	m.mode = "mail"
 	return m.syncDraftCmd(m.draftID)

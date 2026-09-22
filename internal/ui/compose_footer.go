@@ -71,9 +71,9 @@ func (m Model) composeFooter(width int) string {
 		}
 		badge += " " + p.label.Bold(true).Render(pending)
 	}
-	modeRows := m.composeHintRows(width, badge, hints)
-	// Reserve the same space for Insert/Normal/Off so mode switches don't move
-	// the text being edited. Short terminals keep the essential keys in one row.
+	modeRows := m.composeHintRows(width, "", hints)
+	// Keep hints above a separate bottom mode row, with equal room in both
+	// editing modes so switching modes does not move the text being edited.
 	reserved := 2
 	if width < 60 {
 		reserved = 3
@@ -84,7 +84,8 @@ func (m Model) composeFooter(width int) string {
 	for len(modeRows) < reserved {
 		modeRows = append(modeRows, "")
 	}
-	return strings.Join(append(rows, modeRows...), "\n")
+	rows = append(rows, modeRows...)
+	return strings.Join(append(rows, badge), "\n")
 }
 
 func (m Model) composeBottom(width int) string {
@@ -121,7 +122,10 @@ func (m Model) composePadding() int {
 }
 
 func (m Model) composeBodyHeight(bottom string) int {
-	// Nine fixed header rows plus the border and vertical padding. Status can
-	// wrap (for example a draft conflict); it must not push the mode row offscreen.
-	return max(1, m.height-9-lipgloss.Height(bottom)-2-2*m.composePadding())
+	// Compact the spacer above the body on the shortest supported terminals.
+	headerRows := 9
+	if m.height < 22 {
+		headerRows--
+	}
+	return max(1, m.height-headerRows-lipgloss.Height(bottom)-2-2*m.composePadding())
 }

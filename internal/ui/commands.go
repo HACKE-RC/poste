@@ -100,6 +100,13 @@ func (m Model) commandItems() []menuItem {
 		{"settings", "PERSONALIZE", "Settings", "Accounts, appearance, reading, sync and composing", ","},
 		{"T", "PERSONALIZE", "Choose theme", "Preview colors; Enter saves; Esc cancels", "T"},
 	}
+	if m.canEditDraft() {
+		for i := range items {
+			if items[i].id == "enter" {
+				items[i] = menuItem{"edit-draft", "WRITE", "Edit selected draft", "Resume the saved draft with its subject, recipients, body and attachments", "Enter"}
+			}
+		}
+	}
 	if m.isMicrosoft() {
 		items = slices.DeleteFunc(items, func(item menuItem) bool { return item.id == "l" })
 		for i := range items {
@@ -215,6 +222,8 @@ func (m *Model) executeCommand(id string) tea.Cmd {
 		return m.executeSettingCommand(id)
 	}
 	switch id {
+	case "edit-draft":
+		return m.editSelectedDraft()
 	case "snooze":
 		m.openReminderPicker(account.ReminderSnooze)
 		return nil

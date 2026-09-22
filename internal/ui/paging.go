@@ -99,6 +99,12 @@ func (m *Model) applyPage(page mailbox.Page) {
 	if len(m.messages) > pageSize {
 		m.messages = m.messages[:pageSize]
 	}
+	if m.draftsMailbox() {
+		m.messages = append([]mailbox.Message(nil), m.messages...)
+		for i := range m.messages {
+			m.messages[i].IsDraft = true
+		}
+	}
 	m.total = page.Total
 	m.nextBefore = page.NextBefore
 	m.pageValidity = page.Validity
@@ -285,7 +291,7 @@ func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
 	var content tea.Cmd
 	if item, ok := m.selected(); ok && m.letter != nil && m.letter.UID == item.UID && m.letter.Validity == item.Validity {
 		m.letter.Message = item
-		if !m.letter.HTMLKnown && !m.thread.open && !m.attachments.open {
+		if (!m.letter.HTMLKnown || item.IsDraft || m.draftsMailbox()) && !m.thread.open && !m.attachments.open {
 			m.previewToken++
 			s, folder, token := m.service, m.folderPath(), m.previewToken
 			content = func() tea.Msg { l, e := s.Read(folder, item); return readResult{token: token, letter: l, err: e} }

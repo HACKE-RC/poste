@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"strconv"
@@ -16,7 +18,7 @@ import (
 )
 
 func TestDraftMIMERetainsUnfinishedComposeAndBCC(t *testing.T) {
-	original := Draft{BCC: "hidden@example.com", Subject: "Unfinished", Body: "  indentation\n\n", ReplyTo: "reply@example.com", Attachments: []Attachment{{Name: "empty.txt", Data: []byte{}, ContentType: "text/plain"}}}
+	original := Draft{CC: "copy@example.com", BCC: "hidden@example.com", Subject: "Unfinished", Body: "  indentation\n\n", ReplyTo: "reply@example.com", InReplyTo: "<parent@example.com>", Attachments: []Attachment{{Name: "empty.txt", Data: []byte{}, ContentType: "text/plain"}}}
 	raw, err := EncodeDraft("person@example.com", original, "draft123", "operation123")
 	if err != nil {
 		t.Fatal(err)
@@ -25,8 +27,252 @@ func TestDraftMIMERetainsUnfinishedComposeAndBCC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Body != original.Body || got.To != "" || got.BCC != original.BCC || got.ReplyTo != original.ReplyTo || len(got.Attachments) != 1 || key != "draft123" || operation != "operation123" || warning != "" {
+	if got.Subject != original.Subject || got.Body != original.Body || got.To != original.To || got.CC != original.CC || got.BCC != original.BCC || got.ReplyTo != original.ReplyTo || got.InReplyTo != original.InReplyTo || len(got.Attachments) != 1 || key != "draft123" || operation != "operation123" || warning != "" {
 		t.Fatalf("unfinished compose was changed: %#v", got)
+	}
+}
+
+func TestDraftMIMESubjectPreservation(t *testing.T) {
+	for _, subject := range []string{" Current subject \t", "=?utf-8?q?Literal?=", strings.Repeat("word  ", 30), strings.Repeat("Résumé 日本語 ", 12)} {
+		t.Run(subject, func(t *testing.T) {
+			original := Draft{Subject: subject, Body: "  Keep this  \n\n"}
+			raw, err := EncodeDraft("person@example.com", original, "draft123", "operation123")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, _, _, _, err := decodeDraft(raw)
+			if err != nil || got.Subject != original.Subject || got.Body != original.Body {
+				t.Fatalf("subject/body changed: subject=%q body=%q err=%v", got.Subject, got.Body, err)
+			}
+			if !sameRemoteDraft(got, original) {
+				t.Fatal("unchanged serialized draft conflicts")
+			}
+		})
+	}
+}
+
+func TestDraftMIMEEmptyPlainFallsBackToHTMLOnResave(t *testing.T) {
+	raw := []byte("Subject: Current subject\r\nTo: friend@example.com\r\nCc: copy@example.com\r\nBcc: hidden@example.com\r\nReply-To: reply@example.com\r\nIn-Reply-To: <parent@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n\r\n--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Keep this useful HTML</p>\r\n--b--\r\n")
+	draft, _, _, warning, err := decodeDraft(raw)
+	if err != nil || !strings.Contains(draft.Body, "Keep this useful HTML") || warning == "" {
+		t.Fatalf("HTML alternative lost: draft=%+v warning=%q err=%v", draft, warning, err)
+	}
+	saved, err := EncodeDraft("person@example.com", draft, "draft123", "operation123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened, _, _, _, err := decodeDraft(saved)
+	if err != nil || !sameRemoteDraft(reopened, draft) || reopened.Subject != "Current subject" || reopened.To != "friend@example.com" || reopened.CC != "copy@example.com" || reopened.BCC != "hidden@example.com" || reopened.ReplyTo != "reply@example.com" || reopened.InReplyTo != "<parent@example.com>" {
+		t.Fatalf("resave changed draft: %+v err=%v", reopened, err)
+	}
+	letter, err := Parse(bytes.NewReader(saved), Message{Subject: reopened.Subject})
+	if err != nil || letter.Subject != "Current subject" || !strings.Contains(letter.Body, "Keep this useful HTML") {
+		t.Fatalf("saved draft unreadable: %+v err=%v", letter, err)
+	}
+}
+
+func TestDraftMIMEAlternativeSelectionPreservesPlainWhitespace(t *testing.T) {
+	for _, tc := range []struct{ name, plain, html, want string }{
+		{"blank plain alternative", " \t\r\n", "<p>Keep useful HTML</p>", "HTML"},
+		{"meaningful plain alternative", "  Keep  plain\r\n\r\n", "<p>Other text</p>", "  Keep  plain\n\n"},
+		{"blank plain and HTML", " \t\r\n", "", " \t\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte("Subject: Current subject\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + tc.plain + "\r\n--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" + tc.html + "\r\n--b--\r\n")
+			got, _, _, warning, err := decodeDraft(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "HTML" {
+				if !strings.Contains(got.Body, "Keep useful HTML") || warning == "" {
+					t.Fatalf("useful HTML lost: body=%q warning=%q", got.Body, warning)
+				}
+			} else if got.Body != tc.want || warning != "" {
+				t.Fatalf("plain whitespace changed: body=%q warning=%q", got.Body, warning)
+			}
+		})
+	}
+}
+
+func TestDraftMIMEAttachmentMediaParameters(t *testing.T) {
+	original := Draft{Subject: "Current subject", Body: "Keep this", Attachments: []Attachment{{Name: "notes.txt", ContentType: `text/plain; format=flowed; charset="utf-8"`, ContentID: "notes@example.com", Data: []byte("  notes\n")}}}
+	raw, err := EncodeDraft("person@example.com", original, "draft123", "operation123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _, _, _, err := decodeDraft(raw)
+	if err != nil || !sameRemoteDraft(got, original) {
+		t.Fatalf("unchanged attachment conflicts: %+v err=%v", got, err)
+	}
+	kind, params, err := mime.ParseMediaType(got.Attachments[0].ContentType)
+	if err != nil || kind != "text/plain" || params["charset"] != "utf-8" || params["format"] != "flowed" {
+		t.Fatalf("attachment media parameters lost: %q err=%v", got.Attachments[0].ContentType, err)
+	}
+}
+
+func TestDraftMIMEImportedTextAttachmentResavesDecodedCharset(t *testing.T) {
+	raw := []byte("Subject: Current subject\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nKeep this\r\n--b\r\nContent-Type: text/plain; charset=iso-8859-1; format=flowed\r\nContent-Disposition: attachment; filename=notes.txt\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\ncaf=E9\r\n--b--\r\n")
+	draft, _, _, _, err := decodeDraft(raw)
+	if err != nil || len(draft.Attachments) != 1 || string(draft.Attachments[0].Data) != "café" {
+		t.Fatalf("text attachment import failed: %+v err=%v", draft, err)
+	}
+	saved, err := EncodeDraft("person@example.com", draft, "draft123", "operation123")
+	if err != nil {
+		t.Fatalf("decoded attachment cannot resave: %v", err)
+	}
+	reopened, _, _, _, err := decodeDraft(saved)
+	if err != nil || !sameRemoteDraft(reopened, draft) || reopened.Subject != "Current subject" || reopened.Body != "Keep this" || string(reopened.Attachments[0].Data) != "café" {
+		t.Fatalf("text attachment changed after resave: %+v err=%v", reopened, err)
+	}
+	_, params, err := mime.ParseMediaType(reopened.Attachments[0].ContentType)
+	if err != nil || params["charset"] != "utf-8" || params["format"] != "flowed" {
+		t.Fatalf("media parameters do not describe decoded content: %q err=%v", reopened.Attachments[0].ContentType, err)
+	}
+}
+
+func TestSameRemoteDraftCanonicalSemanticsKeepRealEditsConflicting(t *testing.T) {
+	original := Draft{To: "Friend <friend@example.com>", Subject: "Current subject", Body: "  Keep  this\n\n", Attachments: []Attachment{{Name: "notes.txt", ContentType: `text/plain; charset=utf-8; name="notes.txt"`, Data: []byte("notes")}}}
+	canonical := original
+	canonical.To = `"Friend" <friend@example.com>`
+	canonical.Subject = " Current subject\t"
+	canonical.Body = "  Keep  this\r\n\r\n"
+	canonical.Attachments = []Attachment{{Name: "notes.txt", ContentType: `TEXT/PLAIN; NAME=notes.txt; CHARSET="UTF-8"`, Data: []byte("notes")}}
+	if !sameRemoteDraft(canonical, original) {
+		t.Fatal("benign header/media encoding differences conflict")
+	}
+	for _, change := range []struct {
+		name string
+		edit func(*Draft)
+	}{
+		{"body indentation", func(d *Draft) { d.Body = " Keep  this\n\n" }},
+		{"body spacing", func(d *Draft) { d.Body = "  Keep this\n\n" }},
+		{"body trailing newline", func(d *Draft) { d.Body = "  Keep  this\n" }},
+		{"subject text", func(d *Draft) { d.Subject = "Old subject" }},
+		{"subject internal spacing", func(d *Draft) { d.Subject = "Current  subject" }},
+		{"media parameter value", func(d *Draft) { d.Attachments[0].ContentType = `text/plain; charset=utf-8; name="Notes.txt"` }},
+		{"attachment bytes", func(d *Draft) { d.Attachments[0].Data = []byte("changed") }},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			changed := original
+			changed.Attachments = append([]Attachment(nil), original.Attachments...)
+			change.edit(&changed)
+			if sameRemoteDraft(changed, original) {
+				t.Fatal("real content edit accepted as unchanged")
+			}
+		})
+	}
+}
+
+func TestMicrosoftDraftTextReadbackReplacesWithoutFalseConflict(t *testing.T) {
+	var mu sync.Mutex
+	messages := map[string]map[string]any{}
+	creates := 0
+	response := func(r *http.Request, stored map[string]any) map[string]any {
+		out := make(map[string]any, len(stored))
+		for name, value := range stored {
+			out[name] = value
+		}
+		if !strings.Contains(r.Header.Get("Prefer"), `outlook.body-content-type="text"`) {
+			body := stored["body"].(map[string]any)["content"].(string)
+			out["body"] = map[string]string{"contentType": "html", "content": "<html><body>" + html.EscapeString(body) + "</body></html>"}
+		}
+		return out
+	}
+	g, _ := graphFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !strings.Contains(r.Header.Get("Prefer"), `IdType="ImmutableId"`) {
+			t.Error("draft request lost immutable IDs")
+		}
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/me/messages"):
+			var stored map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&stored); err != nil {
+				t.Error(err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			creates++
+			id := fmt.Sprintf("draft-%d", creates)
+			stored["id"], stored["isDraft"] = id, true
+			stored["changeKey"], stored["@odata.etag"] = "revision1", `W/"revision1"`
+			messages[id] = stored
+			json.NewEncoder(w).Encode(response(r, stored))
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/attachments"):
+			json.NewEncoder(w).Encode(map[string]any{"value": []any{}})
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/messages"):
+			items := []any{}
+			filter := r.URL.Query().Get("$filter")
+			for _, stored := range messages {
+				matches := !strings.Contains(filter, "singleValueExtendedProperties")
+				for _, property := range stored["singleValueExtendedProperties"].([]any) {
+					p := property.(map[string]any)
+					if p["id"] == graphOperationProperty && strings.Contains(filter, p["value"].(string)) {
+						matches = true
+					}
+				}
+				if matches {
+					items = append(items, response(r, stored))
+				}
+			}
+			json.NewEncoder(w).Encode(map[string]any{"value": items})
+		default:
+			id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+			stored := messages[id]
+			if stored == nil {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			if r.Method == http.MethodGet {
+				json.NewEncoder(w).Encode(response(r, stored))
+				return
+			}
+			if r.Method == http.MethodDelete && r.Header.Get("If-Match") == stored["@odata.etag"] {
+				delete(messages, id)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusPreconditionFailed)
+		}
+	})
+	write := DraftWrite{Key: "draft123", Operation: "operation123", Draft: Draft{Subject: "Old subject", Body: ""}}
+	first, err := g.SaveDraft(write)
+	if err != nil {
+		t.Fatalf("initial empty draft: %v", err)
+	}
+	write.Ref, write.Operation = first.Ref, "operation456"
+	write.Draft = Draft{To: "Friend <friend@example.com>", CC: "copy@example.com", BCC: "hidden@example.com", ReplyTo: "reply@example.com", InReplyTo: "<parent@example.com>", Subject: " Current subject ", Body: "  Keep  this\n\n"}
+	saved, err := g.SaveDraft(write)
+	if err != nil || !sameRemoteDraft(saved.Draft, write.Draft) || saved.Draft.Subject != write.Draft.Subject || saved.Draft.Body != write.Draft.Body {
+		t.Fatalf("plain draft changed after Graph readback: %+v err=%v", saved, err)
+	}
+	listed, err := g.ListDrafts()
+	if err != nil || len(listed) != 1 || listed[0].Ref.ID != saved.Ref.ID || !sameRemoteDraft(listed[0].Draft, write.Draft) {
+		t.Fatalf("predecessor retained or list content converted: %+v err=%v", listed, err)
+	}
+	write.Retry = true
+	reconciled, err := g.SaveDraft(write)
+	if err != nil || reconciled.Ref.ID != saved.Ref.ID || !sameRemoteDraft(reconciled.Draft, write.Draft) {
+		t.Fatalf("plain draft retry conflicts: %+v err=%v", reconciled, err)
+	}
+	var ordinary graphDraftMessage
+	if err := g.json(http.MethodGet, "/me/messages/"+saved.Ref.ID, nil, &ordinary); err != nil || ordinary.Body.ContentType != "html" {
+		t.Fatalf("draft preference leaked to ordinary reads: %+v err=%v", ordinary, err)
+	}
+	if sameRemoteDraft(ordinary.remote().Draft, write.Draft) {
+		t.Fatal("fixture did not exercise lossy default HTML conversion")
+	}
+	mu.Lock()
+	messages[saved.Ref.ID]["body"] = map[string]any{"contentType": "Text", "content": "Remote edit"}
+	mu.Unlock()
+	if _, err := g.SaveDraft(write); !errors.Is(err, ErrDraftConflict) {
+		t.Fatalf("real remote body edit accepted as unchanged: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(messages) != 1 || creates != 2 {
+		t.Fatalf("unexpected surviving drafts=%d creates=%d", len(messages), creates)
 	}
 }
 
@@ -199,7 +445,7 @@ func TestGmailDraftReconcileReplacementAndTargetedCleanup(t *testing.T) {
 	t.Cleanup(func() { listener.Close(); <-stop })
 	g := &Gmail{Email: "person@example.com", Password: "test", dialTLS: dial}
 	defer g.Close()
-	w := DraftWrite{Key: "local123", Operation: "operation123", Draft: Draft{BCC: "blind@example.com", Body: "first draft"}}
+	w := DraftWrite{Key: "local123", Operation: "operation123", Draft: Draft{BCC: "blind@example.com", Subject: "Old subject", Body: ""}}
 	first, err := g.SaveDraft(w)
 	if err != nil {
 		t.Fatal(err)
@@ -212,14 +458,22 @@ func TestGmailDraftReconcileReplacementAndTargetedCleanup(t *testing.T) {
 	if reconciled.Ref.ID != first.Ref.ID || appends != 1 {
 		t.Fatal("reconciliation duplicated APPEND")
 	}
-	w = DraftWrite{Key: w.Key, Operation: "operation456", Ref: first.Ref, Draft: Draft{Body: "edited draft"}}
+	w = DraftWrite{Key: w.Key, Operation: "operation456", Ref: first.Ref, Draft: Draft{BCC: "blind@example.com", Subject: " Current subject \t", Body: "  edited draft\n\n", Attachments: []Attachment{{Name: "notes.txt", ContentType: `text/plain; charset="utf-8"; format=flowed`, Data: []byte("notes")}}}}
 	second, err := g.SaveDraft(w)
 	if err != nil {
 		t.Fatal(err)
 	}
 	opened, err := g.LoadDraft(second.Ref)
-	if err != nil || opened.Draft.Body != "edited draft" {
+	if err != nil || opened.Draft.Subject != w.Draft.Subject || opened.Draft.Body != w.Draft.Body || !sameRemoteDraft(opened.Draft, w.Draft) {
 		t.Fatalf("reopen: %+v %v", opened, err)
+	}
+	listed, err := g.ListDrafts()
+	if err != nil || len(listed) != 1 || listed[0].Ref.ID != second.Ref.ID || listed[0].Draft.Subject != w.Draft.Subject {
+		t.Fatalf("predecessor retained or subject changed in listing: %+v err=%v", listed, err)
+	}
+	w.Retry = true
+	if retried, err := g.SaveDraft(w); err != nil || retried.Ref.ID != second.Ref.ID || !sameRemoteDraft(retried.Draft, w.Draft) {
+		t.Fatalf("replacement reconciliation changed content: %+v err=%v", retried, err)
 	}
 	if err = g.DeleteDraft(second.Ref); err != nil {
 		t.Fatal(err)

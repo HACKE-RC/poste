@@ -108,6 +108,10 @@ Unread-count badges are hidden by default. Enable **Settings → Appearance → 
 
 Drafts save locally first. With **Composing → Sync drafts with mail provider** enabled, Gmail drafts synchronize over the existing authenticated IMAP connection and Outlook drafts through Graph. The Drafts picker also imports drafts made in other clients. A remote edit during composition produces a conflict instead of overwriting it; **c** in the draft picker keeps your local version as a separate draft. HTML-only drafts warn before being resumed as plain text. Discarding or successfully sending a synchronized draft queues targeted remote-draft cleanup; uncertain sends never delete the remote draft automatically.
 
+To continue writing, press **d** (or **Ctrl+K → Drafts**), select a row with **↑/↓**, and press **Enter → edit draft**. In the provider's Drafts mailbox, selecting a draft exposes **Enter edit draft** in the footer and **Edit selected draft** in Ctrl+K. Editing uses the latest local saved record when available, not the reader's potentially older preview. Background draft refreshes preserve your selected row and filter.
+
+**Ctrl+S** confirms the local save immediately; provider synchronization reports its own completion or error. If an earlier autosave is uploading, it finishes that snapshot and then uploads the latest saved subject/body before becoming idle. Mutable provider drafts bypass permanent body-cache hits while online, and a completed sync refreshes an open Drafts mailbox. Existing conflict copies remain preserved; use **c** in the draft picker to keep a local conflict as a separate draft rather than overwrite another client's version.
+
 Offline read/unread, star, archive, trash, move and label actions enter a private durable journal and replay when the originating account reconnects, in the TUI or local worker. **Recent actions** shows pending/confirmed work; Enter cancels an unattempted action or undoes a confirmed action. Ambiguous moves require provider inspection; **r** acknowledges reviewed state without repeating the operation. The bounded journal retains recent undo receipts; retiring old history can invalidate older cache snapshots, which refill on refresh.
 
 Offline search scans cached headers and bodies with text, quoted phrases, negation, `from:`, `to:`, `subject:`, `is:unread`, `is:read`, `is:starred`, `before:`, `after:` and `date:`. Results are labeled **Local cached mail only**; they are not a complete server mailbox search. Unsupported operators produce an explicit error. Press **R** to reconnect.
@@ -122,7 +126,7 @@ Use **Ctrl+K → Snooze on this device**, **Remind me about this email**, or **R
 
 Enable **Settings → Composing → Vim composer bindings** (also in Ctrl+K). New drafts start in Insert mode. **Esc** enters Normal mode; **i/a/I/A** enter Insert, **h/j/k/l**, **w/b/e**, **0/^/$**, **gg/G** move, **x**, **dd/dw/d$**, **cc/cw/c$**, **yy**, **p/P**, **r**, **o/O** edit, and **u/Ctrl+R** undo/redo. Counts such as **3dd** are supported. These bindings apply to recipients, subject and body; Tab still switches fields. **Ctrl+S** saves, **Ctrl+X** reviews sending and **Ctrl+C** opens the close/save prompt. This is a focused Vim-style editing mode, not an embedded full Vim runtime.
 
-The composer footer shows a **VIM INSERT / VIM NORMAL** badge below send/save actions, with mode-specific shortcuts and any pending command/count. With Vim disabled, **VIM OFF** points to Ctrl+K to enable it. Short terminals retain essential keys; wrapped status messages do not push the editing guide offscreen.
+The composer footer places mode-specific shortcuts after the send/save actions, then shows **VIM INSERT / VIM NORMAL** on its own bottom row with any pending command/count. With Vim disabled, **VIM OFF** appears below Ctrl+K enable guidance. Short terminals retain essential keys; wrapped status messages do not push the editing guide offscreen.
 
 ## Keys
 

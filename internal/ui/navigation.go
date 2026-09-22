@@ -386,6 +386,9 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		m.openDraftList(false)
 		return m.refreshDraftsCmd()
 	case "enter":
+		if m.canEditDraft() {
+			return m.editSelectedDraft()
+		}
 		m.focus = 2
 		if item, ok := m.selected(); ok && item.Unread {
 			return m.flag(`\Seen`, true)
