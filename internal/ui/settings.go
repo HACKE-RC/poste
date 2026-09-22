@@ -28,6 +28,58 @@ func remoteImageMode(value string) string {
 		return "Ask"
 	}
 }
+
+// Settings and the command palette enumerate this same catalog. Setting IDs
+// are namespaced in the palette so they cannot collide with mail commands.
+var settingsSections = []struct{ id, title, detail string }{
+	{"accounts", "Accounts", "Switch, add, rename, reconnect, signatures"},
+	{"appearance", "Appearance", "Theme, pane width, density, hide email addresses"},
+	{"reading", "Reading", "Read state, quoted history, HTML, remote images"},
+	{"sync", "Sync & storage", "Refresh, startup, cache"},
+	{"composing", "Composing", "Send delay and sending identity"},
+}
+
+func (m Model) settingCommands() []menuItem {
+	var items []menuItem
+	for _, section := range settingsSections {
+		m.menu.kind = section.id
+		for _, item := range m.settingItems() {
+			_, numeric := m.numberSetting(item.id)
+			// While composing, expose only in-place preferences. Navigation and
+			// service actions must not interrupt or switch the active draft.
+			if m.mode == "compose" && !numeric && !isCycleSetting(item.id) {
+				continue
+			}
+			item.id = "setting:" + section.id + ":" + item.id
+			item.group = "PERSONALIZE"
+			item.detail = section.title + " · " + item.detail
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
+func (m *Model) executeSettingCommand(id string) tea.Cmd {
+	for _, item := range m.settingCommands() {
+		if item.id != id {
+			continue
+		}
+		parts := strings.SplitN(strings.TrimPrefix(id, "setting:"), ":", 2)
+		setting := parts[1]
+		if _, numeric := m.numberSetting(setting); numeric {
+			m.openMenu(parts[0])
+			for i, option := range m.settingItems() {
+				if option.id == setting {
+					m.menu.cursor = i
+					break
+				}
+			}
+		}
+		return m.changeSetting(setting)
+	}
+	return nil
+}
+
 func (m Model) settingItems() []menuItem {
 	p := m.prefs
 	option := func(id, title, value string) menuItem {

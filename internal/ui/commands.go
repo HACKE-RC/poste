@@ -10,7 +10,7 @@ import (
 
 func (m Model) commandItems() []menuItem {
 	if m.mode == "compose" {
-		return []menuItem{
+		items := []menuItem{
 			{"compose-send", "COMPOSER", "Review and send", "Validate the message, then ask for confirmation", "Ctrl+X"},
 			{"compose-save", "COMPOSER", "Save and close", "Save this account's local draft and return to mail", "Ctrl+S"},
 			{"compose-attach", "COMPOSER", "Attach a file", "Open the local file picker", "Ctrl+O"},
@@ -19,6 +19,7 @@ func (m Model) commandItems() []menuItem {
 			{"compose-account", "COMPOSER", "Switch sending account", "Save this draft before changing accounts", "Ctrl+A"},
 			{"compose-close", "COMPOSER", "Close composer", "Choose whether to save, discard, or keep writing", "Esc"},
 		}
+		return append(items, m.settingCommands()...)
 	}
 	sidebarTitle := "Hide mailbox panel"
 	if m.mailboxRailHidden {
@@ -104,6 +105,7 @@ func (m Model) commandItems() []menuItem {
 			}
 		}
 	}
+	items = append(items, m.settingCommands()...)
 	m.sortCommands(items)
 	return items
 }
@@ -165,12 +167,14 @@ func commandMatchScore(item menuItem, query string) int {
 	switch {
 	case title == query || key == query:
 		return 0
-	case strings.HasPrefix(title, query):
+	case slices.Contains(strings.Fields(title), query):
 		return 1
-	case strings.Contains(title, query):
+	case strings.HasPrefix(title, query):
 		return 2
-	case strings.Contains(strings.ToLower(item.group+" "+item.detail+" "+item.key), query):
+	case strings.Contains(title, query):
 		return 3
+	case strings.Contains(strings.ToLower(item.group+" "+item.detail+" "+item.key), query):
+		return 4
 	default:
 		return -1
 	}
@@ -203,6 +207,9 @@ func helpOnlyItems() []menuItem {
 	}
 }
 func (m *Model) executeCommand(id string) tea.Cmd {
+	if strings.HasPrefix(id, "setting:") {
+		return m.executeSettingCommand(id)
+	}
 	switch id {
 	case "all-accounts":
 		return m.openAllAccounts()

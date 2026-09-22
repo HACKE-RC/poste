@@ -109,13 +109,7 @@ func (m Model) menuItems() []menuItem {
 			{account.MicrosoftProvider, "PROVIDER", "Microsoft Outlook", "Outlook, Hotmail or Microsoft 365 · Sign in in your browser", ""},
 		}
 	case "settings":
-		for _, s := range []struct{ id, title, detail string }{
-			{"accounts", "Accounts", "Switch, add, rename, reconnect, signatures"},
-			{"appearance", "Appearance", "Theme, pane width, density, hide email addresses"},
-			{"reading", "Reading", "Read state, quoted history, HTML, remote images"},
-			{"sync", "Sync & storage", "Refresh, startup, cache"},
-			{"composing", "Composing", "Send delay and sending identity"},
-		} {
+		for _, s := range settingsSections {
 			items = append(items, menuItem{s.id, "SETTINGS", s.title, s.detail, ""})
 		}
 	case "appearance", "reading", "sync", "composing":

@@ -135,7 +135,7 @@ func TestCommandPaletteWorksInsideComposer(t *testing.T) {
 		t.Fatal("Ctrl+K did not open from the composer")
 	}
 	for _, item := range items {
-		if item.group != "COMPOSER" {
+		if item.group != "COMPOSER" && !strings.HasPrefix(item.id, "setting:") {
 			t.Fatalf("composer palette exposed an unsafe mail command: %#v", item)
 		}
 	}

@@ -72,6 +72,8 @@ Press **,** for settings. Changes save automatically:
 
 Choice rows show their current value; use Left/Right or Enter to cycle them. Press Enter on a number, type the exact value in place, and press Enter again. Invalid values stay in the editor with the accepted range visible.
 
+**Ctrl+K** also searches the settings catalog, showing each setting's current value. Enter toggles a choice, opens a numeric editor, or runs its existing settings action. Search **Hide email addresses** to toggle streaming privacy directly, including while composing. Settings and palette entries share their definitions; adding a setting makes it discoverable without a separate palette registration. The composer exposes only in-place preferences, not service or account-navigation settings actions.
+
 - **Accounts:** identities, credentials, signatures, and default sender.
 - **Appearance:** theme preview, list width, compact rows, and **Hide email addresses** for streaming.
 - **Reading:** mark read on preview (off by default), quoted history, and original HTML preference.
