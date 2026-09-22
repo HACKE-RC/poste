@@ -1,0 +1,306 @@
+package account
+
+import (
+	"errors"
+	"os"
+	"testing"
+	"time"
+
+	"poste/internal/mailbox"
+)
+
+type draftSyncFixture struct {
+	mailbox.Service
+	remote  []mailbox.RemoteDraft
+	save    func(mailbox.DraftWrite) (mailbox.RemoteDraft, error)
+	deleted []mailbox.DraftRef
+}
+
+func (f *draftSyncFixture) ListDrafts() ([]mailbox.RemoteDraft, error) { return f.remote, nil }
+func (f *draftSyncFixture) LoadDraft(ref mailbox.DraftRef) (mailbox.RemoteDraft, error) {
+	for _, r := range f.remote {
+		if r.Ref.ID == ref.ID {
+			return r, nil
+		}
+	}
+	return mailbox.RemoteDraft{}, mailbox.ErrDraftGone
+}
+func (f *draftSyncFixture) SaveDraft(w mailbox.DraftWrite) (mailbox.RemoteDraft, error) {
+	return f.save(w)
+}
+func (f *draftSyncFixture) DeleteDraft(r mailbox.DraftRef) error {
+	f.deleted = append(f.deleted, r)
+	return nil
+}
+
+func TestDraftSyncRetainsTypingDuringUploadAndSendMetadata(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	r := DraftRecord{ID: NewDraftID(), Email: "one@example.com", State: "draft", Draft: mailbox.Draft{Body: "first"}}
+	if err := SaveDraftRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	service := &draftSyncFixture{}
+	service.save = func(w mailbox.DraftWrite) (mailbox.RemoteDraft, error) {
+		newer := r
+		newer.Draft.Body = "typed during upload"
+		if err := SaveDraftRecord(newer); err != nil {
+			t.Fatal(err)
+		}
+		return mailbox.RemoteDraft{Ref: mailbox.DraftRef{Provider: "gmail", ID: "42", Key: w.Key, Revision: "42"}, Draft: w.Draft}, nil
+	}
+	if err := SyncDraft(service, r.Email, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	current, err := LoadDraftRecord(r.Email, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.Draft.Body != "typed during upload" || current.SyncState != "pending" || current.Remote.ID != "42" {
+		t.Fatalf("upload overwrote new local generation: %+v", current)
+	}
+	current.State = "queued"
+	current.SendAt = time.Now().Add(time.Minute)
+	if err = SaveDraftRecord(DraftRecord{ID: current.ID, Email: current.Email, State: current.State, SendAt: current.SendAt, Draft: current.Draft}); err != nil {
+		t.Fatal(err)
+	}
+	queued, err := LoadDraftRecord(r.Email, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queued.Remote.ID != "42" || queued.SendAt.IsZero() {
+		t.Fatal("queueing lost provider identity or send deadline")
+	}
+	if err = MarkDraftRemoteDelete(r.Email, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err = SyncDraft(service, r.Email, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(service.deleted) != 1 || service.deleted[0].ID != "42" {
+		t.Fatal("discard deleted wrong remote draft")
+	}
+	if _, err = LoadDraftRecord(r.Email, r.ID); !os.IsNotExist(err) {
+		t.Fatal("discard tombstone retained after confirmed cleanup")
+	}
+}
+
+func TestDraftSyncReconcilesUncertaintyAndImportsExternalDraft(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	r := DraftRecord{ID: NewDraftID(), Email: "one@example.com", State: "draft", Draft: mailbox.Draft{Body: "local"}}
+	if err := SaveDraftRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	var operation string
+	calls := 0
+	service := &draftSyncFixture{remote: []mailbox.RemoteDraft{{Ref: mailbox.DraftRef{Provider: "gmail", ID: "external", Key: "external", Revision: "one"}, Draft: mailbox.Draft{Body: "created in another client"}}}}
+	service.save = func(w mailbox.DraftWrite) (mailbox.RemoteDraft, error) {
+		calls++
+		if calls == 1 {
+			operation = w.Operation
+			return mailbox.RemoteDraft{}, mailbox.ErrDraftUncertain
+		}
+		if !w.Retry || w.Operation != operation {
+			t.Fatal("uncertain create was retried with a fresh operation")
+		}
+		return mailbox.RemoteDraft{Ref: mailbox.DraftRef{Provider: "gmail", ID: "local-remote", Key: w.Key, Revision: "one"}, Draft: w.Draft}, nil
+	}
+	if err := SyncDraft(service, r.Email, r.ID); !errors.Is(err, mailbox.ErrDraftUncertain) {
+		t.Fatal(err)
+	}
+	if err := SyncDrafts(service, r.Email); err != nil {
+		t.Fatal(err)
+	}
+	records, err := DraftRecords(r.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, record := range records {
+		if record.Draft.Body == "created in another client" && record.Remote.ID == "external" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("external provider draft was not resumable locally")
+	}
+}
+
+func TestDraftSyncNeverReplaysUncertainWriteAfterOfflineLookup(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	r := DraftRecord{ID: NewDraftID(), Email: "one@example.com", State: "draft", Draft: mailbox.Draft{Body: "local"}}
+	if err := SaveDraftRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	service := &draftSyncFixture{}
+	service.save = func(w mailbox.DraftWrite) (mailbox.RemoteDraft, error) {
+		calls++
+		if calls == 1 {
+			return mailbox.RemoteDraft{}, mailbox.ErrDraftUncertain
+		}
+		if !w.Retry {
+			t.Fatal("lost-write guard cleared after a read error")
+		}
+		return mailbox.RemoteDraft{}, errors.New("offline during reconciliation")
+	}
+	for range 3 {
+		_ = SyncDraft(service, r.Email, r.ID)
+	}
+	current, err := LoadDraftRecord(r.Email, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.Pending == nil || !current.Pending.Retry {
+		t.Fatal("uncertain journal was discarded")
+	}
+}
+
+type guardedSendFixture struct {
+	mailbox.Service
+	send func(mailbox.Draft) error
+}
+
+func (f guardedSendFixture) Send(d mailbox.Draft) error { return f.send(d) }
+
+func TestQueuedDeliveryExcludesEditDeleteAndDuplicateSend(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	r := DraftRecord{ID: NewDraftID(), Email: "one@example.com", State: "waiting", Draft: mailbox.Draft{To: "friend@example.com", Body: "send once"}}
+	if err := SaveDraftRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	service := guardedSendFixture{send: func(mailbox.Draft) error { close(entered); <-release; return nil }}
+	done := make(chan error, 1)
+	go func() { _, err := SendQueuedDraft(r.Email, r.ID, "waiting", service); done <- err }()
+	<-entered
+	if _, err := EditDraftRecord(r.Email, r.ID); !errors.Is(err, ErrDraftBusy) {
+		t.Errorf("editing raced active send: %v", err)
+	}
+	if err := DeleteDraftRecord(r.Email, r.ID); !errors.Is(err, ErrDraftBusy) {
+		t.Errorf("discard raced active send: %v", err)
+	}
+	if err := SaveDraftRecord(r); err == nil {
+		t.Error("stale UI record overwrote sending state")
+	}
+	if _, err := SendQueuedDraft(r.Email, r.ID, "waiting", service); !errors.Is(err, ErrDraftBusy) {
+		t.Errorf("duplicate send acquired lock: %v", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	current, err := LoadDraftRecord(r.Email, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.State != "sent" {
+		t.Fatalf("missing sent receipt: %s", current.State)
+	}
+	if _, err = SendQueuedDraft(r.Email, r.ID, "waiting", service); !errors.Is(err, ErrDraftNotReady) {
+		t.Fatalf("sent receipt replayed: %v", err)
+	}
+}
+
+func TestResumingWaitingDraftDurablyCancelsAutomaticDelivery(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	r := DraftRecord{ID: NewDraftID(), Email: "one@example.com", State: "waiting", Draft: mailbox.Draft{To: "friend@example.com", Body: "cancel me"}}
+	if err := SaveDraftRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EditDraftRecord(r.Email, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	service := guardedSendFixture{send: func(mailbox.Draft) error { t.Fatal("canceled draft sent"); return nil }}
+	report, err := FlushWaitingSends(r.Email, service)
+	if err != nil || report.Sent != 0 {
+		t.Fatalf("canceled send was processed: %+v %v", report, err)
+	}
+}
+
+func TestInterruptedSendingRecoversForReviewWithoutReplay(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	r := DraftRecord{ID: NewDraftID(), Email: "one@example.com", State: "sending", Draft: mailbox.Draft{To: "friend@example.com", Body: "maybe delivered"}}
+	if err := saveDraftRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	records, err := DraftRecords(r.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].State != "uncertain" {
+		t.Fatalf("orphan send not recovered for review: %+v", records)
+	}
+	service := guardedSendFixture{send: func(mailbox.Draft) error { t.Fatal("uncertain delivery replayed"); return nil }}
+	if _, err = FlushWaitingSends(r.Email, service); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = EditDraftRecord(r.Email, r.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSentTransitionAtomicallyQueuesRemoteDraftCleanup(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	r := DraftRecord{ID: NewDraftID(), Email: "one@example.com", State: "sending", Remote: mailbox.DraftRef{Provider: "gmail", ID: "42", Revision: "42"}}
+	if err := saveDraftRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	err := WithDraftLock(r.Email, r.ID, func() error { _, err := TransitionDraftRecord(r.Email, r.ID, "sending", "sent", ""); return err })
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := LoadDraftRecord(r.Email, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.State != "sent" || !stored.DeleteRemote || stored.Remote.ID != "42" {
+		t.Fatalf("sent receipt lacks atomic cleanup identity: %+v", stored)
+	}
+}
+
+func TestInitiallyUnsyncedComposePreservesExternalEdit(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	r := DraftRecord{ID: NewDraftID(), Email: "one@example.com", State: "draft", Draft: mailbox.Draft{Body: "original"}}
+	if err := SaveComposedDraftRecord(r, 0); err != nil {
+		t.Fatal(err)
+	}
+	service := &draftSyncFixture{}
+	service.save = func(w mailbox.DraftWrite) (mailbox.RemoteDraft, error) {
+		return mailbox.RemoteDraft{Ref: mailbox.DraftRef{Provider: "microsoft", ID: "remote", Key: w.Key, Revision: "one"}, Draft: w.Draft}, nil
+	}
+	if err := SyncDraft(service, r.Email, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	service.remote = []mailbox.RemoteDraft{{Ref: mailbox.DraftRef{Provider: "microsoft", ID: "remote", Key: r.ID, Revision: "two"}, Draft: mailbox.Draft{Body: "edited externally"}}}
+	if err := SyncDrafts(service, r.Email); err != nil {
+		t.Fatal(err)
+	}
+	r.Draft.Body = "local keystroke after external edit"
+	if err := SaveComposedDraftRecord(r, 0); err != nil {
+		t.Fatal(err)
+	}
+	current, err := LoadDraftRecord(r.Email, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.SyncState != "conflict" || current.Draft.Body != r.Draft.Body {
+		t.Fatalf("stale zero baseline silently adopted remote revision: %+v", current)
+	}
+	records, err := DraftRecords(r.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preserved := false
+	for _, copy := range records {
+		if copy.ID != r.ID && copy.Draft.Body == "edited externally" {
+			preserved = true
+		}
+	}
+	if !preserved {
+		t.Fatal("external edit lost its local copy")
+	}
+	r.State = "waiting"
+	if err = SaveComposedDraftRecord(r, 0); !errors.Is(err, mailbox.ErrDraftConflict) {
+		t.Fatalf("conflicting draft queued without resolution: %v", err)
+	}
+}

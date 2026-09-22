@@ -18,8 +18,14 @@ type scopedMessage struct {
 // isolation before any response reaches it.
 type App struct{ Model }
 
-func NewApp(demo bool) App  { return App{New(demo)} }
-func (a App) Init() tea.Cmd { return scopeCommand(a.generation, a.Model.Init()) }
+func NewApp(demo bool) App {
+	m := New(demo)
+	m.unreadRegistry()
+	return App{m}
+}
+func (a App) Init() tea.Cmd {
+	return tea.Batch(scopeCommand(a.generation, a.Model.Init()), a.notificationTimer(), a.reminderTimer(), localWorkTimer())
+}
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	email := ""
 	switch v := msg.(type) {
@@ -49,6 +55,16 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					continue
 				}
 				switch v := scoped.value.(type) {
+				case offlineMutationResult:
+					return a, scopeCommand(saved.generation, saved.acceptOfflineMutation(v))
+				case offlineUndoResult:
+					return a, scopeCommand(saved.generation, saved.acceptOfflineUndo(v))
+				case offlineReplayResult:
+					return a, scopeCommand(saved.generation, saved.acceptOfflineReplay(v))
+				case notificationReadResult:
+					saved.notificationOpening = false
+					saved.reading = false
+					// Keep its target retryable when that account is foregrounded.
 				case loaded:
 					if v.token != 0 && v.token == saved.loadToken && (saved.syncing || v.prefetch) {
 						visible := !v.prefetch || v.request.key == saved.pendingKey
@@ -91,7 +107,7 @@ func scopeCommand(id uint64, cmd tea.Cmd) tea.Cmd {
 		switch value := msg.(type) {
 		case nil:
 			return nil
-		case sendDue, deliveryResult:
+		case sendDue, deliveryResult, unreadResult, notificationTick, notificationPulseResult, reminderTick, localWorkTick, localWorkResult:
 			return value
 		case tea.QuitMsg:
 			return value

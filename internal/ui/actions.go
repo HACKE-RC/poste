@@ -253,10 +253,6 @@ func (m *Model) restorePendingMove(uid uint32) bool {
 
 func (m *Model) applyBatch(change mailbox.Mutation) tea.Cmd {
 	m.mailRange = mailRange{}
-	if !m.online {
-		m.setStatus("Wait for Gmail before changing messages", true)
-		return nil
-	}
 	var selected []mailbox.Message
 	for _, item := range m.messages {
 		if m.batchSelection[item.UID] {
@@ -270,6 +266,19 @@ func (m *Model) applyBatch(change mailbox.Mutation) tea.Cmd {
 	}
 	if len(selected) == 0 {
 		return nil
+	}
+	if !m.demo {
+		change.Folder = m.folderPath()
+		var render tea.Cmd
+		if change.Kind == "flag" {
+			for _, item := range selected {
+				m.beginPendingFlag(item.UID, change.Flag, change.Value)
+			}
+		} else if change.Kind == "move" && m.beginPendingMove(selected, change.Folder) {
+			render = m.preview()
+		}
+		m.setStatus("Saving local operation…", false)
+		return tea.Batch(m.offlineMutationCmd(change, selected), render)
 	}
 	s := m.service
 	change.Folder = m.folderPath()
@@ -404,6 +413,11 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 	return nil
 }
 func (m *Model) undoAction(index int) tea.Cmd {
+	if index < 0 && !m.demo {
+		if cmd := m.undoJournalOperation(""); cmd != nil {
+			return cmd
+		}
+	}
 	if m.busy || m.syncing || !m.online || len(m.pendingMoves) > 0 || len(m.pendingFlagValues) > 0 {
 		m.setStatus("Reconnect and wait for pending work before undo", true)
 		return nil
@@ -458,7 +472,7 @@ func (m *Model) acceptUndo(v undoResult) tea.Cmd {
 	return m.load()
 }
 func (m Model) historyItems() []menuItem {
-	var items []menuItem
+	items := m.queuedHistoryItems()
 	for i := len(m.history) - 1; i >= 0; i-- {
 		r := m.history[i]
 		state := "Enter to undo"

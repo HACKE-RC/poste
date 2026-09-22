@@ -2,10 +2,8 @@ package mailbox
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"net/mail"
 	"net/url"
 	"strings"
 	"time"
@@ -129,32 +127,53 @@ func (g *Microsoft) Undo(r Receipt) error {
 	return ErrUndoUnavailable
 }
 func (g *Microsoft) Send(d Draft) error {
-	data, _, err := Encode(g.Email, d)
+	size, err := validateDraftSize("microsoft", g.Email, d)
 	if err != nil {
 		return err
 	}
-	// SMTP uses envelope recipients; Graph's MIME endpoint instead needs Bcc in
-	// the submission. Microsoft strips this header on delivered recipient copies.
-	if strings.TrimSpace(d.BCC) != "" {
-		addresses, err := mail.ParseAddressList(d.BCC)
+	if graphBase64Size(size) <= graphRequestLimit {
+		encoded, err := graphDraftMIME(g.Email, d)
 		if err != nil {
 			return err
 		}
-		var list []string
-		for _, a := range addresses {
-			list = append(list, a.String())
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		if _, err = g.request(ctx, "POST", "/me/sendMail", "text/plain", encoded); err != nil {
+			return fmt.Errorf("%w: Outlook did not confirm submission; check Sent before retrying", ErrDeliveryUncertain)
 		}
-		data = append([]byte("Bcc: "+strings.Join(list, ", ")+"\r\n"), data...)
+		return nil
 	}
-	encoded := make([]byte, base64.StdEncoding.EncodedLen(len(data)))
-	base64.StdEncoding.Encode(encoded, data)
-	if len(encoded) > 4<<20 {
-		return fmt.Errorf("Outlook mail with attachments must fit within 4 MB encoded; remove or reduce the attachments")
+	metadata := d
+	metadata.Attachments = nil
+	encoded, err := graphDraftMIME(g.Email, metadata)
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	if _, err = g.request(ctx, "POST", "/me/sendMail", "text/plain", encoded); err != nil {
-		return fmt.Errorf("Outlook did not confirm submission; check Sent before retrying: %w", err)
+	data, err := g.request(ctx, "POST", "/me/messages", "text/plain", encoded)
+	cancel()
+	if err != nil {
+		return fmt.Errorf("Outlook did not confirm draft creation; no send was attempted; check Drafts before retrying")
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(data, &created) != nil || created.ID == "" {
+		return fmt.Errorf("Outlook did not identify the created draft; no send was attempted; check Drafts before retrying")
+	}
+	path := "/me/messages/" + url.PathEscape(created.ID)
+	if err = g.uploadDraftAttachments(created.ID, d.Attachments); err != nil {
+		// Only this invocation's positively identified new draft is ours to
+		// remove. Upload failures can never delete a resumed or user draft.
+		if cleanupErr := g.json("DELETE", "/me/mailFolders/drafts/messages/"+url.PathEscape(created.ID), nil, nil); cleanupErr != nil {
+			return fmt.Errorf("%w; an incomplete draft may remain in Outlook Drafts", err)
+		}
+		return err
+	}
+	if err = g.json("POST", path+"/send", nil, nil); err != nil {
+		// The send may have committed. Neither retry nor delete this message:
+		// immutable IDs can still identify it after it moves into Sent.
+		return fmt.Errorf("%w: Outlook did not confirm submission; check Sent and Drafts before retrying", ErrDeliveryUncertain)
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package ui
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
 	"poste/internal/mailbox"
 	"slices"
 	"sort"
@@ -92,7 +93,10 @@ func (m Model) commandItems() []menuItem {
 		{"D", "FILES", "Save attachments", "Save to Downloads/poste", "D"},
 		{"c", "WRITE", "New message", "Use your default sender, or the current account if unset", "c"},
 		{"r", "WRITE", "Reply", "Reply to the opened message", "r"},
-		{"d", "WRITE", "Local drafts", "Resume unfinished writing", "d"},
+		{"snooze", "MAIL", "Snooze on this device", "Hide in Poste until a local deadline; provider mailbox stays unchanged", ""},
+		{"follow-up", "MAIL", "Remind me about this email", "Local follow-up reminder; message stays visible", ""},
+		{"reminders", "NAVIGATE", "Reminders", "Review due mail, reschedule or unsnooze on this device", ""},
+		{"d", "WRITE", "Drafts", "Resume local and provider-synchronized drafts", "d"},
 		{"settings", "PERSONALIZE", "Settings", "Accounts, appearance, reading, sync and composing", ","},
 		{"T", "PERSONALIZE", "Choose theme", "Preview colors; Enter saves; Esc cancels", "T"},
 	}
@@ -211,6 +215,15 @@ func (m *Model) executeCommand(id string) tea.Cmd {
 		return m.executeSettingCommand(id)
 	}
 	switch id {
+	case "snooze":
+		m.openReminderPicker(account.ReminderSnooze)
+		return nil
+	case "follow-up":
+		m.openReminderPicker(account.ReminderFollowUp)
+		return nil
+	case "reminders":
+		m.openReminderList()
+		return nil
 	case "all-accounts":
 		return m.openAllAccounts()
 	case "settings", "accounts":
@@ -341,7 +354,7 @@ func (m *Model) executeCommand(id string) tea.Cmd {
 		return m.startCompose(true)
 	case "d":
 		m.openDraftList(false)
-		return nil
+		return m.refreshDraftsCmd()
 	case "T":
 		m.openThemes()
 		return nil
@@ -361,7 +374,7 @@ func (m *Model) executeCommand(id string) tea.Cmd {
 	case "compose-account":
 		key = tea.KeyMsg{Type: tea.KeyCtrlA}
 	case "compose-close":
-		key = tea.KeyMsg{Type: tea.KeyEsc}
+		key = tea.KeyMsg{Type: tea.KeyCtrlC}
 	}
 	next, cmd := m.Update(key)
 	*m = next.(Model)

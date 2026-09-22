@@ -34,7 +34,7 @@ func (m *Model) persistDraft(state string) error {
 		m.demoDrafts[r.ID] = r
 		return nil
 	}
-	return account.SaveDraftRecord(r)
+	return account.SaveComposedDraftRecord(r, m.draftBaseGeneration)
 }
 func (m *Model) savedDrafts() ([]account.DraftRecord, error) {
 	if m.demo {
@@ -76,6 +76,9 @@ func (m *Model) openDraftList(outbox bool) {
 func (m Model) draftItems() []menuItem {
 	var items []menuItem
 	for _, r := range m.draftRecords {
+		if r.State == "deleted" {
+			continue
+		}
 		if m.menu.kind == "outbox" && r.State == "draft" {
 			continue
 		}
@@ -84,6 +87,9 @@ func (m Model) draftItems() []menuItem {
 			title = "Untitled draft"
 		}
 		state := r.State
+		if r.State == "draft" {
+			state += " · " + account.DraftSyncNotice(r)
+		}
 		if r.State == "queued" || r.State == "sending" {
 			if _, ok := m.outbox[r.ID]; !ok {
 				state = "Needs review · not sending"
@@ -101,18 +107,38 @@ func (m *Model) resumeDraft(id string) tea.Cmd {
 		m.setStatus("Transmission has started; wait for the result", true)
 		return nil
 	}
-	delete(m.outbox, id)
 	for _, r := range m.draftRecords {
 		if r.ID == id {
+			if r.State == "deleted" {
+				return nil
+			}
 			if r.State == "sent" {
 				m.setStatus("Already sent; remove this local receipt with x", false)
 				return nil
 			}
+			wasUncertain := r.State == "sending" || r.State == "uncertain"
+			if !m.demo {
+				current, err := account.EditDraftRecord(m.email, id)
+				if err != nil {
+					m.setStatus(err.Error(), true)
+					return nil
+				}
+				wasUncertain = wasUncertain || strings.Contains(current.Warning, "Delivery may have succeeded")
+				r = current
+			}
+			delete(m.outbox, id)
 			m.menu = overlay{}
 			m.openDraft(r.Draft)
 			m.draftID = id
+			m.draftBaseGeneration = r.RemoteGeneration
 			m.setStatus("Draft restored · autosaves as you write", false)
-			if r.State == "sending" || r.State == "uncertain" {
+			if r.Warning != "" {
+				m.setStatus(r.Warning, false)
+			}
+			if r.SyncState == "conflict" {
+				m.setStatus("Local version preserved · remote draft changed; keep a separate copy before syncing", true)
+			}
+			if wasUncertain {
 				m.setStatus("Delivery may have succeeded. Check Sent before sending again.", true)
 			}
 			return m.autosaveTimer()
@@ -176,6 +202,6 @@ func (m *Model) deleteSavedDraft(id string) tea.Cmd {
 	}
 	delete(m.outbox, id)
 	m.openDraftList(false)
-	m.setStatus("Draft deleted", false)
-	return nil
+	m.setStatus("Draft discarded locally · remote cleanup queued", false)
+	return m.syncDraftCmd(id)
 }

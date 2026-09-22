@@ -34,8 +34,8 @@ type Letter struct {
 	Attachments []Attachment
 }
 type Draft struct {
-	To, CC, BCC, Subject, Body, InReplyTo string
-	Attachments                           []Attachment
+	To, CC, BCC, Subject, Body, InReplyTo, ReplyTo string
+	Attachments                                    []Attachment
 }
 type Page struct {
 	Notice               string `json:",omitempty"`

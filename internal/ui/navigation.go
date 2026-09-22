@@ -5,6 +5,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"poste/internal/account"
+	"poste/internal/mailbox"
 	"strings"
 )
 
@@ -224,6 +225,193 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 			m.resetPages()
 			m.search.SetValue("")
 			return m.load()
+		}
+	}
+	return nil
+}
+func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
+	key := v.String()
+	if key == "q" || key == "ctrl+c" {
+		return tea.Quit
+	}
+	if key == "ctrl+b" {
+		return m.toggleMailboxRail()
+	}
+	if key == "b" {
+		m.folderPicker = true
+		m.folderChoice = m.folder
+		return nil
+	}
+	if key == "?" {
+		m.openMenu("help")
+		return nil
+	}
+	if key == "tab" {
+		if m.mailboxRailHidden {
+			if m.focus == 1 {
+				m.focus = 2
+			} else {
+				m.focus = 1
+			}
+			return nil
+		}
+		m.focus = (m.focus + 1) % 3
+		return nil
+	}
+	if key == "shift+tab" {
+		if m.mailboxRailHidden {
+			if m.focus == 2 {
+				m.focus = 1
+			} else {
+				m.focus = 2
+			}
+			return nil
+		}
+		m.focus = (m.focus + 2) % 3
+		return nil
+	}
+	if key == "esc" {
+		if m.query != "" && !m.busy {
+			m.query = ""
+			m.search.SetValue("")
+			m.resetPages()
+			return m.load()
+		}
+		m.focus = 1
+		return nil
+	}
+	if key == "j" || key == "down" || key == "k" || key == "up" {
+		delta := 1
+		if key == "k" || key == "up" {
+			delta = -1
+		}
+		if m.focus == 0 && !m.busy {
+			next := max(0, min(len(m.folders)-1, m.folder+delta))
+			if next != m.folder {
+				m.folder = next
+				m.cursor = 0
+				m.resetPages()
+				m.query = ""
+				m.search.SetValue("")
+				return m.load()
+			}
+		}
+		if m.focus == 1 {
+			next := max(0, min(len(m.messages)-1, m.cursor+delta))
+			if next != m.cursor {
+				m.cursor = next
+				m.ensureVisible()
+				return m.preview()
+			}
+		}
+		if m.focus == 2 {
+			if delta > 0 {
+				m.viewport.LineDown(1)
+			} else {
+				m.viewport.LineUp(1)
+			}
+		}
+		return nil
+	}
+	if key == "pgdown" || key == "ctrl+f" {
+		if key == "pgdown" && m.focus == 1 {
+			return m.turnPage(1)
+		}
+		m.viewport.HalfViewDown()
+		return nil
+	}
+	if key == "pgup" {
+		if key == "pgup" && m.focus == 1 {
+			return m.turnPage(-1)
+		}
+		m.viewport.HalfViewUp()
+		return nil
+	}
+	if m.busy {
+		return nil
+	}
+	if key == "[" || key == "]" {
+		delta := 1
+		if key == "[" {
+			delta = -1
+		}
+		next := max(0, min(len(m.messages)-1, m.cursor+delta))
+		if next != m.cursor {
+			m.cursor = next
+			m.ensureVisible()
+			return m.preview()
+		}
+		return nil
+	}
+	switch key {
+	case "t":
+		return m.openThread()
+	case "/":
+		if m.focus == 2 && m.visibleLetter() != nil {
+			return m.startReaderFind()
+		}
+		return m.startSearch()
+	case "g":
+		m.cursor = 0
+		m.ensureVisible()
+		return m.preview()
+	case "G":
+		m.cursor = max(0, len(m.messages)-1)
+		m.ensureVisible()
+		return m.preview()
+	case "R":
+		return m.load()
+	case "n", "right":
+		return m.turnPage(1)
+	case "p", "left":
+		return m.turnPage(-1)
+	case "L":
+		return m.turnPage(1)
+	case "i":
+		if !m.online {
+			m.microsoftSetup = account.IdentityFor(m.email).Provider == account.MicrosoftProvider
+			m.mode = "setup"
+			m.busy = false
+			m.inputs[0].SetValue(m.mailAddress())
+			m.field = 1
+			m.inputs[0].Blur()
+			m.inputs[1].Focus()
+			return textinput.Blink
+		}
+	case "c":
+		return m.startCompose(false)
+	case "r":
+		return m.startCompose(true)
+	case "d":
+		m.openDraftList(false)
+		return m.refreshDraftsCmd()
+	case "enter":
+		m.focus = 2
+		if item, ok := m.selected(); ok && item.Unread {
+			return m.flag(`\Seen`, true)
+		}
+	case "s":
+		if item, ok := m.selected(); ok {
+			return m.flag(`\Flagged`, !item.Starred)
+		}
+	case "u":
+		if item, ok := m.selected(); ok {
+			return m.flag(`\Seen`, item.Unread)
+		}
+	case "e":
+		if m.folder < len(m.folders) && m.folders[m.folder].Role != "inbox" {
+			m.setStatus("Archive is available in Inbox", false)
+			return nil
+		}
+		return m.move("all")
+	case "#", "delete":
+		if _, ok := m.selected(); ok {
+			m.confirm = "trash"
+		}
+	case "D":
+		if m.letter != nil && len(m.letter.Attachments) > 0 {
+			a := append([]mailbox.Attachment(nil), m.letter.Attachments...)
+			return func() tea.Msg { return saveAttachments(a) }
 		}
 	}
 	return nil

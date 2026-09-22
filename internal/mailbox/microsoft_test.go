@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -150,7 +151,7 @@ func TestMicrosoftSendPreservesBCCAndNeverRetries(t *testing.T) {
 		w.WriteHeader(503)
 	})
 	err := g.Send(Draft{To: "to@example.com", BCC: "hidden@example.com", Subject: "Subject", Body: "Hello"})
-	if err == nil || requests != 1 || !strings.Contains(err.Error(), "check Sent") {
+	if !errors.Is(err, ErrDeliveryUncertain) || requests != 1 {
 		t.Fatal("uncertain send retried or unexplained", requests, err)
 	}
 }

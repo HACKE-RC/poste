@@ -4,6 +4,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
 	"strings"
+	"time"
 )
 
 func (m Model) currentIdentity() account.Identity {
@@ -79,6 +80,7 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 	}
 	m.rememberView()
 	views, w, h, prefs, demo := m.accountViews, m.width, m.height, m.prefs, m.demo
+	unread := m.unreadRegistry()
 	var cmd tea.Cmd
 	if saved := views[strings.ToLower(email)]; saved != nil {
 		*m = *saved
@@ -88,6 +90,7 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 			m.hydrate()
 		}
 		m.generation = generation.Add(1)
+		m.notificationOpening = false
 		m.busy, m.reading, m.syncing = false, false, false
 		m.attachments.reading = false
 		m.html.loading = false
@@ -110,6 +113,7 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 	}
 	privacyChanged := m.prefs.HideEmailAddresses != prefs.HideEmailAddresses
 	m.accountViews, m.width, m.height, m.prefs = views, w, h, prefs
+	m.unread = unread
 	// The chosen identity owns both the cached view and the visible switcher.
 	m.email = email
 	if m.letter == nil && m.store != nil {
@@ -133,7 +137,9 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 		previewCmd = m.resetPrivacyPreviews()
 	}
 	m.refreshTheme()
-	return tea.Batch(m.spin.Tick, cmd, previewCmd, m.refreshTimer())
+	_ = m.loadReminders()
+	reminderCmd := m.refreshReminderPresentation(time.Now())
+	return tea.Batch(m.spin.Tick, cmd, previewCmd, reminderCmd, m.refreshTimer(), m.refreshUnread())
 }
 
 // Saved identities are authoritative; live session-only connections remain
@@ -185,6 +191,7 @@ func (m *Model) startAccountSetup(provider string) tea.Cmd {
 	fresh.returnAccount = m.email
 	fresh.accountViews, fresh.identities = m.accountViews, m.identities
 	fresh.width, fresh.height, fresh.prefs = m.width, m.height, m.prefs
+	fresh.unread = m.unread
 	fresh.microsoftSetup = provider == account.MicrosoftProvider
 	*m = fresh
 	if !m.microsoftSetup {

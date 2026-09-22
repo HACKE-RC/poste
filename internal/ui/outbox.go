@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
+	"poste/internal/mailbox"
 	"strings"
 	"time"
 )
@@ -12,15 +14,23 @@ type sendDue struct{ email, id string }
 type deliveryResult struct {
 	email, id string
 	err       error
+	record    account.DraftRecord
 }
 
 func (m *Model) queueSend() tea.Cmd {
+	if err := mailbox.ValidateDraft(m.service, m.mailAddress(), m.draft()); err != nil {
+		m.setStatus(err.Error(), true)
+		return nil
+	}
 	if m.draftID == "" {
 		m.draftID = account.NewDraftID()
 	}
 	r := account.DraftRecord{ID: m.draftID, Email: m.email, Draft: m.draft(), State: "queued", SendAt: time.Now().Add(time.Duration(m.prefs.SendDelay) * time.Second), Updated: time.Now()}
+	if !m.online {
+		r.State = "waiting"
+	}
 	if !m.demo {
-		if err := account.SaveDraftRecord(r); err != nil {
+		if err := account.SaveComposedDraftRecord(r, m.draftBaseGeneration); err != nil {
 			m.setStatus("Cannot queue message: "+err.Error(), true)
 			return nil
 		}
@@ -38,6 +48,10 @@ func (m *Model) queueSend() tea.Cmd {
 	m.confirm = ""
 	m.busy = false
 	m.setStatus("Message queued · z cancel send · O outbox", false)
+	if r.State == "waiting" {
+		m.setStatus("Queued until online on this device · O outbox to cancel", false)
+		return nil
+	}
 	// Wake each second even when there are no keyboard or spinner events.
 	// beginDelivery still enforces the send deadline before transmitting.
 	return tea.Tick(min(time.Second, time.Until(r.SendAt)), func(time.Time) tea.Msg { return sendDue{r.Email, r.ID} })
@@ -53,59 +67,66 @@ func (m *Model) beginDelivery(v sendDue) tea.Cmd {
 		return tea.Tick(min(time.Second, remaining), func(time.Time) tea.Msg { return v })
 	}
 	r.State = "sending"
-	if !m.demo {
-		if err := account.SaveDraftRecord(r); err != nil {
-			m.setStatus("Send paused: "+err.Error(), true)
-			delete(m.outbox, v.id)
-			return nil
-		}
-	}
+	// Only the command may claim durable sending while holding the job lock.
+	// This in-memory marker prevents another UI timer from dispatching twice.
 	m.outbox[v.id] = r
 	s := m.service
-	return func() tea.Msg { return deliveryResult{v.email, v.id, s.Send(r.Draft)} }
+	if m.demo {
+		return func() tea.Msg { return deliveryResult{email: v.email, id: v.id, err: s.Send(r.Draft)} }
+	}
+	return func() tea.Msg {
+		record, err := account.SendQueuedDraft(v.email, v.id, "queued", s)
+		return deliveryResult{email: v.email, id: v.id, record: record, err: err}
+	}
 }
-func (m *Model) finishDelivery(v deliveryResult) {
+func (m *Model) finishDelivery(v deliveryResult) tea.Cmd {
 	r, ok := m.outbox[v.id]
 	if !ok {
-		return
+		return nil
 	}
 	delete(m.outbox, v.id)
+	if !m.demo {
+		if errors.Is(v.err, account.ErrDraftBusy) || errors.Is(v.err, account.ErrDraftNotReady) {
+			current, err := account.LoadDraftRecord(v.email, v.id)
+			if err == nil && current.State == "queued" {
+				m.outbox[v.id] = current
+				return tea.Tick(time.Second, func(time.Time) tea.Msg { return sendDue{v.email, v.id} })
+			}
+			m.setStatus("Send canceled or handled by another process · O outbox", false)
+			return nil
+		}
+		if v.record.State == "sent" {
+			m.setStatus("Message sent", false)
+			if v.err != nil {
+				m.setStatus(v.err.Error(), true)
+			}
+			return nil
+		}
+		if v.err != nil {
+			m.setStatus("Send needs attention · O outbox · "+v.err.Error(), true)
+			return nil
+		}
+		m.setStatus("Message sent", false)
+		return nil
+	}
 	if v.err != nil {
 		r.State = "failed"
-		if strings.Contains(v.err.Error(), "uncertain") {
+		if errors.Is(v.err, mailbox.ErrDeliveryUncertain) {
 			r.State = "uncertain"
 		}
 		r.Error = v.err.Error()
-		if !m.demo {
-			if err := account.SaveDraftRecord(r); err != nil {
-				m.setStatus("Send failed; could not update outbox: "+err.Error(), true)
-				return
-			}
-		} else {
-			m.demoDrafts[r.ID] = r
-		}
+		m.demoDrafts[r.ID] = r
 		m.setStatus("Send needs attention · O outbox · "+v.err.Error(), true)
-		return
+		return nil
 	}
-	if m.demo {
-		delete(m.demoDrafts, v.id)
-	} else {
-		r.State = "sent"
-		if err := account.SaveDraftRecord(r); err != nil {
-			m.setStatus("Sent; receipt could not be saved. Check Sent before retrying.", true)
-			return
-		}
-		if err := account.DeleteDraftRecord(v.email, v.id); err != nil {
-			m.setStatus("Sent; could not remove local outbox entry. Check Sent before retrying.", true)
-			return
-		}
-	}
+	delete(m.demoDrafts, v.id)
 	m.setStatus("Message sent", false)
+	return nil
 }
 func (m *Model) cancelPendingSend() bool {
 	var latest account.DraftRecord
 	for _, r := range m.outbox {
-		if r.State == "queued" && r.SendAt.After(latest.SendAt) {
+		if (r.State == "queued" || r.State == "waiting") && r.SendAt.After(latest.SendAt) {
 			latest = r
 		}
 	}
@@ -115,9 +136,8 @@ func (m *Model) cancelPendingSend() bool {
 	latest.State = "draft"
 	latest.SendAt = time.Time{}
 	if !m.demo {
-		if err := account.SaveDraftRecord(latest); err != nil {
-			m.setStatus("Could not save canceled message: "+err.Error(), true)
-			delete(m.outbox, latest.ID)
+		if _, err := account.EditDraftRecord(latest.Email, latest.ID); err != nil {
+			m.setStatus("Could not cancel send: "+err.Error(), true)
 			return true
 		}
 	} else {
@@ -139,6 +159,9 @@ func (m Model) pendingNotice() string {
 	}
 	if earliest.ID == "" {
 		return ""
+	}
+	if earliest.State == "waiting" {
+		return "Queued until online · z cancel · O outbox"
 	}
 	seconds := max(0, int(time.Until(earliest.SendAt).Seconds())+1)
 	return fmt.Sprintf("Sending in %ds · z cancel · O outbox", seconds)

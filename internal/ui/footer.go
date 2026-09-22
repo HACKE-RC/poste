@@ -145,6 +145,9 @@ func (m Model) footerView() string {
 	if m.demo {
 		context = "Demo · " + context
 	}
+	if summary := m.reminderSummary(); summary != "" && m.width >= 100 {
+		context = summary + " · " + context
+	}
 	right := bar.Foreground(p.labelColor).Render(" " + context + " ")
 	if quietSync {
 		right = bar.Foreground(p.sage).Render(" ↻ ") + right

@@ -52,6 +52,7 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 		fresh := blankModel(m.demo)
 		fresh.accountViews, fresh.identities = m.accountViews, m.identities
 		fresh.width, fresh.height, fresh.prefs = m.width, m.height, m.prefs
+		fresh.unread = m.unread
 		fresh.generation = m.generation
 		*m = fresh
 	}
@@ -114,6 +115,7 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 		m.store.SetBudget(m.prefs.CacheMB)
 	}
 	m.service = mailbox.NewCache(mailbox.WithStore(v.service, m.store))
+	account.AttachOperationJournal(m.service, v.email)
 	m.online = true
 	m.email = v.email
 	m.folders = v.folders
@@ -143,7 +145,7 @@ func (m *Model) saveVisiblePage() {
 	// The old refresh is now obsolete; its response cannot clear this flag.
 	// Local mutations must not leave the UI stuck in a permanent refresh.
 	m.syncing = false
-	if m.store != nil && m.online {
-		m.store.SavePage(m.folderPath(), m.effectiveQuery(), m.anchor().before, mailbox.Page{Messages: m.messages, Total: m.total, Validity: m.pageValidity, NextBefore: m.nextBefore})
+	if m.store != nil && m.online && m.demo {
+		m.store.SavePage(m.folderPath(), m.effectiveQuery(), m.anchor().before, mailbox.Page{Messages: m.reminderCacheMessages(), Total: m.total, Validity: m.pageValidity, NextBefore: m.nextBefore})
 	}
 }

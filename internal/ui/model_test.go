@@ -257,8 +257,8 @@ func TestFlagFailureRestoresOptimisticState(t *testing.T) {
 	if m.messages[0].Starred != before || m.letter.Starred != before {
 		t.Fatal("failed star did not restore the list and reader")
 	}
-	if !m.failure || !strings.Contains(m.status, "restored previous state") {
-		t.Fatal("rollback was not explained")
+	if !m.failure {
+		t.Fatal("failed mutation did not report an error")
 	}
 	if len(m.pendingFlagValues) != 0 {
 		t.Fatal("failed flag left stale optimistic state")

@@ -39,6 +39,8 @@ func Run(ctx context.Context, output io.Writer) error {
 	logger := log.New(output, "poste-sync: ", log.LstdFlags)
 	workers := map[string]accountWorker{}
 	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); runLocalReminders(ctx, logger) }()
 	reconcile := func() {
 		registry, err := account.Accounts()
 		if err != nil {
@@ -116,6 +118,8 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 	prefs, _ := account.LoadPreferences()
 	store.SetBudget(prefs.CacheMB)
 	service := mailbox.NewCache(mailbox.WithStore(syncer, store))
+	account.AttachOperationJournal(service, email)
+	runAccountWork(email, service, logger)
 	folders, err := service.Folders()
 	if err != nil {
 		return err
@@ -135,7 +139,7 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 		bodyBudget = min(bodyBudget, int64(prefs.CacheMB)<<19)
 	}
 	logger.Printf("%s: syncing recent Inbox mail", email)
-	stats, err := syncInbox(service, store, inbox, bodyBudget)
+	stats, err := syncInboxObserved(service, store, inbox, bodyBudget, func([]mailbox.Message) { checkArrivals(ctx, email, inbox, service, logger) })
 	if err != nil {
 		return err
 	}
@@ -161,13 +165,14 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 		if !ok {
 			return fmt.Errorf("background updates unavailable for this provider")
 		}
-		if err = updates.WaitForMailboxUpdate(ctx, inbox, idleRefreshWindow); err != nil {
+		if err = updates.WaitForMailboxUpdate(ctx, inbox, min(idleRefreshWindow, time.Minute)); err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
 			return fmt.Errorf("mail updates: %w", err)
 		}
-		stats, err = syncInbox(service, store, inbox, bodyBudget)
+		runAccountWork(email, service, logger)
+		stats, err = syncInboxObserved(service, store, inbox, bodyBudget, func([]mailbox.Message) { checkArrivals(ctx, email, inbox, service, logger) })
 		if err != nil {
 			return err
 		}
@@ -188,14 +193,20 @@ func closeService(service mailbox.Service) {
 }
 
 func syncInbox(service mailbox.Service, store *mailbox.Store, inbox string, bodyBudget int64) (SyncStats, error) {
+	return syncInboxObserved(service, store, inbox, bodyBudget, nil)
+}
+
+func syncInboxObserved(service mailbox.Service, store *mailbox.Store, inbox string, bodyBudget int64, arrived func([]mailbox.Message)) (SyncStats, error) {
 	var stats SyncStats
 	var messages []mailbox.Message
 	var before, validity uint32
+	live := true
 	for pageIndex := 0; pageIndex < pageCount; pageIndex++ {
 		page, err := service.ListPage(inbox, "", before, validity, mailbox.PageSize)
 		if err != nil {
 			return stats, err
 		}
+		live = live && page.Notice == ""
 		messages = append(messages, page.Messages...)
 		before, validity = page.NextBefore, page.Validity
 		if before == 0 {
@@ -203,6 +214,9 @@ func syncInbox(service mailbox.Service, store *mailbox.Store, inbox string, body
 		}
 	}
 	stats.Messages = len(messages)
+	if live && arrived != nil {
+		arrived(messages)
+	}
 	var used int64
 	consecutiveFailures := 0
 	for _, message := range messages {

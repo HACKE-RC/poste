@@ -1,0 +1,62 @@
+package background
+
+import (
+	"context"
+	"log"
+	"time"
+
+	"poste/internal/account"
+	"poste/internal/mailbox"
+	"poste/internal/notify"
+)
+
+// Local deadlines are independent of network authentication and Inbox IDLE.
+func runLocalReminders(ctx context.Context, logger *log.Logger) {
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		if _, err := account.DeliverDueReminders(ctx, time.Now()); err != nil {
+			logger.Printf("reminders: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func runAccountWork(email string, service mailbox.Service, logger *log.Logger) {
+	if _, err := account.ReplayOperations(email, service); err != nil {
+		logger.Printf("%s: queued actions: %v", email, err)
+	}
+	if _, err := account.FlushWaitingSends(email, service); err != nil {
+		logger.Printf("%s: outbox: %v", email, err)
+	}
+	prefs, err := account.LoadPreferences()
+	if err != nil {
+		logger.Printf("settings: %v", err)
+		return
+	}
+	if prefs.SyncDrafts {
+		if err := account.SyncDrafts(service, email); err != nil {
+			logger.Printf("%s: drafts: %v", email, err)
+		}
+	}
+	if counter, ok := service.(mailbox.UnreadCounter); ok {
+		if _, err := counter.UnreadCounts(); err != nil {
+			logger.Printf("%s: unread totals: %v", email, err)
+		}
+	}
+}
+
+func checkArrivals(ctx context.Context, email, inbox string, service mailbox.Service, logger *log.Logger) {
+	prefs, err := account.LoadPreferences()
+	if err != nil {
+		logger.Printf("settings: %v", err)
+		return
+	}
+	if _, err := notify.CheckInbox(ctx, email, inbox, service, nil, account.NotificationOptions(prefs, email)); err != nil {
+		logger.Printf("%s: notifications: %v", email, err)
+	}
+}

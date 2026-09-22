@@ -134,6 +134,15 @@ func (s *Store) SaveFolders(f []Folder) { s.write("folders.json", f) }
 func (s *Store) Page(folder, query string, before uint32) (Page, time.Time, error) {
 	var snap pageSnapshot
 	err := s.read(pageFile(folder, query, before), &snap)
+	if err == nil {
+		floor, floorErr := s.ProjectionFloor()
+		if floorErr != nil {
+			return Page{}, snap.Saved, floorErr
+		}
+		if !floor.IsZero() && !snap.Saved.After(floor) {
+			return Page{}, snap.Saved, ErrOffline
+		}
+	}
 	return snap.Page, snap.Saved, err
 }
 func (s *Store) SavePage(folder, query string, before uint32, p Page) {
@@ -165,4 +174,64 @@ func (s *Store) SetBudget(megabytes int) {
 	if megabytes >= 32 && megabytes <= 1024 {
 		s.budget = int64(megabytes) << 20
 	}
+}
+
+// ProjectionFloor is outside the evictable cache directory. A pruned journal
+// correction must not become necessary again if an old in-flight fetch lands.
+func (s *Store) ProjectionFloor() (time.Time, error) {
+	var floor time.Time
+	data, err := os.ReadFile(s.dir + ".projection-floor")
+	if os.IsNotExist(err) {
+		return floor, nil
+	}
+	if err != nil {
+		return floor, err
+	}
+	err = json.Unmarshal(data, &floor)
+	return floor, err
+}
+
+// AdvanceProjectionFloor is serialized by the account operation-journal lock.
+// Sync the fence before dropping receipts; losing only the cache is recoverable.
+func (s *Store) AdvanceProjectionFloor(floor time.Time) error {
+	prior, err := s.ProjectionFloor()
+	if err != nil {
+		return err
+	}
+	if !floor.After(prior) {
+		return nil
+	}
+	data, err := json.Marshal(floor)
+	if err != nil {
+		return err
+	}
+	directory := filepath.Dir(s.dir)
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(directory, ".projection-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	if _, err := file.Write(data); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(file.Name(), s.dir+".projection-floor"); err != nil {
+		return err
+	}
+	dir, err := os.Open(directory)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }

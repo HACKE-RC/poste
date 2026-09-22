@@ -13,6 +13,7 @@ const allAccountsKey = "all-accounts"
 func (m *Model) openAllAccounts() tea.Cmd {
 	m.rememberView()
 	views, identities, width, height, prefs := m.accountViews, m.identities, m.width, m.height, m.prefs
+	unread := m.unreadRegistry()
 	if saved := views[allAccountsKey]; saved != nil && sameAccountKeys(saved.identities, identities) {
 		privacyChanged := saved.prefs.HideEmailAddresses != prefs.HideEmailAddresses
 		*m = *saved
@@ -21,7 +22,9 @@ func (m *Model) openAllAccounts() tea.Cmd {
 		m.width = width
 		m.height = height
 		m.prefs = prefs
+		m.unread = unread
 		m.generation = generation.Add(1)
+		m.notificationOpening = false
 		m.menu = overlay{}
 		m.busy = false
 		m.reading = false
@@ -59,9 +62,17 @@ func (m *Model) openAllAccounts() tea.Cmd {
 		src.Open = func() (mailbox.Service, error) {
 			s, e := account.OpenService(key)
 			if e != nil {
-				return nil, e
+				if store == nil {
+					return nil, e
+				}
+				if _, err := store.Folders(); err != nil {
+					return nil, e
+				}
+				s = mailbox.Offline{Provider: identity.Provider}
 			}
-			return mailbox.NewCache(mailbox.WithStore(s, store)), nil
+			wrapped := mailbox.NewCache(mailbox.WithStore(s, store))
+			account.AttachOperationJournal(wrapped, key)
+			return wrapped, nil
 		}
 		sources = append(sources, src)
 		for _, f := range view.folders {
@@ -90,6 +101,7 @@ func (m *Model) openAllAccounts() tea.Cmd {
 	fresh.width = width
 	fresh.height = height
 	fresh.prefs = prefs
+	fresh.unread = unread
 	for _, snapshot := range snapshots {
 		fresh.total += snapshot.page.Total
 		for _, msg := range snapshot.page.Messages {

@@ -1,0 +1,365 @@
+package account
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+
+	"poste/internal/mailbox"
+)
+
+type operationProvider struct {
+	mailbox.Offline
+	key         string
+	mu          sync.Mutex
+	calls       int
+	current     mailbox.Message
+	fail        error
+	destination string
+	confirmed   bool
+}
+
+func (p *operationProvider) OperationAccountKey() string { return p.key }
+func (p *operationProvider) Apply(change mailbox.Mutation) (mailbox.Receipt, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.calls++
+	if !mailbox.SameNativeMessage(change.Folder, change.Message, change.Folder, p.current) {
+		return mailbox.Receipt{}, mailbox.ErrMailboxChanged
+	}
+	if p.fail != nil {
+		return mailbox.Receipt{}, p.fail
+	}
+	before := mailbox.MailState{Folder: change.Folder, Message: p.current}
+	if change.Kind == "flag" && change.Flag == `\Seen` {
+		p.current.Unread = !change.Value
+	}
+	if change.Kind == "move" {
+		p.destination = change.Destination
+	}
+	return mailbox.Receipt{Mutation: change, Before: before, After: mailbox.MailState{Folder: change.Destination, Message: p.current}, Undoable: true}, nil
+}
+func (p *operationProvider) Undo(receipt mailbox.Receipt) error {
+	p.current.Unread = receipt.Before.Message.Unread
+	p.current.Starred = receipt.Before.Message.Starred
+	return nil
+}
+func (p *operationProvider) ReconcileMutation(change mailbox.Mutation) (mailbox.Receipt, error) {
+	if !p.confirmed {
+		return mailbox.Receipt{}, mailbox.ErrReconcileUnavailable
+	}
+	return mailbox.Receipt{Mutation: change, After: mailbox.MailState{Folder: change.Destination, Message: p.current}}, nil
+}
+func operationFixture(t *testing.T) (string, mailbox.Mutation, *operationProvider) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	key := "test@example.test"
+	message := mailbox.Message{UID: 9, Validity: 3, GmailID: "900", Unread: true}
+	return key, mailbox.Mutation{Kind: "flag", Folder: "INBOX", Message: message, Flag: `\Seen`, Value: true}, &operationProvider{key: key, current: message}
+}
+
+func TestOperationRestartDedupAndAccountIsolation(t *testing.T) {
+	key, change, provider := operationFixture(t)
+	first, err := QueueOperation(key, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := QueueOperation(key, change)
+	if err != nil || first.ID != second.ID {
+		t.Fatalf("duplicate intent was appended: %#v %v", second, err)
+	}
+	loaded, err := LoadOperations(key)
+	if err != nil || len(loaded) != 1 || loaded[0].Mutation.Message.GmailID != "900" {
+		t.Fatalf("restart lost native identity: %#v %v", loaded, err)
+	}
+	other, err := LoadOperations("other@example.test")
+	if err != nil || len(other) != 0 {
+		t.Fatalf("journal leaked account data: %#v %v", other, err)
+	}
+	if _, err := ReplayOperations("other@example.test", provider); err == nil {
+		t.Fatal("wrong account provider was accepted")
+	}
+	if provider.calls != 0 {
+		t.Fatal("account mismatch contacted provider")
+	}
+	report, err := ReplayOperations(key, provider)
+	if err != nil || len(report.Applied) != 1 || provider.current.Unread {
+		t.Fatalf("pending read not applied: %#v %v", report, err)
+	}
+	if _, err := ReplayOperations(key, provider); err != nil || provider.calls != 1 {
+		t.Fatalf("confirmed operation replayed: %v calls=%d", err, provider.calls)
+	}
+}
+
+func TestOperationCancelBeforeReplaySurvivesRestart(t *testing.T) {
+	key, change, provider := operationFixture(t)
+	op, err := QueueOperation(key, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CancelOperation(key, op.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReplayOperations(key, provider); err != nil {
+		t.Fatal(err)
+	}
+	if provider.calls != 0 {
+		t.Fatal("canceled operation reached provider")
+	}
+	operations, _ := LoadOperations(key)
+	if operations[0].State != OperationCanceled {
+		t.Fatal("cancellation was not durable")
+	}
+}
+
+func TestOperationUIDReuseNeverChangesReplacement(t *testing.T) {
+	key, change, provider := operationFixture(t)
+	change.Message.GmailID = ""
+	provider.current = change.Message
+	provider.current.Validity++
+	if _, err := QueueOperation(key, change); err != nil {
+		t.Fatal(err)
+	}
+	report, err := ReplayOperations(key, provider)
+	if err != nil || report.NeedsReview != 1 || !provider.current.Unread {
+		t.Fatalf("UIDVALIDITY reuse changed replacement: %#v %v", report, err)
+	}
+	if _, err := ReplayOperations(key, provider); err != nil || provider.calls != 1 {
+		t.Fatalf("identity conflict retried: %v calls=%d", err, provider.calls)
+	}
+	if mailbox.SameNativeMessage("INBOX", change.Message, "Elsewhere", change.Message) {
+		t.Fatal("plain UID matched across folders")
+	}
+}
+
+func TestOperationUncertainMoveNeverBlindlyRetries(t *testing.T) {
+	key, change, provider := operationFixture(t)
+	change.Kind, change.Flag, change.Destination = "move", "", "Archive"
+	provider.fail = errors.New("connection closed after request")
+	op, err := QueueOperation(key, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := ReplayOperations(key, provider)
+	if err != nil || report.NeedsReview != 1 {
+		t.Fatalf("uncertain move not held: %#v %v", report, err)
+	}
+	if err := CancelOperation(key, op.ID); err == nil {
+		t.Fatal("uncertain applied work canceled as unsent")
+	}
+	provider.fail = nil
+	if _, err := ReplayOperations(key, provider); err != nil || provider.calls != 1 {
+		t.Fatalf("uncertain move replayed: %v calls=%d", err, provider.calls)
+	}
+	provider.confirmed = true
+	report, err = ReplayOperations(key, provider)
+	if err != nil || len(report.Applied) != 1 || provider.calls != 1 || report.Applied[0].Receipt.Undoable {
+		t.Fatalf("reconciliation replayed move or invented undo: %#v %v", report, err)
+	}
+}
+
+func TestOperationCrashAfterApplyingMarkerAndConcurrentReplay(t *testing.T) {
+	key, change, provider := operationFixture(t)
+	op, err := QueueOperation(key, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = withOperations(key, func(journal *operationJournal) error {
+		journal.Operations[0].State = OperationApplying
+		journal.Operations[0].Attempts = 1
+		return saveOperationJournal(journal)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	failures := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); _, err := ReplayOperations(key, provider); failures <- err }()
+	}
+	wg.Wait()
+	close(failures)
+	for err := range failures {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if provider.calls != 1 || provider.current.Unread {
+		t.Fatalf("idempotent interrupted flag not serialized: calls=%d", provider.calls)
+	}
+	loaded, _ := LoadOperations(key)
+	if len(loaded) != 1 || loaded[0].ID != op.ID || loaded[0].State != OperationApplied {
+		t.Fatal("operation receipt not durable")
+	}
+}
+
+func TestOperationQueuedIdentityUnwrapAndUnsupportedAction(t *testing.T) {
+	key, change, _ := operationFixture(t)
+	change.Message = mailbox.Message{UID: 100, Validity: 1, Source: &mailbox.Source{Account: key, Folder: "NativeInbox", Message: change.Message}}
+	op, err := QueueOperation("all-accounts", change)
+	if err != nil || op.Account != key || op.Mutation.Folder != "NativeInbox" || op.Mutation.Message.UID != 9 || op.Mutation.Message.Source != nil {
+		t.Fatalf("synthetic UID leaked: %#v %v", op, err)
+	}
+	change.Kind = "send"
+	if _, err := QueueOperation(key, change); err == nil {
+		t.Fatal("unsupported operation silently accepted")
+	}
+}
+
+func TestOperationCrashBeforeMoveResponseRequiresReconciliation(t *testing.T) {
+	key, change, provider := operationFixture(t)
+	change.Kind, change.Flag, change.Destination = "move", "", "Archive"
+	if _, err := QueueOperation(key, change); err != nil {
+		t.Fatal(err)
+	}
+	if err := withOperations(key, func(journal *operationJournal) error {
+		journal.Operations[0].State, journal.Operations[0].Attempts = OperationApplying, 1
+		return saveOperationJournal(journal)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := ReplayOperations(key, provider)
+	if err != nil || report.NeedsReview != 1 || provider.calls != 0 {
+		t.Fatalf("crashed move blindly replayed: %#v %v calls=%d", report, err, provider.calls)
+	}
+	ops, _ := LoadOperations(key)
+	if err := ResolveOperationReview(key, ops[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReplayOperations(key, provider); err != nil || provider.calls != 0 {
+		t.Fatalf("acknowledgement retried mutation: %v", err)
+	}
+}
+
+func TestOperationProjectionFollowsUndoCommitOrder(t *testing.T) {
+	key, change, provider := operationFixture(t)
+	store, _ := mailbox.OpenStore(key)
+	store.SavePage("INBOX", "", 0, mailbox.Page{Messages: []mailbox.Message{change.Message}, Total: 1, Validity: change.Message.Validity})
+	store.SaveLetter("INBOX", mailbox.Letter{Message: change.Message, Body: "searchable body"})
+	first, err := QueueOperation(key, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReplayOperations(key, provider); err != nil {
+		t.Fatal(err)
+	}
+	change.Value = false
+	second, err := QueueOperation(key, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReplayOperations(key, provider); err != nil {
+		t.Fatal(err)
+	}
+	if err := UndoOperation(key, second.ID, provider); err != nil {
+		t.Fatal(err)
+	}
+	if err := UndoOperation(key, first.ID, provider); err != nil {
+		t.Fatal(err)
+	}
+	service := mailbox.WithStore(mailbox.Offline{}, store)
+	AttachOperationJournal(service, key)
+	page, err := service.List("INBOX", "is:unread searchable", 20)
+	if err != nil || len(page.Messages) != 1 || !provider.current.Unread {
+		t.Fatalf("undo creation order overrode latest commit: %#v %v", page, err)
+	}
+	// Timestamp ties still follow durable commit sequence, including restart.
+	if err := withOperations(key, func(journal *operationJournal) error {
+		stamp := time.Now()
+		for i := range journal.Operations {
+			journal.Operations[i].Updated = stamp
+		}
+		return saveOperationJournal(journal)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	page, err = service.List("INBOX", "is:unread searchable", 20)
+	if err != nil || len(page.Messages) != 1 {
+		t.Fatalf("timestamp tie lost commit ordering: %#v %v", page, err)
+	}
+}
+
+func TestOperationPendingIntentOverridesLaterUndoBaseline(t *testing.T) {
+	key, change, provider := operationFixture(t)
+	first, err := QueueOperation(key, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReplayOperations(key, provider); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := QueueOperation(key, change); err != nil {
+		t.Fatal(err)
+	}
+	if err := UndoOperation(key, first.ID, provider); err != nil {
+		t.Fatal(err)
+	}
+	changes, err := OperationChanges(key, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, _ := mailbox.ProjectMessage("INBOX", change.Message, changes)
+	if projected.Unread {
+		t.Fatal("new pending mark-read was overwritten by a later committed undo")
+	}
+}
+
+func TestOperationRetentionKeepsPendingAndFencesPrunedCache(t *testing.T) {
+	key, change, _ := operationFixture(t)
+	store, _ := mailbox.OpenStore(key)
+	store.SavePage("INBOX", "", 0, mailbox.Page{Messages: []mailbox.Message{change.Message}, Total: 1, Validity: change.Message.Validity})
+	store.SaveLetter("INBOX", mailbox.Letter{Message: change.Message, Body: "old searchable body"})
+	before := time.Now()
+	if err := withOperations(key, func(journal *operationJournal) error {
+		for i := range 10005 {
+			op := Operation{ID: fmt.Sprintf("history-%05d", i), Account: key, State: OperationApplied, Mutation: change}
+			op.Updated = operationTime(journal, &op)
+			journal.Operations = append(journal.Operations, op)
+		}
+		for _, state := range []string{OperationQueued, OperationApplying, OperationReview} {
+			op := Operation{ID: state, Account: key, State: state, Mutation: change}
+			op.Updated = operationTime(journal, &op)
+			journal.Operations = append(journal.Operations, op)
+		}
+		return saveOperationJournal(journal)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	operations, err := LoadOperations(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]int{}
+	for _, op := range operations {
+		states[op.State]++
+	}
+	if states[OperationApplied] != retainedOperationHistory || states[OperationQueued] != 1 || states[OperationApplying] != 1 || states[OperationReview] != 1 {
+		t.Fatalf("retention lost active work or retained lifetime history: %#v", states)
+	}
+	change.Flag = `\Flagged`
+	if _, err := QueueOperation(key, change); err != nil {
+		t.Fatalf("terminal history exhausted queue lifetime: %v", err)
+	}
+	floor, err := store.ProjectionFloor()
+	if err != nil || floor.Before(before) {
+		t.Fatalf("cache fence not committed before pruning: %v %v", floor, err)
+	}
+	if _, _, err := store.Page("INBOX", "", 0); err == nil {
+		t.Fatal("old cached flags survived correction pruning")
+	}
+	page, err := store.SearchCached("INBOX", "searchable", 0, 0, 20)
+	if err != nil || len(page.Messages) != 0 {
+		t.Fatalf("standalone stale body resurrected pruned message state: %#v %v", page, err)
+	}
+	if letter, err := store.Letter("INBOX", change.Message); err != nil || letter.Body != "old searchable body" {
+		t.Fatalf("pruning unnecessarily removed readable body: %v", err)
+	}
+	store.SavePage("INBOX", "", 0, mailbox.Page{Messages: []mailbox.Message{change.Message}, Total: 1, Validity: change.Message.Validity})
+	page, err = store.SearchCached("INBOX", "searchable", 0, 0, 20)
+	if err != nil || len(page.Messages) != 1 {
+		t.Fatalf("fresh headers did not restore searchable cached body: %#v %v", page, err)
+	}
+}

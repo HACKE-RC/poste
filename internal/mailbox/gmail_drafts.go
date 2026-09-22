@@ -1,0 +1,318 @@
+package mailbox
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"net/mail"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/emersion/go-imap"
+	"github.com/emersion/go-imap/client"
+)
+
+func (g *Gmail) draftFolder() (string, error) {
+	folders, err := g.Folders()
+	if err != nil {
+		return "", err
+	}
+	for _, f := range folders {
+		if f.Role == "drafts" {
+			return f.Path, nil
+		}
+	}
+	return "", fmt.Errorf("Gmail Drafts folder is unavailable; enable it in IMAP settings")
+}
+
+func gmailDraftFetch(c *client.Client, folder string, uid uint32, full bool) (RemoteDraft, error) {
+	box, err := selectMailbox(c, folder, false)
+	if err != nil {
+		return RemoteDraft{}, err
+	}
+	section := &imap.BodySectionName{Peek: true}
+	if full {
+		section.Partial = []int{0, maxMessage + 1}
+	} else {
+		section.Specifier = imap.HeaderSpecifier
+	}
+	ch := make(chan *imap.Message, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- c.UidFetch(uidSet(uid), []imap.FetchItem{imap.FetchUid, imap.FetchFlags, imap.FetchEnvelope, imap.FetchInternalDate, imap.FetchRFC822Size, "X-GM-MSGID", section.FetchItem()}, ch)
+	}()
+	var out RemoteDraft
+	var decodeErr error
+	found := false
+	for raw := range ch {
+		if raw.Uid != uid {
+			continue
+		}
+		if !hasDraftFlag(raw.Flags) {
+			decodeErr = ErrDraftGone
+			continue
+		}
+		id := extensionID(raw.Items["X-GM-MSGID"])
+		if id == "" {
+			decodeErr = fmt.Errorf("Gmail draft identity missing")
+			continue
+		}
+		out.Ref = DraftRef{Provider: "gmail", ID: id, Folder: folder, UID: uid, Validity: box.UidValidity, Revision: id}
+		out.Updated = raw.InternalDate
+		if raw.Size > maxMessage && full {
+			decodeErr = fmt.Errorf("draft exceeds 25 MiB; open it in Gmail")
+			continue
+		}
+		r := raw.GetBody(section)
+		if r == nil {
+			decodeErr = fmt.Errorf("Gmail draft body missing")
+			continue
+		}
+		data, e := io.ReadAll(io.LimitReader(r, maxMessage+1))
+		if e != nil {
+			decodeErr = e
+			continue
+		}
+		if len(data) > maxMessage {
+			decodeErr = fmt.Errorf("draft exceeds 25 MiB")
+			continue
+		}
+		if full {
+			out.Draft, out.Ref.Key, out.Operation, out.Warning, e = decodeDraft(data)
+			if e != nil {
+				decodeErr = e
+				continue
+			}
+		} else {
+			header, e := mail.ReadMessage(bytes.NewReader(data))
+			if e != nil {
+				decodeErr = e
+				continue
+			}
+			out.Ref.Key = header.Header.Get("X-Poste-Draft")
+			out.Operation = header.Header.Get("X-Poste-Operation")
+			out.Draft = Draft{Subject: header.Header.Get("Subject"), To: header.Header.Get("To")}
+		}
+		if out.Ref.Key == "" {
+			out.Ref.Key = "gmail-" + id
+		}
+		found = true
+	}
+	if err = <-done; err != nil {
+		return out, err
+	}
+	if decodeErr != nil {
+		return out, decodeErr
+	}
+	if !found {
+		return out, ErrDraftGone
+	}
+	return out, nil
+}
+
+func hasDraftFlag(flags []string) bool {
+	for _, f := range flags {
+		if strings.EqualFold(f, imap.DraftFlag) {
+			return true
+		}
+	}
+	return false
+}
+
+func gmailDraftResolve(c *client.Client, r DraftRef) (RemoteDraft, error) {
+	if r.Provider != "gmail" || r.ID == "" || r.Folder == "" {
+		return RemoteDraft{}, fmt.Errorf("invalid Gmail draft reference")
+	}
+	if _, err := strconv.ParseUint(r.ID, 10, 64); err != nil {
+		return RemoteDraft{}, fmt.Errorf("invalid Gmail draft ID")
+	}
+	box, err := selectMailbox(c, r.Folder, false)
+	if err != nil {
+		return RemoteDraft{}, err
+	}
+	if box.UidValidity != r.Validity {
+		return RemoteDraft{}, ErrDraftConflict
+	}
+	out, err := gmailDraftFetch(c, r.Folder, r.UID, true)
+	if err != nil {
+		return out, err
+	}
+	if out.Ref.ID != r.ID {
+		return out, ErrDraftConflict
+	}
+	return out, nil
+}
+
+func (g *Gmail) ListDrafts() ([]RemoteDraft, error) {
+	folder, err := g.draftFolder()
+	if err != nil {
+		return nil, err
+	}
+	var drafts []RemoteDraft
+	err = g.withClient(func(c *client.Client) error {
+		if _, e := selectMailbox(c, folder, false); e != nil {
+			return e
+		}
+		criteria := imap.NewSearchCriteria()
+		criteria.WithFlags = []string{imap.DraftFlag}
+		criteria.WithoutFlags = []string{imap.DeletedFlag}
+		uids, e := c.UidSearch(criteria)
+		if e != nil {
+			return e
+		}
+		for _, uid := range uids {
+			d, e := gmailDraftFetch(c, folder, uid, false)
+			if errors.Is(e, ErrDraftGone) {
+				continue
+			}
+			if e != nil {
+				return e
+			}
+			drafts = append(drafts, d)
+		}
+		return nil
+	})
+	return drafts, err
+}
+
+func (g *Gmail) LoadDraft(r DraftRef) (RemoteDraft, error) {
+	var out RemoteDraft
+	err := g.withClient(func(c *client.Client) error { var e error; out, e = gmailDraftResolve(c, r); return e })
+	return out, err
+}
+
+func gmailDraftOperation(c *client.Client, folder, operation string) (RemoteDraft, error) {
+	criteria := imap.NewSearchCriteria()
+	criteria.Header.Add("X-Poste-Operation", operation)
+	criteria.WithFlags = []string{imap.DraftFlag}
+	uids, err := c.UidSearch(criteria)
+	if err != nil {
+		return RemoteDraft{}, err
+	}
+	if len(uids) == 0 {
+		return RemoteDraft{}, ErrDraftGone
+	}
+	if len(uids) != 1 {
+		return RemoteDraft{}, ErrDraftConflict
+	}
+	out, err := gmailDraftFetch(c, folder, uids[0], true)
+	if err == nil && out.Operation != operation {
+		err = ErrDraftConflict
+	}
+	return out, err
+}
+
+func gmailDeleteDraft(c *client.Client, r DraftRef) error {
+	out, err := gmailDraftResolve(c, r)
+	if errors.Is(err, ErrDraftGone) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if r.Revision == "" || out.Ref.Revision != r.Revision {
+		return ErrDraftConflict
+	}
+	supported, err := c.Support("UIDPLUS")
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return fmt.Errorf("Gmail draft cleanup requires UIDPLUS; no messages were expunged")
+	}
+	if err = c.UidStore(uidSet(out.Ref.UID), imap.FormatFlagsOp(imap.AddFlags, true), []interface{}{imap.DeletedFlag}, nil); err != nil {
+		return err
+	}
+	status, err := c.Execute(&imap.Command{Name: "UID EXPUNGE", Arguments: []interface{}{uidSet(out.Ref.UID)}}, nil)
+	if err != nil {
+		return err
+	}
+	return status.Err()
+}
+
+func (g *Gmail) SaveDraft(w DraftWrite) (RemoteDraft, error) {
+	if !validDraftToken(w.Key) || !validDraftToken(w.Operation) {
+		return RemoteDraft{}, fmt.Errorf("invalid draft operation")
+	}
+	if w.Ref.ID != "" && w.Ref.Provider != "gmail" {
+		return RemoteDraft{}, fmt.Errorf("invalid Gmail draft provider")
+	}
+	folder := w.Ref.Folder
+	if folder == "" {
+		var err error
+		folder, err = g.draftFolder()
+		if err != nil {
+			return RemoteDraft{}, err
+		}
+	}
+	var out RemoteDraft
+	err := g.withClient(func(c *client.Client) error {
+		if _, e := selectMailbox(c, folder, false); e != nil {
+			return e
+		}
+		found, e := gmailDraftOperation(c, folder, w.Operation)
+		if e == nil {
+			if found.Ref.Key != w.Key {
+				return ErrDraftConflict
+			}
+			out = found
+			if !sameRemoteDraft(out.Draft, w.Draft) {
+				return ErrDraftConflict
+			}
+			if w.Ref.ID != "" && w.Ref.ID != out.Ref.ID {
+				return gmailDeleteDraft(c, w.Ref)
+			}
+			return nil
+		}
+		if !errors.Is(e, ErrDraftGone) {
+			return e
+		}
+		if w.Retry {
+			return ErrDraftUncertain
+		}
+		if w.Ref.ID != "" {
+			old, e := gmailDraftResolve(c, w.Ref)
+			if errors.Is(e, ErrDraftGone) {
+				return ErrDraftConflict
+			}
+			if e != nil {
+				return e
+			}
+			if w.Ref.Revision == "" || old.Ref.Revision != w.Ref.Revision {
+				return ErrDraftConflict
+			}
+			ok, e := c.Support("UIDPLUS")
+			if e != nil {
+				return e
+			}
+			if !ok {
+				return fmt.Errorf("Gmail draft replacements require UIDPLUS")
+			}
+		}
+		data, e := EncodeDraft(g.Email, w.Draft, w.Key, w.Operation)
+		if e != nil {
+			return e
+		}
+		if e = c.Append(folder, []string{imap.DraftFlag, imap.SeenFlag}, time.Now(), bytes.NewReader(data)); e != nil {
+			return fmt.Errorf("%w: %v", ErrDraftUncertain, e)
+		}
+		out, e = gmailDraftOperation(c, folder, w.Operation)
+		if e != nil {
+			return fmt.Errorf("%w: %v", ErrDraftUncertain, e)
+		}
+		if !sameRemoteDraft(out.Draft, w.Draft) {
+			return ErrDraftConflict
+		}
+		if w.Ref.ID != "" {
+			return gmailDeleteDraft(c, w.Ref)
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (g *Gmail) DeleteDraft(r DraftRef) error {
+	return g.withClient(func(c *client.Client) error { return gmailDeleteDraft(c, r) })
+}

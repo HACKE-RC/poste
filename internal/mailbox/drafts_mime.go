@@ -1,0 +1,165 @@
+package mailbox
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"mime"
+	"strings"
+	"time"
+
+	messagemail "github.com/emersion/go-message/mail"
+)
+
+func validDraftToken(s string) bool {
+	if len(s) == 0 || len(s) > 128 {
+		return false
+	}
+	for _, c := range s {
+		if c < 'a' || c > 'z' {
+			if c < 'A' || c > 'Z' {
+				if c < '0' || c > '9' {
+					if c != '-' && c != '_' {
+						return false
+					}
+				}
+			}
+		}
+	}
+	return true
+}
+
+// EncodeDraft deliberately permits an empty body and unfinished recipients.
+// Unlike SMTP encoding it retains Bcc, which is part of a resumable draft.
+func EncodeDraft(from string, d Draft, key, operation string) ([]byte, error) {
+	if !validDraftToken(key) || !validDraftToken(operation) {
+		return nil, fmt.Errorf("invalid draft operation identity")
+	}
+	var h messagemail.Header
+	for name, value := range map[string]string{"From": from, "To": d.To, "Cc": d.CC, "Bcc": d.BCC, "Reply-To": d.ReplyTo, "In-Reply-To": d.InReplyTo} {
+		if strings.ContainsAny(value, "\r\n\x00") {
+			return nil, fmt.Errorf("draft header contains control characters")
+		}
+		if value != "" {
+			h.Set(name, value)
+		}
+	}
+	if strings.ContainsAny(d.Subject, "\r\n\x00") {
+		return nil, fmt.Errorf("invalid draft subject")
+	}
+	h.SetSubject(d.Subject)
+	h.SetDate(time.Now())
+	h.SetMessageID(operation + "@poste.local")
+	h.Set("X-Poste-Draft", key)
+	h.Set("X-Poste-Operation", operation)
+	var b bytes.Buffer
+	w, err := messagemail.CreateWriter(&b, h)
+	if err != nil {
+		return nil, err
+	}
+	var bodyHeader messagemail.InlineHeader
+	bodyHeader.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
+	body, err := w.CreateSingleInline(bodyHeader)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = io.WriteString(body, d.Body); err != nil {
+		return nil, err
+	}
+	if err = body.Close(); err != nil {
+		return nil, err
+	}
+	for _, a := range d.Attachments {
+		if strings.ContainsAny(a.Name+a.ContentType+a.ContentID, "\r\n\x00") {
+			return nil, fmt.Errorf("invalid attachment header")
+		}
+		kind := a.ContentType
+		if kind == "" {
+			kind = "application/octet-stream"
+		}
+		if _, _, err = mime.ParseMediaType(kind); err != nil {
+			return nil, err
+		}
+		var ah messagemail.AttachmentHeader
+		ah.Set("Content-Type", kind)
+		ah.SetFilename(a.Name)
+		if a.ContentID != "" {
+			ah.Set("Content-ID", "<"+strings.Trim(a.ContentID, "<>")+">")
+		}
+		part, e := w.CreateAttachment(ah)
+		if e != nil {
+			return nil, e
+		}
+		if _, e = part.Write(a.Data); e != nil {
+			return nil, e
+		}
+		if e = part.Close(); e != nil {
+			return nil, e
+		}
+		if b.Len() > maxMessage {
+			return nil, fmt.Errorf("draft exceeds 25 MiB")
+		}
+	}
+	if err = w.Close(); err != nil {
+		return nil, err
+	}
+	if b.Len() > maxMessage {
+		return nil, fmt.Errorf("draft exceeds 25 MiB")
+	}
+	return b.Bytes(), nil
+}
+
+func decodeDraft(data []byte) (Draft, string, string, string, error) {
+	var d Draft
+	r, err := messagemail.CreateReader(bytes.NewReader(data))
+	if err != nil {
+		return d, "", "", "", err
+	}
+	defer r.Close()
+	d.To = r.Header.Get("To")
+	d.CC = r.Header.Get("Cc")
+	d.BCC = r.Header.Get("Bcc")
+	d.ReplyTo = r.Header.Get("Reply-To")
+	d.InReplyTo = r.Header.Get("In-Reply-To")
+	d.Subject, _ = r.Header.Subject()
+	var plain, html []string
+	for {
+		p, e := r.NextPart()
+		if e == io.EOF {
+			break
+		}
+		if e != nil {
+			return d, "", "", "", e
+		}
+		b, e := io.ReadAll(p.Body)
+		if e != nil {
+			return d, "", "", "", e
+		}
+		switch h := p.Header.(type) {
+		case *messagemail.InlineHeader:
+			kind, params, _ := h.ContentType()
+			if kind == "text/plain" {
+				plain = append(plain, string(b))
+			} else if kind == "text/html" {
+				html = append(html, string(b))
+			} else {
+				name := params["name"]
+				if name == "" {
+					name = "inline"
+				}
+				d.Attachments = append(d.Attachments, Attachment{Name: name, Data: b, ContentType: kind, ContentID: strings.Trim(h.Get("Content-ID"), "<> ")})
+			}
+		case *messagemail.AttachmentHeader:
+			name, _ := h.Filename()
+			kind, _, _ := h.ContentType()
+			d.Attachments = append(d.Attachments, Attachment{Name: name, Data: b, ContentType: kind, ContentID: strings.Trim(h.Get("Content-ID"), "<> ")})
+		}
+	}
+	d.Body = strings.ReplaceAll(strings.Join(plain, "\n"), "\r\n", "\n")
+	warning := ""
+	if len(plain) == 0 && len(html) > 0 {
+		d.Body = htmlText(strings.Join(html, "\n"))
+		warning = "HTML draft converted to plain text; original formatting is not preserved when saved"
+	}
+	return d, r.Header.Get("X-Poste-Draft"), r.Header.Get("X-Poste-Operation"), warning, nil
+}

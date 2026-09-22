@@ -109,10 +109,22 @@ func write(name string, data []byte) error {
 		f.Close()
 		return err
 	}
+	if err = f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
 	if err = f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), filepath.Join(d, name))
+	if err = os.Rename(f.Name(), filepath.Join(d, name)); err != nil {
+		return err
+	}
+	directory, err := os.Open(d)
+	if err != nil {
+		return err
+	}
+	defer directory.Close()
+	return directory.Sync()
 }
 
 type savedDraft struct {

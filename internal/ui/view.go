@@ -117,7 +117,9 @@ func (m Model) sidebar(w, h int) string {
 				text = "▎ " + icons[f.Role] + "  " + f.Name
 			}
 		}
-		rows = append(rows, style.Width(w-2).Render(m.clip(text, w-3)))
+		badge := m.folderUnreadBadge(f.Path)
+		label := m.clip(text, w-4-len(badge))
+		rows = append(rows, style.Width(w-2).Render(label+strings.Repeat(" ", max(1, w-3-lipgloss.Width(label)-len(badge)))+badge))
 	}
 	for len(rows) < h-6 {
 		rows = append(rows, "")
@@ -323,6 +325,7 @@ func (m Model) composeView() string {
 	if m.replyID != "" {
 		title = "Reply"
 	}
+	title += m.vimModeLabel()
 	status := m.status
 	style := themeStyles().quiet
 	if m.failure {
@@ -333,13 +336,16 @@ func (m Model) composeView() string {
 	}
 	if m.confirm == "send" {
 		status = "Send this message?   y / Enter send · Esc cancel"
+		if !m.online {
+			status = "Queue until online? y / Enter queue · Esc cancel"
+		}
 		style = themeStyles().accent
 	}
 	if m.confirm == "draft" {
 		status = "Keep this draft?   s / Enter save · d discard · Esc keep writing"
 		style = themeStyles().accent
 	}
-	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.privateText(m.mailAddress())) + "\n" + themeStyles().quiet.Render("To      ") + m.inputView(m.compose[0], true) + "\n" + themeStyles().quiet.Render("Cc      ") + m.inputView(m.compose[2], true) + "\n" + themeStyles().quiet.Render("Bcc     ") + m.inputView(m.compose[3], true) + "\n" + themeStyles().quiet.Render("Subject ") + m.inputView(m.compose[1], false) + "\n\n" + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.bodyView() + "\n" + themeStyles().link.Render(fmt.Sprintf("%d attachments · Ctrl+N recipients · Ctrl+A account", len(m.draftFiles))) + "\n" + style.Render(m.wrap(status, w-4)) + "\n\n" + themeStyles().quiet.Render("Ctrl+X send · Ctrl+S save · Ctrl+O attach · Ctrl+D files · Esc close")
+	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.privateText(m.mailAddress())) + "\n" + themeStyles().quiet.Render("To      ") + m.inputView(m.compose[0], true) + "\n" + themeStyles().quiet.Render("Cc      ") + m.inputView(m.compose[2], true) + "\n" + themeStyles().quiet.Render("Bcc     ") + m.inputView(m.compose[3], true) + "\n" + themeStyles().quiet.Render("Subject ") + m.inputView(m.compose[1], false) + "\n\n" + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.bodyView() + "\n" + themeStyles().link.Render(fmt.Sprintf("%d attachments · Ctrl+N recipients · Ctrl+A account", len(m.draftFiles))) + "\n" + style.Render(m.wrap(status, w-4)) + "\n\n" + themeStyles().quiet.Render("Ctrl+X send · Ctrl+S save · Ctrl+O attach · Ctrl+D files · Ctrl+C close")
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Width(w).Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(text))
 }
 func (m Model) helpView() string { m.openMenu("help"); return m.menuView() }

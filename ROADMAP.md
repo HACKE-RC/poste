@@ -12,7 +12,7 @@ Requested scope: implement the agreed six-phase plan, reconsider the layout, and
 - [x] Layout/help: one account identity/location, useful uncluttered status, responsive split panes, searchable grouped help without clipping.
 - [x] Verification: meaningful behavior tests, race suite and vet, synthetic terminal checks, installed executable, local commits and updated README.
 
-Preserve 20 messages/page and three-page prefetch. Keep app-password login simple. Never send real email during verification. A unified inbox is a later enhancement, outside this delivery.
+Preserve 20 messages/page and three-page prefetch. Keep app-password login simple. Never send real email during verification. A unified inbox is now implemented, with native account routing for reads and mutations.
 
 ## Verified delivery — 0.7.0
 

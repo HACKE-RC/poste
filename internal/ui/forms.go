@@ -121,6 +121,7 @@ func (m *Model) resizeCompose() {
 func (m *Model) openDraft(d mailbox.Draft) {
 	m.mode = "compose"
 	m.draftID = account.NewDraftID()
+	m.draftBaseGeneration = 0
 	m.draftFiles = append([]mailbox.Attachment(nil), d.Attachments...)
 	m.compose[2].SetValue(d.CC)
 	m.compose[3].SetValue(d.BCC)
@@ -129,6 +130,8 @@ func (m *Model) openDraft(d mailbox.Draft) {
 	m.compose[1].SetValue(d.Subject)
 	m.body.SetValue(d.Body)
 	m.replyID = d.InReplyTo
+	m.draftReplyTo = d.ReplyTo
+	m.vim = composerVim{}
 	m.focusCompose(0)
 	m.resizeCompose()
 	m.setStatus("Autosaves locally", false)
@@ -177,7 +180,7 @@ func (m *Model) startCompose(reply bool) tea.Cmd {
 	return tea.Batch(switchCmd, textarea.Blink, m.autosaveTimer())
 }
 func (m Model) draft() mailbox.Draft {
-	return mailbox.Draft{To: m.compose[0].Value(), Subject: m.compose[1].Value(), Body: m.body.Value(), InReplyTo: m.replyID, CC: m.compose[2].Value(), BCC: m.compose[3].Value(), Attachments: append([]mailbox.Attachment(nil), m.draftFiles...)}
+	return mailbox.Draft{To: m.compose[0].Value(), Subject: m.compose[1].Value(), Body: m.body.Value(), InReplyTo: m.replyID, ReplyTo: m.draftReplyTo, CC: m.compose[2].Value(), BCC: m.compose[3].Value(), Attachments: append([]mailbox.Attachment(nil), m.draftFiles...)}
 }
 func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.busy {
@@ -185,11 +188,6 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	key := k.String()
 	if m.confirm == "send" {
-		if !m.online {
-			m.confirm = ""
-			m.setStatus("Reconnect before sending; your draft is still here", true)
-			return m, nil
-		}
 		if key == "esc" || key == "n" {
 			m.confirm = ""
 			return m, nil
@@ -212,11 +210,16 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.confirm = ""
 			m.mode = "mail"
 			m.setStatus("Unsaved changes discarded", false)
-			return m, nil
+			return m, m.syncDraftCmd(m.draftID)
 		case "s", "enter":
 			return m.with(m.saveDraft())
 		}
 		return m, nil
+	}
+	if m.prefs.VimBindings {
+		if cmd, handled := m.vimKey(k); handled {
+			return m, cmd
+		}
 	}
 	switch key {
 	case "esc", "ctrl+c":
@@ -225,7 +228,7 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+s":
 		return m.with(m.saveDraft())
 	case "ctrl+x", "ctrl+enter", "alt+enter":
-		if _, _, err := mailbox.Encode(m.mailAddress(), m.draft()); err != nil {
+		if err := mailbox.ValidateDraft(m.service, m.mailAddress(), m.draft()); err != nil {
 			m.setStatus(err.Error(), true)
 			return m, nil
 		}
@@ -279,7 +282,7 @@ func (m *Model) saveDraft() tea.Cmd {
 	m.setStatus("Draft saved · d to resume", false)
 	m.confirm = ""
 	m.mode = "mail"
-	return nil
+	return m.syncDraftCmd(m.draftID)
 }
 func (m Model) composeInputIndex() int {
 	if m.composeField >= 3 {

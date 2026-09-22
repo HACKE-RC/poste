@@ -102,7 +102,7 @@ func TestAccountPickerIdentifiesCurrentAccount(t *testing.T) {
 		t.Fatalf("account picker cursor=%d, want current account", m.menu.cursor)
 	}
 	items := m.menuItems()
-	if items[1].key != "●" || items[0].key != "" {
+	if strings.Count(items[1].key, "●") != 1 || strings.Contains(items[0].key, "●") {
 		t.Fatalf("current account markers are ambiguous: %#v", items)
 	}
 	view := ansi.Strip(m.menuView())

@@ -7,24 +7,32 @@ import (
 )
 
 type Preferences struct {
-	Theme               string              `json:"theme"`
-	ListWidth           int                 `json:"list_width"`
-	Compact             bool                `json:"compact"`
-	HideEmailAddresses  bool                `json:"hide_email_addresses"`
-	MarkRead            bool                `json:"mark_read_on_preview"`
-	ExpandQuotes        bool                `json:"expand_quotes"`
-	RenderImages        bool                `json:"render_images"`
-	OriginalHTML        bool                `json:"original_html"`
-	RemoteImages        string              `json:"remote_images"`
-	TrustedImageSenders map[string][]string `json:"trusted_image_senders,omitempty"`
-	RefreshSeconds      int                 `json:"refresh_seconds"`
-	CacheMB             int                 `json:"cache_mb"`
-	Startup             string              `json:"startup"`
-	SendDelay           int                 `json:"send_delay_seconds"`
+	Theme                     string              `json:"theme"`
+	ListWidth                 int                 `json:"list_width"`
+	Compact                   bool                `json:"compact"`
+	HideEmailAddresses        bool                `json:"hide_email_addresses"`
+	MarkRead                  bool                `json:"mark_read_on_preview"`
+	ExpandQuotes              bool                `json:"expand_quotes"`
+	RenderImages              bool                `json:"render_images"`
+	OriginalHTML              bool                `json:"original_html"`
+	RemoteImages              string              `json:"remote_images"`
+	TrustedImageSenders       map[string][]string `json:"trusted_image_senders,omitempty"`
+	RefreshSeconds            int                 `json:"refresh_seconds"`
+	CacheMB                   int                 `json:"cache_mb"`
+	Startup                   string              `json:"startup"`
+	SendDelay                 int                 `json:"send_delay_seconds"`
+	VimBindings               bool                `json:"vim_bindings"`
+	SyncDrafts                bool                `json:"sync_drafts"`
+	NotificationsEnabled      bool                `json:"notifications_enabled"`
+	NotificationSound         bool                `json:"notification_sound"`
+	NotificationQuietHours    bool                `json:"notification_quiet_hours"`
+	NotificationQuietStart    string              `json:"notification_quiet_start"`
+	NotificationQuietEnd      string              `json:"notification_quiet_end"`
+	MutedNotificationAccounts map[string]bool     `json:"muted_notification_accounts,omitempty"`
 }
 
 func DefaultPreferences() Preferences {
-	return Preferences{Theme: "poste", RemoteImages: "ask", RefreshSeconds: 120, CacheMB: 128, Startup: "last", SendDelay: 10}
+	return Preferences{Theme: "poste", RemoteImages: "ask", RefreshSeconds: 120, CacheMB: 128, Startup: "last", SendDelay: 10, SyncDrafts: true, NotificationQuietStart: "22:00", NotificationQuietEnd: "08:00"}
 }
 
 func LoadPreferences() (Preferences, error) {

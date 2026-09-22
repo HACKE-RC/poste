@@ -36,6 +36,7 @@ var settingsSections = []struct{ id, title, detail string }{
 	{"appearance", "Appearance", "Theme, pane width, density, hide email addresses"},
 	{"reading", "Reading", "Read state, quoted history, HTML, remote images"},
 	{"sync", "Sync & storage", "Refresh, startup, cache"},
+	{"notifications", "Notifications", "Desktop alerts, sound, quiet hours, per-account mute"},
 	{"composing", "Composing", "Send delay and sending identity"},
 }
 
@@ -126,7 +127,15 @@ func (m Model) settingItems() []menuItem {
 		}
 		return []menuItem{number("refresh", "Background refresh", refresh, "0 = manual, up to 3600 seconds"), action("background", "Background mail sync", serviceDetail, serviceAction), option("startup", "Startup account", startup), number("cache", "Cache budget per account", fmt.Sprintf("%d MiB", p.CacheMB), "32–1024 MiB"), action("clear", "Clear this account's disk cache", "Keeps credentials, drafts and current view", "Clear…")}
 	case "composing":
-		return []menuItem{number("delay", "Undo-send delay", fmt.Sprintf("%d sec", p.SendDelay), "0–30 seconds"), action("identities", "Sending accounts & signatures", "Account selection and individual signatures", "Open ›")}
+		return []menuItem{number("delay", "Undo-send delay", fmt.Sprintf("%d sec", p.SendDelay), "0–30 seconds"), option("vim", "Vim composer bindings", onOff(p.VimBindings)), option("sync-drafts", "Sync drafts with mail provider", onOff(p.SyncDrafts)), action("identities", "Sending accounts & signatures", "Account selection and individual signatures", "Open ›")}
+	case "notifications":
+		return []menuItem{
+			{"notify", "", "Desktop notifications", "Runs locally. Enable Background mail sync for alerts while Poste is closed. No server is required.", onOff(p.NotificationsEnabled)},
+			option("notify-sound", "Notification sound", onOff(p.NotificationSound)),
+			option("notify-quiet", "Quiet hours", onOff(p.NotificationQuietHours)),
+			{"notify-hours", "", "Quiet hours window", "Local time. Enter HH:MM-HH:MM, for example 22:00-08:00.", p.NotificationQuietStart + "–" + p.NotificationQuietEnd},
+			{"notify-account", "", "Mute this account", "Suppress new-mail alerts for the current account.", onOff(p.MutedNotificationAccounts[strings.ToLower(m.email)])},
+		}
 	}
 	return nil
 }
@@ -153,7 +162,7 @@ func (m Model) numberSetting(id string) (numberSetting, bool) {
 
 func isCycleSetting(id string) bool {
 	switch id {
-	case "density", "hide-emails", "mark", "quotes", "html", "images", "render-images", "startup":
+	case "density", "hide-emails", "mark", "quotes", "html", "images", "render-images", "startup", "vim", "sync-drafts", "notify", "notify-sound", "notify-quiet", "notify-account":
 		return true
 	}
 	return false
@@ -229,6 +238,34 @@ func (m *Model) changeSetting(id string) tea.Cmd {
 	}
 	before := m.prefs
 	switch id {
+	case "vim":
+		m.vimFinishInsert()
+		m.prefs.VimBindings = !m.prefs.VimBindings
+		m.vim = composerVim{}
+	case "sync-drafts":
+		m.prefs.SyncDrafts = !m.prefs.SyncDrafts
+	case "notify":
+		m.prefs.NotificationsEnabled = !m.prefs.NotificationsEnabled
+	case "notify-sound":
+		m.prefs.NotificationSound = !m.prefs.NotificationSound
+	case "notify-quiet":
+		m.prefs.NotificationQuietHours = !m.prefs.NotificationQuietHours
+	case "notify-hours":
+		m.openMenu("edit-notify-hours")
+		m.menu.filter.SetValue(m.prefs.NotificationQuietStart + "-" + m.prefs.NotificationQuietEnd)
+		return nil
+	case "notify-account":
+		if m.email == allAccountsKey || m.email == "" {
+			m.setStatus("Choose one account before changing its notifications", false)
+			return nil
+		}
+		muted := make(map[string]bool, len(m.prefs.MutedNotificationAccounts)+1)
+		for key, value := range m.prefs.MutedNotificationAccounts {
+			muted[key] = value
+		}
+		key := strings.ToLower(m.email)
+		muted[key] = !muted[key]
+		m.prefs.MutedNotificationAccounts = muted
 	case "theme":
 		m.menu = overlay{}
 		m.openThemes()

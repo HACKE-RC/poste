@@ -38,10 +38,10 @@ func (g *Gmail) Send(d Draft) error {
 		return err
 	}
 	if _, err = w.Write(data); err != nil {
-		return fmt.Errorf("delivery uncertain; check Sent before retrying: %w", err)
+		return fmt.Errorf("%w: check Sent before retrying: %v", ErrDeliveryUncertain, err)
 	}
 	if err = w.Close(); err != nil {
-		return fmt.Errorf("delivery uncertain; check Sent before retrying: %w", err)
+		return fmt.Errorf("%w: check Sent before retrying: %v", ErrDeliveryUncertain, err)
 	}
 	// DATA acceptance is success; a later QUIT failure must not encourage a duplicate.
 	_ = c.Quit()

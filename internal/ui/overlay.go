@@ -34,6 +34,9 @@ func (m *Model) openMenu(kind string) {
 	styles := themeStyles()
 	input.TextStyle, input.PromptStyle, input.PlaceholderStyle = styles.normal, styles.accent, styles.quiet
 	m.menu = overlay{kind: kind, filter: input}
+	if strings.HasPrefix(kind, "edit-") {
+		m.menu.filter.Focus()
+	}
 	if kind == "commands" {
 		m.menu.filter.Prompt = "› "
 		m.menu.filter.Placeholder = "Search actions or shortcuts…"
@@ -52,6 +55,9 @@ func (m *Model) openMenu(kind string) {
 	m.imageProtocol = ClearImages()
 }
 func (m Model) menuItems() []menuItem {
+	if settingsSection(m.menu.kind) {
+		return m.settingItems()
+	}
 	var items []menuItem
 	switch m.menu.kind {
 	case "otp":
@@ -97,10 +103,10 @@ func (m Model) menuItems() []menuItem {
 			if strings.EqualFold(a.Key(), registry.Default) {
 				detail += " · default sender"
 			}
-			items = append(items, menuItem{a.Key(), "ACCOUNTS", a.Label(), detail, key})
+			items = append(items, menuItem{a.Key(), "ACCOUNTS", a.Label(), detail + " · Inbox unread " + m.accountUnreadBadge(a.Key()), strings.TrimSpace(key + " " + m.accountUnreadBadge(a.Key()))})
 		}
 		if m.mode != "compose" {
-			items = append(items, menuItem{allAccountsKey, "ACCOUNTS", "All accounts", "Combined inboxes", marker})
+			items = append(items, menuItem{allAccountsKey, "ACCOUNTS", "All accounts", "Combined inboxes · unread total", strings.TrimSpace(marker + " " + m.accountUnreadBadge(allAccountsKey))})
 		}
 		items = append(items, menuItem{"add", "ACCOUNTS", "Add account", "Gmail or Microsoft Outlook", "+"})
 	case "providers":
@@ -112,8 +118,8 @@ func (m Model) menuItems() []menuItem {
 		for _, s := range settingsSections {
 			items = append(items, menuItem{s.id, "SETTINGS", s.title, s.detail, ""})
 		}
-	case "appearance", "reading", "sync", "composing":
-		items = m.settingItems()
+	case "reminders", "reminder-times", "edit-reminder-time", "reminder-actions":
+		items = m.reminderMenuItems()
 	case "remove":
 		items = []menuItem{{"cancel", "ACCOUNT", "Keep account", "Return without changes", "Esc"}, {"remove", "ACCOUNT", "Remove this account", "Credentials removed; local mail and drafts remain", ""}}
 	case "help", "commands":
@@ -168,6 +174,9 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 	key := k.String()
 	if key == "ctrl+c" {
 		return tea.Quit
+	}
+	if cmd, handled := m.workflowMenuKey(k); handled {
+		return cmd
 	}
 	if m.menu.editingNumber {
 		switch key {
@@ -250,7 +259,7 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 	case "esc":
 		if m.menu.kind == "providers" {
 			m.openMenu("accounts")
-		} else if m.menu.kind == "appearance" || m.menu.kind == "reading" || m.menu.kind == "sync" || m.menu.kind == "composing" {
+		} else if settingsSection(m.menu.kind) {
 			m.openMenu("settings")
 		} else {
 			m.menu = overlay{}
@@ -274,7 +283,7 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 		m.menu.cursor = max(0, len(m.menuItems())-1)
 		return nil
 	case "left", "right":
-		if m.menu.kind == "appearance" || m.menu.kind == "reading" || m.menu.kind == "sync" || m.menu.kind == "composing" {
+		if settingsSection(m.menu.kind) {
 			items := m.menuItems()
 			if len(items) > 0 {
 				item := items[min(m.menu.cursor, len(items)-1)]
@@ -310,7 +319,12 @@ func (m *Model) chooseMenu() tea.Cmd {
 		return nil
 	}
 	item := items[min(m.menu.cursor, len(items)-1)]
+	if settingsSection(m.menu.kind) {
+		return m.changeSetting(item.id)
+	}
 	switch m.menu.kind {
+	case "reminders", "reminder-times", "edit-reminder-time", "reminder-actions":
+		return m.chooseReminderItem(item.id)
 	case "otp":
 		m.menu = overlay{}
 		return tea.Batch(copyText(item.id), m.renderImages())
@@ -323,7 +337,7 @@ func (m *Model) chooseMenu() tea.Cmd {
 			return m.deleteSavedDraft(id)
 		}
 		m.openDraftList(false)
-		return nil
+		return m.refreshDraftsCmd()
 	case "searches":
 		return m.chooseSearch(item.id)
 	case "delete-label":
@@ -338,6 +352,10 @@ func (m *Model) chooseMenu() tea.Cmd {
 	case "files", "composefiles", "recipients":
 		return m.chooseComposeItem(item.id)
 	case "history":
+		if strings.HasPrefix(item.id, "operation:") {
+			m.menu = overlay{}
+			return m.undoJournalOperation(item.id)
+		}
 		index, _ := strconv.Atoi(item.id)
 		m.menu = overlay{}
 		return m.undoAction(index)
@@ -396,8 +414,6 @@ func (m *Model) chooseMenu() tea.Cmd {
 			return m.Init()
 		}
 		m.openMenu("accounts")
-	case "appearance", "reading", "sync", "composing":
-		return m.changeSetting(item.id)
 	case "help":
 		return nil
 	case "commands":

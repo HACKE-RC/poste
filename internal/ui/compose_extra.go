@@ -124,8 +124,9 @@ func (m *Model) chooseComposeItem(id string) tea.Cmd {
 			m.menu.filter.Reset()
 			return nil
 		}
-		if !info.Mode().IsRegular() || info.Size() > 18<<20 {
-			m.setStatus("Choose a regular file under 18 MiB", true)
+		limits := mailbox.AttachmentLimitsFor(m.service)
+		if !info.Mode().IsRegular() || info.Size() > limits.FileBytes {
+			m.setStatus(fmt.Sprintf("Choose a regular file at most %d MiB for %s", limits.FileBytes>>20, limits.Provider), true)
 			return nil
 		}
 		file, err := os.Open(id)
@@ -133,18 +134,18 @@ func (m *Model) chooseComposeItem(id string) tea.Cmd {
 			m.setStatus(err.Error(), true)
 			return nil
 		}
-		data, err := io.ReadAll(io.LimitReader(file, (18<<20)+1))
+		data, err := io.ReadAll(io.LimitReader(file, limits.FileBytes+1))
 		file.Close()
 		if err != nil {
 			m.setStatus(err.Error(), true)
 			return nil
 		}
-		size := len(data)
+		size := int64(len(data))
 		for _, a := range m.draftFiles {
-			size += len(a.Data)
+			size += int64(len(a.Data))
 		}
-		if size > 18<<20 {
-			m.setStatus("Attachments together must be under 18 MiB", true)
+		if int64(len(data)) > limits.FileBytes || size > limits.TotalBytes {
+			m.setStatus(fmt.Sprintf("%s attachments together must be at most %d MiB; reduce files or send a link", limits.Provider, limits.TotalBytes>>20), true)
 			return nil
 		}
 		m.draftFiles = append(m.draftFiles, mailbox.Attachment{Name: filepath.Base(id), Data: data})

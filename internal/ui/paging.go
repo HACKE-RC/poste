@@ -78,7 +78,8 @@ func (m *Model) hydrate() bool {
 	m.folder = index
 	m.mode = "mail"
 	m.busy = false
-	m.service = mailbox.NewCache(mailbox.WithStore(mailbox.Offline{}, m.store))
+	m.service = mailbox.NewCache(mailbox.WithStore(mailbox.Offline{Provider: account.IdentityFor(m.email).Provider}, m.store))
+	account.AttachOperationJournal(m.service, m.email)
 	m.hasSnapshot = true
 	m.applyPage(page)
 	m.displayedKey = m.pageKey()
@@ -94,18 +95,23 @@ func (m *Model) hydrate() bool {
 }
 func (m *Model) applyPage(page mailbox.Page) {
 	m.mailRange = mailRange{}
-	m.messages = page.Messages
+	m.messages = m.reminderPageMessages(page.Messages)
 	if len(m.messages) > pageSize {
 		m.messages = m.messages[:pageSize]
 	}
 	m.total = page.Total
 	m.nextBefore = page.NextBefore
 	m.pageValidity = page.Validity
+	m.applyOfflineOperations()
 	m.cursor = min(m.cursor, max(0, len(m.messages)-1))
 	m.ensureVisible()
 }
 func (m *Model) load() tea.Cmd {
-	return m.loadPage(true)
+	if !m.online && !m.demo && !m.restoring {
+		m.restoring = true
+		return tea.Batch(m.loadPage(true), restoreAccount(m.email), m.refreshUnread())
+	}
+	return tea.Batch(m.loadPage(true), m.refreshUnread())
 }
 func (m *Model) loadPage(refresh bool) tea.Cmd {
 	if refresh && m.email == allAccountsKey && m.pageIndex > 0 {
@@ -159,17 +165,11 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 		m.setStatus("Ready", false)
 		return tea.Batch(preview, m.prefetchAfter(fresh, token, pagesToPrefetch))
 	}
-	if !m.online {
-		if m.demo {
-			m.online = true
-		} else if m.restoring {
-			return preview
-		} else {
-			m.restoring = true
-			m.syncing = true
-			m.setStatus("Reconnecting…", false)
-			return tea.Batch(preview, restoreAccount(m.email))
-		}
+	if !m.online && !m.demo {
+		f, q, a := m.folderPath(), m.effectiveQuery(), m.anchor()
+		request := pageRequest{token: token, folder: f, query: q, key: m.pendingKey, anchor: a}
+		m.syncing = true
+		return tea.Batch(preview, fetchPage(m.service, request, false))
 	}
 	if joiningPrefetch {
 		m.syncing = true
@@ -227,7 +227,7 @@ func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
 			m.resetPages()
 			return m.load()
 		}
-		if v.token != 0 && v.request.key != "" {
+		if m.online && v.token != 0 && v.request.key != "" {
 			return m.retryPage(v.request, v.prefetch)
 		}
 		m.setStatus("Refresh failed · "+v.err.Error()+" · R retry", true)

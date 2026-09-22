@@ -55,6 +55,9 @@ func (m Model) menuRows(items []menuItem, capacity int) []menuRow {
 }
 
 func (m Model) menuHints() []string {
+	if hints := m.reminderMenuHints(); hints != nil {
+		return hints
+	}
 	if m.menu.editingNumber {
 		return []string{"Type a number · Enter save · Esc cancel"}
 	}
@@ -66,13 +69,15 @@ func (m Model) menuHints() []string {
 	case "providers":
 		return []string{"↑/↓ choose · Enter continue · Esc back"}
 	case "drafts", "outbox":
-		return []string{"Enter review · x delete · / filter · Esc back"}
+		return []string{"Enter review · x delete · c keep conflicted copy · Esc back"}
 	case "labels":
 		return []string{"Enter apply · - remove · + create", "r rename · x delete · / filter · Esc back"}
 	case "help":
 		return []string{"↑/↓ browse · / search · Esc close"}
 	case "commands":
 		return []string{"Type to filter · ↑/↓ choose · Enter run · Esc close"}
+	case "history":
+		return []string{"Enter undo/cancel · r resolve reviewed operation · Esc back"}
 	case "appearance", "reading", "sync", "composing":
 		items := m.menuItems()
 		if len(items) > 0 && isCycleSetting(items[min(m.menu.cursor, len(items)-1)].id) {
@@ -93,6 +98,17 @@ func (m Model) menuView() string {
 	_, _, w, h := m.menuGeometry()
 	title := map[string]string{"accounts": "Accounts", "settings": "Settings", "appearance": "Appearance", "reading": "Reading", "sync": "Sync & storage", "composing": "Composing", "help": "Keyboard guide", "commands": "Command palette", "remove": "Remove account", "delete-draft": "Delete draft", "edit-search": "Save search", "searches": "Saved searches", "edit-label": "Label name", "delete-label": "Delete label", "drafts": "Drafts", "outbox": "Outbox", "files": "Attach a file", "composefiles": "Attachments · Enter removes", "recipients": "Recipients", "history": "Recent actions", "move": "Move to mailbox", "labels": "Labels", "edit-name": "Account name", "edit-signature": "Signature"}[m.menu.kind]
 	items := m.menuItems()
+	for _, section := range settingsSections {
+		if section.id == m.menu.kind {
+			title = section.title
+		}
+	}
+	if m.menu.kind == "edit-notify-hours" {
+		title = "Quiet hours · local time"
+	}
+	if heading := m.reminderMenuTitle(); heading != "" {
+		title = heading
+	}
 	if m.menu.kind == "providers" {
 		title = "Add account"
 	}
@@ -137,6 +153,9 @@ func (m Model) menuView() string {
 	}
 	if m.menu.kind == "commands" {
 		context = p.label.Bold(true).Render(m.commandContextLabel())
+	}
+	if text := m.reminderMenuContext(); text != "" {
+		context = p.quiet.Render(m.clip(text, w))
 	}
 	rows := []string{header, context, m.inputView(input, false), ""}
 	values := make([]string, len(items))

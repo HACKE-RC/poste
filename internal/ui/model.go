@@ -14,6 +14,7 @@ import (
 	"poste/internal/account"
 	"poste/internal/htmlmail"
 	"poste/internal/mailbox"
+	"poste/internal/notify"
 )
 
 type Model struct {
@@ -27,6 +28,7 @@ type Model struct {
 	readerPreviousFocus int
 	unreadFilter        bool
 	draftID             string
+	draftBaseGeneration uint64
 	composeToken        int
 	draftFiles          []mailbox.Attachment
 	draftRecords        []account.DraftRecord
@@ -42,6 +44,11 @@ type Model struct {
 	prefs               account.Preferences
 	refreshEpoch        int
 	windowBlurred       bool
+	vim                 composerVim
+	unread              *unreadState
+	reminders           reminderState
+	notificationTarget  *notify.Target
+	notificationOpening bool
 
 	themePicker                             bool
 	themeChoice                             int
@@ -104,6 +111,7 @@ type Model struct {
 	body                                    textarea.Model
 	composeField                            int
 	replyID                                 string
+	draftReplyTo                            string
 	confirm                                 string
 	help                                    bool
 }
@@ -388,6 +396,9 @@ func (m *Model) updateBody() {
 }
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
+	if cmd, handled := m.workflowMessage(msg); handled {
+		return m, cmd
+	}
 	switch v := msg.(type) {
 	case labelsResult:
 		m.busy = false
@@ -409,14 +420,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.setStatus("Autosave failed: "+err.Error(), true)
 			} else {
 				m.setStatus("Draft saved", false)
+				return m, m.syncDraftCmd(m.draftID)
 			}
 		}
 		return m, nil
 	case sendDue:
 		return m.with(m.beginDelivery(v))
 	case deliveryResult:
-		m.finishDelivery(v)
-		return m, nil
+		return m, tea.Batch(m.finishDelivery(v), m.syncDraftCmd(v.id))
 	case backgroundServiceResult:
 		m.busy = false
 		if v.err != nil {
@@ -475,7 +486,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd
 	case connected:
-		return m.with(m.acceptConnection(v))
+		return m.with(m.afterConnection(v))
 	case microsoftCode:
 		return m.with(m.acceptMicrosoftCode(v))
 	case microsoftConnected:
@@ -487,9 +498,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cancelMicrosoft = nil
 		}
 		m.microsoftLogin = nil
-		return m.with(m.acceptConnection(v.connected))
+		return m.with(m.afterConnection(v.connected))
 	case loaded:
-		return m.with(m.acceptPage(v))
+		return m.with(m.afterPage(v))
 	case pageRetry:
 		return m.with(m.resumePage(v))
 	case threadResult:
@@ -548,65 +559,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case htmlResult:
 		return m.with(m.acceptHTML(v))
 	case batchResult:
-		return m.with(m.acceptBatch(v))
+		return m.with(tea.Batch(m.acceptBatch(v), m.invalidateUnread()))
 	case undoResult:
-		return m.with(m.acceptUndo(v))
-	case actionResult:
-		refreshAfterFlag := m.syncing && v.kind == "flag" && v.err == nil
-		m.busy = false
-		if v.err != nil {
-			if v.kind == "flag" {
-				m.setLocalFlag(v.uid, v.flag, v.before)
-				m.finishPendingFlag(v.uid, v.flag)
-				m.saveVisiblePage()
-				m.setStatus("Could not save; restored previous state: "+v.err.Error(), true)
-			} else if v.kind == "move" {
-				m.restorePendingMove(v.uid)
-				m.setStatus("Could not move; restored message: "+v.err.Error(), true)
-			} else {
-				m.setStatus(v.err.Error(), true)
-			}
-			return m, nil
-		}
-		var historyErr error
-		if v.receipt != nil {
-			historyErr = m.recordAction(mutationTitle(v.receipt.Mutation), []mailbox.Receipt{*v.receipt})
-		}
-		notice := func(title string) {
-			status := actionNotice(title, v.receipt)
-			if historyErr != nil {
-				status += " · history not saved: " + historyErr.Error()
-			}
-			m.setStatus(status, historyErr != nil)
-		}
-		if v.kind == "move" {
-			for i, item := range m.messages {
-				if item.UID == v.uid {
-					m.finishPendingMove(v.uid)
-					m.messages = append(m.messages[:i], m.messages[i+1:]...)
-					m.total--
-					m.cursor = min(m.cursor, max(0, len(m.messages)-1))
-					m.saveVisiblePage()
-					notice("Message moved")
-					return m.with(m.preview())
-				}
-			}
-			m.finishPendingMove(v.uid)
-			m.saveVisiblePage()
-			notice("Message moved")
-			return m, nil
-		}
-		m.setLocalFlag(v.uid, v.flag, v.value)
-		m.finishPendingFlag(v.uid, v.flag)
-		m.saveVisiblePage()
-		notice("Saved")
-		if m.demo {
-			notice("Updated sample inbox")
-		}
-		if refreshAfterFlag {
-			return m.with(m.load())
-		}
-		return m, nil
+		return m.with(tea.Batch(m.acceptUndo(v), m.invalidateUnread()))
 	case sent:
 		m.busy = false
 		if v.err != nil {
@@ -796,7 +751,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if v.String() == "d" {
 			m.openDraftList(false)
-			return m, nil
+			return m, m.refreshDraftsCmd()
 		}
 		if v.String() == "f" {
 			return m.with(m.startForward())
@@ -913,232 +868,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	return m, cmd
 }
-func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
-	key := v.String()
-	if key == "q" || key == "ctrl+c" {
-		return tea.Quit
-	}
-	if key == "ctrl+b" {
-		return m.toggleMailboxRail()
-	}
-	if key == "b" {
-		m.folderPicker = true
-		m.folderChoice = m.folder
-		return nil
-	}
-	if key == "?" {
-		m.openMenu("help")
-		return nil
-	}
-	if key == "tab" {
-		if m.mailboxRailHidden {
-			if m.focus == 1 {
-				m.focus = 2
-			} else {
-				m.focus = 1
-			}
-			return nil
-		}
-		m.focus = (m.focus + 1) % 3
-		return nil
-	}
-	if key == "shift+tab" {
-		if m.mailboxRailHidden {
-			if m.focus == 2 {
-				m.focus = 1
-			} else {
-				m.focus = 2
-			}
-			return nil
-		}
-		m.focus = (m.focus + 2) % 3
-		return nil
-	}
-	if key == "esc" {
-		if m.query != "" && !m.busy {
-			m.query = ""
-			m.search.SetValue("")
-			m.resetPages()
-			return m.load()
-		}
-		m.focus = 1
-		return nil
-	}
-	if key == "j" || key == "down" || key == "k" || key == "up" {
-		delta := 1
-		if key == "k" || key == "up" {
-			delta = -1
-		}
-		if m.focus == 0 && !m.busy {
-			next := max(0, min(len(m.folders)-1, m.folder+delta))
-			if next != m.folder {
-				m.folder = next
-				m.cursor = 0
-				m.resetPages()
-				m.query = ""
-				m.search.SetValue("")
-				return m.load()
-			}
-		}
-		if m.focus == 1 {
-			next := max(0, min(len(m.messages)-1, m.cursor+delta))
-			if next != m.cursor {
-				m.cursor = next
-				m.ensureVisible()
-				return m.preview()
-			}
-		}
-		if m.focus == 2 {
-			if delta > 0 {
-				m.viewport.LineDown(1)
-			} else {
-				m.viewport.LineUp(1)
-			}
-		}
-		return nil
-	}
-	if key == "pgdown" || key == "ctrl+f" {
-		if key == "pgdown" && m.focus == 1 {
-			return m.turnPage(1)
-		}
-		m.viewport.HalfViewDown()
-		return nil
-	}
-	if key == "pgup" {
-		if key == "pgup" && m.focus == 1 {
-			return m.turnPage(-1)
-		}
-		m.viewport.HalfViewUp()
-		return nil
-	}
-	if m.busy {
-		return nil
-	}
-	if key == "[" || key == "]" {
-		delta := 1
-		if key == "[" {
-			delta = -1
-		}
-		next := max(0, min(len(m.messages)-1, m.cursor+delta))
-		if next != m.cursor {
-			m.cursor = next
-			m.ensureVisible()
-			return m.preview()
-		}
-		return nil
-	}
-	switch key {
-	case "t":
-		return m.openThread()
-	case "/":
-		if m.focus == 2 && m.visibleLetter() != nil {
-			return m.startReaderFind()
-		}
-		return m.startSearch()
-	case "g":
-		m.cursor = 0
-		m.ensureVisible()
-		return m.preview()
-	case "G":
-		m.cursor = max(0, len(m.messages)-1)
-		m.ensureVisible()
-		return m.preview()
-	case "R":
-		return m.load()
-	case "n", "right":
-		return m.turnPage(1)
-	case "p", "left":
-		return m.turnPage(-1)
-	case "L":
-		return m.turnPage(1)
-	case "i":
-		if !m.online {
-			m.microsoftSetup = account.IdentityFor(m.email).Provider == account.MicrosoftProvider
-			m.mode = "setup"
-			m.busy = false
-			m.inputs[0].SetValue(m.mailAddress())
-			m.field = 1
-			m.inputs[0].Blur()
-			m.inputs[1].Focus()
-			return textinput.Blink
-		}
-	case "c":
-		return m.startCompose(false)
-	case "r":
-		return m.startCompose(true)
-	case "d":
-		if m.demo {
-			m.setStatus("Local drafts are available after connecting Gmail", false)
-			return nil
-		}
-		d, e := account.LoadDraft(m.email)
-		if e != nil {
-			m.setStatus("No local draft for this account", false)
-			return nil
-		}
-		m.openDraft(d)
-		m.resumedDraft = true
-		return textarea.Blink
-	case "enter":
-		m.focus = 2
-		if !m.online {
-			return nil
-		}
-		if item, ok := m.selected(); ok && item.Unread {
-			return m.flag(`\Seen`, true)
-		}
-	case "s":
-		if item, ok := m.selected(); ok {
-			return m.flag(`\Flagged`, !item.Starred)
-		}
-	case "u":
-		if item, ok := m.selected(); ok {
-			return m.flag(`\Seen`, item.Unread)
-		}
-	case "e":
-		if m.folder < len(m.folders) && m.folders[m.folder].Role != "inbox" {
-			m.setStatus("Archive is available in Inbox", false)
-			return nil
-		}
-		return m.move("all")
-	case "#", "delete":
-		if _, ok := m.selected(); ok {
-			m.confirm = "trash"
-		}
-	case "D":
-		if m.letter != nil && len(m.letter.Attachments) > 0 {
-			a := append([]mailbox.Attachment(nil), m.letter.Attachments...)
-			return func() tea.Msg { return saveAttachments(a) }
-		}
-	}
-	return nil
-}
 func (m *Model) flag(flag string, value bool) tea.Cmd {
-	if len(m.batchSelection) > 0 {
-		return m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: flag, Value: value})
-	}
-	if !m.online {
-		m.setStatus("Wait for Gmail to reconnect before changing mail", false)
-		return nil
-	}
-	item, ok := m.selected()
-	if !ok {
-		return nil
-	}
-	before := messageFlagValue(item, flag)
-	m.beginPendingFlag(item.UID, flag, value)
-	m.setStatus("", false)
-	s, f := m.service, m.folderPath()
-	return func() tea.Msg {
-		r, err := mailbox.Apply(s, mailbox.Mutation{Kind: "flag", Folder: f, Message: item, Flag: flag, Value: value})
-		return actionResult{uid: item.UID, kind: "flag", flag: flag, value: value, before: before, receipt: &r, err: err}
-	}
+	return m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: flag, Value: value})
 }
 func (m *Model) move(role string) tea.Cmd {
-	if !m.online {
-		m.setStatus("Wait for Gmail to reconnect before moving mail", false)
-		return nil
-	}
 	if _, ok := m.selected(); !ok {
 		return nil
 	}

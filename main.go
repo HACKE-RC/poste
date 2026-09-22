@@ -12,6 +12,7 @@ import (
 	"poste/internal/account"
 	"poste/internal/background"
 	"poste/internal/mailbox"
+	"poste/internal/notify"
 	"poste/internal/otp"
 	"poste/internal/terminaltext"
 	"poste/internal/ui"
@@ -32,7 +33,26 @@ func main() {
 	removeBackground := flag.Bool("remove-background", false, "stop and remove background mail sync")
 	backgroundStatus := flag.Bool("background-status", false, "show background mail sync status")
 	prepareOTP := flag.Bool("prepare-otp", false, "prepare the local GLiNER2.5 Small OTP model")
+	notificationListen := flag.String("notification-listen", "", "internal desktop notification listener")
+	openMessage := flag.String("open-message", "", "open a private notification target")
 	flag.Parse()
+	if *notificationListen != "" {
+		if err := notify.Listen(context.Background(), *notificationListen); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *openMessage != "" {
+		running, err := notify.RequestOpen(context.Background(), *openMessage)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if running {
+			return
+		}
+	}
 	if *prepareOTP {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -160,6 +180,7 @@ func main() {
 	}
 	defer func() { fmt.Print(ui.ClearImages()) }()
 	defer otp.Default.Close()
+	defer notify.ClearPresence()
 	if !*demo && otp.Installed() {
 		go func() { _, _ = otp.Default.Extract(context.Background(), "") }()
 	}

@@ -189,6 +189,9 @@ func (g *Microsoft) request(ctx context.Context, method, path, contentType strin
 			return nil, err
 		}
 		req.Header.Set("Prefer", `IdType="ImmutableId"`)
+		if revision, ok := ctx.Value(graphDraftMatchKey{}).(string); ok {
+			req.Header.Set("If-Match", revision)
+		}
 		if contentType != "" {
 			req.Header.Set("Content-Type", contentType)
 		}
@@ -205,7 +208,7 @@ func (g *Microsoft) request(ctx context.Context, method, path, contentType strin
 			return data, readErr
 		}
 		if res.StatusCode == 401 {
-			return nil, fmt.Errorf("%w: sign in to Microsoft again", ErrAuthentication)
+			return nil, fmt.Errorf("%w: sign in to Microsoft again: %w", ErrAuthentication, &graphAPIError{status: res.StatusCode})
 		}
 		if method == http.MethodGet && (res.StatusCode == 429 || res.StatusCode == 503 || res.StatusCode == 504) && attempt < 3 {
 			delay := time.Second * time.Duration(1<<attempt)
@@ -231,7 +234,7 @@ func (g *Microsoft) request(ctx context.Context, method, path, contentType strin
 			code = ""
 		}
 		if res.StatusCode == 403 {
-			return nil, fmt.Errorf("Microsoft denied access (%s); check mail permissions or your organization's consent policy", code)
+			return nil, fmt.Errorf("Microsoft denied access (%s); check mail permissions or your organization's consent policy: %w", code, &graphAPIError{status: res.StatusCode, code: code})
 		}
 		return nil, &graphAPIError{status: res.StatusCode, code: code}
 	}
