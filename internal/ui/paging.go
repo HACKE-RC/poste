@@ -214,7 +214,7 @@ func (m *Model) acceptPrefetch(v loaded) tea.Cmd {
 	if m.prefetchingKey == request.key {
 		m.prefetchingKey = ""
 	}
-	return m.prefetchAfter(page, request.token, request.remaining-1)
+	return tea.Batch(m.prefetchAfter(page, request.token, request.remaining-1), m.prefetchMessages())
 }
 func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
 	if v.prefetch && m.prefetchingKey == v.request.key {

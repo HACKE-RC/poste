@@ -194,12 +194,9 @@ func TestCachedPreviewRendersWithoutDebounce(t *testing.T) {
 	m.cursor = 1
 	item := m.messages[m.cursor]
 	store.SaveLetter(m.folderPath(), mailbox.Letter{Message: item, Body: "instant cached body", HTMLKnown: true})
-	cmd := m.preview()
+	m.preview()
 	if m.reading || m.letter == nil || m.letter.Body != "instant cached body" {
 		t.Fatal("cached email did not render during selection update")
-	}
-	if cmd != nil {
-		t.Fatal("plain cached email scheduled unnecessary background work")
 	}
 }
 func TestReadFlagAndTrashConfirmation(t *testing.T) {

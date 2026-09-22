@@ -293,19 +293,19 @@ func (m *Model) preview() tea.Cmd {
 	}
 	if service, ok := m.service.(*mailbox.Unified); ok {
 		if cached, err := service.CachedLetter(selected); err == nil && cached.HTMLKnown {
-			return m.showLetter(cached)
+			return tea.Batch(m.showLetter(cached), m.prefetchMessages())
 		}
 	}
 	if m.store != nil {
 		if cached, err := m.store.Letter(m.folderPath(), selected); err == nil && cached.HTMLKnown {
 			m.reading = false
-			return m.showLetter(cached)
+			return tea.Batch(m.showLetter(cached), m.prefetchMessages())
 		}
 	}
 	if m.demo {
 		if letter, err := m.service.Read(m.folderPath(), selected); err == nil {
 			m.reading = false
-			return m.showLetter(letter)
+			return tea.Batch(m.showLetter(letter), m.prefetchMessages())
 		}
 	}
 	m.reading = true
@@ -505,7 +505,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		s, f, t := m.service, m.folderPath(), m.previewToken
-		return m, func() tea.Msg { l, e := s.Read(f, selected); return readResult{t, l, e} }
+		return m, tea.Batch(func() tea.Msg { l, e := s.Read(f, selected); return readResult{t, l, e} }, m.prefetchMessages())
 	case readResult:
 		if v.token != m.previewToken {
 			return m, nil
