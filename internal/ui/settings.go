@@ -83,11 +83,11 @@ func (m *Model) executeSettingCommand(id string) tea.Cmd {
 
 func (m Model) settingItems() []menuItem {
 	p := m.prefs
-	option := func(id, title, value string) menuItem {
-		return menuItem{id, "", title, "Use Left/Right or Enter to change this option.", value}
+	option := func(id, title, detail, value string) menuItem {
+		return menuItem{id, "", title, detail, value}
 	}
-	number := func(id, title, value, limits string) menuItem {
-		return menuItem{id, "", title, "Enter a number · " + limits, value}
+	number := func(id, title, detail, value string) menuItem {
+		return menuItem{id, "", title, detail, value}
 	}
 	action := func(id, title, detail, key string) menuItem {
 		return menuItem{id, "", title, detail, key}
@@ -100,17 +100,17 @@ func (m Model) settingItems() []menuItem {
 		}
 		return []menuItem{
 			action("theme", "Theme", "Open the theme picker.", themeStyles().theme.Name),
-			number("width", "Message list width", width, "0 = automatic, or 25–50 percent"),
-			option("density", "Compact message rows", onOff(p.Compact)),
-			{"hide-emails", "", "Hide email addresses", "Mask addresses across accounts for streaming. Image previews are hidden too; stored mail and recipients stay unchanged.", onOff(p.HideEmailAddresses)},
-			{"unread-counts", "", "Show unread counts", "Show unread totals beside folders and accounts. Individual unread message markers stay visible.", onOff(p.ShowUnreadCounts)},
+			number("width", "Message list width", "Share of the window for the message list · 0 = automatic, or 25–50%", width),
+			option("density", "Compact message rows", "Drop the blank line between messages to fit more on screen.", onOff(p.Compact)),
+			{"hide-emails", "", "Hide email addresses", "Mask addresses on screen for streaming; hides image previews too. Mail is unchanged.", onOff(p.HideEmailAddresses)},
+			{"unread-counts", "", "Show unread counts", "Unread totals beside folders and accounts. Per-message unread markers always show.", onOff(p.ShowUnreadCounts)},
 		}
 	case "reading":
 		return []menuItem{
-			option("mark", "Mark read when previewed", onOff(p.MarkRead)),
-			option("quotes", "Expand quoted history", onOff(p.ExpandQuotes)),
-			option("render-images", "Image rendering", onOff(p.RenderImages)),
-			option("html", "Prefer original HTML in Kitty", onOff(p.OriginalHTML)),
+			option("mark", "Mark read when previewed", "Mark a message read as soon as it shows in the reader.", onOff(p.MarkRead)),
+			option("quotes", "Expand quoted history", "Show earlier quoted replies in full instead of collapsed.", onOff(p.ExpandQuotes)),
+			option("render-images", "Image rendering", "Inline images and file previews in a direct Kitty terminal.", onOff(p.RenderImages)),
+			option("html", "Prefer original HTML in Kitty", "Open HTML mail in the sender's design; H switches back to text.", onOff(p.OriginalHTML)),
 			{"images", "", "Remote images", "Requires Image rendering. Ask loads with i; trusted senders load automatically.", remoteImageMode(p.RemoteImages)},
 		}
 	case "sync":
@@ -126,15 +126,15 @@ func (m Model) settingItems() []menuItem {
 		if background.Installed() {
 			serviceDetail, serviceAction = "Installed · Keeps recent mail cached for all saved accounts", "Remove…"
 		}
-		return []menuItem{number("refresh", "Background refresh", refresh, "0 = manual, up to 3600 seconds"), action("background", "Background mail sync", serviceDetail, serviceAction), option("startup", "Startup account", startup), number("cache", "Cache budget per account", fmt.Sprintf("%d MiB", p.CacheMB), "32–1024 MiB"), action("clear", "Clear this account's disk cache", "Keeps credentials, drafts and current view", "Clear…")}
+		return []menuItem{number("refresh", "Background refresh", "How often to check for new mail · 0 = manual, up to 3600 seconds", refresh), action("background", "Background mail sync", serviceDetail, serviceAction), option("startup", "Startup account", "Open on the account you used last, or on the default sender.", startup), number("cache", "Cache budget per account", "Disk space for cached mail per account · 32–1024 MiB", fmt.Sprintf("%d MiB", p.CacheMB)), action("clear", "Clear this account's disk cache", "Keeps credentials, drafts and current view", "Clear…")}
 	case "composing":
-		return []menuItem{number("delay", "Undo-send delay", fmt.Sprintf("%d sec", p.SendDelay), "0–30 seconds"), option("vim", "Vim composer bindings", onOff(p.VimBindings)), option("sync-drafts", "Sync drafts with mail provider", onOff(p.SyncDrafts)), action("identities", "Sending accounts & signatures", "Account selection and individual signatures", "Open ›")}
+		return []menuItem{number("delay", "Undo-send delay", "Time to cancel with z after sending · 0–30 seconds", fmt.Sprintf("%d sec", p.SendDelay)), option("vim", "Vim composer bindings", "Edit drafts with Vim keys. Starts in Insert mode; Esc for Normal.", onOff(p.VimBindings)), option("sync-drafts", "Sync drafts with mail provider", "Keep drafts in Gmail or Outlook too, so other mail apps see them.", onOff(p.SyncDrafts)), action("identities", "Sending accounts & signatures", "Account selection and individual signatures", "Open ›")}
 	case "notifications":
 		return []menuItem{
-			{"notify", "", "Desktop notifications", "Runs locally. Enable Background mail sync for alerts while Poste is closed. No server is required.", onOff(p.NotificationsEnabled)},
-			option("notify-sound", "Notification sound", onOff(p.NotificationSound)),
-			option("notify-quiet", "Quiet hours", onOff(p.NotificationQuietHours)),
-			{"notify-hours", "", "Quiet hours window", "Local time. Enter HH:MM-HH:MM, for example 22:00-08:00.", p.NotificationQuietStart + "–" + p.NotificationQuietEnd},
+			{"notify", "", "Desktop notifications", "Local alerts for new mail. Needs Background mail sync to alert while Poste is closed.", onOff(p.NotificationsEnabled)},
+			option("notify-sound", "Notification sound", "Play a sound with new-mail alerts.", onOff(p.NotificationSound)),
+			option("notify-quiet", "Quiet hours", "Silence alerts during the quiet hours window below.", onOff(p.NotificationQuietHours)),
+			{"notify-hours", "", "Quiet hours window", "Local time, written HH:MM-HH:MM, for example 22:00-08:00.", p.NotificationQuietStart + "–" + p.NotificationQuietEnd},
 			{"notify-account", "", "Mute this account", "Suppress new-mail alerts for the current account.", onOff(p.MutedNotificationAccounts[strings.ToLower(m.email)])},
 		}
 	}

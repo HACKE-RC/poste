@@ -84,6 +84,7 @@ type Model struct {
 	mode                                    string
 	status                                  string
 	failure                                 bool
+	statusSeq                               int
 	busy, reading                           bool
 	spin                                    spinner.Model
 	folders                                 []mailbox.Folder
@@ -267,7 +268,10 @@ func (m Model) initialCommands() tea.Cmd {
 	}
 	return tea.Batch(textinput.Blink, m.spin.Tick)
 }
-func (m *Model) setStatus(s string, fail bool) { m.status = mailbox.Clean(s); m.failure = fail }
+func (m *Model) setStatus(s string, fail bool) {
+	m.status, m.failure = mailbox.Clean(s), fail
+	m.statusSeq++
+}
 func (m Model) folderPath() string {
 	if m.folder >= len(m.folders) {
 		return ""

@@ -97,11 +97,12 @@ func (m Model) composeMenuItems() []menuItem {
 			if entry.IsDir() {
 				kind = "FOLDER"
 			}
-			items = append(items, menuItem{filepath.Join(m.menu.target, entry.Name()), kind, entry.Name(), "Enter to open", ""})
+			path := filepath.Join(m.menu.target, entry.Name())
+			items = append(items, menuItem{path, kind, entry.Name(), path, ""})
 		}
 	case "composefiles":
 		for i, a := range m.draftFiles {
-			items = append(items, menuItem{strconv.Itoa(i), "FILE", a.Name, fmt.Sprintf("%d KiB · Enter removes", len(a.Data)/1024), ""})
+			items = append(items, menuItem{strconv.Itoa(i), "FILE", a.Name, fmt.Sprintf("%d KiB", len(a.Data)/1024), ""})
 		}
 	case "recipients":
 		for _, a := range m.recipientCandidates() {

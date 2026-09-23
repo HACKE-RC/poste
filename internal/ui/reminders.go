@@ -500,16 +500,16 @@ func (m Model) reminderMenuContext() string {
 	return ""
 }
 
-func (m Model) reminderMenuHints() []string {
+func (m Model) reminderMenuKeys() []keyHint {
 	switch m.menu.kind {
 	case "reminders":
-		return []string{"Enter manage · x cancel / unsnooze · / filter · Esc back"}
+		return []keyHint{{"Enter", "manage"}, {"x", "cancel / unsnooze"}, {"/", "filter"}, {"Esc", "back"}}
 	case "reminder-actions":
-		return []string{"Enter choose · x cancel / unsnooze · Esc back"}
+		return []keyHint{{"Enter", "choose"}, {"x", "cancel / unsnooze"}, {"Esc", "back"}}
 	case "reminder-times":
-		return []string{"Local time · ↑/↓ choose · Enter select · Esc back"}
+		return []keyHint{{"Enter", "select"}, {"↑/↓", "choose"}, {"Esc", "back"}, {"", "local time"}}
 	case "edit-reminder-time":
-		return []string{"YYYY-MM-DD HH:MM · local time · Enter save · Esc back"}
+		return []keyHint{{"Enter", "save"}, {"Esc", "back"}, {"", "YYYY-MM-DD HH:MM, local time"}}
 	}
 	return nil
 }

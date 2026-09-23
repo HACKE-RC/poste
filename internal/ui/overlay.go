@@ -20,6 +20,9 @@ type overlay struct {
 	editingNumber bool
 	target        string
 	otpCodes      []verificationCode
+	// statusSeq is Model.statusSeq when the popup opened. Only statuses set
+	// after that belong to the popup; earlier ones (e.g. a mail refresh) don't.
+	statusSeq int
 }
 type menuItem struct{ id, group, title, detail, key string }
 
@@ -33,7 +36,7 @@ func (m *Model) openMenu(kind string) {
 	input.CharLimit = 200
 	styles := themeStyles()
 	input.TextStyle, input.PromptStyle, input.PlaceholderStyle = styles.normal, styles.accent, styles.quiet
-	m.menu = overlay{kind: kind, filter: input}
+	m.menu = overlay{kind: kind, filter: input, statusSeq: m.statusSeq}
 	if strings.HasPrefix(kind, "edit-") {
 		m.menu.filter.Focus()
 	}
@@ -82,7 +85,7 @@ func (m Model) menuItems() []menuItem {
 		for _, f := range m.folders {
 			canMove := moveDestination(f, m.folderPath()) || m.isMicrosoft() && f.Role == "all" && f.Path != m.folderPath()
 			if m.menu.kind == "move" && canMove || m.menu.kind == "labels" && f.Role == "label" {
-				items = append(items, menuItem{f.Path, "MAILBOX", f.Name, "Enter applies to selected messages", ""})
+				items = append(items, menuItem{f.Path, "MAILBOX", f.Name, "", ""})
 			}
 		}
 	case "accounts":
