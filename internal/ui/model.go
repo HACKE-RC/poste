@@ -726,6 +726,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.mailRange = mailRange{}
 			return m, nil
 		}
+		if v.String() == "ctrl+x" {
+			return m.with(m.sendPendingNow())
+		}
 		if v.String() == "z" {
 			if m.cancelPendingSend() {
 				return m, nil

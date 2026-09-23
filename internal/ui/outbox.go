@@ -17,10 +17,9 @@ type deliveryResult struct {
 	record    account.DraftRecord
 }
 
-func (m *Model) queueSend() tea.Cmd {
+func (m *Model) queueSend() (tea.Cmd, error) {
 	if err := mailbox.ValidateDraft(m.service, m.mailAddress(), m.draft()); err != nil {
-		m.setStatus(err.Error(), true)
-		return nil
+		return nil, err
 	}
 	if m.draftID == "" {
 		m.draftID = account.NewDraftID()
@@ -31,8 +30,7 @@ func (m *Model) queueSend() tea.Cmd {
 	}
 	if !m.demo {
 		if err := account.SaveComposedDraftRecord(r, m.draftBaseGeneration); err != nil {
-			m.setStatus("Cannot queue message: "+err.Error(), true)
-			return nil
+			return nil, err
 		}
 	} else {
 		if m.demoDrafts == nil {
@@ -50,11 +48,11 @@ func (m *Model) queueSend() tea.Cmd {
 	m.setStatus("Message queued · z cancel send · O outbox", false)
 	if r.State == "waiting" {
 		m.setStatus("Queued until online on this device · O outbox to cancel", false)
-		return nil
+		return nil, nil
 	}
 	// Wake each second even when there are no keyboard or spinner events.
 	// beginDelivery still enforces the send deadline before transmitting.
-	return tea.Tick(min(time.Second, time.Until(r.SendAt)), func(time.Time) tea.Msg { return sendDue{r.Email, r.ID} })
+	return tea.Tick(min(time.Second, time.Until(r.SendAt)), func(time.Time) tea.Msg { return sendDue{r.Email, r.ID} }), nil
 }
 func (m *Model) beginDelivery(v sendDue) tea.Cmd {
 	r, ok := m.outbox[v.id]
@@ -123,46 +121,90 @@ func (m *Model) finishDelivery(v deliveryResult) tea.Cmd {
 	m.setStatus("Message sent", false)
 	return nil
 }
-func (m *Model) cancelPendingSend() bool {
-	var latest account.DraftRecord
+
+// pendingSend is the outbox record the status notice describes. z, Ctrl+X and
+// the send-now button all act on it, so they never touch a message the user
+// cannot see.
+func (m Model) pendingSend() (account.DraftRecord, bool) {
+	var shown account.DraftRecord
 	for _, r := range m.outbox {
-		if (r.State == "queued" || r.State == "waiting") && r.SendAt.After(latest.SendAt) {
-			latest = r
+		if r.State == "sending" {
+			return r, true
+		}
+		if shown.ID == "" || r.SendAt.Before(shown.SendAt) {
+			shown = r
 		}
 	}
-	if latest.ID == "" {
+	return shown, shown.ID != ""
+}
+func (m *Model) cancelPendingSend() bool {
+	r, ok := m.pendingSend()
+	if !ok {
 		return false
 	}
-	latest.State = "draft"
-	latest.SendAt = time.Time{}
+	if r.State == "sending" {
+		m.setStatus("Transmission has started; wait for the result", true)
+		return true
+	}
 	if !m.demo {
-		if _, err := account.EditDraftRecord(latest.Email, latest.ID); err != nil {
+		if _, err := account.EditDraftRecord(r.Email, r.ID); err != nil {
 			m.setStatus("Could not cancel send: "+err.Error(), true)
 			return true
 		}
 	} else {
-		m.demoDrafts[latest.ID] = latest
+		r.State = "draft"
+		r.SendAt = time.Time{}
+		m.demoDrafts[r.ID] = r
 	}
-	delete(m.outbox, latest.ID)
+	delete(m.outbox, r.ID)
 	m.setStatus("Send canceled · d resumes the saved draft", false)
 	return true
 }
+
+const sendNowLabel = "^X send now"
+
+// sendPendingNow skips the rest of the undo delay for the countdown the
+// notice shows. It does nothing unless that notice offers sendNowLabel.
+func (m *Model) sendPendingNow() tea.Cmd {
+	r, ok := m.pendingSend()
+	if !ok || r.State != "queued" {
+		return nil
+	}
+	if !m.demo {
+		saved, err := account.SendDraftNow(r.Email, r.ID)
+		if errors.Is(err, account.ErrDraftNotReady) {
+			delete(m.outbox, r.ID)
+			m.setStatus("Send canceled or handled by another process · O outbox", false)
+			return nil
+		}
+		if err != nil {
+			m.setStatus("Could not send now: "+err.Error(), true)
+			return nil
+		}
+		r = saved
+	} else {
+		r.SendAt = time.Now()
+		m.demoDrafts[r.ID] = r
+	}
+	m.outbox[r.ID] = r
+	return m.beginDelivery(sendDue{r.Email, r.ID})
+}
+func (m *Model) sendNowMouse(v tea.MouseMsg) (tea.Cmd, bool) {
+	if !m.footerHit(v, 1, sendNowLabel) {
+		return nil, false
+	}
+	return m.sendPendingNow(), true
+}
 func (m Model) pendingNotice() string {
-	var earliest account.DraftRecord
-	for _, r := range m.outbox {
-		if r.State == "sending" {
-			return "Sending…"
-		}
-		if earliest.ID == "" || r.SendAt.Before(earliest.SendAt) {
-			earliest = r
-		}
-	}
-	if earliest.ID == "" {
+	r, ok := m.pendingSend()
+	switch {
+	case !ok:
 		return ""
-	}
-	if earliest.State == "waiting" {
+	case r.State == "sending":
+		return "Sending…"
+	case r.State == "waiting":
 		return "Queued until online · z cancel · O outbox"
 	}
-	seconds := max(0, int(time.Until(earliest.SendAt).Seconds())+1)
-	return fmt.Sprintf("Sending in %ds · z cancel · O outbox", seconds)
+	seconds := max(0, int(time.Until(r.SendAt).Seconds())+1)
+	return fmt.Sprintf("Sending in %ds · z cancel · %s · O outbox", seconds, sendNowLabel)
 }

@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
 )
 
@@ -42,15 +41,8 @@ func (m Model) otpHintVisible() bool {
 }
 
 func (m *Model) otpHintMouse(v tea.MouseMsg) (tea.Cmd, bool) {
-	if !m.otpHintVisible() || v.Y != m.height-1 || v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress {
+	if !m.otpHintVisible() || !m.footerHit(v, 0, "Y Copy OTP") {
 		return nil, false
 	}
-	// Derive the hit target from the rendered row: a hint omitted for lack of
-	// room must never leave an invisible clickable button behind.
-	rows := strings.Split(m.footerView(), "\n")
-	const label = "Y Copy OTP"
-	if strings.HasPrefix(ansi.Strip(rows[len(rows)-1]), " "+label) && v.X >= 1 && v.X < 1+len(label) {
-		return m.copyOTP(), true
-	}
-	return nil, false
+	return m.copyOTP(), true
 }

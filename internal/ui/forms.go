@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"net/mail"
 	"os"
@@ -187,14 +188,33 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	key := k.String()
-	if m.confirm == "send" {
+	if m.confirm == "send" || m.confirm == "send-conflict" {
 		if key == "esc" || strings.EqualFold(key, "n") {
 			m.confirm = ""
 			return m, nil
 		}
 		// Ctrl+Y covers Ctrl+X, Ctrl+Y typed without releasing Ctrl.
 		if strings.EqualFold(key, "y") || key == "ctrl+y" || key == "enter" {
-			return m.with(m.queueSend())
+			resolving := m.confirm == "send-conflict"
+			m.confirm = ""
+			if resolving {
+				// The local version becomes a new draft; the provider's copy
+				// is left exactly as it is.
+				if err := account.KeepDraftAsCopy(m.email, m.draftID); err != nil {
+					m.setStatus("Cannot send: "+err.Error(), true)
+					return m, nil
+				}
+			}
+			cmd, err := m.queueSend()
+			if errors.Is(err, mailbox.ErrDraftConflict) && !resolving {
+				m.confirm = "send-conflict"
+				return m, nil
+			}
+			if err != nil {
+				m.setStatus("Cannot queue message: "+err.Error(), true)
+				return m, nil
+			}
+			return m.with(cmd)
 		}
 		return m, nil
 	}

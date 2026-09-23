@@ -118,6 +118,9 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 	if cmd, handled := m.otpHintMouse(v); handled {
 		return cmd
 	}
+	if cmd, handled := m.sendNowMouse(v); handled {
+		return cmd
+	}
 	if cmd, handled := m.selectionToolbarMouse(v); handled {
 		return cmd
 	}

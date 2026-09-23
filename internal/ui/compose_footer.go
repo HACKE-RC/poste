@@ -20,6 +20,11 @@ func (m Model) composeBottom(width int) string {
 		if !m.online {
 			status = "Queue until online? Y / Enter · Esc cancel"
 		}
+	} else if m.confirm == "send-conflict" {
+		status, style = "The server copy of this draft changed or was removed. Send your version and leave that copy as it is? Y / Enter · Esc cancel", p.warning
+		if !m.online {
+			status = "The server copy of this draft changed or was removed. Queue your version until online and leave that copy as it is? Y / Enter · Esc cancel"
+		}
 	} else if m.confirm == "draft" {
 		status, style = "Keep draft? s save · d discard · Esc cancel", p.accent
 	}

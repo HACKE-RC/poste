@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"maps"
 	"poste/internal/account"
 	"poste/internal/mailbox"
+	"strings"
 	"testing"
 	"time"
 )
@@ -14,7 +17,7 @@ func TestSendCountdownUpdatesWithoutOtherInput(t *testing.T) {
 	m := fixture(t)
 	m.openDraft(mailbox.Draft{To: "test@example.com", Body: "Countdown test"})
 	m.prefs.SendDelay = 10
-	cmd := m.queueSend()
+	cmd, _ := m.queueSend()
 	a := App{m}
 	seconds := func() int {
 		var n int
@@ -207,5 +210,158 @@ func TestAutosaveAndSwitchPreserveComposeFields(t *testing.T) {
 	next, _ := m.Update(autosaveDue{999, "old"})
 	if next.(Model).draftID != before {
 		t.Fatal("stale autosave replaced active draft")
+	}
+}
+
+func TestConflictedDraftAsksBeforeSendingLocalVersion(t *testing.T) {
+	m := privacyFixture(t)
+	m.demo = false
+	m.prefs.SendDelay = 20
+	d := mailbox.Draft{To: "test@example.com", Subject: "Changed elsewhere", Body: "Local body"}
+	m.openDraft(d)
+	r := account.DraftRecord{ID: m.draftID, Email: m.email, Draft: d, State: "draft", SyncState: "conflict", Remote: mailbox.DraftRef{Key: m.draftID, ID: "remote"}}
+	if err := account.SaveDraftRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	askToSend := func() {
+		m, _ = key(m, "ctrl+x")
+		m, _ = key(m, "y")
+		footer := ansi.Strip(m.composeBottom(200))
+		if m.confirm != "send-conflict" || !strings.Contains(footer, "Send your version") {
+			t.Fatalf("conflict was not explained: confirm=%q footer=%q", m.confirm, footer)
+		}
+	}
+	askToSend()
+	m, _ = key(m, "esc")
+	saved, err := account.LoadDraftRecord(m.email, m.draftID)
+	if err != nil || m.confirm != "" || saved.State != "draft" || saved.Remote.ID != "remote" {
+		t.Fatalf("Esc changed the conflicted draft: %#v %v", saved, err)
+	}
+	askToSend()
+	m, _ = key(m, "y")
+	if m.confirm != "" || m.mode != "mail" {
+		t.Fatalf("second confirmation did not send: confirm=%q status=%q", m.confirm, m.status)
+	}
+	saved, err = account.LoadDraftRecord(m.email, m.draftID)
+	if err != nil || saved.State != "queued" || saved.Remote.ID != "" {
+		t.Fatalf("local version not queued independently: %#v %v", saved, err)
+	}
+}
+
+func TestQueueErrorReplacesSendPrompt(t *testing.T) {
+	m := privacyFixture(t)
+	m.demo = false
+	d := mailbox.Draft{To: "test@example.com", Subject: "Gone", Body: "Body"}
+	m.openDraft(d)
+	if err := account.SaveDraftRecord(account.DraftRecord{ID: m.draftID, Email: m.email, Draft: d, State: "sent"}); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = key(m, "ctrl+x")
+	m, _ = key(m, "y")
+	footer := ansi.Strip(m.composeBottom(200))
+	if m.confirm != "" || !strings.Contains(footer, "Cannot queue message") || strings.Contains(footer, "Send?") {
+		t.Fatalf("queue error hidden behind prompt: %q", footer)
+	}
+}
+
+func TestCtrlXSendsQueuedMessageBeforeDelayEnds(t *testing.T) {
+	for _, demo := range []bool{true, false} {
+		m := privacyFixture(t)
+		m.demo = demo
+		m.prefs.SendDelay = 20
+		m.openDraft(mailbox.Draft{To: "test@example.com", Subject: "Send now", Body: "Synthetic message"})
+		m, _ = key(m, "ctrl+x")
+		m, _ = key(m, "y")
+		if m.mode != "mail" || !strings.Contains(m.pendingNotice(), sendNowLabel) {
+			t.Fatalf("demo=%v: countdown does not offer send now: %q", demo, m.pendingNotice())
+		}
+		m, cmd := key(m, "ctrl+x")
+		if cmd == nil || m.pendingNotice() != "Sending…" {
+			t.Fatalf("demo=%v: Ctrl+X did not start delivery: %q", demo, m.pendingNotice())
+		}
+		m.finishDelivery(cmd().(deliveryResult))
+		page, err := m.service.List("Sent", "", 20)
+		if err != nil || page.Total != 1 || page.Messages[0].Subject != "Send now" {
+			t.Fatalf("demo=%v: message not delivered: %#v %v", demo, page, err)
+		}
+		if !demo {
+			if r, err := account.LoadDraftRecord(m.email, m.draftID); err != nil || r.State != "sent" {
+				t.Fatalf("record not sent: %#v %v", r, err)
+			}
+		}
+	}
+}
+
+func TestSendNowAndCancelActOnTheMessageShown(t *testing.T) {
+	m := privacyFixture(t)
+	m.prefs.SendDelay = 20
+	var ids []string
+	for i, subject := range []string{"First", "Second", "Third"} {
+		m.openDraft(mailbox.Draft{To: "test@example.com", Subject: subject, Body: "Synthetic message"})
+		m, _ = key(m, "ctrl+x")
+		m, _ = key(m, "y")
+		r := m.outbox[m.draftID]
+		r.SendAt = time.Now().Add(time.Duration(10+i) * time.Second)
+		m.outbox[r.ID] = r
+		ids = append(ids, r.ID)
+	}
+	m, _ = key(m, "z")
+	if _, ok := m.outbox[ids[0]]; ok || len(m.outbox) != 2 {
+		t.Fatal("z did not cancel the countdown the notice showed")
+	}
+	m, send := key(m, "ctrl+x")
+	if send == nil || m.outbox[ids[1]].State != "sending" {
+		t.Fatal("Ctrl+X did not send the countdown the notice showed")
+	}
+	m, again := key(m, "ctrl+x")
+	if again != nil || m.outbox[ids[2]].State != "queued" {
+		t.Fatal("second Ctrl+X skipped the undo window of a message not shown")
+	}
+	m, _ = key(m, "z")
+	if _, ok := m.outbox[ids[2]]; !ok {
+		t.Fatal("z canceled a message not shown while another was sending")
+	}
+	m.finishDelivery(send().(deliveryResult))
+	if shown, _ := m.pendingSend(); shown.ID != ids[2] || !strings.Contains(m.pendingNotice(), sendNowLabel) {
+		t.Fatalf("remaining countdown not shown: %q", m.pendingNotice())
+	}
+}
+
+func TestSendNowForgetsSendCanceledElsewhere(t *testing.T) {
+	m := privacyFixture(t)
+	m.demo = false
+	m.prefs.SendDelay = 20
+	m.openDraft(mailbox.Draft{To: "test@example.com", Subject: "Canceled elsewhere", Body: "Synthetic message"})
+	m, _ = key(m, "ctrl+x")
+	m, _ = key(m, "y")
+	if _, err := account.EditDraftRecord(m.email, m.draftID); err != nil {
+		t.Fatal(err)
+	}
+	m, cmd := key(m, "ctrl+x")
+	if cmd != nil || m.pendingNotice() != "" || !strings.Contains(m.status, "canceled or handled") {
+		t.Fatalf("stale countdown kept or sent: notice=%q status=%q", m.pendingNotice(), m.status)
+	}
+}
+
+func TestSendNowButtonCoversExactlyItsLabel(t *testing.T) {
+	m := privacyFixture(t)
+	m.width, m.height = 140, 40
+	m.prefs.SendDelay = 20
+	m.openDraft(mailbox.Draft{To: "test@example.com", Subject: "Clicked", Body: "Synthetic message"})
+	m, _ = key(m, "ctrl+x")
+	m, _ = key(m, "y")
+	var hits []int
+	for x := range m.width {
+		trial := m
+		trial.outbox, trial.demoDrafts = maps.Clone(m.outbox), maps.Clone(m.demoDrafts)
+		next, _ := trial.Update(tea.MouseMsg{X: x, Y: m.height - 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		if next.(Model).pendingNotice() == "Sending…" {
+			hits = append(hits, x)
+		}
+	}
+	rows := strings.Split(m.footerView(), "\n")
+	row := []rune(ansi.Strip(rows[len(rows)-2]))
+	if len(hits) != len(sendNowLabel) || hits[len(hits)-1]-hits[0] != len(hits)-1 || string(row[hits[0]:hits[0]+len(hits)]) != sendNowLabel {
+		t.Fatalf("clickable columns %v do not match the label in %q", hits, string(row))
 	}
 }

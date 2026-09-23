@@ -268,6 +268,30 @@ func EditDraftRecord(email, id string) (DraftRecord, error) {
 	return record, err
 }
 
+// SendDraftNow ends a queued send's undo delay. Delivery still goes through
+// SendQueuedDraft; TransitionDraftRecord re-checks the state and deadline
+// under the same storage lock, so a canceled send cannot be revived here.
+func SendDraftNow(email, id string) (DraftRecord, error) {
+	var record DraftRecord
+	err := withDraftStorageLock(email, id, func() error {
+		var err error
+		record, err = LoadDraftRecord(email, id)
+		if err != nil {
+			return err
+		}
+		if record.State != "queued" {
+			return ErrDraftNotReady
+		}
+		if now := time.Now(); record.SendAt.After(now) {
+			record.SendAt = now
+			record.Updated = now
+			return saveDraftRecord(record)
+		}
+		return nil
+	})
+	return record, err
+}
+
 // TransitionDraftRecord changes delivery state only. The caller MUST hold
 // WithDraftLock across the complete send and its transitions.
 func TransitionDraftRecord(email, id, expected, next, errorText string) (DraftRecord, error) {

@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type keyHint struct{ key, action string }
@@ -224,4 +226,24 @@ func (m Model) renderHints(group hintGroup) string {
 		gap = " "
 	}
 	return strings.Join(parts, gap)
+}
+
+// footerHit reports a left click on label in a footer row, counted up from the
+// bottom row (0). The target comes from the rendered footer, so a hint dropped
+// for lack of room never leaves an invisible button behind.
+func (m Model) footerHit(v tea.MouseMsg, fromBottom int, label string) bool {
+	if v.Y != m.height-1-fromBottom || v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress {
+		return false
+	}
+	rows := strings.Split(m.footerView(), "\n")
+	if fromBottom >= len(rows) {
+		return false
+	}
+	row := ansi.Strip(rows[len(rows)-1-fromBottom])
+	at := strings.Index(row, label)
+	if at < 0 {
+		return false
+	}
+	start := ansi.StringWidth(row[:at])
+	return v.X >= start && v.X < start+ansi.StringWidth(label)
 }

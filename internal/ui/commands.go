@@ -208,7 +208,7 @@ func helpOnlyItems() []menuItem {
 		{"", "FILES", "Choose file / scroll preview", "While browsing attachments, Tab switches focus; [ / ] changes file", "Tab"},
 		{"", "FILES", "Previous / next PDF page", "Inside the attachment viewer; v switches image and extracted text", "p / n"},
 		{"", "COMPOSER", "Next / previous field", "Move through To, CC, BCC, subject and body", "Tab"},
-		{"", "COMPOSER", "Review and send", "Confirm, then z cancels during the configured send delay", "Ctrl+X"},
+		{"", "COMPOSER", "Review and send", "Confirm, then z cancels or Ctrl+X sends at once during the send delay", "Ctrl+X"},
 		{"", "COMPOSER", "Save and close", "Drafts also autosave after a pause in typing", "Ctrl+S"},
 		{"", "COMPOSER", "Attach a file", "Local file picker; up to 18 MiB of attachments combined", "Ctrl+O"},
 		{"", "COMPOSER", "Remove attachment", "Choose an attached file, then Enter removes it", "Ctrl+D"},
