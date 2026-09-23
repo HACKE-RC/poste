@@ -192,7 +192,8 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.confirm = ""
 			return m, nil
 		}
-		if strings.EqualFold(key, "y") || key == "enter" {
+		// Ctrl+Y covers Ctrl+X, Ctrl+Y typed without releasing Ctrl.
+		if strings.EqualFold(key, "y") || key == "ctrl+y" || key == "enter" {
 			return m.with(m.queueSend())
 		}
 		return m, nil

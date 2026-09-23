@@ -77,6 +77,23 @@ func TestUppercaseYConfirmsSendInVimMode(t *testing.T) {
 	}
 }
 
+func TestCtrlYConfirmsSendWhenCtrlIsHeld(t *testing.T) {
+	for _, vim := range []bool{false, true} {
+		m := privacyFixture(t)
+		m.prefs.VimBindings = vim
+		m.openDraft(mailbox.Draft{To: "test@example.com", Subject: "Held ctrl", Body: "Synthetic message"})
+		m, _ = key(m, "ctrl+x")
+		if m.confirm != "send" {
+			t.Fatalf("vim=%v: send review did not open", vim)
+		}
+		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlY})
+		m = next.(Model)
+		if m.confirm != "" || m.mode != "mail" {
+			t.Fatalf("vim=%v: Ctrl+Y did not confirm sending", vim)
+		}
+	}
+}
+
 func TestComposerBlinkSupportsEveryRecipientField(t *testing.T) {
 	m := fixture(t)
 	m.openDraft(mailbox.Draft{})
