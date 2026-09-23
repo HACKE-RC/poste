@@ -259,7 +259,7 @@ func TestQueueErrorReplacesSendPrompt(t *testing.T) {
 	m, _ = key(m, "ctrl+x")
 	m, _ = key(m, "y")
 	footer := ansi.Strip(m.composeBottom(200))
-	if m.confirm != "" || !strings.Contains(footer, "Cannot queue message") || strings.Contains(footer, "Send?") {
+	if m.confirm != "" || !strings.Contains(footer, "Cannot queue message") || strings.Contains(footer, "Send this message") {
 		t.Fatalf("queue error hidden behind prompt: %q", footer)
 	}
 }

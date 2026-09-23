@@ -53,3 +53,30 @@ func TestComposerModeGuidanceFitsBelowActions(t *testing.T) {
 		}
 	}
 }
+
+func TestComposerKeysGiveWayToPromptWithoutMovingBody(t *testing.T) {
+	for _, vim := range []bool{false, true} {
+		m := privacyFixture(t)
+		m.width, m.height = 120, 36
+		m.prefs.VimBindings = vim
+		m.openDraft(mailbox.Draft{To: "friend@example.com", Body: "Draft body"})
+		closeKey := "Esc close"
+		if vim {
+			closeKey = "^C close"
+		}
+		editing := ansi.Strip(m.composeBottom(84))
+		if !strings.Contains(editing, "^X send") || !strings.Contains(editing, closeKey) {
+			t.Fatalf("vim=%v: composer keys missing: %q", vim, editing)
+		}
+		for confirm, want := range map[string]string{"send": "Y/Enter send", "draft": "d discard"} {
+			m.confirm = confirm
+			prompt := ansi.Strip(m.composeBottom(84))
+			if !strings.Contains(prompt, want) || strings.Contains(prompt, "^X send") {
+				t.Fatalf("vim=%v %s: prompt keys not shown in place of composer keys: %q", vim, confirm, prompt)
+			}
+			if strings.Count(prompt, "\n") != strings.Count(editing, "\n") {
+				t.Fatalf("vim=%v %s: prompt changed the footer height", vim, confirm)
+			}
+		}
+	}
+}

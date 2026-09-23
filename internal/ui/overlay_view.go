@@ -146,45 +146,7 @@ func (m Model) menuKeys() []keyHint {
 	return []keyHint{{"Enter", "select"}, {"↑/↓", "choose"}, {"/", "filter"}, {"Esc", "back"}}
 }
 
-// menuKeyLines renders shortcuts like the main footer. Lines break between
-// hints, never inside one, and are balanced so no hint is left on its own.
-func (m Model) menuKeyLines(w int) []string {
-	p := themeStyles()
-	var parts []string
-	total := 0
-	for _, hint := range m.menuKeys() {
-		part := p.quiet.Render(hint.action)
-		if hint.key != "" {
-			part = p.accent.Bold(true).Render(hint.key) + " " + part
-		}
-		parts = append(parts, part)
-		total += lipgloss.Width(part) + 2
-	}
-	flow := func(limit int) []string {
-		var lines []string
-		line := ""
-		for _, part := range parts {
-			if line != "" && lipgloss.Width(line)+2+lipgloss.Width(part) > limit {
-				lines, line = append(lines, line), ""
-			}
-			if line != "" {
-				line += "  "
-			}
-			line += part
-		}
-		if line != "" {
-			lines = append(lines, line)
-		}
-		return lines
-	}
-	lines := flow(w)
-	for limit := total / max(1, len(lines)); limit < w; limit++ {
-		if balanced := flow(limit); len(balanced) <= len(lines) {
-			return balanced
-		}
-	}
-	return lines
-}
+func (m Model) menuKeyLines(w int) []string { return m.keyLines(m.menuKeys(), w) }
 
 // menuShowsStatus is false where running an item closes the popup, so a
 // status line would only ever be empty.
