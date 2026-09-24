@@ -21,8 +21,6 @@ type offlineMutationResult struct {
 	folder     string
 	actions    []offlineAction
 	failures   []actionResult
-	reports    map[string]account.ReplayReport
-	err        error
 }
 
 type offlineReplayResult struct {
@@ -56,23 +54,33 @@ type operationTarget struct {
 }
 
 // Capture UI state now; resolve lazy merged providers only inside the command.
-func (m Model) operationTargets() []operationTarget {
+func (m Model) operationTargets(keys ...string) []operationTarget {
 	services := m.operationServices()
-	targets := make([]operationTarget, 0, len(services))
-	for key, service := range services {
-		targets = append(targets, operationTarget{key: key, open: func() (mailbox.Service, error) { return service, nil }})
-	}
-	if m.online && m.email == allAccountsKey {
-		if root, ok := m.service.(interface {
-			NativeOperationService(string) (mailbox.Service, error)
-		}); ok {
+	if len(keys) == 0 {
+		for key := range services {
+			keys = append(keys, key)
+		}
+		if m.online && m.email == allAccountsKey {
 			for _, identity := range m.identities {
-				key := strings.ToLower(identity.Key())
-				if services[key] != nil {
-					continue
-				}
-				targets = append(targets, operationTarget{key: key, open: func() (mailbox.Service, error) { return root.NativeOperationService(key) }})
+				keys = append(keys, identity.Key())
 			}
+		}
+	}
+	root, merged := m.service.(interface {
+		NativeOperationService(string) (mailbox.Service, error)
+	})
+	targets := make([]operationTarget, 0, len(keys))
+	seen := make(map[string]bool, len(keys))
+	for _, key := range keys {
+		key = strings.ToLower(key)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if service := services[key]; service != nil {
+			targets = append(targets, operationTarget{key: key, open: func() (mailbox.Service, error) { return service, nil }})
+		} else if m.online && m.email == allAccountsKey && merged {
+			targets = append(targets, operationTarget{key: key, open: func() (mailbox.Service, error) { return root.NativeOperationService(key) }})
 		}
 	}
 	sort.Slice(targets, func(i, j int) bool { return targets[i].key < targets[j].key })
@@ -80,11 +88,9 @@ func (m Model) operationTargets() []operationTarget {
 }
 
 func (m Model) offlineMutationCmd(change mailbox.Mutation, selected []mailbox.Message) tea.Cmd {
-	key, epoch, online, root := m.email, m.generation, m.online, m.service
-	services := m.operationServices()
+	key, epoch := m.email, m.generation
 	return func() tea.Msg {
-		result := offlineMutationResult{generation: epoch, folder: change.Folder, reports: map[string]account.ReplayReport{}}
-		keys := map[string]bool{}
+		result := offlineMutationResult{generation: epoch, folder: change.Folder}
 		for _, item := range selected {
 			change.Message = item
 			op, err := account.QueueOperation(key, change)
@@ -93,30 +99,6 @@ func (m Model) offlineMutationCmd(change mailbox.Mutation, selected []mailbox.Me
 				continue
 			}
 			result.actions = append(result.actions, offlineAction{op, item})
-			keys[op.Account] = true
-		}
-		for nativeKey := range keys {
-			service := services[nativeKey]
-			if service == nil && online {
-				if unified, ok := root.(interface {
-					NativeOperationService(string) (mailbox.Service, error)
-				}); ok {
-					var err error
-					service, err = unified.NativeOperationService(nativeKey)
-					if err != nil {
-						result.err = err
-						continue
-					}
-				}
-			}
-			if service == nil {
-				continue
-			}
-			report, err := account.ReplayOperations(nativeKey, service)
-			result.reports[nativeKey] = report
-			if err != nil {
-				result.err = err
-			}
 		}
 		return result
 	}
@@ -126,7 +108,8 @@ func (m *Model) acceptOfflineMutation(result offlineMutationResult) tea.Cmd {
 	if result.generation != m.generation {
 		return nil
 	}
-	if result.folder != m.folderPath() {
+	sameFolder := result.folder == m.folderPath()
+	if !sameFolder {
 		for _, action := range result.actions {
 			m.finishPendingFlag(action.message.UID, action.operation.Mutation.Flag)
 			m.finishPendingMove(action.message.UID)
@@ -135,59 +118,61 @@ func (m *Model) acceptOfflineMutation(result offlineMutationResult) tea.Cmd {
 			m.finishPendingFlag(failure.uid, failure.flag)
 			m.finishPendingMove(failure.uid)
 		}
-		m.applyOfflineOperations()
-		return nil
-	}
-	for _, action := range result.actions {
-		change := action.operation.Mutation
-		if change.Kind == "flag" {
-			m.setLocalFlag(action.message.UID, change.Flag, change.Value)
-			m.finishPendingFlag(action.message.UID, change.Flag)
+	} else {
+		for _, action := range result.actions {
+			change := action.operation.Mutation
+			if change.Kind == "flag" {
+				if value, ok := m.pendingFlagValues[pendingFlag{uid: action.message.UID, flag: change.Flag}]; ok && value == change.Value {
+					m.finishPendingFlag(action.message.UID, change.Flag)
+				}
+			}
+			if change.Kind == "move" {
+				m.finishPendingMove(action.message.UID)
+			}
+			delete(m.batchSelection, action.message.UID)
 		}
-		if change.Kind == "move" {
-			m.finishPendingMove(action.message.UID)
-		}
-		delete(m.batchSelection, action.message.UID)
-	}
-	for _, failure := range result.failures {
-		if failure.kind == "flag" {
-			m.setLocalFlag(failure.uid, failure.flag, failure.before)
-			m.finishPendingFlag(failure.uid, failure.flag)
-		}
-		if failure.kind == "move" {
-			m.restorePendingMove(failure.uid)
+		for _, failure := range result.failures {
+			if failure.kind == "flag" {
+				if value, ok := m.pendingFlagValues[pendingFlag{uid: failure.uid, flag: failure.flag}]; ok && value == failure.value {
+					m.setLocalFlag(failure.uid, failure.flag, failure.before)
+					m.finishPendingFlag(failure.uid, failure.flag)
+				}
+			}
+			if failure.kind == "move" {
+				m.restorePendingMove(failure.uid)
+			}
 		}
 	}
 	m.applyOfflineOperations()
-	m.saveVisiblePage()
-	applied, review := 0, 0
-	for _, report := range result.reports {
-		applied += len(report.Applied)
-		review += report.NeedsReview
+	m.applyPendingFlagsToMessages()
+	m.applyPendingFlags(m.letter)
+	m.applyPendingFlags(m.thread.letter)
+	if sameFolder {
+		m.saveVisiblePage()
 	}
-	queued := max(0, len(result.actions)-applied)
-	status := fmt.Sprintf("%d confirmed · %d queued locally", applied, queued)
+	status := fmt.Sprintf("%d queued locally", len(result.actions))
 	if len(result.actions) > 0 {
 		status += " · z undo/cancel · history reviews pending work"
-	}
-	if review > 0 {
-		status += fmt.Sprintf(" · %d need review (not retried)", review)
-	}
-	if result.err != nil {
-		status += " · " + result.err.Error()
 	}
 	if len(result.failures) > 0 {
 		status += " · not queued: " + result.failures[0].err.Error()
 	}
-	m.setStatus(status, len(result.failures) > 0 || review > 0 || result.err != nil)
-	return nil
+	m.setStatus(status, len(result.failures) > 0)
+	if len(result.actions) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(result.actions))
+	for _, action := range result.actions {
+		keys = append(keys, action.operation.Account)
+	}
+	return m.replayOfflineOperations(keys...)
 }
 
-func (m Model) replayOfflineOperations() tea.Cmd {
+func (m Model) replayOfflineOperations(keys ...string) tea.Cmd {
 	if m.demo {
 		return nil
 	}
-	epoch, targets := m.generation, m.operationTargets()
+	epoch, targets := m.generation, m.operationTargets(keys...)
 	if len(targets) == 0 {
 		return nil
 	}

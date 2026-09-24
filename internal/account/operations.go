@@ -51,7 +51,10 @@ type ReplayReport struct {
 
 func operationName(key string) string { return "operations-" + draftName(key) }
 
-func withOperations(key string, fn func(*operationJournal) error) error {
+// Provider serialization is separate from the short-lived journal lock. Always
+// acquire the provider lock first when both are needed; local queue/cancel never
+// acquire it and therefore never wait for network I/O.
+func withOperationLock(key, suffix string, fn func() error) error {
 	key = strings.ToLower(strings.TrimSpace(key))
 	if key == "" {
 		return errors.New("operation account is missing")
@@ -63,7 +66,7 @@ func withOperations(key string, fn func(*operationJournal) error) error {
 	if err = os.MkdirAll(directory, 0700); err != nil {
 		return err
 	}
-	lock := flock.New(filepath.Join(directory, operationName(key)+".lock"))
+	lock := flock.New(filepath.Join(directory, operationName(key)+suffix))
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	locked, err := lock.TryLockContext(ctx, 25*time.Millisecond)
@@ -74,14 +77,21 @@ func withOperations(key string, fn func(*operationJournal) error) error {
 		return errors.New("mail operations are busy in another process; retry shortly")
 	}
 	defer lock.Unlock()
-	journal, err := loadOperationJournal(key)
-	if err != nil {
-		return err
-	}
-	if err := fn(&journal); err != nil {
-		return err
-	}
-	return pruneOperationHistory(&journal)
+	return fn()
+}
+
+func withOperations(key string, fn func(*operationJournal) error) error {
+	key = strings.ToLower(strings.TrimSpace(key))
+	return withOperationLock(key, ".lock", func() error {
+		journal, err := loadOperationJournal(key)
+		if err != nil {
+			return err
+		}
+		if err := fn(&journal); err != nil {
+			return err
+		}
+		return pruneOperationHistory(&journal)
+	})
 }
 
 func loadOperationJournal(key string) (operationJournal, error) {
@@ -207,7 +217,7 @@ func QueueOperation(key string, change mailbox.Mutation) (Operation, error) {
 			if !sameOperationTarget(op.Mutation, change) || op.State == OperationCanceled || op.State == OperationUndone {
 				continue
 			}
-			if (op.State == OperationQueued || op.State == OperationApplying || op.State == OperationReview) && op.Mutation.Value == change.Value && op.Mutation.Destination == change.Destination {
+			if !op.UndoStarted && (op.State == OperationQueued || op.State == OperationApplying || op.State == OperationReview) && op.Mutation.Value == change.Value && op.Mutation.Destination == change.Destination {
 				result = op
 				return nil
 			}
@@ -366,82 +376,121 @@ func checkOperationService(key string, service mailbox.Service) error {
 
 }
 
-// ReplayOperations keeps one account lock across write-ahead marking, provider
-// access and receipt commit. Only idempotent flag/label assignments are retried.
-// A move interrupted after its marker is reconciled read-only or needs review.
+// ReplayOperations holds the provider lock across replay, but releases the journal
+// lock between durable write-ahead marking and durable receipt commit. Local
+// enqueues can proceed meanwhile; receipts are merged by ID into the latest file.
+// Only idempotent flags/labels retry; interrupted moves require reconciliation.
 func ReplayOperations(key string, service mailbox.Service) (ReplayReport, error) {
 	var report ReplayReport
 	if err := checkOperationService(key, service); err != nil {
 		return report, err
 	}
-	err := withOperations(key, func(journal *operationJournal) error {
+	err := withOperationLock(key, ".replay.lock", func() error {
+		operations, err := PendingOperations(key)
+		if err != nil {
+			return err
+		}
 		blocked := map[string]bool{}
-		for i := range journal.Operations {
-			op := &journal.Operations[i]
-			if op.State != OperationQueued && op.State != OperationApplying && op.State != OperationReview {
-				continue
-			}
-			identity := operationIdentity(op.Mutation)
-			if blocked[identity] {
-				report.Pending++
-				continue
-			}
-			if op.UndoStarted {
-				report.NeedsReview++
-				blocked[identity] = true
-				continue
-			}
-			if _, _, err := NativeOperation(key, op.Mutation); err != nil {
-				op.State, op.Error, op.Updated = OperationReview, err.Error(), operationTime(journal, op)
-				report.NeedsReview++
-				blocked[identity] = true
-				if err = saveOperationJournal(journal); err != nil {
-					return err
+		for _, queued := range operations {
+			var claimed Operation
+			reconcile := false
+			err := withOperations(key, func(journal *operationJournal) error {
+				for i := range journal.Operations {
+					op := &journal.Operations[i]
+					if op.ID != queued.ID {
+						continue
+					}
+					if op.State != OperationQueued && op.State != OperationApplying && op.State != OperationReview {
+						return nil
+					}
+					identity := operationIdentity(op.Mutation)
+					if blocked[identity] {
+						report.Pending++
+						return nil
+					}
+					if op.UndoStarted {
+						report.NeedsReview++
+						blocked[identity] = true
+						return nil
+					}
+					if _, _, err := NativeOperation(key, op.Mutation); err != nil {
+						op.State, op.Error, op.Updated = OperationReview, err.Error(), operationTime(journal, op)
+						report.NeedsReview++
+						blocked[identity] = true
+						return saveOperationJournal(journal)
+					}
+					if op.State == OperationReview && op.Mutation.Kind != "move" {
+						report.NeedsReview++
+						blocked[identity] = true
+						return nil
+					}
+					reconcile = op.Mutation.Kind == "move" && (op.State == OperationApplying || op.State == OperationReview)
+					if !reconcile {
+						op.State, op.Attempts, op.Updated = OperationApplying, op.Attempts+1, operationTime(journal, op)
+						if err := saveOperationJournal(journal); err != nil {
+							return err
+						}
+					}
+					claimed = *op
+					return nil
 				}
-				continue
-			}
-			if op.State == OperationReview && op.Mutation.Kind != "move" {
-				report.NeedsReview++
-				blocked[identity] = true
-				continue
-			}
-			if op.Mutation.Kind == "move" && (op.State == OperationApplying || op.State == OperationReview) {
-				receipt, err := mailbox.ReconcileMutation(service, op.Mutation)
-				if err != nil {
-					op.State, op.Error, op.Updated = OperationReview, "Move outcome uncertain; inspect source and destination: "+err.Error(), operationTime(journal, op)
-					report.NeedsReview++
-					blocked[identity] = true
-				} else {
-					op.State, op.Error, op.Updated, op.Receipt = OperationApplied, "", operationTime(journal, op), &receipt
-					report.Applied = append(report.Applied, *op)
-				}
-				if err := saveOperationJournal(journal); err != nil {
-					return err
-				}
-				continue
-			}
-			op.State, op.Attempts, op.Updated = OperationApplying, op.Attempts+1, operationTime(journal, op)
-			if err := saveOperationJournal(journal); err != nil {
+				return nil // The operation was canceled or pruned before this turn.
+			})
+			if err != nil {
 				return err
 			}
-			receipt, err := mailbox.Apply(service, op.Mutation)
-			op.Updated = operationTime(journal, op)
-			if err == nil {
-				op.State, op.Error, op.Receipt = OperationApplied, "", &receipt
-				report.Applied = append(report.Applied, *op)
+			if claimed.ID == "" {
+				continue
+			}
+			var receipt mailbox.Receipt
+			var providerErr error
+			if reconcile {
+				receipt, providerErr = mailbox.ReconcileMutation(service, claimed.Mutation)
 			} else {
-				op.Error = err.Error()
-				op.State = OperationQueued
-				if op.Mutation.Kind == "move" || errors.Is(err, mailbox.ErrMailboxChanged) || errors.Is(err, mailbox.ErrMessageGone) {
-					op.State = OperationReview
+				receipt, providerErr = mailbox.Apply(service, claimed.Mutation)
+			}
+			var committed Operation
+			err = withOperations(key, func(journal *operationJournal) error {
+				for i := range journal.Operations {
+					op := &journal.Operations[i]
+					if op.ID != claimed.ID {
+						continue
+					}
+					if op.Sequence != claimed.Sequence || op.State != claimed.State {
+						return errors.New("operation changed while provider request was in flight")
+					}
+					op.Updated = operationTime(journal, op)
+					if providerErr == nil {
+						op.State, op.Error, op.Receipt = OperationApplied, "", &receipt
+					} else {
+						op.Error, op.State = providerErr.Error(), OperationQueued
+						if reconcile {
+							op.Error = "Move outcome uncertain; inspect source and destination: " + providerErr.Error()
+						}
+						if claimed.Mutation.Kind == "move" || errors.Is(providerErr, mailbox.ErrMailboxChanged) || errors.Is(providerErr, mailbox.ErrMessageGone) {
+							op.State = OperationReview
+						}
+					}
+					if err := saveOperationJournal(journal); err != nil {
+						return err
+					}
+					committed = *op
+					return nil
+				}
+				return errors.New("in-flight operation disappeared from journal")
+			})
+			if err != nil {
+				return err
+			}
+			if committed.State == OperationApplied {
+				report.Applied = append(report.Applied, committed)
+			} else {
+				blocked[operationIdentity(claimed.Mutation)] = true
+				if committed.State == OperationReview {
 					report.NeedsReview++
 				} else {
 					report.Pending++
 				}
-				blocked[identity] = true
-			}
-			if err := saveOperationJournal(journal); err != nil {
-				return err
 			}
 		}
 		return nil
@@ -456,7 +505,9 @@ func ReplayOperations(key string, service mailbox.Service) (ReplayReport, error)
 // use the existing provider conflict checks. An interrupted undo is never retried
 // automatically: its effect may already have happened.
 func UndoOperation(key, id string, service mailbox.Service) error {
-	return withOperations(key, func(journal *operationJournal) error {
+	// Unsent work can be canceled even while another operation contacts the provider.
+	canceled := false
+	err := withOperations(key, func(journal *operationJournal) error {
 		for i := range journal.Operations {
 			op := &journal.Operations[i]
 			if op.ID != id {
@@ -464,30 +515,68 @@ func UndoOperation(key, id string, service mailbox.Service) error {
 			}
 			if op.State == OperationQueued && op.Attempts == 0 {
 				op.State, op.Updated = OperationCanceled, operationTime(journal, op)
+				canceled = true
 				return saveOperationJournal(journal)
 			}
 			if op.State != OperationApplied || op.Receipt == nil || !op.Receipt.Undoable {
 				return mailbox.ErrUndoUnavailable
 			}
-			if err := checkOperationService(key, service); err != nil {
-				return err
-			}
-			op.State, op.Error, op.Updated = OperationReview, "Undo may have run; inspect provider before further changes", operationTime(journal, op)
-			op.UndoStarted = true
-			if err := saveOperationJournal(journal); err != nil {
-				return err
-			}
-			err := mailbox.Undo(service, *op.Receipt)
-			if err == nil {
-				op.State, op.Error = OperationUndone, ""
-			}
-			op.Updated = operationTime(journal, op)
-			if saveErr := saveOperationJournal(journal); saveErr != nil {
-				return saveErr
-			}
-			return err
+			return nil
 		}
 		return errors.New("operation not found")
+	})
+	if err != nil || canceled {
+		return err
+	}
+	return withOperationLock(key, ".replay.lock", func() error {
+		var claimed Operation
+		err := withOperations(key, func(journal *operationJournal) error {
+			for i := range journal.Operations {
+				op := &journal.Operations[i]
+				if op.ID != id {
+					continue
+				}
+				if op.State != OperationApplied || op.Receipt == nil || !op.Receipt.Undoable {
+					return mailbox.ErrUndoUnavailable
+				}
+				if err := checkOperationService(key, service); err != nil {
+					return err
+				}
+				op.State, op.Error, op.Updated = OperationReview, "Undo may have run; inspect provider before further changes", operationTime(journal, op)
+				op.UndoStarted = true
+				if err := saveOperationJournal(journal); err != nil {
+					return err
+				}
+				claimed = *op
+				return nil
+			}
+			return errors.New("operation not found")
+		})
+		if err != nil {
+			return err
+		}
+		providerErr := mailbox.Undo(service, *claimed.Receipt)
+		err = withOperations(key, func(journal *operationJournal) error {
+			for i := range journal.Operations {
+				op := &journal.Operations[i]
+				if op.ID != id {
+					continue
+				}
+				if op.Sequence != claimed.Sequence || op.State != claimed.State {
+					return errors.New("operation changed while provider undo was in flight")
+				}
+				if providerErr == nil {
+					op.State, op.Error = OperationUndone, ""
+				}
+				op.Updated = operationTime(journal, op)
+				return saveOperationJournal(journal)
+			}
+			return errors.New("in-flight undo disappeared from journal")
+		})
+		if err != nil {
+			return err
+		}
+		return providerErr
 	})
 }
 
@@ -504,19 +593,21 @@ func operationIdentity(change mailbox.Mutation) string {
 // ResolveOperationReview acknowledges that the user inspected the provider. It
 // clears local pending intent only and never sends or retries the old operation.
 func ResolveOperationReview(key, id string) error {
-	return withOperations(key, func(journal *operationJournal) error {
-		for i := range journal.Operations {
-			op := &journal.Operations[i]
-			if op.ID != id {
-				continue
+	return withOperationLock(key, ".replay.lock", func() error {
+		return withOperations(key, func(journal *operationJournal) error {
+			for i := range journal.Operations {
+				op := &journal.Operations[i]
+				if op.ID != id {
+					continue
+				}
+				if op.State != OperationReview {
+					return errors.New("operation does not need review")
+				}
+				op.State, op.Error, op.Updated = "reviewed", "Outcome reviewed by user; no retry performed", operationTime(journal, op)
+				return saveOperationJournal(journal)
 			}
-			if op.State != OperationReview {
-				return errors.New("operation does not need review")
-			}
-			op.State, op.Error, op.Updated = "reviewed", "Outcome reviewed by user; no retry performed", operationTime(journal, op)
-			return saveOperationJournal(journal)
-		}
-		return errors.New("operation not found")
+			return errors.New("operation not found")
+		})
 	})
 }
 
