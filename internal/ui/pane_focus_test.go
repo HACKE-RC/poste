@@ -76,7 +76,7 @@ func TestReaderMarkerTracksScrollNotBackgroundWork(t *testing.T) {
 		if middle <= 3 || middle >= width || middle != int(float64(width)*m.viewport.ScrollPercent()) {
 			t.Fatal("fill should match scroll progress", middle)
 		}
-		m.syncing, m.otp.busy = true, true
+		m.syncing, m.pendingMoves = true, map[uint32]pendingMove{1: {}}
 		next, _ := m.Update(spinner.TickMsg{})
 		m = next.(Model)
 		if marker() != middle {

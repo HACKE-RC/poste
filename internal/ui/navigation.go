@@ -115,9 +115,6 @@ func (m Model) folderView() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(strings.Join(rows, "\n")))
 }
 func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
-	if cmd, handled := m.otpHintMouse(v); handled {
-		return cmd
-	}
 	if cmd, handled := m.sendNowMouse(v); handled {
 		return cmd
 	}

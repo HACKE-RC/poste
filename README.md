@@ -167,7 +167,6 @@ The composer shows only **INSERT** or **NORMAL** on the terminal's last row. No 
 | i / Shift+I | Load this email's remote images once / trust or untrust its sender |
 | Alt+1…9,0,a…z | Open the link with the matching marker in the email |
 | y | Copy the opened message to the clipboard |
-| Shift+Y | Copy an OTP / verification code from the opened message |
 | d | Browse this account's local drafts |
 | PgUp / PgDn | Change pages in the message list; scroll in the reader |
 | T | Preview and save a theme |
@@ -188,10 +187,6 @@ Click a message to preview it; by default previewing leaves it unread. Cached bo
 Dates use your local timezone. Long subjects wrap in the reader, and repeated spacer lines in mail are collapsed while retaining paragraph breaks and code indentation.
 
 Drag across text in the reading pane to select it; releasing the mouse copies it to your clipboard automatically. No modifier or copy shortcut is needed. Click a link to open its full destination in your default browser; dragging over a link copies its label instead. Press **y** to copy the whole opened message, including text outside the visible area. Native terminal selection shortcuts still work. Over SSH, copying uses the connected terminal’s OSC 52 clipboard support instead of a clipboard on the remote host. Local desktop copying is unchanged, with terminal copying as a fallback. The terminal must allow OSC 52; tmux also needs `set-clipboard on`. “Sent to terminal clipboard” means the request was written; the terminal does not acknowledge whether it accepted it. In original HTML image mode, use **H** to return to selectable text.
-
-Press **Shift+Y**, or choose **Copy OTP** in **Ctrl+K**, to copy a verification code from the message being read. Emails mentioning related terms anywhere in the current subject/body—code, PIN, password, token, login, verification, authentication, security, recovery, and similar wording—also show a clickable **Y Copy OTP** action in the bottom bar. This contextual hint does not run the model or determine the code itself. Detection uses **GLiNER2.5 Small** through the official GLiNER2 framework, running on your CPU. The first use prepares a pinned Python runtime with `uv` and downloads the public model; subsequent inference runs locally without sending email to a service. An animated progress bar appears while it works, and results are cached for the current message. Installed models warm up in the background when Poste starts. Switching messages during detection now preserves the warm model; duplicate contexts are classified once and distinct contexts are processed in batches. Quoted replies and link destinations are excluded. Multiple matches open a picker with nearby text for each code: use **↑/↓** and **Enter**, or click a code, to copy it. **Esc** cancels; your clipboard stays unchanged until you choose, or if no code is found.
-
-GLiNER2.5 Small is an English model and can still miss codes or mistake another number for one. Poste uses its entity extraction and classification tasks, not hand-written OTP keyword rules. Codes are copied exactly as they appear, including leading zeroes, spaces and hyphens. See [the synthetic evaluation](internal/otp/EVALUATION.md) for measured accuracy and limitations, [the specialist-model research](docs/research/otp-model-research-2026-09-18.md) for the literature survey, and [the CPU-first architecture and training design](docs/research/otp-specialist-design-2026-09-19.md) for the measured candidate costs and proposed experiments. `uv` must be available on `PATH`; setup happens from the UI, with `poste --prepare-otp` available for preparing installations ahead of time.
 
 Press **t** to open the selected email's Gmail conversation. It includes sent and received replies from All mail, with chronological sender/date headers. Click a reply header or use **{ / }** to open the previous/next reply; **g / G** jumps to the first/last loaded reply. Only the opened message's body is fetched. Longer conversations load 20 headers at a time; **o** loads older replies. **v** expands or folds repeated quoted history. **r** replies to the opened message and **D** saves its attachments. Return with **t** or **Esc** to star, mark read, archive, or trash messages in the list. Trash and Spam conversations stay scoped to their respective mailbox.
 
@@ -364,3 +359,5 @@ Mailbox actions acknowledge their durable local save before waiting for provider
 confirmation. Replay and undo use a separate provider lock; journal locks cover only
 short disk transactions, retaining fsync/write-ahead crash safety without making
 new local read/unread actions wait on the network.
+
+Copy OTP (**Shift+Y**, the **Copy OTP** command and the footer hint), the local GLiNER extractor and `poste --prepare-otp` are removed. Poste no longer starts a model worker. A runtime prepared by an earlier version stays in `~/.cache/poste/otp` (or `$XDG_CACHE_HOME/poste/otp`) and can be deleted.

@@ -18,7 +18,6 @@ import (
 )
 
 type Model struct {
-	otp                 otpState
 	mailRange           mailRange
 	pendingFlagValues   map[pendingFlag]bool
 	pendingMoves        map[uint32]pendingMove
@@ -346,7 +345,6 @@ func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
 func (m *Model) updateBody() {
 	m.selection = readerSelection{}
 	l := m.visibleLetter()
-	m.updateOTPHint(l)
 	if l == nil {
 		return
 	}
@@ -469,8 +467,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setStatus(v.action, false)
 		}
 		return m, nil
-	case otpResult:
-		return m.with(m.acceptOTP(v))
 	case tea.WindowSizeMsg:
 		remoteWasLoaded := m.remoteImages.loadedOnce
 		m.width = v.Width
@@ -484,7 +480,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.with(tea.Batch(m.renderImages(), m.reloadRemoteImages(remoteWasLoaded)))
 	case spinner.TickMsg:
-		if m.savingMail() || m.otp.busy {
+		if m.savingMail() {
 			m.saveProgressFrame = (m.saveProgressFrame + 1) % 14
 		}
 		m.spin, cmd = m.spin.Update(msg)
@@ -813,9 +809,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if v.String() == "y" {
 			return m.with(m.copyMessage())
-		}
-		if v.String() == "Y" {
-			return m.with(m.copyOTP())
 		}
 		if v.String() == "H" {
 			return m.with(m.toggleHTML())

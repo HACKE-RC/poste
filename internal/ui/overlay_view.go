@@ -19,7 +19,7 @@ type menuLayout struct {
 
 func (m Model) menuLayout() menuLayout {
 	w, maxH := min(88, m.width-8), min(30, m.height-4)
-	if m.menu.kind == "providers" || m.menu.kind == "otp" {
+	if m.menu.kind == "providers" {
 		w = min(60, m.width-8)
 	}
 	all := m
@@ -119,8 +119,6 @@ func (m Model) menuKeys() []keyHint {
 		return []keyHint{action, {"↑/↓", "choose"}, {"Esc", "back"}}
 	}
 	switch m.menu.kind {
-	case "otp":
-		return []keyHint{{"Enter", "copy"}, {"↑/↓", "choose"}, {"Esc", "cancel"}}
 	case "accounts":
 		return []keyHint{{"Enter", "switch"}, {"+", "add"}, {"r", "rename"}, {"x", "remove"}, {"s", "signature"}, {"d", "default sender"}, {"R", "reconnect"}, {"Esc", "back"}}
 	case "providers":
@@ -151,7 +149,7 @@ func (m Model) menuKeyLines(w int) []string { return m.keyLines(m.menuKeys(), w)
 // menuShowsStatus is false where running an item closes the popup, so a
 // status line would only ever be empty.
 func (m Model) menuShowsStatus() bool {
-	return m.menu.kind != "help" && m.menu.kind != "commands" && m.menu.kind != "otp"
+	return m.menu.kind != "help" && m.menu.kind != "commands"
 }
 
 func (m Model) menuView() string {
@@ -173,9 +171,6 @@ func (m Model) menuView() string {
 	}
 	if m.menu.kind == "providers" {
 		title = "Add account"
-	}
-	if m.menu.kind == "otp" {
-		title = "Copy OTP"
 	}
 	if m.menu.kind == "selection" {
 		title = fmt.Sprintf("%d selected · Actions", len(m.batchSelection))
@@ -206,9 +201,6 @@ func (m Model) menuView() string {
 	context := ""
 	if m.menu.kind == "providers" {
 		context = p.quiet.Render("Choose your email provider")
-	}
-	if m.menu.kind == "otp" {
-		context = p.quiet.Render("Choose the code to copy")
 	}
 	if m.menu.kind == "accounts" {
 		context = p.accent.Render("● ") + p.strong.Render(m.clip(m.accountAddressLabel(), max(1, w-2)))

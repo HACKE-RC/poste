@@ -19,7 +19,6 @@ type overlay struct {
 	editing       bool
 	editingNumber bool
 	target        string
-	otpCodes      []verificationCode
 	// statusSeq is Model.statusSeq when the popup opened. Only statuses set
 	// after that belong to the popup; earlier ones (e.g. a mail refresh) don't.
 	statusSeq int
@@ -63,10 +62,6 @@ func (m Model) menuItems() []menuItem {
 	}
 	var items []menuItem
 	switch m.menu.kind {
-	case "otp":
-		for _, code := range m.menu.otpCodes {
-			items = append(items, menuItem{code.code, "OTP", code.code, code.context, ""})
-		}
 	case "selection":
 		items = m.selectionActions()
 	case "searches":
@@ -336,9 +331,6 @@ func (m *Model) chooseMenu() tea.Cmd {
 	switch m.menu.kind {
 	case "reminders", "reminder-times", "edit-reminder-time", "reminder-actions":
 		return m.chooseReminderItem(item.id)
-	case "otp":
-		m.menu = overlay{}
-		return tea.Batch(copyText(item.id), m.renderImages())
 	case "selection":
 		m.menu = overlay{}
 		return m.selectionAction(item.id)

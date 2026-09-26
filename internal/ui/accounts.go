@@ -48,7 +48,6 @@ func (m Model) accountAddressLabel() string {
 	return a.Email
 }
 func (m *Model) rememberView() {
-	m.cancelOTP()
 	if m.email == "" || m.returnAccount != "" || m.mode == "setup" {
 		return
 	}

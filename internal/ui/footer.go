@@ -130,9 +130,6 @@ func (m Model) footerView() string {
 		}
 		groups = []hintGroup{{"CONFIRM", []keyHint{{"y/Enter", "move"}, {"Esc", "cancel"}}}}
 	}
-	if m.otpHintVisible() {
-		groups = append([]hintGroup{{"", []keyHint{{"Y", "Copy OTP"}}}}, groups...)
-	}
 	if pending := m.pendingNotice(); pending != "" && m.confirm == "" {
 		status = pending
 	}
@@ -158,7 +155,7 @@ func (m Model) footerView() string {
 	if quietSync {
 		right = bar.Foreground(p.sage).Render(" ↻ ") + right
 	}
-	if m.savingMail() || m.otp.busy {
+	if m.savingMail() {
 		right = bar.Foreground(p.sage).Render(" "+m.saveProgressBar()+" ") + right
 	}
 	room := max(0, m.width-lipgloss.Width(badge)-lipgloss.Width(right)-2)
