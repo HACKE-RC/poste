@@ -506,7 +506,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.with(m.afterPage(v))
 	case searchExcerptResult:
 		m.acceptSearchExcerpt(v)
-		return m, nil
+		return m.with(nil)
 	case pageRetry:
 		return m.with(m.resumePage(v))
 	case threadResult:

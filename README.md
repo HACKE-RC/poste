@@ -373,3 +373,5 @@ Enter now runs a highlighted recent search directly instead of requiring Tab fir
 Search results now highlight the searched text in message rows and in the opened email, and the highlights disappear when the search is cleared.
 
 Search results explain themselves: a line under each result shows where the term matched, including hidden image descriptions, link targets and attachment names that Gmail searches but Poste doesn't display.
+
+Search excerpt loading now advances through account-scoped read completions instead of a wrapped command sequence. This fixes multi-result searches stuck at "finding the match…". Failed reads advance to the next result; clearing a search stops further reads, and switching accounts pauses the remaining work until you return.

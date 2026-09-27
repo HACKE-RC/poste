@@ -59,6 +59,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					continue
 				}
 				switch v := scoped.value.(type) {
+				case searchExcerptResult:
+					// Finish this read, but leave further reads paused until return.
+					saved.acceptSearchExcerpt(v)
 				case offlineMutationResult:
 					return a, scopeCommand(saved.generation, saved.acceptOfflineMutation(v))
 				case offlineUndoResult:

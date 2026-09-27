@@ -31,8 +31,9 @@ type searchExcerptResult struct {
 }
 
 type searchExcerptState struct {
-	query string
-	rows  map[string]searchExcerpt
+	query   string
+	rows    map[string]searchExcerpt
+	pending string
 }
 
 var (
@@ -53,9 +54,9 @@ func (m Model) searchExcerptKey(msg mailbox.Message) string {
 	return fmt.Sprintf("%s\x00%s\x00%s\x00%d\x00%d\x00%s", m.email, source, m.folderPath(), msg.Validity, msg.UID, msg.RemoteID)
 }
 
-// requestSearchExcerpts starts one background read per visible result that
-// has no excerpt yet. Reads go through the account cache, run one at a time,
-// never mark mail seen, and results for an older query are discarded.
+// requestSearchExcerpts starts the next missing excerpt. Its completion starts
+// the next read through Update, keeping each command account-scoped without
+// hiding Bubble Tea's internal sequence message inside a scoped response.
 func (m *Model) requestSearchExcerpts() tea.Cmd {
 	if !m.searchExcerptsActive() || m.service == nil {
 		return nil
@@ -63,16 +64,19 @@ func (m *Model) requestSearchExcerpts() tea.Cmd {
 	if m.searchExcerpts.query != m.query || m.searchExcerpts.rows == nil {
 		m.searchExcerpts = searchExcerptState{query: m.query, rows: make(map[string]searchExcerpt)}
 	}
+	if m.searchExcerpts.pending != "" {
+		return nil
+	}
 	pattern := searchHighlightsFor(m.query).body
 	service, folder, query := m.service, m.folderPath(), m.query
-	var reads []tea.Cmd
 	for _, msg := range m.messages {
 		key := m.searchExcerptKey(msg)
 		if _, requested := m.searchExcerpts.rows[key]; requested {
 			continue
 		}
 		m.searchExcerpts.rows[key] = searchExcerpt{}
-		reads = append(reads, func() tea.Msg {
+		m.searchExcerpts.pending = key
+		return func() tea.Msg {
 			letter, err := service.Read(folder, msg)
 			if err != nil {
 				return searchExcerptResult{query, key, searchExcerpt{done: true}}
@@ -80,21 +84,19 @@ func (m *Model) requestSearchExcerpts() tea.Cmd {
 			excerpt := findSearchExcerpt(letter, pattern)
 			excerpt.done, excerpt.downloadOK = true, true
 			return searchExcerptResult{query, key, excerpt}
-		})
+		}
 	}
-	if len(reads) == 0 {
-		return nil
-	}
-	return tea.Sequence(reads...)
+	return nil
 }
 
 func (m *Model) acceptSearchExcerpt(v searchExcerptResult) {
-	if v.query != m.query || m.searchExcerpts.query != v.query || m.searchExcerpts.rows == nil {
+	if m.searchExcerpts.query != v.query || m.searchExcerpts.pending != v.key || m.searchExcerpts.rows == nil {
 		return
 	}
-	if _, requested := m.searchExcerpts.rows[v.key]; requested {
-		m.searchExcerpts.rows[v.key] = v.excerpt
-	}
+	// Release a completed read even if the user cleared the search meanwhile.
+	// Only the current results can schedule more work or display this excerpt.
+	m.searchExcerpts.pending = ""
+	m.searchExcerpts.rows[v.key] = v.excerpt
 }
 
 // findSearchExcerpt looks where a reader would: the text body first, then
