@@ -96,6 +96,7 @@ type Model struct {
 	searchClearArmed                        bool // one Esc pressed on applied results; the next clears them
 	searchChoices                           []searchCompletion
 	searchChoice                            int
+	searchChoiceMoved                       bool // ↑/↓ picked searchChoice since the last edit
 	searchAddresses                         []string
 	recentSearches                          []string
 	letter                                  *mailbox.Letter
@@ -692,6 +693,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						delta = -1
 					}
 					m.searchChoice = (m.searchChoice + delta + count) % count
+					m.searchChoiceMoved = true
 				}
 				return m, nil
 			case "esc":
@@ -699,6 +701,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.search.Blur()
 				return m, nil
 			case "enter":
+				if query, ok := m.enterRecentSearch(); ok {
+					m.search.SetValue(query)
+				}
 				m.searching = false
 				m.search.Blur()
 				m.query = strings.TrimSpace(m.search.Value())

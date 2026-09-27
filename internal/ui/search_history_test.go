@@ -31,6 +31,37 @@ func TestSearchHistoryCompletionReplacesWholeQuery(t *testing.T) {
 		t.Fatal("cancelled search was recorded")
 	}
 }
+
+func TestEnterRunsHighlightedRecentSearch(t *testing.T) {
+	for _, tc := range []struct {
+		name, applied, typed string
+		arrow                bool
+		want                 string
+	}{
+		{"typed prefix", "", "wee", false, "weekly report"},
+		{"empty field", "", "", false, "weekly report"},
+		{"substring stays literal", "", "report", false, "report"},
+		{"arrow picks substring match", "", "report", true, "weekly report"},
+		{"unedited applied query", "weekly", "", false, "weekly"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := fixture(t)
+			m.rememberSearch("weekly report")
+			m.query = tc.applied
+			m.startSearch()
+			if tc.typed != "" {
+				m, _ = key(m, tc.typed)
+			}
+			if tc.arrow {
+				m, _ = key(m, "down")
+			}
+			m, _ = key(m, "enter")
+			if m.searching || m.query != tc.want {
+				t.Fatalf("query = %q; want %q", m.query, tc.want)
+			}
+		})
+	}
+}
 func TestSearchHistoryLoadsAfterRestart(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	account.SaveRecentSearches("a@example.com", []string{"subject:previous"})

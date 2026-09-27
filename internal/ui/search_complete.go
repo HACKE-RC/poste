@@ -61,6 +61,7 @@ func searchToken(value string, cursor int) (start, end int, prefix string) {
 func (m *Model) refreshSearchCompletions() {
 	m.searchChoices = nil
 	m.searchChoice = 0
+	m.searchChoiceMoved = false
 	if !m.searching {
 		return
 	}
@@ -148,6 +149,27 @@ func (m Model) searchChoiceRange() (int, int) {
 	count := min(len(m.searchChoices), min(5, max(0, m.contentHeight()-8)))
 	start := max(0, min(m.searchChoice-count+1, len(m.searchChoices)-count))
 	return start, start + count
+}
+
+// enterRecentSearch returns the highlighted recent search that Enter should
+// run: one picked with ↑/↓, the top entry of an empty field, or one the typed
+// text begins. A recent search that merely contains the text needs ↑/↓ or Tab,
+// so a new query such as "report" is not replaced by "weekly report", and an
+// unedited, prefilled applied query re-runs as itself.
+func (m Model) enterRecentSearch() (string, bool) {
+	if len(m.searchChoices) == 0 {
+		return "", false
+	}
+	item := m.searchChoices[min(m.searchChoice, len(m.searchChoices)-1)]
+	if item.description != "Recent search" {
+		return "", false
+	}
+	typed := strings.ToLower(strings.TrimSpace(m.search.Value()))
+	edited := typed != strings.ToLower(m.query)
+	if m.searchChoiceMoved || typed == "" || (edited && strings.HasPrefix(strings.ToLower(item.value), typed)) {
+		return item.value, true
+	}
+	return "", false
 }
 
 func (m *Model) completeSearch() {
