@@ -148,7 +148,7 @@ The composer shows only **INSERT** or **NORMAL** on the terminal's last row. No 
 | n / N | Next / previous match while finding inside an email |
 | U | Toggle unread-only filter |
 | S / B | Save current search / open saved searches |
-| Esc | Clear search / return to message list |
+| Esc | Return to message list; press Esc twice to clear an applied search |
 | R | Refresh |
 | n / p, Right / Left | Next / previous 20-message page |
 | g / G | First / last loaded message |
@@ -361,3 +361,5 @@ short disk transactions, retaining fsync/write-ahead crash safety without making
 new local read/unread actions wait on the network.
 
 Copy OTP (**Shift+Y**, the **Copy OTP** command and the footer hint), the local GLiNER extractor and `poste --prepare-otp` are removed. Poste no longer starts a model worker. A runtime prepared by an earlier version stays in `~/.cache/poste/otp` (or `$XDG_CACHE_HOME/poste/otp`) and can be deleted.
+
+Leaving search results takes two presses of **Esc**: the first shows "Press Esc again to clear the search", and the second restores the unfiltered mailbox. Any other key in between cancels the pending clear, so a stray Esc no longer discards results.

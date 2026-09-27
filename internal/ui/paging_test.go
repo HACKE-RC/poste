@@ -217,6 +217,15 @@ func TestClearSearchResetsPageBoundary(t *testing.T) {
 	m.pageIndex = 1
 	m.anchors = []pageAnchor{{}, {before: 99, validity: 7}}
 	m, _ = key(m, "esc")
+	if m.query != "from:sample" || m.pageIndex != 1 {
+		t.Fatal("a single Esc cleared the search")
+	}
+	m, _ = key(m, "j")
+	m, _ = key(m, "esc")
+	if m.query != "from:sample" {
+		t.Fatal("Esc after another key cleared the search")
+	}
+	m, _ = key(m, "esc")
 	if m.query != "" || m.pageIndex != 0 || m.anchor().before != 0 {
 		t.Fatal("search boundary leaked into inbox")
 	}

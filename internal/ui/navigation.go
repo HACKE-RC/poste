@@ -272,6 +272,13 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 	}
 	if key == "esc" {
 		if m.query != "" && !m.busy {
+			if !m.searchClearArmed {
+				m.searchClearArmed = true
+				m.focus = 1
+				m.setStatus("Press Esc again to clear the search", false)
+				return nil
+			}
+			m.searchClearArmed = false
 			m.query = ""
 			m.search.SetValue("")
 			m.resetPages()

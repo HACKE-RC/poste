@@ -93,6 +93,7 @@ type Model struct {
 	query                                   string
 	search                                  textinput.Model
 	searching                               bool
+	searchClearArmed                        bool // one Esc pressed on applied results; the next clears them
 	searchChoices                           []searchCompletion
 	searchChoice                            int
 	searchAddresses                         []string
@@ -588,6 +589,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
+		if v.String() != "esc" {
+			m.searchClearArmed = false
+		}
 		if (v.String() == "ctrl+k" || v.String() == "ctrl+p") && (m.mode == "mail" || m.mode == "compose") {
 			if m.menu.kind == "commands" {
 				m.menu = overlay{}
