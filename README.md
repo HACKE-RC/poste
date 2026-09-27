@@ -329,6 +329,8 @@ Gmail search uses the documented [X-GM-RAW extension](https://developers.google.
 
 Applied search terms are highlighted in the results list and in the opened message. Free text and quoted phrases mark senders, subjects and bodies; `from:` marks senders, `subject:` subjects and `body:` bodies. Negated terms, `OR`/`AND`, and filters such as `is:`, `has:`, `label:` or dates are not marked. While find-in-message (`/` in the reader) is active, its matches replace the search highlights in the body. The enlarged subject heading is not marked.
 
+When a search contains text terms, each result gets a third line showing where the term appears, because Gmail also matches parts Poste doesn't display: image descriptions (`image: Dylan headshot`), link targets (`link:`), `title` attributes (`title:`) and attachment names (`attachment:`). Poste reads each result through the normal cache (downloading uncached bodies one at a time without marking them read) and shows "finding the match…" until then. An email that can't be downloaded shows "not downloaded", and one whose match isn't anywhere Poste can see shows "matched in a part Poste doesn't show".
+
 Version 0.1.2 also fills the entire terminal canvas, including blank pane space and borders, so transparent terminal backgrounds do not show through between styled text fragments or after resizing.
 
 Version 0.2.0 adds persistent cached startup, a background refresh bar, and 20-message cursor pagination. Tests cover offline startup, stale refresh isolation, cached page navigation, private cache files, account and UID validity isolation, and disjoint page boundaries.
@@ -369,3 +371,5 @@ Leaving search results takes two presses of **Esc**: the first shows "Press Esc 
 Enter now runs a highlighted recent search directly instead of requiring Tab first. Typing the start of a previous query and pressing Enter runs that query; operator suggestions still complete only with Tab or a click.
 
 Search results now highlight the searched text in message rows and in the opened email, and the highlights disappear when the search is cleared.
+
+Search results explain themselves: a line under each result shows where the term matched, including hidden image descriptions, link targets and attachment names that Gmail searches but Poste doesn't display.

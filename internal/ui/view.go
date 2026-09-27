@@ -184,6 +184,7 @@ func (m Model) messageList(w, h int) string {
 		rows = append(rows, themeStyles().quiet.Render("  "+text))
 	}
 	highlights := searchHighlightsFor(m.query)
+	excerpts := m.searchExcerptsActive()
 	var senderHits, subjectHits *regexp.Regexp
 	if highlights != nil {
 		senderHits, subjectHits = highlights.sender, highlights.subject
@@ -220,6 +221,11 @@ func (m Model) messageList(w, h int) string {
 			second += base.Foreground(p.brass).Render(" ★")
 		}
 		rows = append(rows, fillSurface(m.clip(first, w-2), bg, w-1), fillSurface(second, bg, w-1))
+		if excerpts {
+			quiet := func(s string) string { return base.Foreground(p.muted).Italic(true).Render(s) }
+			normal := func(s string) string { return base.Foreground(p.secondary).Render(s) }
+			rows = append(rows, fillSurface("   "+m.searchExcerptRow(msg, w-6, normal, quiet), bg, w-1))
+		}
 		if !m.prefs.Compact {
 			rows = append(rows, "")
 		}

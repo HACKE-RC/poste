@@ -13,6 +13,7 @@ func TestSearchEditsInListHeader(t *testing.T) {
 		m := fixture(t)
 		m.width = width
 		m.query = "weekly"
+		m.requestSearchExcerpts() // as when the results page loaded
 		m, cmd := key(m, "/")
 		if !m.searching || !m.search.Focused() || cmd == nil {
 			t.Fatal("slash did not focus search")

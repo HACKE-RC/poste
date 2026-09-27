@@ -34,10 +34,14 @@ func (m *Model) startSearch() tea.Cmd {
 }
 
 func (m Model) rowHeight() int {
+	height := messageRowHeight
 	if m.prefs.Compact {
-		return 2
+		height = 2
 	}
-	return messageRowHeight
+	if m.searchExcerptsActive() {
+		height++ // the search excerpt line
+	}
+	return height
 }
 func (m Model) listCapacity() int {
 	reserved := m.listHeaderHeight() + 1 // Keep room for the end-of-page hint.
@@ -194,7 +198,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 			return m.turnPage(1)
 		}
 		row := v.Y - mailTopPadding - m.listHeaderHeight()
-		if row < 0 || row >= m.listCapacity()*m.rowHeight() || (m.rowHeight() == 3 && row%m.rowHeight() == 2) {
+		if row < 0 || row >= m.listCapacity()*m.rowHeight() || (!m.prefs.Compact && row%m.rowHeight() == m.rowHeight()-1) {
 			return nil
 		}
 		index := min(m.offset, max(0, len(m.messages)-m.listCapacity())) + row/m.rowHeight()

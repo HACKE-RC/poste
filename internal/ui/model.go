@@ -97,6 +97,7 @@ type Model struct {
 	searchChoices                           []searchCompletion
 	searchChoice                            int
 	searchChoiceMoved                       bool // ↑/↓ picked searchChoice since the last edit
+	searchExcerpts                          searchExcerptState
 	searchAddresses                         []string
 	recentSearches                          []string
 	letter                                  *mailbox.Letter
@@ -503,6 +504,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.with(m.afterConnection(v.connected))
 	case loaded:
 		return m.with(m.afterPage(v))
+	case searchExcerptResult:
+		m.acceptSearchExcerpt(v)
+		return m, nil
 	case pageRetry:
 		return m.with(m.resumePage(v))
 	case threadResult:
@@ -913,4 +917,11 @@ func (m Model) confirmKey(v tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 func oneLine(s string) string { return strings.Join(strings.Fields(mailbox.Clean(s)), " ") }
 
-func (m *Model) with(cmd tea.Cmd) (tea.Model, tea.Cmd) { return *m, cmd }
+// with returns the updated model. It also starts excerpt reads for any search
+// result rows that appeared during this update, whichever path loaded them.
+func (m *Model) with(cmd tea.Cmd) (tea.Model, tea.Cmd) {
+	if excerpts := m.requestSearchExcerpts(); excerpts != nil {
+		cmd = tea.Batch(cmd, excerpts)
+	}
+	return *m, cmd
+}
