@@ -25,7 +25,7 @@ func (m Model) footerView() string {
 	mode, status := "", m.status
 	color := p.sage
 	groups := []hintGroup{
-		{"MOVE", []keyHint{{"j/k", "move"}, {"V", "select"}, {"n/p", "page"}}},
+		{"MOVE", []keyHint{{"j/k", "move"}, {"V", "select"}, {"^N/^P", "page"}}},
 		{"MAIL", []keyHint{{"r", "reply"}, {"a", "files"}, {"t", "thread"}}},
 		{"FIND", []keyHint{{"/", "search"}, {"b", "folders"}, {"^B", "panel"}}},
 	}
@@ -113,6 +113,9 @@ func (m Model) footerView() string {
 		mode = "DRAFT"
 		groups = append([]hintGroup{{"DRAFT", []keyHint{{"Enter", "edit draft"}, {"d", "all drafts"}}}}, groups...)
 	}
+	if m.query != "" && m.visibleLetter() != nil && !m.attachments.open && !m.searching {
+		groups = append([]hintGroup{{"MATCH", []keyHint{{"n/N", "matches"}, {"^N/^P", "page"}}}}, groups...)
+	}
 	if m.searching {
 		groups = []hintGroup{{"SEARCH", []keyHint{{"↑/↓", "choose"}, {"Tab", "complete"}, {"Enter", "search"}, {"Esc", "cancel"}}}}
 	}
@@ -121,7 +124,7 @@ func (m Model) footerView() string {
 		groups = []hintGroup{{"FIND", []keyHint{{"Enter", "done"}, {"Esc", "clear"}}}}
 	} else if m.readerFind.query != "" {
 		mode, status = "FIND", m.readerFindNotice()
-		groups = []hintGroup{{"FIND", []keyHint{{"n/N", "matches"}, {"/", "edit"}, {"Esc", "clear"}}}}
+		groups = []hintGroup{{"FIND", []keyHint{{"n/N", "matches"}, {"/", "edit"}, {"Esc", "clear"}, {"^N/^P", "page"}}}}
 	}
 	if m.confirm == "trash" {
 		mode, status, color = "TRASH", "Move this message to Trash?", lipgloss.Color(p.theme.Colors[8])
@@ -210,7 +213,7 @@ func (m Model) renderHints(group hintGroup) string {
 		parts = append(parts, p.label.Bold(true).Render(group.name))
 	}
 	for _, hint := range group.keys {
-		if m.width < 80 && group.name == "MOVE" && hint.key == "n/p" {
+		if m.width < 80 && group.name == "MOVE" && hint.key == "^N/^P" {
 			continue
 		}
 		if m.width < 80 && hint.action == "message" {

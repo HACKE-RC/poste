@@ -143,14 +143,14 @@ The composer shows only **INSERT** or **NORMAL** on the terminal's last row. No 
 | Ctrl+K | Searchable command palette |
 | Enter | Focus reader and mark message read |
 | Shift+F | Toggle fullscreen email reader; Esc returns to split view |
-| n / click “Move to next page” | Continue after the last email on the current page |
+| Ctrl+N / click “Next page” | Continue after the last email on the current page |
 | / | Search the focused pane: mailbox search from the message list, or find text inside the open email from the reader |
-| n / N | Next / previous match while finding inside an email |
+| n / N | Next / previous text match in an opened search result or find-in-message |
 | U | Toggle unread-only filter |
 | S / B | Save current search / open saved searches |
 | Esc | Return to message list; press Esc twice to clear an applied search |
 | R | Refresh |
-| n / p, Right / Left | Next / previous 20-message page |
+| Ctrl+N / Ctrl+P, Right / Left | Next / previous 20-message page |
 | g / G | First / last loaded message |
 | c / r / Alt+Shift+R / f | Compose / reply / reply all / forward |
 | s / u | Star / mark read when selected; toggle the current email otherwise |
@@ -172,7 +172,7 @@ The composer shows only **INSERT** or **NORMAL** on the terminal's last row. No 
 | T | Preview and save a theme |
 | ? / q | Help / quit |
 
-**Ctrl+K** opens the executable command palette from mail, attachments, conversations, or the composer. It starts ready to type, ranks commands for the focused area first, and searches action names before descriptions and shortcuts. Use Up/Down to choose, Enter to run, and Esc to close. **Ctrl+P** remains an alias. **?** opens the grouped shortcut reference; press **/** there to filter it.
+**Ctrl+K** opens the executable command palette from mail, attachments, conversations, or the composer. It starts ready to type, ranks commands for the focused area first, and searches action names before descriptions and shortcuts. Use Up/Down to choose, Enter to run, and Esc to close. **Ctrl+P** goes to the previous mailbox page, not the palette. **?** opens the grouped shortcut reference; press **/** there to filter it.
 
 Compose: Tab switches To, CC, BCC, subject, and body; Shift+Tab goes back. **Ctrl+X** reviews and confirms sending, **Ctrl+S** saves and closes, and Esc offers save/discard/continue. Drafts autosave after a pause in typing, with separate files for each message. **Ctrl+O** attaches a local file, **Ctrl+D** removes an attachment, and **Ctrl+N** suggests recipients from this account's cached mail. Combined attachments are limited to 18 MiB; the encoded message must fit within 25 MiB. BCC recipients are included only in the SMTP envelope. Drafts are local, not synced to Gmail Drafts; **b → Drafts** reads Gmail's folder, while **d** opens poste drafts. In the draft picker, **x** deletes after confirmation.
 
@@ -195,6 +195,8 @@ Conversation headers and opened replies are cached locally for offline revisits.
 At widths below 110 columns, the mailbox rail hides to preserve the left/right reading layout. Use `b` to pick a folder, or focus folders with Shift+Tab from the message list and use arrows; the list title shows the selected folder. The app needs at least 60 × 18 cells; 110 × 32 or larger is more comfortable.
 
 While editing mailbox search, filter suggestions appear below the field. Use **↑/↓** to choose, **Tab** or a click to complete, and **Enter** to search. Suggestions include Gmail operators, status and attachment filters, mailbox names, your account's labels, and known sender/recipient addresses. Completing one filter preserves the rest of the query, including quoted label names and excluded filters.
+
+After opening a search result, press **n** to jump to its first visible text match and again to advance; **N** goes backward. Matches wrap within the same email, using the applied search's text terms and phrases, not its filter syntax. An explicit find-in-message query takes priority. Hidden-only matches keep their explanation note and do not turn the mailbox page. Use **Ctrl+N** / **Ctrl+P** for next / previous mailbox pages. In the composer, **Ctrl+N** still suggests recipients; PDF attachment paging keeps its own **n/p** shortcuts.
 
 ## HTML mail
 
@@ -377,3 +379,5 @@ Search results explain themselves: a line under each result shows where the term
 Search excerpt loading now advances through account-scoped read completions instead of a wrapped command sequence. This fixes multi-result searches stuck at "finding the match…". Failed reads advance to the next result; clearing a search stops further reads, and switching accounts pauses the remaining work until you return.
 
 The opened message now repeats its search-match explanation directly below the header, including hidden image descriptions, link targets, HTML titles and attachment names. The matched words use the same brass highlight as the results list. The note follows the opened message and disappears when the search is cleared; find-in-message temporarily uses that same spacer. It does not alter copied mail text, scrolling or link hit positions.
+
+Search-result navigation now uses **n/N** for next/previous visible text matches in the opened email, with wraparound and a match counter. **Ctrl+N/Ctrl+P** replace **n/p** for mailbox paging; **Ctrl+K** remains the command-palette shortcut. Search filters and quoted phrases are interpreted using the same terms as highlighting, and hidden-only hits retain their explanation note instead of changing pages.

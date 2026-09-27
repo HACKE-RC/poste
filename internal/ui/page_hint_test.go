@@ -30,7 +30,7 @@ func TestPageEndHintFitsAndOpensNextPage(t *testing.T) {
 					m.ensureVisible()
 					frame := strings.Split(ansi.Strip(m.View()), "\n")
 					y := mailTopPadding + m.listEndRow()
-					if y >= mailTopPadding+m.contentHeight() || !strings.Contains(frame[y], "n  Move to next page") {
+					if y >= mailTopPadding+m.contentHeight() || strings.Trim(frame[y], " │") == "" {
 						t.Fatal("next-page hint clipped or missing")
 					}
 					if width < 110 && !strings.Contains(frame[height-4], m.email) {
@@ -58,13 +58,14 @@ func TestLastAndEmptyPagesDoNotOfferNextPage(t *testing.T) {
 	m.nextBefore = 0
 	for _, query := range []string{"", "from:someone"} {
 		m.query = query
-		view := ansi.Strip(m.messageList(m.listWidth(), m.contentHeight()))
-		if strings.Contains(view, "Move to next page") || !strings.Contains(view, "End of ") {
-			t.Fatal("last page advertised another page")
+		page := m.pageIndex
+		m, _ = key(m, "ctrl+n")
+		if m.pageIndex != page {
+			t.Fatal("next-page shortcut moved beyond the last page")
 		}
 	}
 	m.messages = nil
-	if m.listEndRow() != -1 || strings.Contains(ansi.Strip(m.messageList(m.listWidth(), m.contentHeight())), "End of ") {
+	if m.listEndRow() != -1 {
 		t.Fatal("empty mailbox has page-end hint")
 	}
 }

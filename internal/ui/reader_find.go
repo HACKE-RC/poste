@@ -19,6 +19,7 @@ type readerFind struct {
 	input         textinput.Model
 	editing       bool
 	query, source string
+	mailboxQuery  string // applied search used by n/N, separate from explicit find
 	matches       []readerMatch
 	current       int
 }
@@ -28,6 +29,7 @@ func (m *Model) clearReaderFind() {
 	m.readerFind.input.Blur()
 	m.readerFind.input.SetValue("")
 	m.readerFind.query = ""
+	m.readerFind.mailboxQuery = ""
 	m.readerFind.matches = nil
 	m.readerFind.current = -1
 }
@@ -72,6 +74,7 @@ func (m *Model) readerFindKey(k tea.KeyMsg) tea.Cmd {
 
 func (m *Model) updateReaderFind(query string, settle bool) {
 	m.readerFind.query = strings.TrimSpace(query)
+	m.readerFind.mailboxQuery = ""
 	m.readerFind.current = -1
 	m.rebuildReaderFind()
 	if len(m.readerFind.matches) > 0 {
@@ -91,13 +94,18 @@ func (m *Model) updateReaderFind(query string, settle bool) {
 
 func (m *Model) rebuildReaderFind() {
 	m.readerFind.matches = nil
-	query := m.readerFind.query
-	if query == "" || m.readerFind.source == "" {
-		m.renderReaderFind()
-		return
+	if m.readerFind.mailboxQuery != m.query {
+		m.readerFind.mailboxQuery = ""
 	}
-	re, err := regexp.Compile("(?i)" + regexp.QuoteMeta(query))
-	if err != nil {
+	var re *regexp.Regexp
+	if query := m.readerFind.query; query != "" {
+		re = regexp.MustCompile("(?i)" + regexp.QuoteMeta(query))
+	} else if m.readerFind.mailboxQuery != "" {
+		if highlights := searchHighlightsFor(m.query); highlights != nil {
+			re = highlights.body
+		}
+	}
+	if re == nil || m.readerFind.source == "" {
 		m.renderReaderFind()
 		return
 	}
@@ -115,7 +123,7 @@ func (m *Model) rebuildReaderFind() {
 	}
 	if len(m.readerFind.matches) == 0 {
 		m.readerFind.current = -1
-	} else if m.readerFind.current < 0 || m.readerFind.current >= len(m.readerFind.matches) {
+	} else if m.readerFind.current >= len(m.readerFind.matches) || (m.readerFind.current < 0 && m.readerFind.mailboxQuery == "") {
 		m.readerFind.current = 0
 	}
 	m.renderReaderFind()
@@ -162,10 +170,36 @@ func readerFindCells(row string, from, to int) (int, int) {
 	return start, end
 }
 
+// Use the applied search's parsed terms, not its operators or quote syntax.
+func (m *Model) navigateReaderMatch(delta int) tea.Cmd {
+	if m.visibleLetter() == nil || m.reading || m.thread.reading {
+		return nil
+	}
+	m.focus = 2
+	var render tea.Cmd
+	if m.html.original {
+		render = m.toggleHTML()
+	}
+	if m.readerFind.query == "" && m.query != "" && m.readerFind.mailboxQuery != m.query {
+		m.readerFind.mailboxQuery = m.query
+		m.readerFind.current = -1
+		m.rebuildReaderFind()
+	}
+	m.moveReaderFind(delta)
+	return render
+}
+
 func (m *Model) moveReaderFind(delta int) {
 	if len(m.readerFind.matches) == 0 {
-		m.setStatus("No matches in this email", false)
+		if m.readerFind.mailboxQuery != "" {
+			m.setStatus("No visible text matches in this email; check the search-match note", false)
+		} else {
+			m.setStatus("No matches in this email", false)
+		}
 		return
+	}
+	if m.readerFind.current < 0 && delta < 0 {
+		m.readerFind.current = 0
 	}
 	m.readerFind.current = (m.readerFind.current + delta + len(m.readerFind.matches)) % len(m.readerFind.matches)
 	m.renderReaderFind()
@@ -182,11 +216,14 @@ func (m *Model) scrollToReaderMatch() {
 }
 
 func (m Model) readerFindNotice() string {
-	if m.readerFind.query == "" {
+	if m.readerFind.query == "" && m.readerFind.mailboxQuery == "" {
 		return "Type to find in this email"
 	}
 	if len(m.readerFind.matches) == 0 {
 		return "No matches in this email"
+	}
+	if m.readerFind.mailboxQuery != "" {
+		return fmt.Sprintf("Search match %d of %d · n next · N previous", m.readerFind.current+1, len(m.readerFind.matches))
 	}
 	return fmt.Sprintf("Match %d of %d · n next · N previous · Esc clear", m.readerFind.current+1, len(m.readerFind.matches))
 }

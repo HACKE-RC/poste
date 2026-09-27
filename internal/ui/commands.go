@@ -71,8 +71,8 @@ func (m Model) commandItems() []menuItem {
 		{"*", "MAIL", "Select page", "Space selects one message; * selects the page", "*"},
 		{"V", "MAIL", "Select email range", "j/k extends; V keeps; Enter opens actions; Esc clears", "Shift+V"},
 		{"search-mail", "NAVIGATE", "Search mail", "Gmail operators: from:, subject:, has:attachment", "/"},
-		{"next-page", "NAVIGATE", "Next page", "20 messages per page; three pages prefetched", "n"},
-		{"previous-page", "NAVIGATE", "Previous page", "Return to the previous page", "p"},
+		{"next-page", "NAVIGATE", "Next page", "20 messages per page; three pages prefetched", "Ctrl+N"},
+		{"previous-page", "NAVIGATE", "Previous page", "Return to the previous page", "Ctrl+P"},
 		{"refresh", "MAIL", "Refresh", "Keep cached messages visible while loading", "R"},
 		{"e", "MAIL", "Archive", "Remove from Inbox", "e"},
 		{"#", "MAIL", "Move to Trash", "Confirmation before moving", "#"},
@@ -81,6 +81,8 @@ func (m Model) commandItems() []menuItem {
 		{"enter", "READ", "Open message", "Focus reader and mark read", "Enter"},
 		{"fullscreen", "READ", fullscreenTitle, "Expand the email; F or Esc returns to the split view", "Shift+F"},
 		{"find-message", "READ", "Find in open email", "Search the selected message; n and N move through matches", "/"},
+		{"next-match", "READ", "Next search match", "Jump within the open email using mailbox search or find-in-message", "n"},
+		{"previous-match", "READ", "Previous search match", "Jump backward through matches in the open email", "N"},
 		{"conversation", "READ", conversationTitle, "Full Gmail conversation with reply relationships", "t"},
 		{"P", "READ", "Go to parent reply", "Open the email that this reply answers", "P"},
 		{"v", "READ", "Toggle quoted history", "Expand or fold older quoted text", "v"},
@@ -324,6 +326,10 @@ func (m *Model) executeCommand(id string) tea.Cmd {
 		return m.toggleReaderFullscreen()
 	case "find-message":
 		return m.startReaderFind()
+	case "next-match":
+		return m.navigateReaderMatch(1)
+	case "previous-match":
+		return m.navigateReaderMatch(-1)
 	case "conversation":
 		if m.thread.open {
 			return m.closeThread()

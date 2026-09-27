@@ -44,6 +44,10 @@ func key(m Model, k string) (Model, tea.Cmd) {
 		v.Type = tea.KeyTab
 	case "esc":
 		v.Type = tea.KeyEsc
+	case "ctrl+n":
+		v.Type = tea.KeyCtrlN
+	case "ctrl+p":
+		v.Type = tea.KeyCtrlP
 	case "ctrl+x":
 		v.Type = tea.KeyCtrlX
 	case "ctrl+s":

@@ -232,7 +232,7 @@ func (m Model) messageList(w, h int) string {
 	}
 	if m.listEndRow() >= 0 {
 		if m.nextBefore != 0 {
-			rows = append(rows, themeStyles().accent.Render("   n  Move to next page"))
+			rows = append(rows, themeStyles().accent.Render("   ^N  Next page"))
 		} else {
 			label := "End of mailbox"
 			if m.query != "" || m.unreadFilter {
@@ -299,9 +299,11 @@ func (m Model) reader(w, h int) string {
 	headingDivider := m.focusDivider(w-6, m.focus == 2 && !m.searching && !m.attachments.focused, vp.ScrollPercent())
 	body := vp.View()
 	if highlights := searchHighlightsFor(m.query); highlights != nil && m.readerFind.query == "" {
-		// Find-in-message owns the body highlights while it is active.
 		sender = highlightSearch(sender, highlights.sender)
-		body = highlightSearchLines(body, highlights.body)
+		// Match navigation already styles the active hit in viewport content.
+		if m.readerFind.mailboxQuery == "" {
+			body = highlightSearchLines(body, highlights.body)
+		}
 	}
 	content := heading + "\n" + headingDivider + "\n\n" + sender + "\n" + meta + "\n" + recipient + "\n" + divider + "\n" + bodyLead + themeStyles().normal.Render(body)
 	return panel(lipgloss.NewStyle().Padding(0, 3).Render(content), w, h)

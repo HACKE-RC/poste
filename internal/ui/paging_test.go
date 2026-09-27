@@ -47,7 +47,7 @@ func TestCachedPagingAndLateRefreshIsolation(t *testing.T) {
 	m.pageValidity = 1
 	m.messages = []mailbox.Message{{UID: 100, Validity: 1}}
 	m.store.SavePage("INBOX", "", 100, mailbox.Page{Messages: []mailbox.Message{{UID: 99, Validity: 1, From: "Cached older sender"}}, Total: 45, NextBefore: 80, Validity: 1})
-	m, cmd := key(m, "n")
+	m, cmd := key(m, "ctrl+n")
 	if cmd == nil || m.pageIndex != 1 || len(m.messages) != 1 || m.messages[0].UID != 99 || !m.syncing {
 		t.Fatal("next page did not display cache before fetching")
 	}
@@ -56,7 +56,7 @@ func TestCachedPagingAndLateRefreshIsolation(t *testing.T) {
 	if n.(Model).messages[0].UID == 999 {
 		t.Fatal("stale request overwrote page")
 	}
-	m, _ = key(m, "p")
+	m, _ = key(m, "ctrl+p")
 	if m.pageIndex != 0 || !strings.Contains(m.View(), "Mira Chen") {
 		t.Fatal("previous page not restored from cache")
 	}

@@ -25,6 +25,9 @@ type pageRequest struct {
 }
 
 func (m *Model) resetPages() {
+	if m.readerFind.mailboxQuery != "" {
+		m.clearReaderFind()
+	}
 	m.mailRange = mailRange{}
 	m.batchSelection = nil
 	m.pageIndex = 0

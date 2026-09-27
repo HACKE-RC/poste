@@ -597,7 +597,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.String() != "esc" {
 			m.searchClearArmed = false
 		}
-		if (v.String() == "ctrl+k" || v.String() == "ctrl+p") && (m.mode == "mail" || m.mode == "compose") {
+		if v.String() == "ctrl+k" && (m.mode == "mail" || m.mode == "compose") {
 			if m.menu.kind == "commands" {
 				m.menu = overlay{}
 				return m.with(m.renderImages())
@@ -653,16 +653,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.updateBody()
 			m.setStatus("Find cleared", false)
 			return m, nil
-		}
-		if m.readerFind.query != "" && (m.focus == 2 || m.readerFullscreen) {
-			switch v.String() {
-			case "n":
-				m.moveReaderFind(1)
-				return m, nil
-			case "N":
-				m.moveReaderFind(-1)
-				return m, nil
-			}
 		}
 		if v.String() == "F" && m.mode == "mail" && !m.searching && !m.help && !m.folderPicker && m.confirm == "" {
 			return m.with(m.toggleReaderFullscreen())
@@ -722,6 +712,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.refreshSearchCompletions()
 			m.ensureVisible()
 			return m, cmd
+		}
+		if (m.readerFind.query != "" && (m.focus == 2 || m.readerFullscreen)) || m.query != "" {
+			switch v.String() {
+			case "n":
+				return m.with(m.navigateReaderMatch(1))
+			case "N":
+				return m.with(m.navigateReaderMatch(-1))
+			}
 		}
 		if m.readerFullscreen && (v.String() == "esc" || v.String() == "tab" || v.String() == "shift+tab") {
 			return m.with(m.toggleReaderFullscreen())

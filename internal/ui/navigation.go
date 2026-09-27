@@ -372,9 +372,9 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		return m.preview()
 	case "R":
 		return m.load()
-	case "n", "right":
+	case "ctrl+n", "right":
 		return m.turnPage(1)
-	case "p", "left":
+	case "ctrl+p", "left":
 		return m.turnPage(-1)
 	case "L":
 		return m.turnPage(1)

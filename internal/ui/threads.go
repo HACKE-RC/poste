@@ -273,7 +273,7 @@ func (m *Model) threadKey(k tea.KeyMsg) tea.Cmd {
 		}
 	case "/":
 		return m.startReaderFind()
-	case "R", "n", "p", "[", "]", "b", "left", "right":
+	case "R", "ctrl+n", "ctrl+p", "[", "]", "b", "left", "right":
 		clear := m.closeThread()
 		return tea.Batch(clear, m.mailKey(k))
 	case "q", "ctrl+c", "?", "j", "k", "up", "down", "pgup", "pgdown", "ctrl+f", "ctrl+b":
