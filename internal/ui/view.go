@@ -293,6 +293,8 @@ func (m Model) reader(w, h int) string {
 	bodyLead := "\n"
 	if find := m.readerFindView(w - 6); find != "" {
 		bodyLead = find + "\n"
+	} else if note := m.readerSearchMatchNote(w - 6); note != "" {
+		bodyLead = note + "\n"
 	}
 	headingDivider := m.focusDivider(w-6, m.focus == 2 && !m.searching && !m.attachments.focused, vp.ScrollPercent())
 	body := vp.View()

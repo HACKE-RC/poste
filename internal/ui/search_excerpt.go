@@ -189,11 +189,16 @@ func (m Model) searchExcerptRow(msg mailbox.Message, width int, base, quiet func
 	if excerpt.where != "" {
 		label = excerpt.where + ": "
 	}
-	available := max(1, width-terminaltext.Width(label))
+	text := m.searchExcerptText(excerpt, max(1, width-terminaltext.Width(label)))
+	return quiet(label) + highlightSearch(base(text), searchHighlightsFor(m.query).body)
+}
+
+// Keep the hit visible in both list excerpts and the reader note.
+func (m Model) searchExcerptText(excerpt searchExcerpt, width int) string {
 	// Leading context gets at most half the room left after the hit, cut at
 	// a word boundary, so the hit and what follows it stay visible.
 	before := excerpt.before
-	if keep := max(0, (available-terminaltext.Width(excerpt.hit))/2); len([]rune(before)) > keep {
+	if keep := max(0, (width-terminaltext.Width(excerpt.hit))/2); len([]rune(before)) > keep {
 		tail := []rune(before)
 		tail = tail[len(tail)-keep:]
 		if i := strings.IndexByte(string(tail), ' '); i >= 0 {
@@ -205,6 +210,42 @@ func (m Model) searchExcerptRow(msg mailbox.Message, width int, base, quiet func
 			before = ""
 		}
 	}
-	text := m.clip(strings.TrimLeft(before, " ")+excerpt.hit+excerpt.after, available)
-	return quiet(label) + highlightSearch(base(text), searchHighlightsFor(m.query).body)
+	return m.clip(strings.TrimLeft(before, " ")+excerpt.hit+excerpt.after, width)
+}
+
+// The note uses the reader's existing spacer, not the message body: scrolling,
+// selection, copying and link coordinates keep referring to the original mail.
+func (m Model) readerSearchMatchNote(width int) string {
+	letter := m.visibleLetter()
+	if letter == nil || width <= 0 || m.query == "" || m.searchExcerpts.query != m.query {
+		return ""
+	}
+	excerpt := m.searchExcerpts.rows[m.searchExcerptKey(letter.Message)]
+	if !excerpt.done || !excerpt.downloadOK || !excerpt.found {
+		return ""
+	}
+	highlights := searchHighlightsFor(m.query)
+	if highlights == nil || highlights.body == nil {
+		return ""
+	}
+	label, compact := "Search match: ", "Match: "
+	switch excerpt.where {
+	case "image":
+		label, compact = "Matched in image description: ", "Image match: "
+	case "title":
+		label, compact = "Matched in HTML title: ", "Title match: "
+	case "link":
+		label, compact = "Matched in link target: ", "Link match: "
+	case "attachment":
+		label, compact = "Matched in attachment name: ", "File match: "
+	}
+	if terminaltext.Width(label)+terminaltext.Width(excerpt.hit)+4 > width {
+		label = compact
+	}
+	if terminaltext.Width(label)+terminaltext.Width(excerpt.hit) > width {
+		label = ""
+	}
+	text := m.searchExcerptText(excerpt, width-terminaltext.Width(label))
+	p := themeStyles()
+	return p.quiet.Render(label) + highlightSearch(p.normal.Render(text), highlights.body)
 }

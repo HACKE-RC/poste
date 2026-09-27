@@ -73,3 +73,80 @@ func TestSearchResultRowShowsExcerptAndStaysClickable(t *testing.T) {
 		t.Fatal("excerpt line outlived the search")
 	}
 }
+
+func TestReaderSearchNoteTracksOpenedMessage(t *testing.T) {
+	m := fixture(t)
+	m.width, m.height = 140, 40
+	m.query = "headshot"
+	first := mailbox.Letter{Message: m.messages[0], HTML: `<p>Conference news</p><img alt="Dylan headshot">`, HTMLKnown: true}
+	second := mailbox.Letter{Message: m.messages[1], HTML: `<p>Workshop news</p><img alt="Morgan headshot">`, HTMLKnown: true}
+	m.messages = []mailbox.Message{first.Message, second.Message}
+	m.letter = &first
+	m.updateBody()
+	source, top, height := m.readerFind.source, m.readerBodyTop(), m.readerBodyHeight()
+	m.requestSearchExcerpts()
+	reader := func() string { return ansi.Strip(m.reader(m.readerWidth(), m.contentHeight())) }
+	if strings.Contains(reader(), "Dylan headshot") {
+		t.Fatal("hidden content appeared before its excerpt was available")
+	}
+	complete := func(letter mailbox.Letter) {
+		excerpt := findSearchExcerpt(letter, searchHighlightsFor(m.query).body)
+		excerpt.done, excerpt.downloadOK = true, true
+		next, _ := m.Update(searchExcerptResult{query: m.query, key: m.searchExcerptKey(letter.Message), excerpt: excerpt})
+		m = next.(Model)
+	}
+	complete(first)
+	if !strings.Contains(reader(), "Dylan headshot") {
+		t.Fatal("opened email did not explain its hidden image match")
+	}
+	if m.readerFind.source != source || m.readerBodyTop() != top || m.readerBodyHeight() != height {
+		t.Fatal("the note changed message text or reader hit coordinates")
+	}
+	complete(second)
+	if strings.Contains(reader(), "Morgan headshot") {
+		t.Fatal("an unrelated result changed the open email's note")
+	}
+	m.showLetter(second)
+	if !strings.Contains(reader(), "Morgan headshot") || strings.Contains(reader(), "Dylan headshot") {
+		t.Fatal("note did not follow the opened message")
+	}
+	m.focus = 2
+	m.startReaderFind()
+	if strings.Contains(reader(), "Morgan headshot") {
+		t.Fatal("note displaced the find-in-message input")
+	}
+	m, _ = key(m, "esc")
+	if !strings.Contains(reader(), "Morgan headshot") {
+		t.Fatal("closing find did not restore the search note")
+	}
+	m.query = "different"
+	if strings.Contains(reader(), "Morgan headshot") {
+		t.Fatal("old query's note survived changing the search")
+	}
+	m.query = ""
+	if strings.Contains(reader(), "Morgan headshot") {
+		t.Fatal("note survived clearing the search")
+	}
+}
+
+func TestReaderSearchNoteFitsAndMasksPrivateText(t *testing.T) {
+	m := fixture(t)
+	m.query = "headshot"
+	letter := mailbox.Letter{Message: m.letter.Message, HTML: `<img alt="Send headshot to private@example.test">`}
+	excerpt := findSearchExcerpt(letter, searchHighlightsFor(m.query).body)
+	excerpt.done, excerpt.downloadOK = true, true
+	m.searchExcerpts = searchExcerptState{query: m.query, rows: map[string]searchExcerpt{m.searchExcerptKey(letter.Message): excerpt}}
+	m.prefs.HideEmailAddresses = true
+	for _, width := range []int{18, 32, 74} {
+		note := ansi.Strip(m.readerSearchMatchNote(width))
+		if ansi.StringWidth(note) > width || !strings.Contains(note, "headshot") || strings.Contains(note, "private@example.test") {
+			t.Fatalf("width=%d note clipped the hit, overflowed or leaked an address: %q", width, note)
+		}
+	}
+	other := letter
+	other.UID++
+	m.thread.open, m.thread.letter = true, &other
+	if m.readerSearchMatchNote(74) != "" {
+		t.Fatal("conversation reply inherited a different message's explanation")
+	}
+}

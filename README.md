@@ -375,3 +375,5 @@ Search results now highlight the searched text in message rows and in the opened
 Search results explain themselves: a line under each result shows where the term matched, including hidden image descriptions, link targets and attachment names that Gmail searches but Poste doesn't display.
 
 Search excerpt loading now advances through account-scoped read completions instead of a wrapped command sequence. This fixes multi-result searches stuck at "finding the match…". Failed reads advance to the next result; clearing a search stops further reads, and switching accounts pauses the remaining work until you return.
+
+The opened message now repeats its search-match explanation directly below the header, including hidden image descriptions, link targets, HTML titles and attachment names. The matched words use the same brass highlight as the results list. The note follows the opened message and disappears when the search is cleared; find-in-message temporarily uses that same spacer. It does not alter copied mail text, scrolling or link hit positions.
