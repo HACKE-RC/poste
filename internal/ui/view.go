@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"poste/internal/account"
 	"poste/internal/terminaltext"
+	"regexp"
 	"strings"
 	"time"
 
@@ -182,6 +183,11 @@ func (m Model) messageList(w, h int) string {
 		}
 		rows = append(rows, themeStyles().quiet.Render("  "+text))
 	}
+	highlights := searchHighlightsFor(m.query)
+	var senderHits, subjectHits *regexp.Regexp
+	if highlights != nil {
+		senderHits, subjectHits = highlights.sender, highlights.subject
+	}
 	for i := start; i < len(m.messages) && i < start+capacity; i++ {
 		msg := m.messages[i]
 		dot := " "
@@ -208,8 +214,8 @@ func (m Model) messageList(w, h int) string {
 		if i == m.cursor {
 			prefix = "▎"
 		}
-		first := base.Foreground(p.sage).Render(prefix) + base.Foreground(p.labelColor).Render(dot) + " " + senderStyle.Render(who) + strings.Repeat(" ", max(1, w-6-ansi.StringWidth(who)-len(date))) + base.Foreground(p.muted).Render(date)
-		second := "   " + base.Foreground(p.paper).Render(m.clip(oneLine(msg.Subject), w-6-len(star)))
+		first := base.Foreground(p.sage).Render(prefix) + base.Foreground(p.labelColor).Render(dot) + " " + highlightSearch(senderStyle.Render(who), senderHits) + strings.Repeat(" ", max(1, w-6-ansi.StringWidth(who)-len(date))) + base.Foreground(p.muted).Render(date)
+		second := "   " + highlightSearch(base.Foreground(p.paper).Render(m.clip(oneLine(msg.Subject), w-6-len(star))), subjectHits)
 		if msg.Starred {
 			second += base.Foreground(p.brass).Render(" ★")
 		}
@@ -283,7 +289,13 @@ func (m Model) reader(w, h int) string {
 		bodyLead = find + "\n"
 	}
 	headingDivider := m.focusDivider(w-6, m.focus == 2 && !m.searching && !m.attachments.focused, vp.ScrollPercent())
-	content := heading + "\n" + headingDivider + "\n\n" + sender + "\n" + meta + "\n" + recipient + "\n" + divider + "\n" + bodyLead + themeStyles().normal.Render(vp.View())
+	body := vp.View()
+	if highlights := searchHighlightsFor(m.query); highlights != nil && m.readerFind.query == "" {
+		// Find-in-message owns the body highlights while it is active.
+		sender = highlightSearch(sender, highlights.sender)
+		body = highlightSearchLines(body, highlights.body)
+	}
+	content := heading + "\n" + headingDivider + "\n\n" + sender + "\n" + meta + "\n" + recipient + "\n" + divider + "\n" + bodyLead + themeStyles().normal.Render(body)
 	return panel(lipgloss.NewStyle().Padding(0, 3).Render(content), w, h)
 }
 

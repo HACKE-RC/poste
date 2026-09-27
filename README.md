@@ -327,6 +327,8 @@ Live checks confirmed Gmail search operators, in-memory revisits, and cleaner sp
 
 Gmail search uses the documented [X-GM-RAW extension](https://developers.google.com/workspace/gmail/imap/imap-extensions#extension_of_the_search_command_x-gm-raw). It stays scoped to the selected mailbox; choose All mail with `b` to search across the archive and Inbox.
 
+Applied search terms are highlighted in the results list and in the opened message. Free text and quoted phrases mark senders, subjects and bodies; `from:` marks senders, `subject:` subjects and `body:` bodies. Negated terms, `OR`/`AND`, and filters such as `is:`, `has:`, `label:` or dates are not marked. While find-in-message (`/` in the reader) is active, its matches replace the search highlights in the body. The enlarged subject heading is not marked.
+
 Version 0.1.2 also fills the entire terminal canvas, including blank pane space and borders, so transparent terminal backgrounds do not show through between styled text fragments or after resizing.
 
 Version 0.2.0 adds persistent cached startup, a background refresh bar, and 20-message cursor pagination. Tests cover offline startup, stale refresh isolation, cached page navigation, private cache files, account and UID validity isolation, and disjoint page boundaries.
@@ -365,3 +367,5 @@ Copy OTP (**Shift+Y**, the **Copy OTP** command and the footer hint), the local 
 Leaving search results takes two presses of **Esc**: the first shows "Press Esc again to clear the search", and the second restores the unfiltered mailbox. Any other key in between cancels the pending clear, so a stray Esc no longer discards results.
 
 Enter now runs a highlighted recent search directly instead of requiring Tab first. Typing the start of a previous query and pressing Enter runs that query; operator suggestions still complete only with Tab or a click.
+
+Search results now highlight the searched text in message rows and in the opened email, and the highlights disappear when the search is cleared.
