@@ -83,6 +83,9 @@ func (m Model) inputView(input textinput.Model, address bool) string {
 }
 
 func (m Model) bodyView() string {
+	if m.prefs.VimBindings {
+		return m.vimBodyView()
+	}
 	if !m.prefs.HideEmailAddresses {
 		return m.body.View()
 	}

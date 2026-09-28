@@ -126,7 +126,9 @@ Use **Ctrl+K → Snooze on this device**, **Remind me about this email**, or **R
 
 Enable **Settings → Composing → Vim composer bindings** (also in Ctrl+K). New drafts start in Insert mode. **Esc** enters Normal mode; **i/a/I/A** enter Insert, **h/j/k/l**, **w/b/e**, **0/^/$**, **gg/G** move, **x**, **dd/dw/d$**, **cc/cw/c$**, **yy**, **p/P**, **r**, **o/O** edit, and **u/Ctrl+R** undo/redo. Counts such as **3dd** are supported. These bindings apply to recipients, subject and body; Tab still switches fields. **Ctrl+S** saves, **Ctrl+X** reviews sending and **Ctrl+C** opens the close/save prompt. This is a focused Vim-style editing mode, not an embedded full Vim runtime.
 
-The composer shows only **INSERT** or **NORMAL** on the terminal's last row. No mode badge or shortcut guide is shown while writing. Sending displays a short confirmation prompt; **Y**, **y**, or **Enter** confirms and **Esc** cancels.
+**v** starts a character selection and **V** a line selection; **v/V** switches between them or ends the selection, and **Esc** ends it. All motions and counts extend the selection, and **o** jumps to its other end. On a selection, **d/x** delete, **y** yanks, **c/s** change, **D/X/Y/C/S** act on the whole lines, **~/u/U** toggle, lower or upper the case, **r** replaces each character, and **p/P** put the register over it. The replaced text becomes the register, as in Vim. Selections are highlighted in recipients, subject and body.
+
+With Vim bindings the body keeps a steady cursor that always stays on screen, including while a key is held; the header fields' cursor never stays in the hidden half of its blink after a Vim key. The composer shows only **INSERT**, **NORMAL**, **VISUAL** or **VISUAL LINE** on the terminal's last row. No mode badge or shortcut guide is shown while writing. Sending displays a short confirmation prompt; **Y**, **y**, or **Enter** confirms and **Esc** cancels.
 
 ## Keys
 

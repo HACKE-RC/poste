@@ -625,6 +625,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.mode == "compose" {
 			next, cmd := m.composeKey(v)
 			n := next.(Model)
+			n.vimScroll()
 			return n, tea.Batch(cmd, n.autosaveTimer())
 		}
 		if m.mode == "mail" && !m.readerFind.editing && !m.searching && m.confirm == "" && len(m.remoteImages.refs) > 0 {

@@ -1,0 +1,282 @@
+package ui
+
+import (
+	"strings"
+	"unicode"
+
+	"github.com/charmbracelet/lipgloss"
+	rw "github.com/mattn/go-runewidth"
+	"github.com/rivo/uniseg"
+)
+
+// With Vim bindings the composer draws its own body. The Bubbles textarea only
+// scrolls to its cursor and restarts the cursor blink inside its own Update,
+// which Vim motions bypass, and it cannot paint a visual selection.
+
+type vimRow struct {
+	runes []rune
+	start int // absolute rune offset of runes[0] in the body text
+	line  int // logical line index
+}
+
+// vimWrap is the Bubbles v0.21 textarea word wrap (MIT License, Charmbracelet).
+// Keep it identical: insert-mode arrows move through the textarea's own layout.
+// TestVimBodyMatchesTextareaLayout fails if the two diverge.
+func vimWrap(runes []rune, width int) [][]rune {
+	var (
+		lines  = [][]rune{{}}
+		word   = []rune{}
+		row    int
+		spaces int
+	)
+	for _, r := range runes {
+		if unicode.IsSpace(r) {
+			spaces++
+		} else {
+			word = append(word, r)
+		}
+		if spaces > 0 {
+			if uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaces > width {
+				row++
+				lines = append(lines, []rune{})
+			}
+			lines[row] = append(lines[row], word...)
+			lines[row] = append(lines[row], []rune(strings.Repeat(" ", spaces))...)
+			spaces = 0
+			word = nil
+		} else {
+			lastCharLen := rw.RuneWidth(word[len(word)-1])
+			if uniseg.StringWidth(string(word))+lastCharLen > width {
+				if len(lines[row]) > 0 {
+					row++
+					lines = append(lines, []rune{})
+				}
+				lines[row] = append(lines[row], word...)
+				word = nil
+			}
+		}
+	}
+	if uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaces >= width {
+		lines = append(lines, []rune{})
+		lines[row+1] = append(lines[row+1], word...)
+		spaces++
+		lines[row+1] = append(lines[row+1], []rune(strings.Repeat(" ", spaces))...)
+	} else {
+		lines[row] = append(lines[row], word...)
+		spaces++
+		lines[row] = append(lines[row], []rune(strings.Repeat(" ", spaces))...)
+	}
+	return lines
+}
+
+// bodyCursor is the textarea cursor as an absolute rune offset.
+func (m Model) bodyCursor() int {
+	pos, row := 0, 0
+	for _, r := range m.body.Value() {
+		if row == m.body.Line() {
+			break
+		}
+		pos++
+		if r == '\n' {
+			row++
+		}
+	}
+	info := m.body.LineInfo()
+	return pos + info.StartColumn + info.ColumnOffset
+}
+
+// vimLayout wraps display text exactly like the textarea. Each wrapped row
+// covers the same runes as the source, plus one trailing cell per logical line
+// where an end-of-line cursor sits.
+func vimLayout(display []rune, width, cursor int) ([]vimRow, int) {
+	var rows []vimRow
+	cursorRow, start := 0, 0
+	for line, text := range strings.Split(string(display), "\n") {
+		runes := []rune(text)
+		offset := start
+		for _, wrapped := range vimWrap(runes, max(1, width)) {
+			if cursor >= offset && cursor < offset+len(wrapped) {
+				cursorRow = len(rows)
+			}
+			rows = append(rows, vimRow{wrapped, offset, line})
+			offset += len(wrapped)
+		}
+		start += len(runes) + 1
+	}
+	return rows, cursorRow
+}
+
+// vimTop keeps the cursor row visible with the textarea's minimal scrolling.
+func vimTop(top, cursorRow, height int) int {
+	if cursorRow < top {
+		return cursorRow
+	}
+	if cursorRow >= top+height {
+		return cursorRow - height + 1
+	}
+	return top
+}
+
+func (m *Model) vimScroll() {
+	if !m.prefs.VimBindings {
+		return
+	}
+	_, cursorRow := vimLayout([]rune(m.body.Value()), m.body.Width(), m.bodyCursor())
+	m.vim.top = vimTop(m.vim.top, cursorRow, max(1, m.body.Height()))
+}
+
+// maskedRunes hides addresses rune for rune, so display offsets stay equal to
+// draft offsets for the cursor and the selection.
+func (m Model) maskedRunes(text string) []rune {
+	runes := []rune(text)
+	if !m.prefs.HideEmailAddresses {
+		return runes
+	}
+	byteToRune := make(map[int]int, len(runes)+1)
+	i := 0
+	for b := range text {
+		byteToRune[b] = i
+		i++
+	}
+	byteToRune[len(text)] = len(runes)
+	for _, span := range displayedEmail.FindAllStringIndex(text, -1) {
+		for r := byteToRune[span[0]]; r < byteToRune[span[1]]; r++ {
+			runes[r] = '*'
+		}
+	}
+	return runes
+}
+
+func vimSelectionStyle() lipgloss.Style {
+	s := themeStyles()
+	return lipgloss.NewStyle().Foreground(s.paper).Background(s.selectedBG).Inline(true)
+}
+
+// vimRender paints runes[from:to) with steady cursor and selection cells.
+func vimRender(b *strings.Builder, runes []rune, start int, base, cursorStyle lipgloss.Style, cursor, selBegin, selEnd int) {
+	selection := vimSelectionStyle()
+	run, runStyle := []rune{}, lipgloss.Style{}
+	flush := func() {
+		if len(run) > 0 {
+			b.WriteString(runStyle.Render(string(run)))
+			run = run[:0]
+		}
+	}
+	current := -1
+	for i, r := range runes {
+		at := start + i
+		kind := 0
+		style := base
+		switch {
+		case at == cursor:
+			kind, style = 2, cursorStyle
+		case at >= selBegin && at < selEnd:
+			kind, style = 1, selection
+		}
+		if kind != current {
+			flush()
+			current, runStyle = kind, style
+		}
+		run = append(run, r)
+	}
+	flush()
+}
+
+func (m Model) vimBodyView() string {
+	value := m.body.Value()
+	if value == "" {
+		return m.body.View()
+	}
+	style := m.body.BlurredStyle
+	if m.body.Focused() {
+		style = m.body.FocusedStyle
+	}
+	width, height := m.body.Width(), max(1, m.body.Height())
+	cursor := m.bodyCursor()
+	display := m.maskedRunes(value)
+	rows, cursorRow := vimLayout(display, width, cursor)
+	top := vimTop(m.vim.top, cursorRow, height)
+	top = max(0, min(top, len(rows)-1))
+	if !m.body.Focused() {
+		cursor = -1
+	}
+	selBegin, selEnd := -1, -1
+	if m.vim.visual != "" && m.composeField == 2 {
+		selBegin, selEnd, _ = m.vimSelection([]rune(value), cursor)
+	}
+	prompt := style.Prompt.Inherit(style.Base).Inline(true).Render(m.body.Prompt)
+	text := style.Text.Inherit(style.Base).Inline(true)
+	cursorLine := style.CursorLine.Inherit(style.Base).Inline(true)
+	cursorStyle := m.body.Cursor.Style.Inline(true).Reverse(true)
+	cursorLogical := -1
+	if cursorRow < len(rows) {
+		cursorLogical = rows[cursorRow].line
+	}
+	var b strings.Builder
+	for i := top; i < min(len(rows), top+height); i++ {
+		row := rows[i]
+		base := text
+		if row.line == cursorLogical {
+			base = cursorLine
+		}
+		runes := row.runes
+		// A space that overflows the width is never drawn, unless it holds the cursor.
+		if w := uniseg.StringWidth(string(runes)); w > width && len(runes) > 0 && runes[len(runes)-1] == ' ' && cursor != row.start+len(runes)-1 {
+			runes = runes[:len(runes)-1]
+		}
+		b.WriteString(base.Render(prompt))
+		vimRender(&b, runes, row.start, base, cursorStyle, cursor, selBegin, selEnd)
+		b.WriteString(base.Render(strings.Repeat(" ", max(0, width-uniseg.StringWidth(string(runes))))))
+		b.WriteByte('\n')
+	}
+	eob := style.EndOfBuffer.Inherit(style.Base).Inline(true)
+	for i := len(rows) - top; i < height; i++ {
+		b.WriteString(prompt)
+		b.WriteString(eob.Render(string(m.body.EndOfBufferCharacter) + strings.Repeat(" ", max(0, width-1))))
+		b.WriteByte('\n')
+	}
+	viewWidth := lipgloss.Width(prompt) + width
+	view := lipgloss.NewStyle().Width(viewWidth).Height(height).MaxHeight(height).MaxWidth(viewWidth).Render(strings.TrimSuffix(b.String(), "\n"))
+	return style.Base.Render(view)
+}
+
+// vimInputView draws a header field while it holds a visual selection.
+func (m Model) vimInputView(index int, address bool) string {
+	input := m.compose[index]
+	value := input.Value()
+	display := m.maskedRunes(value)
+	if address && m.prefs.HideEmailAddresses {
+		for i := range display {
+			display[i] = '*'
+		}
+	}
+	cursor := input.Position()
+	selBegin, selEnd, _ := m.vimSelection([]rune(value), cursor)
+	// Show the window of the field that contains the cursor.
+	start := 0
+	if input.Width > 0 && len(display) > input.Width {
+		start = max(0, min(cursor-input.Width+1, len(display)-input.Width))
+	}
+	end := len(display)
+	if input.Width > 0 {
+		end = min(end, start+input.Width)
+	}
+	var b strings.Builder
+	b.WriteString(input.PromptStyle.Render(input.Prompt))
+	visible := display[start:end]
+	if cursor == len(display) {
+		visible = append(append([]rune(nil), visible...), ' ')
+	}
+	vimRender(&b, visible, start, input.TextStyle.Inline(true), input.Cursor.Style.Inline(true).Reverse(true), cursor, selBegin, selEnd)
+	if input.Width > 0 {
+		b.WriteString(input.TextStyle.Render(strings.Repeat(" ", max(0, input.Width-uniseg.StringWidth(string(visible))))))
+	}
+	return b.String()
+}
+
+func (m Model) composeInputView(index int, address bool) string {
+	if m.prefs.VimBindings && m.vim.visual != "" && m.composeField != 2 && m.composeInputIndex() == index {
+		return m.vimInputView(index, address)
+	}
+	return m.inputView(m.compose[index], address)
+}

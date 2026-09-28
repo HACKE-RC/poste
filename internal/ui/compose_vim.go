@@ -14,6 +14,9 @@ type vimSnapshot struct {
 }
 type composerVim struct {
 	normal      bool
+	visual      string // "", "v" charwise or "V" linewise
+	anchor      int    // visual selection start, as a rune offset
+	top         int    // first body row drawn by vimBodyView
 	pending     string
 	count       int
 	register    string
@@ -28,19 +31,7 @@ func (m Model) vimText() (string, int) {
 		input := m.compose[m.composeInputIndex()]
 		return input.Value(), input.Position()
 	}
-	text := m.body.Value()
-	pos, row := 0, 0
-	for _, r := range text {
-		if row == m.body.Line() {
-			break
-		}
-		pos++
-		if r == '\n' {
-			row++
-		}
-	}
-	info := m.body.LineInfo()
-	return text, pos + info.StartColumn + info.ColumnOffset
+	return m.body.Value(), m.bodyCursor()
 }
 
 func (m *Model) vimSet(text string, pos int) {
@@ -70,9 +61,11 @@ func (m *Model) vimSet(text string, pos int) {
 		m.body.CursorUp()
 	}
 	for m.body.Line() < row {
-		before := m.body.LineInfo()
+		line, info := m.body.Line(), m.body.LineInfo()
 		m.body.CursorDown()
-		if m.body.LineInfo() == before && m.body.Line() < row {
+		// Stop only when the cursor did not move at all; adjacent one-row lines
+		// have identical LineInfo, so compare the line number too.
+		if m.body.Line() == line && m.body.LineInfo() == info {
 			break
 		}
 	}
@@ -199,11 +192,31 @@ func vimMotion(r []rune, pos int, key string) int {
 // Vim editing applies to every composer field. Application shortcuts remain
 // available; Escape changes mode, while Ctrl+C opens the draft-close prompt.
 func (m *Model) vimKey(k tea.KeyMsg) (tea.Cmd, bool) {
+	cmd, handled := m.vimCommand(k)
+	if handled {
+		cmd = tea.Batch(cmd, m.vimCursorCmd())
+	}
+	return cmd, handled
+}
+
+// Header fields keep the textinput cursor. Show it on every Vim key, as the
+// textinput itself does for keys it handles; held keys never hide it.
+func (m *Model) vimCursorCmd() tea.Cmd {
+	if m.composeField == 2 {
+		return nil // vimBodyView draws a steady cursor
+	}
+	cursor := &m.compose[m.composeInputIndex()].Cursor
+	cursor.Blink = false
+	return cursor.BlinkCmd()
+}
+
+func (m *Model) vimCommand(k tea.KeyMsg) (tea.Cmd, bool) {
 	key := k.String()
 	if key == "tab" || key == "shift+tab" {
 		m.vimFinishInsert()
 		m.vim.pending = ""
 		m.vim.count = 0
+		m.vim.visual = ""
 		return nil, false
 	}
 	if !m.vim.normal {
@@ -235,6 +248,7 @@ func (m *Model) vimKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	if key == "esc" {
 		m.vim.pending = ""
 		m.vim.count = 0
+		m.vim.visual = ""
 		return nil, true
 	}
 	text, pos := m.vimText()
@@ -246,6 +260,17 @@ func (m *Model) vimKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		return nil, true
 	}
 	count := max(1, m.vim.count)
+	start, end := vimLine(r, pos)
+	apply := func(begin, finish int, replacement string) {
+		begin = max(0, min(begin, len(r)))
+		finish = max(begin, min(finish, len(r)))
+		m.vimRemember(vimSnapshot{text, pos})
+		m.vimSet(string(r[:begin])+replacement+string(r[finish:]), begin)
+	}
+	if m.vim.visual != "" {
+		m.vimVisualKey(k, text, r, pos, count, apply)
+		return nil, true
+	}
 	if key == "u" || key == "ctrl+r" {
 		from, to := &m.vim.undo[m.composeField], &m.vim.redo[m.composeField]
 		if key == "ctrl+r" {
@@ -264,13 +289,6 @@ func (m *Model) vimKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		m.vim.pending = ""
 		m.vim.count = 0
 		return nil, true
-	}
-	start, end := vimLine(r, pos)
-	apply := func(begin, finish int, replacement string) {
-		begin = max(0, min(begin, len(r)))
-		finish = max(begin, min(finish, len(r)))
-		m.vimRemember(vimSnapshot{text, pos})
-		m.vimSet(string(r[:begin])+replacement+string(r[finish:]), begin)
 	}
 	if pending := m.vim.pending; pending != "" {
 		m.vim.pending = ""
@@ -325,6 +343,9 @@ func (m *Model) vimKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case "d", "c", "y", "g", "r":
 		m.vim.pending = key
 		return nil, true
+	case "v", "V":
+		m.vim.visual = key
+		m.vim.anchor = pos
 	case "i", "a", "I", "A":
 		if key == "a" {
 			pos = min(end, pos+1)
@@ -398,4 +419,144 @@ func (m *Model) vimKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	}
 	m.vim.count = 0
 	return nil, true
+}
+
+// vimSelection returns the selected rune range. Charwise includes the cursor
+// cell; linewise covers whole lines, excluding the final newline.
+func (m Model) vimSelection(r []rune, pos int) (int, int, bool) {
+	anchor := min(m.vim.anchor, len(r))
+	pos = max(0, min(pos, len(r)))
+	from, to := min(anchor, pos), max(anchor, pos)
+	if m.vim.visual == "V" {
+		begin, _ := vimLine(r, from)
+		_, finish := vimLine(r, to)
+		return begin, finish, true
+	}
+	return from, min(len(r), to+1), false
+}
+
+func vimMapRunes(r []rune, fn func(rune) rune) string {
+	out := make([]rune, len(r))
+	for i, c := range r {
+		out[i] = fn(c)
+	}
+	return string(out)
+}
+
+func (m *Model) vimVisualKey(k tea.KeyMsg, text string, r []rune, pos, count int, apply func(int, int, string)) {
+	key := k.String()
+	pending := m.vim.pending
+	m.vim.pending = ""
+	begin, finish, linewise := m.vimSelection(r, pos)
+	done := func() {
+		m.vim.visual = ""
+		m.vim.count = 0
+	}
+	if pending == "g" {
+		m.vim.count = 0
+		if key == "g" {
+			m.vimSet(text, 0)
+		}
+		return
+	}
+	if pending == "r" {
+		if len(k.Runes) == 1 && finish > begin {
+			with := k.Runes[0]
+			apply(begin, finish, vimMapRunes(r[begin:finish], func(c rune) rune {
+				if c == '\n' {
+					return c
+				}
+				return with
+			}))
+		}
+		done()
+		return
+	}
+	// Uppercase operators always act on whole lines, as in Vim.
+	if strings.Contains("DXYCS", key) && len(key) == 1 && !linewise {
+		begin, _ = vimLine(r, begin)
+		_, finish = vimLine(r, max(begin, finish-1))
+		linewise = true
+	}
+	yank := func() {
+		m.vim.register = string(r[begin:finish])
+		m.vim.linewise = linewise
+		if linewise {
+			m.vim.register += "\n"
+		}
+	}
+	switch key {
+	case "v", "V":
+		if m.vim.visual == key {
+			done()
+		} else {
+			m.vim.visual = key
+		}
+	case "o":
+		m.vim.anchor, pos = pos, m.vim.anchor
+		m.vimSet(text, pos)
+	case "g", "r":
+		m.vim.pending = key
+	case "y", "Y":
+		yank()
+		m.vimSet(text, begin)
+		done()
+	case "d", "x", "D", "X":
+		yank()
+		if linewise {
+			// Remove the lines themselves, not only their text.
+			if finish < len(r) {
+				finish++
+			} else if begin > 0 {
+				begin--
+			}
+		}
+		apply(begin, finish, "")
+		if linewise {
+			// Like Vim, land on the first column of the line now at the cut.
+			after := []rune(m.draftFieldText())
+			lineStart, _ := vimLine(after, min(begin, len(after)))
+			m.vimSet(string(after), lineStart)
+		}
+		done()
+	case "c", "s", "C", "S":
+		yank()
+		apply(begin, finish, "") // linewise change keeps an empty line to type on
+		done()
+		m.vimBeginInsert()
+	case "~", "u", "U":
+		fn := unicode.ToUpper
+		if key == "u" {
+			fn = unicode.ToLower
+		} else if key == "~" {
+			fn = func(c rune) rune {
+				if unicode.IsUpper(c) {
+					return unicode.ToLower(c)
+				}
+				return unicode.ToUpper(c)
+			}
+		}
+		apply(begin, finish, vimMapRunes(r[begin:finish], fn))
+		done()
+	case "p", "P":
+		replacement, wasLinewise := m.vim.register, m.vim.linewise
+		if linewise || wasLinewise {
+			replacement = strings.TrimSuffix(replacement, "\n")
+		}
+		yank() // Vim puts the replaced text in the unnamed register
+		apply(begin, finish, strings.Repeat(replacement, count))
+		done()
+	default:
+		// Motions extend the selection; insert-mode and other keys are ignored.
+		for range count {
+			pos = vimMotion(r, pos, key)
+		}
+		m.vimSet(text, pos)
+		m.vim.count = 0
+	}
+}
+
+func (m Model) draftFieldText() string {
+	text, _ := m.vimText()
+	return text
 }

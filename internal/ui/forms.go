@@ -118,6 +118,7 @@ func (m *Model) resizeCompose() {
 	}
 	m.body.SetWidth(w - 4)
 	m.body.SetHeight(m.composeBodyHeight(m.composeBottom(w - 4)))
+	m.vimScroll()
 }
 func (m *Model) openDraft(d mailbox.Draft) {
 	m.mode = "compose"

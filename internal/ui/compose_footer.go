@@ -104,7 +104,12 @@ func (m Model) composeMode() string {
 	if !m.prefs.VimBindings {
 		return ""
 	}
-	if m.vim.normal {
+	switch {
+	case m.vim.visual == "v":
+		return "VISUAL"
+	case m.vim.visual == "V":
+		return "VISUAL LINE"
+	case m.vim.normal:
 		return "NORMAL"
 	}
 	return "INSERT"

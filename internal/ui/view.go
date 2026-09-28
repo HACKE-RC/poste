@@ -357,7 +357,7 @@ func (m Model) composeView() string {
 	if m.height < 22 {
 		bodyGap = "\n"
 	}
-	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.privateText(m.mailAddress())) + "\n" + themeStyles().quiet.Render("To      ") + m.inputView(m.compose[0], true) + "\n" + themeStyles().quiet.Render("Cc      ") + m.inputView(m.compose[2], true) + "\n" + themeStyles().quiet.Render("Bcc     ") + m.inputView(m.compose[3], true) + "\n" + themeStyles().quiet.Render("Subject ") + m.inputView(m.compose[1], false) + bodyGap + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.bodyView() + "\n" + bottom
+	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.privateText(m.mailAddress())) + "\n" + themeStyles().quiet.Render("To      ") + m.composeInputView(0, true) + "\n" + themeStyles().quiet.Render("Cc      ") + m.composeInputView(2, true) + "\n" + themeStyles().quiet.Render("Bcc     ") + m.composeInputView(3, true) + "\n" + themeStyles().quiet.Render("Subject ") + m.composeInputView(1, false) + bodyGap + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.bodyView() + "\n" + bottom
 	card := lipgloss.NewStyle().Width(w).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(text)
 	return lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, card) + "\n" + themeStyles().quiet.Render(m.composeMode())
 }
