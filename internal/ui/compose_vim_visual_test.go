@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
@@ -205,5 +206,26 @@ func TestVimBodyMasksAddressesRuneForRune(t *testing.T) {
 	}
 	if m.draft().Body != "mail bob@example.com now" {
 		t.Fatal("masking changed the draft")
+	}
+}
+
+// Terminals deliver fast typing and key repeat as one multi-rune event.
+func TestVimReplaysBatchedKeysOneAtATime(t *testing.T) {
+	batch := func(m Model, keys string) Model {
+		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(keys)})
+		return next.(Model)
+	}
+	m := batch(vimComposer(t, "a\nb\nc"), "ggVjd")
+	if m.body.Value() != "c" || m.composeMode() != "NORMAL" {
+		t.Fatalf("batched ggVjd: %q mode=%s", m.body.Value(), m.composeMode())
+	}
+	m = batch(m, "jjjj") // held j arriving in one read must still move
+	m = batch(m, "Ahi there")
+	if m.body.Value() != "chi there" || m.composeMode() != "INSERT" {
+		t.Fatalf("runes after an insert command were not typed: %q mode=%s", m.body.Value(), m.composeMode())
+	}
+	m = pressAll(m, "esc", "u")
+	if m.body.Value() != "c" {
+		t.Fatalf("batched insert was not one undo step: %q", m.body.Value())
 	}
 }

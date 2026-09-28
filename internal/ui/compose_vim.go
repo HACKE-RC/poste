@@ -192,6 +192,23 @@ func vimMotion(r []rune, pos int, key string) int {
 // Vim editing applies to every composer field. Application shortcuts remain
 // available; Escape changes mode, while Ctrl+C opens the draft-close prompt.
 func (m *Model) vimKey(k tea.KeyMsg) (tea.Cmd, bool) {
+	// Bubble Tea delivers keys typed or repeated faster than one read as a
+	// single multi-rune event. Vim commands are per key, so replay them one at
+	// a time; runes after an insert command are typed as text.
+	if k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste && m.vim.normal {
+		var cmds []tea.Cmd
+		for i, r := range k.Runes {
+			if !m.vim.normal {
+				rest := tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[i:]}
+				m.vimCommand(rest) // records the insert snapshot
+				cmds = append(cmds, m.updateComposeField(rest))
+				break
+			}
+			cmd, _ := m.vimKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+			cmds = append(cmds, cmd)
+		}
+		return tea.Batch(cmds...), true
+	}
 	cmd, handled := m.vimCommand(k)
 	if handled {
 		cmd = tea.Batch(cmd, m.vimCursorCmd())

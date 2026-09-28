@@ -287,6 +287,11 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.focusCompose(order[(at+delta)%5])
 		return m, textinput.Blink
 	}
+	return m, m.updateComposeField(k)
+}
+
+// updateComposeField types a key into the focused composer field.
+func (m *Model) updateComposeField(k tea.KeyMsg) tea.Cmd {
 	var cmd tea.Cmd
 	if m.composeField == 2 {
 		m.body, cmd = m.body.Update(k)
@@ -294,7 +299,7 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		index := m.composeInputIndex()
 		m.compose[index], cmd = m.compose[index].Update(k)
 	}
-	return m, cmd
+	return cmd
 }
 func (m *Model) saveDraft() tea.Cmd {
 	if err := m.persistDraft("draft"); err != nil {
