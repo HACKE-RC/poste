@@ -69,7 +69,74 @@ func TestEnterEditsSelectedDraftUsingLatestLocalContent(t *testing.T) {
 		t.Fatalf("editing used stale reader instead of local draft: %#v", m.draft())
 	}
 }
+func TestEnterEditsDraftWhenMailboxRowIsOlderThanSyncedCopy(t *testing.T) {
+	m := privacyFixture(t)
+	m.demo = false
+	current := mailbox.DraftRef{Provider: "gmail", ID: "702", Key: "stable-draft", Folder: "Drafts", UID: 8, Validity: 1, Revision: "702"}
+	record := account.DraftRecord{
+		ID:     account.NewDraftID(),
+		Email:  m.email,
+		State:  "draft",
+		Remote: current,
+		Draft:  mailbox.Draft{To: "friend@example.com", Subject: "Latest subject", Body: "Latest body"},
+	}
+	if err := account.SaveDraftRecord(record); err != nil {
+		t.Fatal(err)
+	}
+	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: "drafts"}}
+	m.folder = 0
+	m.messages = []mailbox.Message{{UID: 7, Validity: 1, GmailID: "701", IsDraft: true, Subject: "Older subject"}}
+	m.cursor = 0
+	m.service = editableDraftProvider{remote: mailbox.RemoteDraft{Ref: current, Draft: record.Draft}}
 
+	m, cmd := key(m, "enter")
+	if cmd == nil {
+		t.Fatal("Enter did not try to load the stale draft row")
+	}
+	next, _ := m.Update(cmd())
+	m = next.(Model)
+	if m.mode != "compose" || m.draftID != record.ID || m.draft().Subject != record.Draft.Subject || m.draft().Body != record.Draft.Body {
+		t.Fatalf("stale mailbox row could not open the synced draft: %#v status=%q", m.draft(), m.status)
+	}
+}
+
+func TestEditDraftRebindsProviderReplacementAndRetainsLocalContent(t *testing.T) {
+	m := privacyFixture(t)
+	m.demo = false
+	old := mailbox.DraftRef{Provider: "gmail", ID: "701", Key: "stable-draft", Folder: "Drafts", UID: 7, Validity: 1, Revision: "701"}
+	current := mailbox.DraftRef{Provider: "gmail", ID: "702", Key: "stable-draft", Folder: "Drafts", UID: 8, Validity: 1, Revision: "702"}
+	record := account.DraftRecord{
+		ID:         account.NewDraftID(),
+		Email:      m.email,
+		State:      "draft",
+		Remote:     old,
+		SyncState:  "synced",
+		Draft:      mailbox.Draft{Subject: "Old subject", Body: "Old body"},
+		Generation: 1,
+	}
+	if err := account.SaveDraftRecord(record); err != nil {
+		t.Fatal(err)
+	}
+	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: "drafts"}}
+	m.folder = 0
+	m.messages = []mailbox.Message{{UID: 8, Validity: 1, GmailID: "702", IsDraft: true, Subject: "Latest subject"}}
+	m.cursor = 0
+	m.service = editableDraftProvider{remote: mailbox.RemoteDraft{Ref: current, Draft: mailbox.Draft{Subject: "Latest subject", Body: "Latest body"}}}
+
+	m, cmd := key(m, "enter")
+	if cmd == nil {
+		t.Fatal("Enter did not load the current provider draft")
+	}
+	next, _ := m.Update(cmd())
+	m = next.(Model)
+	saved, err := account.LoadDraftRecord(m.email, record.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.mode != "compose" || m.draft().Body != "Old body" || saved.Remote.ID != current.ID || saved.Draft.Body != "Old body" {
+		t.Fatalf("provider replacement was not rebound: draft=%#v saved=%+v", m.draft(), saved)
+	}
+}
 func TestEditProviderDraftImportsCompleteContent(t *testing.T) {
 	m := privacyFixture(t)
 	m.demo = false

@@ -276,12 +276,16 @@ func SyncDrafts(service mailbox.Service, email string) error {
 		return err
 	}
 	byKey := map[string]DraftRecord{}
+	conflictKeys := map[string]bool{}
 	for _, r := range records {
 		if r.Remote.Key != "" {
 			key := r.Remote.Provider + ":" + r.Remote.Key
-			old, exists := byKey[key]
-			if !exists || old.SyncState != "conflict" {
-				byKey[key] = r
+			if r.SyncState == "conflict" {
+				conflictKeys[key] = true
+			} else {
+				if _, exists := byKey[key]; !exists {
+					byKey[key] = r
+				}
 			}
 		}
 		if r.Pending != nil && r.SyncState != "conflict" {
@@ -322,7 +326,7 @@ func SyncDrafts(service mailbox.Service, email string) error {
 				})
 			})
 		} else {
-			_, e = importDraftRecord(email, full, known)
+			_, e = importDraftRecord(email, full, conflictKeys[key])
 		}
 		if e != nil {
 			problems = append(problems, e)

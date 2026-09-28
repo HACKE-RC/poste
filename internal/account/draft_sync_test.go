@@ -306,3 +306,44 @@ func TestInitiallyUnsyncedComposePreservesExternalEdit(t *testing.T) {
 		t.Fatalf("conflicting draft queued without resolution: %v", err)
 	}
 }
+
+func TestDraftSyncPreservesRemoteCopyAfterConflict(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	old := DraftRecord{
+		ID:        NewDraftID(),
+		Email:     "one@example.com",
+		State:     "draft",
+		Remote:    mailbox.DraftRef{Provider: "gmail", ID: "old", Key: "shared-key", Folder: "Drafts", UID: 7, Validity: 1, Revision: "old"},
+		Draft:     mailbox.Draft{Body: "local"},
+		SyncState: "pending",
+	}
+	if err := SaveDraftRecord(old); err != nil {
+		t.Fatal(err)
+	}
+	service := &draftSyncFixture{
+		remote: []mailbox.RemoteDraft{{
+			Ref:   mailbox.DraftRef{Provider: "gmail", ID: "new", Key: "shared-key", Folder: "Drafts", UID: 8, Validity: 1, Revision: "new"},
+			Draft: mailbox.Draft{Body: "remote edit"},
+		}},
+	}
+	service.save = func(mailbox.DraftWrite) (mailbox.RemoteDraft, error) {
+		return mailbox.RemoteDraft{}, mailbox.ErrDraftConflict
+	}
+
+	if err := SyncDrafts(service, old.Email); !errors.Is(err, mailbox.ErrDraftConflict) {
+		t.Fatalf("conflict was not reported: %v", err)
+	}
+	records, err := DraftRecords(old.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, record := range records {
+		if record.ID != old.ID && record.Draft.Body == "remote edit" && record.Remote.ID == "new" && record.SyncState == "synced" && record.SyncError == "Remote version preserved separately; your local draft has a conflict" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("remote conflict copy was not preserved: %#v", records)
+	}
+}
