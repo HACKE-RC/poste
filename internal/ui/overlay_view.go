@@ -133,6 +133,10 @@ func (m Model) menuKeys() []keyHint {
 		return []keyHint{{"↑/↓", "browse"}, {"/", "search"}, {"Esc", "close"}}
 	case "commands":
 		return []keyHint{{"Enter", "run"}, {"↑/↓", "choose"}, {"Esc", "close"}}
+	case "files":
+		return []keyHint{{"Enter/→", "open"}, {"←", "parent"}, {"↑/↓", "browse"}, {"/", "filter"}, {"Esc", "back"}}
+	case "recipients":
+		return []keyHint{{"Enter", "add"}, {"↑/↓", "choose"}, {"/", "filter"}, {"Esc", "back"}}
 	case "composefiles":
 		return []keyHint{{"Enter", "remove"}, {"↑/↓", "choose"}, {"Esc", "back"}}
 	case "history":

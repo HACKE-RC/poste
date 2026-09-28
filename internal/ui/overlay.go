@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"path/filepath"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 	"sort"
@@ -289,7 +290,22 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 	case "G", "end":
 		m.menu.cursor = max(0, len(m.menuItems())-1)
 		return nil
-	case "left", "right":
+	case "left", "right", "h", "l":
+		if m.menu.kind == "files" {
+			items := m.menuItems()
+			if len(items) == 0 {
+				return nil
+			}
+			if key == "left" || key == "h" {
+				// Go to parent directory (always the first row).
+				m.menu.target = filepath.Dir(m.menu.target)
+				m.menu.cursor = 0
+				m.menu.filter.Reset()
+				return nil
+			}
+			// right / l opens the selected item.
+			return m.chooseMenu()
+		}
 		if settingsSection(m.menu.kind) {
 			items := m.menuItems()
 			if len(items) > 0 {
