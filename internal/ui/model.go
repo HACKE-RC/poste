@@ -225,6 +225,7 @@ func newModel(demo bool, accountOverride string) Model {
 			m.email = accountOverride
 		}
 		m.identities = []account.Identity{{Email: "you@gmail.com", Name: "Personal · demo"}, {Email: "work@gmail.com", Name: "Work · demo"}}
+		m.seedDemoDrafts()
 		m.mode = "mail"
 		m.busy = true
 		m.status = "Opening sample inbox…"

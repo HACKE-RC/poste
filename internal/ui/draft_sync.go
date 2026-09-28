@@ -21,11 +21,21 @@ type draftSyncDue struct{ email, id string }
 // Call only after local autosave has succeeded. This runs network I/O as a Tea
 // command, never in Update; per-record flock coalesces TUI and worker activity.
 func (m Model) syncDraftCmd(id string) tea.Cmd {
-	if m.demo || !m.online || m.email == allAccountsKey || !m.prefs.SyncDrafts || m.service == nil || id == "" {
+	if m.demo {
+		return m.demoDraftSynced(id)
+	}
+	if !m.online || m.email == allAccountsKey || !m.prefs.SyncDrafts || m.service == nil || id == "" {
 		return nil
 	}
 	s, email := m.service, m.email
 	return func() tea.Msg { return draftSyncResult{email: email, id: id, err: account.SyncDraft(s, email, id)} }
+}
+
+// demoDraftSynced reports the demo's in-memory synchronization as complete,
+// so an open sample Drafts mailbox refreshes like a real one.
+func (m Model) demoDraftSynced(id string) tea.Cmd {
+	email := m.email
+	return func() tea.Msg { return draftSyncResult{email: email, id: id} }
 }
 
 func (m Model) refreshDraftsCmd() tea.Cmd {
@@ -62,7 +72,7 @@ func (m *Model) finishDraftSync(v draftSyncResult) tea.Cmd {
 	}
 	if v.err != nil && !errors.Is(v.err, account.ErrDraftBusy) && !errors.Is(v.err, mailbox.ErrDraftUnsupported) {
 		m.setStatus("Draft kept locally · "+v.err.Error(), true)
-	} else if v.err == nil && v.id != "" && v.id == m.draftID {
+	} else if v.err == nil && v.id != "" && v.id == m.draftID && !m.demo {
 		if r, err := account.LoadDraftRecord(m.email, v.id); err == nil {
 			m.setStatus("Draft saved · "+account.DraftSyncNotice(r), r.SyncState == "conflict")
 		}

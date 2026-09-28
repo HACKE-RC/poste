@@ -6,7 +6,7 @@ A quieter Gmail and Outlook client, written in Go. Messages on the left, reading
 
 ```sh
 poste          # connect Gmail, or open your remembered account
-poste --demo   # explore sample mail, including a Kitty image preview
+poste --demo   # explore sample mail and drafts, including a Kitty image preview
 poste --logout # remove the last active account and its saved credentials
 poste --clear-cache # remove disk cache for the last active account
 poste --install-background # install and start background mail sync
@@ -113,6 +113,8 @@ To continue writing, press **d** (or **Ctrl+K → Drafts**), select a row with *
 Closing the composer with **Esc** (or **Ctrl+C** with Vim bindings) asks whether to keep your edits. For a draft you opened for editing, **d discard changes** puts it back exactly as it was saved and leaves it in Drafts and at the provider. For a message you started in this session, **d discard** drops it.
 
 Deleting a draft is its own action, shown in the footer: **x** on a row in the draft list or in the provider's Drafts mailbox (**#** and **Delete** do the same on a draft row) asks for confirmation, then removes the draft from Poste and from Gmail or Outlook. Ordinary mail shows **# trash** instead.
+
+`poste --demo` has a Drafts folder with three sample drafts (a reply, a list to try Vim line selections on, and an unaddressed note), so editing, discarding changes, deleting and saving drafts can all be tried without an account. Demo drafts live only in memory; the demo never writes drafts to your configuration directory.
 
 **Ctrl+S** confirms the local save immediately; provider synchronization reports its own completion or error. If an earlier autosave is uploading, it finishes that snapshot and then uploads the latest saved subject/body before becoming idle. Mutable provider drafts bypass permanent body-cache hits while online, and a completed sync refreshes an open Drafts mailbox. External edits are retained as separate conflict copies; a failed replacement never hides the newer remote version. Use **c** in the draft picker to keep a local conflict as a separate draft rather than overwrite another client's version.
 

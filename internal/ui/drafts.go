@@ -28,10 +28,7 @@ func (m *Model) persistDraft(state string) error {
 	}
 	r := account.DraftRecord{ID: m.draftID, Email: m.email, Draft: m.draft(), State: state, Updated: time.Now()}
 	if m.demo {
-		if m.demoDrafts == nil {
-			m.demoDrafts = map[string]account.DraftRecord{}
-		}
-		m.demoDrafts[r.ID] = r
+		m.demoSave(r)
 		return nil
 	}
 	return account.SaveComposedDraftRecord(r, m.draftBaseGeneration)
@@ -157,7 +154,7 @@ func (m *Model) discardDraft() error {
 		return m.restoreOriginalDraft()
 	}
 	if m.demo {
-		delete(m.demoDrafts, m.draftID)
+		m.demoRemove(m.draftID)
 		return nil
 	}
 	if m.draftID != "" {
@@ -171,7 +168,7 @@ func (m *Model) restoreOriginalDraft() error {
 	if m.demo {
 		r := m.demoDrafts[m.draftID]
 		r.Draft = original
-		m.demoDrafts[m.draftID] = r
+		m.demoSave(r)
 		return nil
 	}
 	current, err := account.LoadDraftRecord(m.email, m.draftID)
@@ -226,7 +223,7 @@ func (m *Model) deleteSavedDraft(id string, fromMailbox bool) tea.Cmd {
 			return nil
 		}
 	} else {
-		delete(m.demoDrafts, id)
+		m.demoRemove(id)
 	}
 	delete(m.outbox, id)
 	if fromMailbox {
@@ -248,7 +245,10 @@ func (m *Model) deleteSavedDraft(id string, fromMailbox bool) tea.Cmd {
 // synchronization it does not depend on the sync preference: the user asked
 // for this specific draft to be deleted.
 func (m Model) deleteDraftCmd(id string) tea.Cmd {
-	if m.demo || !m.online || m.email == allAccountsKey || m.service == nil {
+	if m.demo {
+		return m.demoDraftSynced(id)
+	}
+	if !m.online || m.email == allAccountsKey || m.service == nil {
 		return nil
 	}
 	s, email := m.service, m.email

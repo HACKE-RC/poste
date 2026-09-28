@@ -33,10 +33,7 @@ func (m *Model) queueSend() (tea.Cmd, error) {
 			return nil, err
 		}
 	} else {
-		if m.demoDrafts == nil {
-			m.demoDrafts = map[string]account.DraftRecord{}
-		}
-		m.demoDrafts[r.ID] = r
+		m.demoSave(r)
 	}
 	if m.outbox == nil {
 		m.outbox = map[string]account.DraftRecord{}
@@ -113,11 +110,11 @@ func (m *Model) finishDelivery(v deliveryResult) tea.Cmd {
 			r.State = "uncertain"
 		}
 		r.Error = v.err.Error()
-		m.demoDrafts[r.ID] = r
+		m.demoSave(r)
 		m.setStatus("Send needs attention · O outbox · "+v.err.Error(), true)
 		return nil
 	}
-	delete(m.demoDrafts, v.id)
+	m.demoRemove(v.id) // a sent draft leaves the Drafts mailbox, as at a provider
 	m.setStatus("Message sent", false)
 	return nil
 }
@@ -154,7 +151,7 @@ func (m *Model) cancelPendingSend() bool {
 	} else {
 		r.State = "draft"
 		r.SendAt = time.Time{}
-		m.demoDrafts[r.ID] = r
+		m.demoSave(r)
 	}
 	delete(m.outbox, r.ID)
 	m.setStatus("Send canceled · d resumes the saved draft", false)
@@ -184,7 +181,7 @@ func (m *Model) sendPendingNow() tea.Cmd {
 		r = saved
 	} else {
 		r.SendAt = time.Now()
-		m.demoDrafts[r.ID] = r
+		m.demoSave(r)
 	}
 	m.outbox[r.ID] = r
 	return m.beginDelivery(sendDue{r.Email, r.ID})

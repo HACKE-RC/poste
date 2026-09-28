@@ -37,6 +37,10 @@ func (m *Model) resolveSelectedDraft(deleting bool) tea.Cmd {
 		return nil
 	}
 	message, _ := m.selected()
+	if m.demo {
+		record, err := m.demoDraftForMessage(message)
+		return m.acceptEditDraft(editDraftResult{email: m.email, record: record, delete: deleting, err: err})
+	}
 	if message.Source != nil {
 		// Merged inboxes normally exclude drafts, but native identity still wins.
 		source := *message.Source

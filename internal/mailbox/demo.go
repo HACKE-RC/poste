@@ -69,12 +69,70 @@ func NewDemo() *Demo {
 	second.ReplyHeadersKnown = true
 	latest.UID = 1003
 	d.threads["900"] = []Letter{first, second, latest}
+	// Sample Drafts mailbox: a reply, a list for Vim line selections, and an
+	// unaddressed note, so editing, discarding and deleting drafts can be tried.
+	for _, draft := range []Draft{
+		{To: "arjun@example.com", Subject: "Re: Dinner on Saturday?", InReplyTo: "demo-6@example.com", Body: "Saturday at 8 sounds perfect.\n\nI'll bring dessert. Any requests?\n\n"},
+		{To: "mira@example.com", Subject: "Friday plan", Body: "Plan for Friday:\n\n- Leave the office at 4:15\n- Bookshop by the station\n- Coffee, then a walk by the river\n- Dinner somewhere quiet\n\nAnything you would add?"},
+		{Subject: "Ideas for the newsletter", Body: "Half-finished thoughts:\n\nWrite less, but better.\nOne photo per issue.\nEnd with a question readers can answer."},
+	} {
+		d.putDraft("", draft)
+	}
 	return d
+}
+
+// Drafts lists the sample Drafts mailbox. Demo drafts live only in memory.
+func (d *Demo) Drafts() []RemoteDraft {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []RemoteDraft
+	for uid := uint32(1); uid <= uint32(len(d.letters)); uid++ {
+		if l := d.letters[uid]; d.folders[uid] == "Drafts" {
+			out = append(out, RemoteDraft{Ref: DraftRef{Provider: "demo", ID: l.GmailID, Folder: "Drafts"}, Draft: Draft{To: l.To, Subject: l.Subject, Body: l.Body, InReplyTo: l.InReplyTo, Attachments: l.Attachments}, Updated: l.Date})
+		}
+	}
+	return out
+}
+
+// PutDraft stands in for provider draft synchronization: it creates or
+// replaces a sample draft and returns its identity.
+func (d *Demo) PutDraft(id string, draft Draft) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.putDraft(id, draft)
+}
+
+func (d *Demo) putDraft(id string, draft Draft) string {
+	uid := uint32(0)
+	for candidate, l := range d.letters {
+		if id != "" && l.GmailID == id && d.folders[candidate] == "Drafts" {
+			uid = candidate
+		}
+	}
+	if uid == 0 {
+		// UIDs stay contiguous: List walks 1..len(letters).
+		uid = uint32(len(d.letters) + 1)
+		id = fmt.Sprintf("draft-%d", uid)
+	}
+	d.letters[uid] = Letter{Message: Message{UID: uid, Validity: 1, GmailID: id, IsDraft: true, Unread: false, From: "You", Address: "you@gmail.com", To: draft.To, Subject: draft.Subject, InReplyTo: draft.InReplyTo, Date: time.Now()}, Body: draft.Body, Attachments: draft.Attachments, HTMLKnown: true}
+	d.folders[uid] = "Drafts"
+	return id
+}
+
+// DropDraft removes a sample draft, as a provider draft deletion would.
+func (d *Demo) DropDraft(id string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for uid, l := range d.letters {
+		if id != "" && l.GmailID == id && d.folders[uid] == "Drafts" {
+			d.folders[uid] = "" // hidden everywhere; the UID stays allocated
+		}
+	}
 }
 func (d *Demo) Folders() ([]Folder, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return append([]Folder{{"Inbox", "INBOX", "inbox"}, {"Starred", "Starred", "starred"}, {"Sent", "Sent", "sent"}, {"All mail", "All", "all"}, {"Trash", "Trash", "trash"}}, d.extraFolders...), nil
+	return append([]Folder{{"Inbox", "INBOX", "inbox"}, {"Starred", "Starred", "starred"}, {"Sent", "Sent", "sent"}, {"Drafts", "Drafts", "drafts"}, {"All mail", "All", "all"}, {"Trash", "Trash", "trash"}}, d.extraFolders...), nil
 }
 
 func (d *Demo) List(folder, query string, limit int) (Page, error) {
@@ -87,7 +145,7 @@ func (d *Demo) List(folder, query string, limit int) (Page, error) {
 			continue
 		}
 		f := d.folders[uid]
-		match := f == folder || slices.Contains(d.labels[uid], folder) || (folder == "All" && f != "Trash") || (folder == "Starred" && l.Starred && f != "Trash")
+		match := f != "" && (f == folder || slices.Contains(d.labels[uid], folder) || (folder == "All" && f != "Trash") || (folder == "Starred" && l.Starred && f != "Trash"))
 		if !match {
 			continue
 		}
