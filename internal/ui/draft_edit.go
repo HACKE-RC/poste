@@ -12,6 +12,7 @@ import (
 type editDraftResult struct {
 	email  string
 	record account.DraftRecord
+	delete bool // resolved for deletion rather than editing
 	err    error
 }
 
@@ -24,7 +25,14 @@ func (m Model) canEditDraft() bool {
 	return m.mode == "mail" && ok && (message.IsDraft || m.draftsMailbox()) && len(m.batchSelection) == 0
 }
 
-func (m *Model) editSelectedDraft() tea.Cmd {
+func (m *Model) editSelectedDraft() tea.Cmd { return m.resolveSelectedDraft(false) }
+
+// deleteSelectedDraft deletes a Drafts-mailbox row as a draft: locally and at
+// the provider, after confirmation. Moving it to Trash like ordinary mail
+// would leave Poste's own copy behind.
+func (m *Model) deleteSelectedDraft() tea.Cmd { return m.resolveSelectedDraft(true) }
+
+func (m *Model) resolveSelectedDraft(deleting bool) tea.Cmd {
 	if !m.canEditDraft() || m.busy {
 		return nil
 	}
@@ -36,18 +44,22 @@ func (m *Model) editSelectedDraft() tea.Cmd {
 		if !strings.EqualFold(m.email, source.Account) {
 			return cmd
 		}
-		return tea.Batch(cmd, m.loadDraftForEdit(source.Folder, source.Message))
+		return tea.Batch(cmd, m.loadSelectedDraft(source.Folder, source.Message, deleting))
 	}
-	return m.loadDraftForEdit(m.folderPath(), message)
+	return m.loadSelectedDraft(m.folderPath(), message, deleting)
 }
 
-func (m *Model) loadDraftForEdit(folder string, message mailbox.Message) tea.Cmd {
+func (m *Model) loadSelectedDraft(folder string, message mailbox.Message, deleting bool) tea.Cmd {
 	m.busy = true
-	m.setStatus("Opening draft for editing…", false)
+	if deleting {
+		m.setStatus("Finding draft to delete…", false)
+	} else {
+		m.setStatus("Opening draft for editing…", false)
+	}
 	email, service := m.email, m.service
 	return func() tea.Msg {
 		record, err := account.DraftForMessage(email, folder, message, service)
-		return editDraftResult{email: email, record: record, err: err}
+		return editDraftResult{email: email, record: record, delete: deleting, err: err}
 	}
 }
 
@@ -63,7 +75,17 @@ func (m *Model) acceptEditDraft(v editDraftResult) tea.Cmd {
 		return cmd
 	}
 	if v.err != nil {
-		m.setStatus("Could not edit draft: "+v.err.Error(), true)
+		verb := "edit"
+		if v.delete {
+			verb = "delete"
+		}
+		m.setStatus("Could not "+verb+" draft: "+v.err.Error(), true)
+		return nil
+	}
+	if v.delete {
+		m.openMenu("delete-draft")
+		m.menu.target = v.record.ID
+		m.menu.fromMailbox = true
 		return nil
 	}
 	m.resetThread()

@@ -106,6 +106,9 @@ func (m Model) commandItems() []menuItem {
 			if items[i].id == "enter" {
 				items[i] = menuItem{"edit-draft", "WRITE", "Edit selected draft", "Resume the saved draft with its subject, recipients, body and attachments", "Enter"}
 			}
+			if items[i].id == "#" {
+				items[i] = menuItem{"#", "WRITE", "Delete selected draft", "Removes it from Poste and from your mail provider, after confirmation", "x"}
+			}
 		}
 	}
 	if m.isMicrosoft() {
@@ -300,6 +303,9 @@ func (m *Model) executeCommand(id string) tea.Cmd {
 	case "e":
 		return m.move("all")
 	case "#":
+		if m.canEditDraft() {
+			return m.deleteSelectedDraft()
+		}
 		if _, ok := m.selected(); ok {
 			m.confirm = "trash"
 		}

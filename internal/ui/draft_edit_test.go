@@ -146,6 +146,75 @@ func TestDiscardingAResumedDraftKeepsItAsItWas(t *testing.T) {
 	}
 }
 
+type deletingDraftProvider struct {
+	editableDraftProvider
+	deleted *[]mailbox.DraftRef
+}
+
+func (p deletingDraftProvider) DeleteDraft(r mailbox.DraftRef) error {
+	*p.deleted = append(*p.deleted, r)
+	return nil
+}
+
+func TestFooterShowsHowToDeleteMailAndDrafts(t *testing.T) {
+	m := privacyFixture(t)
+	m.width = 160
+	if footer := ansi.Strip(m.footerView()); !strings.Contains(footer, "# trash") {
+		t.Fatalf("mail footer has no delete hint: %q", footer)
+	}
+	m.demo = false
+	ref := mailbox.DraftRef{Provider: "gmail", ID: "701", Key: "k", Folder: "Drafts", UID: 7, Validity: 1, Revision: "701"}
+	record := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: "draft", Remote: ref, SyncState: "synced", Draft: mailbox.Draft{Subject: "Old draft"}}
+	if err := account.SaveDraftRecord(record); err != nil {
+		t.Fatal(err)
+	}
+	var deleted []mailbox.DraftRef
+	m.service = deletingDraftProvider{editableDraftProvider{remote: mailbox.RemoteDraft{Ref: ref, Draft: record.Draft}}, &deleted}
+	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: "drafts"}}
+	m.folder = 0
+	m.messages = []mailbox.Message{{UID: 7, Validity: 1, GmailID: "701", IsDraft: true, Subject: "Old draft"}, {UID: 8, Validity: 1, GmailID: "702", IsDraft: true, Subject: "Other"}}
+	m.total = 2
+	m.cursor = 0
+	footer := ansi.Strip(m.footerView())
+	if !strings.Contains(footer, "x delete") || strings.Contains(footer, "# trash") {
+		t.Fatalf("draft row footer: %q", footer)
+	}
+
+	for _, press := range []string{"#", "x"} {
+		m, cmd := key(m, press)
+		if cmd == nil || m.confirm == "trash" {
+			t.Fatalf("%s on a draft row moved it to Trash instead of deleting the draft", press)
+		}
+		next, _ := m.Update(cmd())
+		m = next.(Model)
+		if m.menu.kind != "delete-draft" || m.menu.target != record.ID {
+			t.Fatalf("%s did not ask to delete this draft: menu=%q target=%q", press, m.menu.kind, m.menu.target)
+		}
+		if press == "#" {
+			m, _ = key(m, "enter") // "Keep draft" is first
+			if m.menu.kind != "" || len(m.messages) != 2 {
+				t.Fatal("keeping the draft did not return to the mailbox unchanged")
+			}
+			continue
+		}
+		m, _ = key(m, "j")
+		m, sync := key(m, "enter")
+		if m.menu.kind != "" || m.mode != "mail" || len(m.messages) != 1 || m.messages[0].Subject != "Other" {
+			t.Fatalf("deleted row still shown or draft list opened: menu=%q rows=%d", m.menu.kind, len(m.messages))
+		}
+		if sync == nil {
+			t.Fatal("provider deletion was not started")
+		}
+		sync()
+		if len(deleted) != 1 || deleted[0].ID != "701" {
+			t.Fatalf("provider draft not deleted: %+v", deleted)
+		}
+		if _, err := account.LoadDraftRecord(m.email, record.ID); !os.IsNotExist(err) {
+			t.Fatalf("local draft kept after deletion: %v", err)
+		}
+	}
+}
+
 func TestEditDraftRebindsProviderReplacementAndRetainsLocalContent(t *testing.T) {
 	m := privacyFixture(t)
 	m.demo = false

@@ -19,6 +19,7 @@ type overlay struct {
 	editing       bool
 	editingNumber bool
 	target        string
+	fromMailbox   bool // delete-draft opened from a Drafts-mailbox row, not the draft list
 	// statusSeq is Model.statusSeq when the popup opened. Only statuses set
 	// after that belong to the popup; earlier ones (e.g. a mail refresh) don't.
 	statusSeq int
@@ -67,7 +68,7 @@ func (m Model) menuItems() []menuItem {
 	case "searches":
 		items = m.searchItems()
 	case "delete-draft":
-		items = []menuItem{{"cancel", "DRAFT", "Keep draft", "Return without deleting", ""}, {"delete", "DRAFT", "Delete draft", "Remove this local draft permanently", ""}}
+		items = []menuItem{{"cancel", "DRAFT", "Keep draft", "Return without deleting", ""}, {"delete", "DRAFT", "Delete draft", "Removes it from Poste and from your mail provider", ""}}
 	case "delete-label":
 		items = []menuItem{{"cancel", "LABEL", "Keep label", "Return without changing the label", ""}, {"delete", "LABEL", "Delete label", m.menu.target + " · messages remain in Gmail", ""}}
 	case "drafts", "outbox":
@@ -335,9 +336,13 @@ func (m *Model) chooseMenu() tea.Cmd {
 		m.menu = overlay{}
 		return m.selectionAction(item.id)
 	case "delete-draft":
-		id := m.menu.target
+		id, fromMailbox := m.menu.target, m.menu.fromMailbox
 		if item.id == "delete" {
-			return m.deleteSavedDraft(id)
+			return m.deleteSavedDraft(id, fromMailbox)
+		}
+		if fromMailbox {
+			m.menu = overlay{}
+			return nil
 		}
 		m.openDraftList(false)
 		return m.refreshDraftsCmd()

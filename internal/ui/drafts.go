@@ -215,7 +215,7 @@ func (m Model) signature() string {
 	return ""
 }
 
-func (m *Model) deleteSavedDraft(id string) tea.Cmd {
+func (m *Model) deleteSavedDraft(id string, fromMailbox bool) tea.Cmd {
 	if r, ok := m.outbox[id]; ok && r.State == "sending" {
 		m.setStatus("Transmission has started; wait for the result", true)
 		return nil
@@ -229,7 +229,28 @@ func (m *Model) deleteSavedDraft(id string) tea.Cmd {
 		delete(m.demoDrafts, id)
 	}
 	delete(m.outbox, id)
-	m.openDraftList(false)
-	m.setStatus("Draft discarded locally · remote cleanup queued", false)
-	return m.syncDraftCmd(id)
+	if fromMailbox {
+		m.menu = overlay{}
+		if m.cursor >= 0 && m.cursor < len(m.messages) {
+			m.messages = append(m.messages[:m.cursor:m.cursor], m.messages[m.cursor+1:]...)
+			m.total = max(0, m.total-1)
+			m.cursor = min(m.cursor, max(0, len(m.messages)-1))
+			m.letter = nil
+		}
+	} else {
+		m.openDraftList(false)
+	}
+	m.setStatus("Draft deleted", false)
+	return m.deleteDraftCmd(id)
+}
+
+// deleteDraftCmd removes a deleted draft's provider copy. Unlike background
+// synchronization it does not depend on the sync preference: the user asked
+// for this specific draft to be deleted.
+func (m Model) deleteDraftCmd(id string) tea.Cmd {
+	if m.demo || !m.online || m.email == allAccountsKey || m.service == nil {
+		return nil
+	}
+	s, email := m.service, m.email
+	return func() tea.Msg { return draftSyncResult{email: email, id: id, err: account.SyncDraft(s, email, id)} }
 }

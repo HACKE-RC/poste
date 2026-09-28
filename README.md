@@ -110,7 +110,9 @@ Drafts save locally first. With **Composing → Sync drafts with mail provider**
 
 To continue writing, press **d** (or **Ctrl+K → Drafts**), select a row with **↑/↓**, and press **Enter → edit draft**. In the provider's Drafts mailbox, selecting a draft exposes **Enter edit draft** in the footer and **Edit selected draft** in Ctrl+K. Editing uses the latest local saved record when available, not the reader's potentially older preview. Enter only ever opens the draft identified by the selected row; when Gmail or Outlook replaced that row during synchronization, Poste refreshes Drafts so you can select its current copy. Background draft refreshes preserve your selected row and filter.
 
-Closing the composer with **Esc** (or **Ctrl+C** with Vim bindings) asks whether to keep your edits. For a draft you opened for editing, **d discard changes** puts it back exactly as it was saved and leaves it in Drafts and at the provider; only **x** in the draft list deletes a draft. For a message you started in this session, **d discard** drops it.
+Closing the composer with **Esc** (or **Ctrl+C** with Vim bindings) asks whether to keep your edits. For a draft you opened for editing, **d discard changes** puts it back exactly as it was saved and leaves it in Drafts and at the provider. For a message you started in this session, **d discard** drops it.
+
+Deleting a draft is its own action, shown in the footer: **x** on a row in the draft list or in the provider's Drafts mailbox (**#** and **Delete** do the same on a draft row) asks for confirmation, then removes the draft from Poste and from Gmail or Outlook. Ordinary mail shows **# trash** instead.
 
 **Ctrl+S** confirms the local save immediately; provider synchronization reports its own completion or error. If an earlier autosave is uploading, it finishes that snapshot and then uploads the latest saved subject/body before becoming idle. Mutable provider drafts bypass permanent body-cache hits while online, and a completed sync refreshes an open Drafts mailbox. External edits are retained as separate conflict copies; a failed replacement never hides the newer remote version. Use **c** in the draft picker to keep a local conflict as a separate draft rather than overwrite another client's version.
 
@@ -159,7 +161,8 @@ With Vim bindings the body keeps a steady cursor that always stays on screen, in
 | c / r / Alt+Shift+R / f | Compose / reply / reply all / forward |
 | s / u | Star / mark read when selected; toggle the current email otherwise |
 | e | Archive from Inbox |
-| # / Delete | Move to Trash, with confirmation |
+| # / Delete | Move to Trash, with confirmation; on a draft row, delete the draft |
+| x | Delete the selected draft (draft list or Drafts mailbox), with confirmation |
 | Space / * | Select one message / select the current page |
 | m / l | Move selected messages / apply or manage labels |
 | z / Z | Cancel queued send or undo last action / recent actions |

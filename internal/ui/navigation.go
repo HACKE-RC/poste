@@ -418,8 +418,11 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		return m.move("all")
-	case "#", "delete":
-		if _, ok := m.selected(); ok {
+	case "#", "delete", "x":
+		if m.canEditDraft() {
+			return m.deleteSelectedDraft()
+		}
+		if _, ok := m.selected(); ok && key != "x" {
 			m.confirm = "trash"
 		}
 	case "D":

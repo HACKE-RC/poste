@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -26,7 +27,7 @@ func (m Model) footerView() string {
 	color := p.sage
 	groups := []hintGroup{
 		{"MOVE", []keyHint{{"j/k", "move"}, {"V", "select"}, {"^N/^P", "page"}}},
-		{"MAIL", []keyHint{{"r", "reply"}, {"a", "files"}, {"t", "thread"}}},
+		{"MAIL", []keyHint{{"r", "reply"}, {"#", "trash"}, {"a", "files"}, {"t", "thread"}}},
 		{"FIND", []keyHint{{"/", "search"}, {"b", "folders"}, {"^B", "panel"}}},
 	}
 	if m.focus == 2 {
@@ -111,7 +112,11 @@ func (m Model) footerView() string {
 	}
 	if m.canEditDraft() && !m.attachments.open {
 		mode = "DRAFT"
-		groups = append([]hintGroup{{"DRAFT", []keyHint{{"Enter", "edit draft"}, {"d", "all drafts"}}}}, groups...)
+		// Draft rows are deleted as drafts; the DRAFT group owns that key.
+		for i := range groups {
+			groups[i].keys = slices.DeleteFunc(groups[i].keys, func(h keyHint) bool { return h.key == "#" })
+		}
+		groups = append([]hintGroup{{"DRAFT", []keyHint{{"Enter", "edit draft"}, {"x", "delete"}, {"d", "all drafts"}}}}, groups...)
 	}
 	if m.query != "" && m.visibleLetter() != nil && !m.attachments.open && !m.searching {
 		groups = append([]hintGroup{{"MATCH", []keyHint{{"n/N", "matches"}, {"^N/^P", "page"}}}}, groups...)
