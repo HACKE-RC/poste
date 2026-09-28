@@ -1,0 +1,13 @@
+#!/bin/sh
+# Installed by `make hooks`. Blocks commits that fail the repository checks.
+set -eu
+make test
+# Fakes cannot reproduce provider behavior (Gmail web drafts lack \Draft), so
+# draft or provider changes are also checked read-only against real accounts.
+if git diff --cached --name-only | grep -qE '^internal/(account/draft|mailbox/(drafts|gmail|microsoft)|ui/draft)'; then
+	if [ -s "${XDG_CONFIG_HOME:-$HOME/.config}/poste/accounts.json" ]; then
+		make check-live-drafts
+	else
+		echo "pre-commit: no local accounts; skipped live draft check" >&2
+	fi
+fi

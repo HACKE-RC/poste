@@ -262,14 +262,17 @@ The attachment renderer previews up to three images per message, while the style
 ## Verification
 
 ```sh
-go test -race ./...
-go vet ./...
+make hooks             # once per clone: every commit runs the checks below
+make test              # gofmt, go test -race ./..., go vet ./...
+make check-live-drafts # read-only draft checks against your real accounts
 go build -trimpath -o poste .
 # Optional terminal replay (requires uv; downloads pyte into uv's cache):
 POSTE_TERMINAL_TEST=1 go test ./internal/ui -run TestFrameRepaintWithIndicText
 ```
 
-Tests cover MIME alternatives and embedded images, terminal escape sanitization, recipient/header validation, local TLS IMAP reads/search/flags/UID validity, SMTP delivery acknowledgement, stale UI response handling, trash/send confirmation, draft isolation, attachment path containment, split layouts, and Kitty rendering. The Kitty test skips when `kitten` is unavailable. No test contacts Gmail or sends external email. Live account authentication requires your own app password.
+`make check-live-drafts` verifies, for every registered account, that each visible Drafts row is a provider draft Enter can open, that listing drafts stays fast, and that no draft upload or discard cleanup is stuck. It only reads mail. Provider fakes cannot catch provider behavior changes, such as Gmail's web client leaving drafts without the IMAP `\Draft` flag. The pre-commit hook therefore runs this check whenever draft or provider code is staged and local accounts exist.
+
+Tests cover MIME alternatives and embedded images, terminal escape sanitization, recipient/header validation, local TLS IMAP reads/search/flags/UID validity, SMTP delivery acknowledgement, stale UI response handling, trash/send confirmation, draft isolation, attachment path containment, split layouts, and Kitty rendering. The Kitty test skips when `kitten` is unavailable. Only the opt-in, read-only `make check-live-drafts` contacts a provider; no test sends external email. Live account authentication requires your own app password.
 
 Version 0.7.0 adds multiple accounts, settings, reversible mail actions, bulk selection and labels, delayed send with persistent review, autosaved drafts, CC/BCC and outgoing attachments, reply-all/forward, cached recipient suggestions, saved searches, and background refresh. The header provides one account switcher; the footer keeps navigation and status separate. Help uses section headings once with aligned shortcuts and a searchable action list. Regression tests cover account generation boundaries, account removal, pending-send routing/cancellation, restart review, partial batch undo, live composer autosave, MIME attachment roundtrips, and Gmail message-ID lookup across changed folder UIDs using a local TLS server.
 
