@@ -13,6 +13,10 @@ var (
 	ErrDraftConflict    = errors.New("draft changed remotely; local changes were kept as a conflict")
 	ErrDraftGone        = errors.New("remote draft no longer exists")
 	ErrDraftUncertain   = errors.New("draft write may have succeeded; waiting to reconcile its operation ID")
+	// ErrDraftOperationMissing accompanies ErrDraftUncertain when the provider
+	// answered the operation lookup and found no copy. Callers may treat the
+	// write as never applied only after proving no other copy carries its key.
+	ErrDraftOperationMissing = errors.New("draft operation was not found in the provider")
 )
 
 // DraftRef identifies a particular provider revision. Key survives copy-on-write

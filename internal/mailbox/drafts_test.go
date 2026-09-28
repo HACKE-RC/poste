@@ -485,6 +485,71 @@ func TestGmailDraftReconcileReplacementAndTargetedCleanup(t *testing.T) {
 	}
 }
 
+// Gmail's web client stores drafts in the Drafts mailbox without \Draft.
+func TestGmailListsAndLoadsWebDraftWithoutDraftFlag(t *testing.T) {
+	listener, dial := testTLS(t)
+	raw := []byte("Subject: Written on the web\r\nTo: friend@example.com\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nWeb body\r\n")
+	stop := make(chan struct{})
+	go func() {
+		defer close(stop)
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				fmt.Fprint(c, "* OK [CAPABILITY IMAP4rev1 UIDPLUS X-GM-EXT-1] test\r\n")
+				reader := bufio.NewReader(c)
+				for {
+					line, err := reader.ReadString('\n')
+					if err != nil {
+						return
+					}
+					tag, command, _ := strings.Cut(strings.TrimSpace(line), " ")
+					upper := strings.ToUpper(command)
+					switch {
+					case strings.HasPrefix(upper, "CAPABILITY"):
+						fmt.Fprint(c, "* CAPABILITY IMAP4rev1 UIDPLUS X-GM-EXT-1\r\n")
+					case strings.HasPrefix(upper, "LIST"):
+						fmt.Fprint(c, "* LIST (\\Drafts) \"/\" \"[Gmail]/Drafts\"\r\n")
+					case strings.HasPrefix(upper, "SELECT"):
+						fmt.Fprint(c, "* FLAGS (\\Seen \\Draft \\Deleted)\r\n* 1 EXISTS\r\n* OK [UIDVALIDITY 1] stable\r\n")
+					case strings.HasPrefix(upper, "UID SEARCH"):
+						fmt.Fprint(c, "* SEARCH")
+						// The message lacks \Draft and has no Poste operation header.
+						if !strings.Contains(" "+upper+" ", " DRAFT ") && !strings.Contains(upper, "HEADER") {
+							fmt.Fprint(c, " 9")
+						}
+						fmt.Fprint(c, "\r\n")
+					case strings.HasPrefix(upper, "UID FETCH"):
+						section, payload := "BODY[]<0>", raw
+						if strings.Contains(upper, "HEADER") {
+							section = "BODY[HEADER]"
+							payload = raw[:bytes.Index(raw, []byte("\r\n\r\n"))+4]
+						}
+						fmt.Fprintf(c, "* 1 FETCH (UID 9 FLAGS (\\Seen) X-GM-MSGID 4242 RFC822.SIZE %d INTERNALDATE \"02-Jan-2026 00:00:00 +0000\" %s {%d}\r\n", len(raw), section, len(payload))
+						c.Write(payload)
+						fmt.Fprint(c, ")\r\n")
+					}
+					fmt.Fprintf(c, "%s OK completed\r\n", tag)
+				}
+			}(conn)
+		}
+	}()
+	t.Cleanup(func() { listener.Close(); <-stop })
+	g := &Gmail{Email: "person@example.com", Password: "test", dialTLS: dial}
+	defer g.Close()
+	listed, err := g.ListDrafts()
+	if err != nil || len(listed) != 1 || listed[0].Ref.ID != "4242" {
+		t.Fatalf("web draft missing from draft list: %+v err=%v", listed, err)
+	}
+	loaded, err := g.LoadDraft(listed[0].Ref)
+	if err != nil || strings.TrimSpace(loaded.Draft.Body) != "Web body" || loaded.Draft.Subject != "Written on the web" {
+		t.Fatalf("web draft could not be opened: %+v err=%v", loaded, err)
+	}
+}
+
 func TestMicrosoftRejectedDraftCreateIsNotUncertain(t *testing.T) {
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {

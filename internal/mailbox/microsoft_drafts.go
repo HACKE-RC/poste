@@ -293,7 +293,7 @@ func (g *Microsoft) SaveDraft(w DraftWrite) (RemoteDraft, error) {
 		return RemoteDraft{}, err
 	}
 	if w.Retry {
-		return RemoteDraft{}, ErrDraftUncertain
+		return RemoteDraft{}, fmt.Errorf("%w: %w", ErrDraftUncertain, ErrDraftOperationMissing)
 	}
 	if err = validateAttachments(w.Draft.Attachments, AttachmentLimitsForProvider("microsoft")); err != nil {
 		return RemoteDraft{}, err

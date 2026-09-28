@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/emersion/go-imap"
@@ -27,10 +26,12 @@ func (g *Gmail) draftFolder() (string, error) {
 	return "", fmt.Errorf("Gmail Drafts folder is unavailable; enable it in IMAP settings")
 }
 
-func gmailDraftFetch(c *client.Client, folder string, uid uint32, full bool) (RemoteDraft, error) {
+// gmailDraftFetchEach decodes every requested Drafts-mailbox message in one
+// UID FETCH; a round trip per draft makes large Drafts folders unusable.
+func gmailDraftFetchEach(c *client.Client, folder string, set *imap.SeqSet, full bool, each func(uint32, RemoteDraft, error)) error {
 	box, err := selectMailbox(c, folder, false)
 	if err != nil {
-		return RemoteDraft{}, err
+		return err
 	}
 	section := &imap.BodySectionName{Peek: true}
 	if full {
@@ -38,71 +39,78 @@ func gmailDraftFetch(c *client.Client, folder string, uid uint32, full bool) (Re
 	} else {
 		section.Specifier = imap.HeaderSpecifier
 	}
-	ch := make(chan *imap.Message, 1)
+	ch := make(chan *imap.Message, 32)
 	done := make(chan error, 1)
 	go func() {
-		done <- c.UidFetch(uidSet(uid), []imap.FetchItem{imap.FetchUid, imap.FetchFlags, imap.FetchEnvelope, imap.FetchInternalDate, imap.FetchRFC822Size, "X-GM-MSGID", section.FetchItem()}, ch)
+		done <- c.UidFetch(set, []imap.FetchItem{imap.FetchUid, imap.FetchFlags, imap.FetchEnvelope, imap.FetchInternalDate, imap.FetchRFC822Size, "X-GM-MSGID", section.FetchItem()}, ch)
 	}()
+	for raw := range ch {
+		d, e := gmailDecodeDraft(raw, folder, box.UidValidity, section, full)
+		each(raw.Uid, d, e)
+	}
+	return <-done
+}
+
+func gmailDecodeDraft(raw *imap.Message, folder string, validity uint32, section *imap.BodySectionName, full bool) (RemoteDraft, error) {
+	var out RemoteDraft
+	id := extensionID(raw.Items["X-GM-MSGID"])
+	if id == "" {
+		return out, fmt.Errorf("Gmail draft identity missing")
+	}
+	out.Ref = DraftRef{Provider: "gmail", ID: id, Folder: folder, UID: raw.Uid, Validity: validity, Revision: id}
+	out.Updated = raw.InternalDate
+	if raw.Size > maxMessage && full {
+		return out, fmt.Errorf("draft exceeds 25 MiB; open it in Gmail")
+	}
+	r := raw.GetBody(section)
+	if r == nil {
+		return out, fmt.Errorf("Gmail draft body missing")
+	}
+	data, err := io.ReadAll(io.LimitReader(r, maxMessage+1))
+	if err != nil {
+		return out, err
+	}
+	if len(data) > maxMessage {
+		return out, fmt.Errorf("draft exceeds 25 MiB")
+	}
+	if full {
+		out.Draft, out.Ref.Key, out.Operation, out.Warning, err = decodeDraft(data)
+		if err != nil {
+			return out, err
+		}
+	} else {
+		header, err := messagemail.CreateReader(bytes.NewReader(data))
+		if err != nil {
+			return out, err
+		}
+		header.Close()
+		subject, _ := header.Header.Subject()
+		out.Ref.Key = header.Header.Get("X-Poste-Draft")
+		out.Operation = header.Header.Get("X-Poste-Operation")
+		out.Draft = Draft{Subject: subject, To: header.Header.Get("To")}
+	}
+	if out.Ref.Key == "" {
+		out.Ref.Key = "gmail-" + id
+	}
+	return out, nil
+}
+
+func gmailDraftFetch(c *client.Client, folder string, uid uint32, full bool) (RemoteDraft, error) {
 	var out RemoteDraft
 	var decodeErr error
 	found := false
-	for raw := range ch {
-		if raw.Uid != uid {
-			continue
+	err := gmailDraftFetchEach(c, folder, uidSet(uid), full, func(got uint32, d RemoteDraft, e error) {
+		if got != uid {
+			return
 		}
-		if !hasDraftFlag(raw.Flags) {
-			decodeErr = ErrDraftGone
-			continue
-		}
-		id := extensionID(raw.Items["X-GM-MSGID"])
-		if id == "" {
-			decodeErr = fmt.Errorf("Gmail draft identity missing")
-			continue
-		}
-		out.Ref = DraftRef{Provider: "gmail", ID: id, Folder: folder, UID: uid, Validity: box.UidValidity, Revision: id}
-		out.Updated = raw.InternalDate
-		if raw.Size > maxMessage && full {
-			decodeErr = fmt.Errorf("draft exceeds 25 MiB; open it in Gmail")
-			continue
-		}
-		r := raw.GetBody(section)
-		if r == nil {
-			decodeErr = fmt.Errorf("Gmail draft body missing")
-			continue
-		}
-		data, e := io.ReadAll(io.LimitReader(r, maxMessage+1))
+		out = d
 		if e != nil {
 			decodeErr = e
-			continue
-		}
-		if len(data) > maxMessage {
-			decodeErr = fmt.Errorf("draft exceeds 25 MiB")
-			continue
-		}
-		if full {
-			out.Draft, out.Ref.Key, out.Operation, out.Warning, e = decodeDraft(data)
-			if e != nil {
-				decodeErr = e
-				continue
-			}
-		} else {
-			header, e := messagemail.CreateReader(bytes.NewReader(data))
-			if e != nil {
-				decodeErr = e
-				continue
-			}
-			header.Close()
-			subject, _ := header.Header.Subject()
-			out.Ref.Key = header.Header.Get("X-Poste-Draft")
-			out.Operation = header.Header.Get("X-Poste-Operation")
-			out.Draft = Draft{Subject: subject, To: header.Header.Get("To")}
-		}
-		if out.Ref.Key == "" {
-			out.Ref.Key = "gmail-" + id
+			return
 		}
 		found = true
-	}
-	if err = <-done; err != nil {
+	})
+	if err != nil {
 		return out, err
 	}
 	if decodeErr != nil {
@@ -112,15 +120,6 @@ func gmailDraftFetch(c *client.Client, folder string, uid uint32, full bool) (Re
 		return out, ErrDraftGone
 	}
 	return out, nil
-}
-
-func hasDraftFlag(flags []string) bool {
-	for _, f := range flags {
-		if strings.EqualFold(f, imap.DraftFlag) {
-			return true
-		}
-	}
-	return false
 }
 
 func gmailDraftResolve(c *client.Client, r DraftRef) (RemoteDraft, error) {
@@ -157,24 +156,31 @@ func (g *Gmail) ListDrafts() ([]RemoteDraft, error) {
 		if _, e := selectMailbox(c, folder, false); e != nil {
 			return e
 		}
+		// Gmail's web UI does not always set \Draft; folder membership is the
+		// provider's own definition of a draft.
 		criteria := imap.NewSearchCriteria()
-		criteria.WithFlags = []string{imap.DraftFlag}
 		criteria.WithoutFlags = []string{imap.DeletedFlag}
 		uids, e := c.UidSearch(criteria)
 		if e != nil {
 			return e
 		}
-		for _, uid := range uids {
-			d, e := gmailDraftFetch(c, folder, uid, false)
-			if errors.Is(e, ErrDraftGone) {
-				continue
-			}
+		if len(uids) == 0 {
+			return nil
+		}
+		set := new(imap.SeqSet)
+		set.AddNum(uids...)
+		var decodeErr error
+		e = gmailDraftFetchEach(c, folder, set, false, func(_ uint32, d RemoteDraft, e error) {
 			if e != nil {
-				return e
+				decodeErr = errors.Join(decodeErr, e)
+				return
 			}
 			drafts = append(drafts, d)
+		})
+		if e != nil {
+			return e
 		}
-		return nil
+		return decodeErr
 	})
 	return drafts, err
 }
@@ -188,7 +194,7 @@ func (g *Gmail) LoadDraft(r DraftRef) (RemoteDraft, error) {
 func gmailDraftOperation(c *client.Client, folder, operation string) (RemoteDraft, error) {
 	criteria := imap.NewSearchCriteria()
 	criteria.Header.Add("X-Poste-Operation", operation)
-	criteria.WithFlags = []string{imap.DraftFlag}
+	criteria.WithoutFlags = []string{imap.DeletedFlag}
 	uids, err := c.UidSearch(criteria)
 	if err != nil {
 		return RemoteDraft{}, err
@@ -272,7 +278,7 @@ func (g *Gmail) SaveDraft(w DraftWrite) (RemoteDraft, error) {
 			return e
 		}
 		if w.Retry {
-			return ErrDraftUncertain
+			return fmt.Errorf("%w: %w", ErrDraftUncertain, ErrDraftOperationMissing)
 		}
 		if w.Ref.ID != "" {
 			old, e := gmailDraftResolve(c, w.Ref)

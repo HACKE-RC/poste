@@ -145,11 +145,23 @@ func SyncDraft(service mailbox.Service, email, id string) error {
 				return nil
 			}
 			result, sendErr := s.SaveDraft(*r.Pending)
+			notApplied := false
+			if errors.Is(sendErr, mailbox.ErrDraftOperationMissing) {
+				notApplied, _ = draftWriteNeverLanded(s, *r.Pending)
+			}
 			caughtUp := false
 			commitErr := withDraftStorageLock(email, id, func() error {
 				current, e := LoadDraftRecord(email, id)
 				if e != nil {
 					return e
+				}
+				if notApplied {
+					// Journal a fresh operation on the next pass instead of
+					// waiting forever for a write the provider never received.
+					current.Pending = nil
+					current.SyncState = "pending"
+					current.SyncError = ""
+					return saveDraftRecord(current)
 				}
 				if sendErr != nil {
 					current.SyncError = sendErr.Error()
@@ -177,6 +189,9 @@ func SyncDraft(service mailbox.Service, email, id string) error {
 			if commitErr != nil {
 				return commitErr
 			}
+			if notApplied {
+				continue
+			}
 			if sendErr != nil || caughtUp {
 				return sendErr
 			}
@@ -192,10 +207,22 @@ func syncDraftDelete(s mailbox.DraftService, r DraftRecord) error {
 		pending := *r.Pending
 		pending.Retry = true
 		result, err := s.SaveDraft(pending)
-		if err != nil {
+		switch {
+		case err == nil:
+			ref = result.Ref
+		case errors.Is(err, mailbox.ErrDraftOperationMissing):
+			// The replacement never landed: deleting the copy it would have
+			// replaced removes every provider version of this draft.
+			never, e := draftWriteNeverLanded(s, pending)
+			if e != nil {
+				return recordDraftSyncError(r, e)
+			}
+			if !never {
+				return recordDraftSyncError(r, err)
+			}
+		default:
 			return recordDraftSyncError(r, err)
 		}
-		ref = result.Ref
 		if err = withDraftStorageLock(r.Email, r.ID, func() error {
 			latest, e := LoadDraftRecord(r.Email, r.ID)
 			if e != nil {
@@ -228,6 +255,22 @@ func syncDraftDelete(s mailbox.DraftService, r DraftRecord) error {
 		}
 		return removeDraftRecord(r.Email, r.ID)
 	})
+}
+
+// draftWriteNeverLanded proves an uncertain journal was not applied: the
+// provider already answered that its operation is absent, and no draft carries
+// this draft's stable key except the revision the write was replacing.
+func draftWriteNeverLanded(s mailbox.DraftService, w mailbox.DraftWrite) (bool, error) {
+	remote, err := s.ListDrafts()
+	if err != nil {
+		return false, err
+	}
+	for _, item := range remote {
+		if item.Ref.Key == w.Key && item.Ref.ID != w.Ref.ID {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func recordDraftSyncError(r DraftRecord, problem error) error {

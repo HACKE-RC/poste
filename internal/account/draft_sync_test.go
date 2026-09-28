@@ -2,6 +2,7 @@ package account
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -345,5 +346,73 @@ func TestDraftSyncPreservesRemoteCopyAfterConflict(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("remote conflict copy was not preserved: %#v", records)
+	}
+}
+
+// Mirrors a live Gmail record: an uncertain replacement whose operation the
+// provider definitively lacks, over the one copy that still carries its key.
+func lostDraftWrite(t *testing.T, state string) (DraftRecord, *draftSyncFixture, *[]mailbox.DraftWrite) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	old := mailbox.DraftRef{Provider: "gmail", ID: "old", Key: "stable", Folder: "Drafts", UID: 7, Validity: 1, Revision: "old"}
+	r := DraftRecord{ID: NewDraftID(), Email: "one@example.com", State: state, Remote: old, SyncState: "pending", Draft: mailbox.Draft{Body: "latest"},
+		Pending: &mailbox.DraftWrite{Ref: old, Key: "stable", Operation: "lost", Retry: true, Draft: mailbox.Draft{Body: "latest"}}}
+	if state == "deleted" {
+		r.DeleteRemote = true
+	}
+	if err := saveDraftRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	var writes []mailbox.DraftWrite
+	service := &draftSyncFixture{remote: []mailbox.RemoteDraft{{Ref: old, Draft: mailbox.Draft{Body: "older"}}}}
+	service.save = func(w mailbox.DraftWrite) (mailbox.RemoteDraft, error) {
+		writes = append(writes, w)
+		if w.Retry {
+			return mailbox.RemoteDraft{}, fmt.Errorf("%w: %w", mailbox.ErrDraftUncertain, mailbox.ErrDraftOperationMissing)
+		}
+		return mailbox.RemoteDraft{Ref: mailbox.DraftRef{Provider: "gmail", ID: "new", Key: w.Key, Revision: "new"}, Draft: w.Draft}, nil
+	}
+	return r, service, &writes
+}
+
+func TestDraftSyncRetriesWriteProviderNeverReceived(t *testing.T) {
+	r, service, writes := lostDraftWrite(t, "draft")
+	if err := SyncDraft(service, r.Email, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	current, err := LoadDraftRecord(r.Email, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.SyncState != "synced" || current.Remote.ID != "new" || len(*writes) != 2 || (*writes)[1].Operation == "lost" || (*writes)[1].Ref.ID != "old" {
+		t.Fatalf("lost write stayed stuck or replayed its old operation: %+v writes=%+v", current, *writes)
+	}
+}
+
+func TestDiscardDeletesRemoteDraftWhenReplacementNeverLanded(t *testing.T) {
+	r, service, _ := lostDraftWrite(t, "deleted")
+	if err := SyncDraft(service, r.Email, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(service.deleted) != 1 || service.deleted[0].ID != "old" {
+		t.Fatalf("discarded draft left in provider: %+v", service.deleted)
+	}
+	if _, err := LoadDraftRecord(r.Email, r.ID); !os.IsNotExist(err) {
+		t.Fatalf("discard tombstone kept after cleanup: %v", err)
+	}
+}
+
+func TestUnexplainedKeyedCopyKeepsUncertainWriteBlocked(t *testing.T) {
+	r, service, writes := lostDraftWrite(t, "draft")
+	service.remote = append(service.remote, mailbox.RemoteDraft{Ref: mailbox.DraftRef{Provider: "gmail", ID: "maybe-landed", Key: "stable", Revision: "x"}})
+	if err := SyncDraft(service, r.Email, r.ID); !errors.Is(err, mailbox.ErrDraftUncertain) {
+		t.Fatalf("unexplained copy was not treated as uncertain: %v", err)
+	}
+	current, err := LoadDraftRecord(r.Email, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*writes) != 1 || current.Pending == nil || !current.Pending.Retry || current.Pending.Operation != "lost" {
+		t.Fatalf("possible duplicate write was replayed: %+v writes=%+v", current, *writes)
 	}
 }
