@@ -158,10 +158,13 @@ func (p deletingDraftProvider) DeleteDraft(r mailbox.DraftRef) error {
 
 func TestFooterShowsHowToDeleteMailAndDrafts(t *testing.T) {
 	m := privacyFixture(t)
-	m.width = 160
-	if footer := ansi.Strip(m.footerView()); !strings.Contains(footer, "# trash") {
-		t.Fatalf("mail footer has no delete hint: %q", footer)
+	for _, width := range []int{110, 120, 160} {
+		m.width = width
+		if footer := ansi.Strip(m.footerView()); !strings.Contains(footer, "# trash") {
+			t.Fatalf("mail footer at %d columns has no delete hint: %q", width, footer)
+		}
 	}
+	m.width = 90
 	m.demo = false
 	ref := mailbox.DraftRef{Provider: "gmail", ID: "701", Key: "k", Folder: "Drafts", UID: 7, Validity: 1, Revision: "701"}
 	record := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: "draft", Remote: ref, SyncState: "synced", Draft: mailbox.Draft{Subject: "Old draft"}}

@@ -16,8 +16,10 @@ type hintGroup struct {
 	keys []keyHint
 }
 
-// Whole shortcut groups disappear on small terminals; keys are never cut in
-// half. The status, current context, and action row keep their own positions.
+// Groups are shown in priority order. The first group that does not fit keeps
+// its leading hints that do, so each group's most important keys (such as
+// delete) stay visible; keys are never cut in half. The status, current
+// context, and action row keep their own positions.
 func (m Model) footerView() string {
 	if m.selectionToolbarVisible() {
 		return m.selectionFooter()
@@ -27,7 +29,7 @@ func (m Model) footerView() string {
 	color := p.sage
 	groups := []hintGroup{
 		{"MOVE", []keyHint{{"j/k", "move"}, {"V", "select"}, {"^N/^P", "page"}}},
-		{"MAIL", []keyHint{{"r", "reply"}, {"#", "trash"}, {"a", "files"}, {"t", "thread"}}},
+		{"MAIL", []keyHint{{"#", "trash"}, {"r", "reply"}, {"a", "files"}, {"t", "thread"}}},
 		{"FIND", []keyHint{{"/", "search"}, {"b", "folders"}, {"^B", "panel"}}},
 	}
 	if m.focus == 2 {
@@ -184,16 +186,35 @@ func (m Model) footerView() string {
 		settings = ""
 	}
 	var actions string
-	for _, group := range groups {
-		piece := m.renderHints(group)
+	fits := func(piece string) bool {
 		sep := ""
 		if actions != "" {
 			sep = p.quiet.Render("  │  ")
 		}
-		if lipgloss.Width(actions+sep+piece)+lipgloss.Width(settings)+5 > m.width {
+		return lipgloss.Width(actions+sep+piece)+lipgloss.Width(settings)+5 <= m.width
+	}
+	add := func(piece string) {
+		if actions != "" {
+			actions += p.quiet.Render("  │  ")
+		}
+		actions += piece
+	}
+	for _, group := range groups {
+		if piece := m.renderHints(group); fits(piece) {
+			add(piece)
 			continue
 		}
-		actions += sep + piece
+	trim:
+		for n := len(group.keys) - 1; n > 0; n-- {
+			// A trimmed group gives up its label before its first keys.
+			for _, name := range []string{group.name, ""} {
+				if piece := m.renderHints(hintGroup{name, group.keys[:n]}); fits(piece) {
+					add(piece)
+					break trim
+				}
+			}
+		}
+		break
 	}
 	shortcuts := " " + actions + strings.Repeat(" ", max(1, m.width-lipgloss.Width(actions)-lipgloss.Width(settings)-2)) + settings + " "
 	return readerDivider(m.width) + "\n" + fillSurface(statusRow, p.barBG, m.width) + "\n" + shortcuts
