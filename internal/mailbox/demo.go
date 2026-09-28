@@ -25,7 +25,7 @@ func NewDemo() *Demo {
 	d := &Demo{labels: map[uint32][]string{}, letters: map[uint32]Letter{}, folders: map[uint32]string{}, threads: map[string][]Letter{}}
 	seeds := [][4]string{
 		{"Mira Chen", "A small idea for Friday", "mira@example.com", "Hey,\n\nWhat if we closed the laptops a little earlier this Friday? There’s a tiny bookshop near the station that makes excellent coffee.\n\nNo agenda. Just a walk, a good book, and some time to catch up.\n\nDoes 4:30 work for you?\n\nMira"},
-		{"GitHub", "Your pull request is ready to merge", "notifications@github.example", "All checks have passed.\n\nThe review is complete and your changes are ready. Thanks for taking the time to get the details right.\n\nOpen the repository to review the final diff."},
+		{"GitHub", "Your pull request is ready to merge", "noreply@gh-notify.example", "All checks have passed.\n\nThe review is complete and your changes are ready. Thanks for taking the time to get the details right.\n\nOpen the repository to review the final diff."},
 		{"Studio North", "Notes from our design session", "hello@studio.example", "A few things worth keeping from today:\n\n• Give the content room to breathe.\n• Make the next action obvious.\n• Let the details do the talking.\n\nI’ve attached the notes. Let’s pick this up next week."},
 		{"Arjun Patel", "Dinner on Saturday?", "arjun@example.com", "Found a place I think you’ll like. Small menu, open kitchen, no loud music.\n\nSaturday at 8? Bring whoever you like.\n\nArjun"},
 		{"The Creative Independent", "On making things slowly", "letters@example.com", "This week: a conversation about patience, attention, and finding a rhythm that belongs to you.\n\nGood work takes the time it takes.\n\nRead more at https://example.com/interview"},
@@ -40,6 +40,25 @@ func NewDemo() *Demo {
 		d.letters[uid] = Letter{Message: m, Body: s[3], HTMLKnown: true}
 		d.folders[uid] = "INBOX"
 	}
+	// Every demo message has HTML so the styled reader is always visible.
+	demoHTMLContent := map[uint32]string{
+		9: `<html><body style="font:16px/1.5 sans-serif;padding:16px"><p>Hey,</p><p>What if we closed the laptops a little earlier this Friday? There's a tiny bookshop near the station that makes <strong>excellent coffee</strong>.</p><p>No agenda. Just a walk, a good book, and some time to catch up.</p><p>Does 4:30 work for you?</p><p>Mira</p></body></html>`,
+		8: `<html><body style="font:14px/1.6 sans-serif;padding:16px;color:#24292e"><p>All checks have passed.</p><p>The review is complete and your changes are ready. Thanks for taking the time to get the details right.</p><p><a href="https://github.example/repo/pull/42" style="color:#0366d6">Open the repository</a> to review the final diff.</p><hr style="border:none;border-top:1px solid #e1e4e8"><p style="color:#586069;font-size:12px">GitHub · <a href="https://github.example/settings/notifications" style="color:#586069">Email preferences</a></p></body></html>`,
+		6: `<html><body style="font:16px/1.5 sans-serif;padding:16px"><p>Found a place I think you'll like. <em>Small menu, open kitchen, no loud music.</em></p><p>Saturday at 8? Bring whoever you like.</p><p>Arjun</p></body></html>`,
+		5: `<html><body style="font:16px/1.5 sans-serif;padding:16px"><h2 style="font-size:20px">On making things slowly</h2><p>This week: a conversation about <em>patience</em>, <em>attention</em>, and finding a rhythm that belongs to you.</p><blockquote style="border-left:3px solid #ccc;margin:12px 0;padding:0 12px;color:#555">Good work takes the time it takes.</blockquote><p><a href="https://example.com/interview">Read more</a></p><p style="color:#888;font-size:13px">The Creative Independent</p></body></html>`,
+		4: `<html><body style="font:14px/1.5 sans-serif;padding:16px"><p><strong>A little progress, every day.</strong></p><h3>Completed this week</h3><ul><li>Inbox interaction design</li><li>Gmail connection flow</li><li>Keyboard navigation</li></ul><h3>Next up</h3><p>Ship something people enjoy using.</p><hr style="border:none;border-top:1px solid #e5e5e5"><p style="color:#999;font-size:12px">Linear · Your weekly project digest</p></body></html>`,
+		3: `<html><body style="font:16px/1.5 sans-serif;padding:16px"><p>These turned out <strong>so well</strong>! The light in the last one is lovely.</p><p>Thanks for sending them over.</p><p>Leah</p></body></html>`,
+		2: `<html><body style="font:14px/1.5 sans-serif;padding:16px"><h2 style="font-size:18px">Your September receipt</h2><table style="border-collapse:collapse;margin:12px 0"><tr><td style="padding:6px 16px 6px 0;color:#666">Workspace</td><td style="padding:6px 0">Personal</td></tr><tr><td style="padding:6px 16px 6px 0;color:#666">Period</td><td style="padding:6px 0">September</td></tr><tr><td style="padding:6px 16px 6px 0;color:#666">Amount</td><td style="padding:6px 0"><strong>$12.00</strong></td></tr></table><p>Thank you.</p><p style="color:#888;font-size:12px">Cloud Railway · <a href="https://example.com/billing" style="color:#888">Billing</a></p></body></html>`,
+		1: `<html><body style="font:16px/1.5 sans-serif;padding:16px"><p>For the next long journey. Mostly instrumental, a little jazz, one or two surprises.</p><p>Hope you like it.</p><p>🎵 <a href="https://example.com/playlist">Open the playlist</a></p></body></html>`,
+	}
+	for uid, html := range demoHTMLContent {
+		l := d.letters[uid]
+		if l.HTML == "" {
+			l.HTML = html
+		}
+		d.letters[uid] = l
+	}
+	// UID 9 keeps its richer version with the embedded image; UID 7 keeps demoHTML.
 	a := d.letters[7]
 	a.Attachments = []Attachment{{Name: "session-notes.txt", Data: []byte("Give the content room to breathe.\nMake the next action obvious.\n")}}
 	a.HTML = demoHTML
