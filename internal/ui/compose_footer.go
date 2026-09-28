@@ -30,6 +30,9 @@ func (m Model) composeBottom(width int) string {
 		}
 	} else if m.confirm == "draft" {
 		status, style = "Keep this draft?", p.accent
+		if m.draftOriginal != nil {
+			status = "Keep your changes to this draft?"
+		}
 	}
 	attachments := fmt.Sprintf("%d attachments", len(m.draftFiles))
 	keys := m.composeKeyLines(width)
@@ -56,6 +59,9 @@ func (m Model) composeKeys() []keyHint {
 		}
 		return []keyHint{{"Y/Enter", verb}, {"Esc", "cancel"}}
 	case "draft":
+		if m.draftOriginal != nil {
+			return []keyHint{{"s/Enter", "save"}, {"d", "discard changes"}, {"Esc", "cancel"}}
+		}
 		return []keyHint{{"s/Enter", "save"}, {"d", "discard"}, {"Esc", "cancel"}}
 	}
 	closeKey := keyHint{"Esc", "close"}

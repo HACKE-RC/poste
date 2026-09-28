@@ -28,6 +28,7 @@ type Model struct {
 	unreadFilter        bool
 	draftID             string
 	draftBaseGeneration uint64
+	draftOriginal       *mailbox.Draft // saved content when an existing draft was opened; nil for new mail
 	composeToken        int
 	draftFiles          []mailbox.Attachment
 	draftRecords        []account.DraftRecord

@@ -131,6 +131,8 @@ func (m *Model) resumeDraft(id string) tea.Cmd {
 			m.openDraft(r.Draft)
 			m.draftID = id
 			m.draftBaseGeneration = r.RemoteGeneration
+			original := r.Draft
+			m.draftOriginal = &original
 			m.setStatus("Draft restored · autosaves as you write", false)
 			if r.Warning != "" {
 				m.setStatus(r.Warning, false)
@@ -146,7 +148,14 @@ func (m *Model) resumeDraft(id string) tea.Cmd {
 	}
 	return nil
 }
+
+// discardDraft ends a compose session without keeping its edits. Mail that
+// existed before the session is restored to its saved content, never deleted:
+// deleting a draft is the separate x action in the draft list.
 func (m *Model) discardDraft() error {
+	if m.draftOriginal != nil {
+		return m.restoreOriginalDraft()
+	}
 	if m.demo {
 		delete(m.demoDrafts, m.draftID)
 		return nil
@@ -155,6 +164,25 @@ func (m *Model) discardDraft() error {
 		return account.DeleteDraftRecord(m.email, m.draftID)
 	}
 	return nil
+}
+
+func (m *Model) restoreOriginalDraft() error {
+	original := *m.draftOriginal
+	if m.demo {
+		r := m.demoDrafts[m.draftID]
+		r.Draft = original
+		m.demoDrafts[m.draftID] = r
+		return nil
+	}
+	current, err := account.LoadDraftRecord(m.email, m.draftID)
+	if err != nil {
+		return err
+	}
+	if mailbox.DraftFingerprint(current.Draft) == mailbox.DraftFingerprint(original) {
+		return nil // autosave never changed it; leave the record untouched
+	}
+	current.Draft = original
+	return account.SaveComposedDraftRecord(current, m.draftBaseGeneration)
 }
 func (m *Model) startForward() tea.Cmd {
 	if m.visibleLetter() == nil {

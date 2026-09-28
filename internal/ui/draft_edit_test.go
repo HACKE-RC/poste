@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -94,6 +95,54 @@ func TestEnterNeverOpensAnotherDraftForStaleRow(t *testing.T) {
 	}
 	if reload == nil || !strings.Contains(m.status, "out of date") {
 		t.Fatalf("stale row did not refresh Drafts: status=%q", m.status)
+	}
+}
+
+func TestDiscardingAResumedDraftKeepsItAsItWas(t *testing.T) {
+	m := privacyFixture(t)
+	m.demo = false
+	original := mailbox.Draft{To: "friend@example.com", Subject: "Keep me", Body: "Saved body"}
+	record := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: "draft", Draft: original,
+		Remote: mailbox.DraftRef{Provider: "gmail", ID: "701", Key: "k", Revision: "701"}, SyncState: "synced"}
+	if err := account.SaveDraftRecord(record); err != nil {
+		t.Fatal(err)
+	}
+	m.openDraftList(false)
+	m, _ = key(m, "enter")
+	if m.mode != "compose" || m.draftID != record.ID {
+		t.Fatal("draft list did not open the draft for editing")
+	}
+	m.body.SetValue("Edits I do not want")
+	if err := m.persistDraft("draft"); err != nil { // autosave has already written the edits
+		t.Fatal(err)
+	}
+	m, _ = key(m, "esc")
+	if prompt := ansi.Strip(m.composeBottom(84)); !strings.Contains(prompt, "d discard changes") {
+		t.Fatalf("prompt does not say discard only drops changes: %q", prompt)
+	}
+	m, _ = key(m, "d")
+	kept, err := account.LoadDraftRecord(m.email, record.ID)
+	if err != nil {
+		t.Fatalf("discarding changes deleted the draft: %v", err)
+	}
+	if kept.Draft.Body != original.Body || kept.Draft.Subject != original.Subject || kept.State != "draft" || kept.DeleteRemote {
+		t.Fatalf("draft not kept as it was: %+v", kept)
+	}
+	if m.mode != "mail" || !strings.Contains(m.status, "kept as it was") {
+		t.Fatalf("mode=%s status=%q", m.mode, m.status)
+	}
+
+	// A message started in this session did not exist before: discard drops it.
+	m, _ = key(m, "c")
+	m.body.SetValue("New mail")
+	if err := m.persistDraft("draft"); err != nil {
+		t.Fatal(err)
+	}
+	fresh := m.draftID
+	m, _ = key(m, "esc")
+	m, _ = key(m, "d")
+	if _, err := account.LoadDraftRecord(m.email, fresh); !os.IsNotExist(err) {
+		t.Fatalf("discarded new mail was kept: %v", err)
 	}
 }
 

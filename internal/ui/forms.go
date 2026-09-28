@@ -128,6 +128,7 @@ func (m *Model) openDraft(d mailbox.Draft) {
 	m.compose[2].SetValue(d.CC)
 	m.compose[3].SetValue(d.BCC)
 	m.resumedDraft = false
+	m.draftOriginal = nil
 	m.compose[0].SetValue(d.To)
 	m.compose[1].SetValue(d.Subject)
 	m.body.SetValue(d.Body)
@@ -231,7 +232,11 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			m.confirm = ""
 			m.mode = "mail"
-			m.setStatus("Unsaved changes discarded", false)
+			if m.draftOriginal != nil {
+				m.setStatus("Changes discarded · draft kept as it was", false)
+			} else {
+				m.setStatus("Unsaved changes discarded", false)
+			}
 			return m, m.syncDraftCmd(m.draftID)
 		case "s", "enter":
 			return m.with(m.saveDraft())
