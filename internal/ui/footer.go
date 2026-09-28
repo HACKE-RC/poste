@@ -29,7 +29,7 @@ func (m Model) footerView() string {
 	color := p.sage
 	groups := []hintGroup{
 		{"MOVE", []keyHint{{"j/k", "move"}, {"V", "select"}, {"^N/^P", "page"}}},
-		{"MAIL", []keyHint{{"#", "trash"}, {"r", "reply"}, {"a", "files"}, {"t", "thread"}}},
+		{"MAIL", []keyHint{{"#", "trash"}, {"e", "archive"}, {"r", "reply"}, {"a", "files"}, {"t", "thread"}}},
 		{"FIND", []keyHint{{"/", "search"}, {"b", "folders"}, {"^B", "panel"}}},
 	}
 	if m.focus == 2 {
@@ -44,6 +44,12 @@ func (m Model) footerView() string {
 	}
 	if l := m.visibleLetter(); l != nil && l.HTML != "" {
 		groups[1].keys = append(groups[1].keys, keyHint{"H", "HTML"})
+	}
+	if m.folder < len(m.folders) && m.folders[m.folder].Role != "inbox" && !m.thread.open {
+		// Archive only works in Inbox; don't advertise it elsewhere.
+		for i := range groups {
+			groups[i].keys = slices.DeleteFunc(groups[i].keys, func(h keyHint) bool { return h.key == "e" && h.action == "archive" })
+		}
 	}
 	if m.html.original {
 		mode = "HTML"
