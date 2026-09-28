@@ -3,12 +3,17 @@ package account
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 
 	"poste/internal/mailbox"
 )
+
+// ErrDraftRowStale means the selected mailbox row no longer identifies any
+// provider or local draft. Callers refresh; they never guess another draft.
+var ErrDraftRowStale = errors.New("this draft row is out of date; Drafts refreshed, select it again")
 
 func draftMatchesMessage(ref mailbox.DraftRef, folder string, message mailbox.Message) bool {
 	if ref.ID == "" {
@@ -88,21 +93,7 @@ func DraftForMessage(email, folder string, message mailbox.Message, service mail
 		}
 		return importDraftRecord(email, full, false)
 	}
-	// The mailbox row may be a cached predecessor removed by a copy-on-write
-	// provider upload. Stable Poste keys let us recover the current row.
-	for _, item := range remote {
-		for _, record := range records {
-			if record.State != "draft" || (!draftKeyMatches(record.Remote, item) && (record.Pending == nil || !draftKeyMatches(record.Pending.Ref, item))) {
-				continue
-			}
-			full, e := provider.LoadDraft(item.Ref)
-			if e != nil {
-				return DraftRecord{}, e
-			}
-			return reconcileDraftRecord(email, record, full)
-		}
-	}
-	return DraftRecord{}, fmt.Errorf("draft is no longer in this mailbox; open Drafts with d to find its latest saved copy")
+	return DraftRecord{}, ErrDraftRowStale
 }
 
 func reconcileDraftRecord(email string, local DraftRecord, remote mailbox.RemoteDraft) (DraftRecord, error) {

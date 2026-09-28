@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -55,6 +56,12 @@ func (m *Model) acceptEditDraft(v editDraftResult) tea.Cmd {
 		return nil
 	}
 	m.busy = false
+	if errors.Is(v.err, account.ErrDraftRowStale) {
+		cmd := m.load()
+		m.setStatus(v.err.Error(), true)
+		m.connectionNotice = m.status
+		return cmd
+	}
 	if v.err != nil {
 		m.setStatus("Could not edit draft: "+v.err.Error(), true)
 		return nil

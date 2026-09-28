@@ -69,34 +69,31 @@ func TestEnterEditsSelectedDraftUsingLatestLocalContent(t *testing.T) {
 		t.Fatalf("editing used stale reader instead of local draft: %#v", m.draft())
 	}
 }
-func TestEnterEditsDraftWhenMailboxRowIsOlderThanSyncedCopy(t *testing.T) {
+func TestEnterNeverOpensAnotherDraftForStaleRow(t *testing.T) {
 	m := privacyFixture(t)
 	m.demo = false
-	current := mailbox.DraftRef{Provider: "gmail", ID: "702", Key: "stable-draft", Folder: "Drafts", UID: 8, Validity: 1, Revision: "702"}
-	record := account.DraftRecord{
-		ID:     account.NewDraftID(),
-		Email:  m.email,
-		State:  "draft",
-		Remote: current,
-		Draft:  mailbox.Draft{To: "friend@example.com", Subject: "Latest subject", Body: "Latest body"},
-	}
+	other := mailbox.DraftRef{Provider: "gmail", ID: "702", Key: "other-draft", Folder: "Drafts", UID: 8, Validity: 1, Revision: "702"}
+	record := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: "draft", Remote: other, Draft: mailbox.Draft{Subject: "Unrelated draft", Body: "Wrong email"}}
 	if err := account.SaveDraftRecord(record); err != nil {
 		t.Fatal(err)
 	}
 	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: "drafts"}}
 	m.folder = 0
-	m.messages = []mailbox.Message{{UID: 7, Validity: 1, GmailID: "701", IsDraft: true, Subject: "Older subject"}}
+	m.messages = []mailbox.Message{{UID: 7, Validity: 1, GmailID: "701", IsDraft: true, Subject: "Selected draft"}}
 	m.cursor = 0
-	m.service = editableDraftProvider{remote: mailbox.RemoteDraft{Ref: current, Draft: record.Draft}}
+	m.service = editableDraftProvider{remote: mailbox.RemoteDraft{Ref: other, Draft: record.Draft}}
 
 	m, cmd := key(m, "enter")
 	if cmd == nil {
-		t.Fatal("Enter did not try to load the stale draft row")
+		t.Fatal("Enter did not look up the selected draft")
 	}
-	next, _ := m.Update(cmd())
+	next, reload := m.Update(cmd())
 	m = next.(Model)
-	if m.mode != "compose" || m.draftID != record.ID || m.draft().Subject != record.Draft.Subject || m.draft().Body != record.Draft.Body {
-		t.Fatalf("stale mailbox row could not open the synced draft: %#v status=%q", m.draft(), m.status)
+	if m.mode == "compose" || m.draftID == record.ID {
+		t.Fatalf("stale row opened a different draft: %#v", m.draft())
+	}
+	if reload == nil || !strings.Contains(m.status, "out of date") {
+		t.Fatalf("stale row did not refresh Drafts: status=%q", m.status)
 	}
 }
 
