@@ -115,6 +115,8 @@ func (m Model) menuKeys() []keyHint {
 			action = keyHint{"Enter", "edit"}
 		} else if isCycleSetting(id) {
 			action = keyHint{"Enter ←/→", "change"}
+		} else if isDictationModelSetting(id) {
+			action = keyHint{"Enter", "edit"}
 		}
 		return []keyHint{action, {"↑/↓", "choose"}, {"Esc", "back"}}
 	}
@@ -160,7 +162,8 @@ func (m Model) menuView() string {
 	p := themeStyles()
 	layout := m.menuLayout()
 	w := layout.w
-	title := map[string]string{"accounts": "Accounts", "settings": "Settings", "appearance": "Appearance", "reading": "Reading", "sync": "Sync & storage", "composing": "Composing", "help": "Keyboard guide", "commands": "Command palette", "remove": "Remove account", "delete-draft": "Delete draft", "edit-search": "Save search", "searches": "Saved searches", "edit-label": "Label name", "delete-label": "Delete label", "drafts": "Drafts", "outbox": "Outbox", "files": "Attach a file", "composefiles": "Attachments", "recipients": "Recipients", "history": "Recent actions", "move": "Move to mailbox", "labels": "Labels", "edit-name": "Account name", "edit-signature": "Signature"}[m.menu.kind]
+	titles := map[string]string{"accounts": "Accounts", "settings": "Settings", "appearance": "Appearance", "reading": "Reading", "sync": "Sync & storage", "composing": "Composing", "dictation": "Dictation", "help": "Keyboard guide", "commands": "Command palette", "remove": "Remove account", "delete-draft": "Delete draft", "edit-search": "Save search", "searches": "Saved searches", "edit-label": "Label name", "delete-label": "Delete label", "drafts": "Drafts", "outbox": "Outbox", "files": "Attach a file", "composefiles": "Attachments", "recipients": "Recipients", "history": "Recent actions", "move": "Move to mailbox", "labels": "Labels", "edit-name": "Account name", "edit-signature": "Signature", "edit-dictation-model": "Voxtype model"}
+	title := titles[m.menu.kind]
 	items := m.menuItems()
 	for _, section := range settingsSections {
 		if section.id == m.menu.kind {

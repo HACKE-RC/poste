@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
 	"poste/internal/htmlmail"
+	"poste/internal/keyhold"
 	"poste/internal/mailbox"
 	"poste/internal/notify"
 )
@@ -31,6 +32,8 @@ type Model struct {
 	draftOriginal       *mailbox.Draft // saved content when an existing draft was opened; nil for new mail
 	composeToken        int
 	dictation           *composeDictation
+	spaceKey            *keyhold.SpaceKey
+	spaceHold           *spaceHoldState
 	dictationPhase      string
 	draftFiles          []mailbox.Attachment
 	draftRecords        []account.DraftRecord
@@ -205,7 +208,7 @@ func blankModel(demo bool) Model {
 	body.Placeholder = "Write something worth sending."
 	body.CharLimit = 100000
 	body.ShowLineNumbers = false
-	m := Model{generation: generation.Add(1), demo: demo, width: 120, height: 36, mode: "setup", spin: s, search: search, readerFind: readerFind{input: readerSearch, current: -1}, inputs: inputs, remember: true, compose: fields, body: body, viewport: viewport.New(60, 20), focus: 1, anchors: []pageAnchor{{}}}
+	m := Model{generation: generation.Add(1), demo: demo, width: 120, height: 36, mode: "setup", spin: s, search: search, readerFind: readerFind{input: readerSearch, current: -1}, inputs: inputs, remember: true, compose: fields, body: body, viewport: viewport.New(60, 20), focus: 1, anchors: []pageAnchor{{}}, spaceKey: keyhold.New()}
 	var prefsErr error
 	m.prefs, prefsErr = account.LoadPreferences()
 	if prefsErr != nil {
@@ -411,6 +414,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case dictationEvent:
 		return m.with(m.acceptDictation(v))
+	case spaceHoldPoll:
+		return m.with(m.acceptSpaceHold(v))
 	case labelsResult:
 		m.busy = false
 		if v.err != nil {
@@ -600,8 +605,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
+		if m.spaceHold != nil {
+			if v.String() == "esc" {
+				m.cancelSpaceHold()
+			}
+			return m, nil
+		}
 		if m.dictation != nil {
 			return m.with(m.dictationKey(v))
+		}
+		if v.String() == " " && m.prefs.DictationMode == "hold" && m.confirm == "" && !m.busy && m.textInputActive() {
+			return m, m.beginSpaceHold()
+		}
+		if v.String() == "alt+d" && m.confirm == "" && !m.busy && m.textInputActive() {
+			return m, m.startDictation()
 		}
 		if v.String() != "esc" {
 			m.searchClearArmed = false
@@ -842,7 +859,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.with(m.mailKey(v))
 	case tea.MouseMsg:
-		if m.dictation != nil {
+		if m.spaceHold != nil || m.dictation != nil {
 			return m, nil
 		}
 		if m.mode == "mail" && m.searching && m.menu.kind == "" {

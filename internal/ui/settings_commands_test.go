@@ -117,3 +117,12 @@ func TestUnreadCountsToggleAcrossSettingsAndPalette(t *testing.T) {
 		t.Fatal("hiding counts marked a message read")
 	}
 }
+
+func TestPaletteExposesDictationModelInComposer(t *testing.T) {
+	m := privacyFixture(t)
+	m.mode = "compose"
+	m = runSettingFromPalette(t, m, "voxtype model")
+	if m.menu.kind != "edit-dictation-model" || !m.menu.filter.Focused() {
+		t.Fatalf("composer palette did not open dictation model editor: menu=%q", m.menu.kind)
+	}
+}

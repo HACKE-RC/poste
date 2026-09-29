@@ -13,7 +13,7 @@ func dictationFixture(t *testing.T, m *Model) *composeDictation {
 	_, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	text, cursor := m.vimText()
-	s := &composeDictation{cancel: cancel, stop: make(chan struct{}), draftID: m.draftID, email: m.email, field: m.composeField, before: vimSnapshot{text, cursor}}
+	s := &composeDictation{cancel: cancel, stop: make(chan struct{}), dictationTarget: dictationTarget{kind: "compose", draftID: m.draftID, email: m.email, field: m.composeField, before: vimSnapshot{text, cursor}}}
 	m.dictation, m.dictationPhase = s, "transcribing"
 	return s
 }

@@ -23,10 +23,31 @@ const (
 	pollInterval         = 100 * time.Millisecond
 )
 
+type RecordOptions struct {
+	Model                string
+	TranscriptionTimeout time.Duration
+}
+
+func (o RecordOptions) timeout() time.Duration {
+	if o.TranscriptionTimeout < 15*time.Second || o.TranscriptionTimeout > 5*time.Minute {
+		return transcriptionTimeout
+	}
+	return o.TranscriptionTimeout
+}
+
+func Record(ctx context.Context, stop <-chan struct{}, ready func()) (string, error) {
+	return RecordWithOptions(ctx, stop, ready, RecordOptions{})
+}
+
+// RecordWithOptions is Record with per-recording Voxtype options.
+func RecordWithOptions(ctx context.Context, stop <-chan struct{}, ready func(), options RecordOptions) (string, error) {
+	return recordWithOptions(ctx, stop, ready, options)
+}
+
 // Record starts one Voxtype file-mode recording, waits until stop is closed,
 // and returns the completed transcript. The ready callback is invoked exactly
 // once after Voxtype reports that recording has started.
-func Record(ctx context.Context, stop <-chan struct{}, ready func()) (string, error) {
+func recordWithOptions(ctx context.Context, stop <-chan struct{}, ready func(), options RecordOptions) (string, error) {
 	if ctx == nil {
 		return "", errors.New("dictation: nil context")
 	}
@@ -62,7 +83,11 @@ func Record(ctx context.Context, stop <-chan struct{}, ready func()) (string, er
 	// the daemon's public status says recording, otherwise a fast stop can be
 	// lost before audio capture has started.
 	startCtx, cancelStart := context.WithTimeout(ctx, startAckTimeout)
-	_, startErr := run(startCtx, binary, "record", "start", "--file="+transcriptPath)
+	args := []string{"record", "start", "--file=" + transcriptPath}
+	if strings.TrimSpace(options.Model) != "" {
+		args = append(args, "--model="+strings.TrimSpace(options.Model))
+	}
+	_, startErr := run(startCtx, binary, args...)
 	cancelStart()
 	if startErr != nil {
 		safeErr := abortStartupAndAwait(binary)
@@ -128,7 +153,7 @@ func Record(ctx context.Context, stop <-chan struct{}, ready func()) (string, er
 		return "", fmt.Errorf("stop Voxtype recording: %w", stopErr)
 	}
 
-	transcribeCtx, cancelTranscribe := context.WithTimeout(ctx, transcriptionTimeout)
+	transcribeCtx, cancelTranscribe := context.WithTimeout(ctx, options.timeout())
 	state, err = waitForIdle(transcribeCtx, binary)
 	cancelTranscribe()
 	if err != nil {

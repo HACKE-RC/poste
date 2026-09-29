@@ -30,10 +30,34 @@ type Preferences struct {
 	NotificationQuietStart    string              `json:"notification_quiet_start"`
 	NotificationQuietEnd      string              `json:"notification_quiet_end"`
 	MutedNotificationAccounts map[string]bool     `json:"muted_notification_accounts,omitempty"`
+	DictationMode             string              `json:"dictation_mode"`
+	DictationHoldMS           int                 `json:"dictation_hold_ms"`
+	DictationTimeoutSeconds   int                 `json:"dictation_timeout_seconds"`
+	DictationModel            string              `json:"dictation_model"`
+}
+
+const (
+	defaultDictationMode           = "hold"
+	defaultDictationHoldMS         = 500
+	defaultDictationTimeoutSeconds = 120
+)
+
+func normalizeDictation(p *Preferences) {
+	switch p.DictationMode {
+	case "hold", "toggle", "off":
+	default:
+		p.DictationMode = defaultDictationMode
+	}
+	if p.DictationHoldMS < 200 || p.DictationHoldMS > 1500 {
+		p.DictationHoldMS = defaultDictationHoldMS
+	}
+	if p.DictationTimeoutSeconds < 15 || p.DictationTimeoutSeconds > 300 {
+		p.DictationTimeoutSeconds = defaultDictationTimeoutSeconds
+	}
 }
 
 func DefaultPreferences() Preferences {
-	return Preferences{Theme: "poste", RemoteImages: "ask", RefreshSeconds: 120, CacheMB: 128, Startup: "last", SendDelay: 10, SyncDrafts: true, NotificationQuietStart: "22:00", NotificationQuietEnd: "08:00"}
+	return Preferences{Theme: "poste", RemoteImages: "ask", RefreshSeconds: 120, CacheMB: 128, Startup: "last", SendDelay: 10, SyncDrafts: true, NotificationQuietStart: "22:00", NotificationQuietEnd: "08:00", DictationMode: defaultDictationMode, DictationHoldMS: defaultDictationHoldMS, DictationTimeoutSeconds: defaultDictationTimeoutSeconds}
 }
 
 func LoadPreferences() (Preferences, error) {
@@ -74,6 +98,7 @@ func LoadPreferences() (Preferences, error) {
 	if p.Startup != "default" {
 		p.Startup = "last"
 	}
+	normalizeDictation(&p)
 	return p, err
 }
 

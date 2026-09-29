@@ -67,3 +67,28 @@ func TestImageRenderingRequiresExplicitOptIn(t *testing.T) {
 		t.Fatalf("opt-in was not saved: %+v %v", p, err)
 	}
 }
+
+func TestDictationPreferencesNormalizeAndRoundTrip(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := write("preferences.json", []byte(`{"dictation_mode":"unexpected","dictation_hold_ms":199,"dictation_timeout_seconds":301}`)); err != nil {
+		t.Fatal(err)
+	}
+	p, err := LoadPreferences()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.DictationMode != "hold" || p.DictationHoldMS != 500 || p.DictationTimeoutSeconds != 120 || p.DictationModel != "" {
+		t.Fatalf("invalid dictation settings were not normalized: %+v", p)
+	}
+	p.DictationMode = "toggle"
+	p.DictationHoldMS = 1500
+	p.DictationTimeoutSeconds = 15
+	p.DictationModel = "small.en"
+	if err := SavePreferences(p); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadPreferences()
+	if err != nil || loaded.DictationMode != "toggle" || loaded.DictationHoldMS != 1500 || loaded.DictationTimeoutSeconds != 15 || loaded.DictationModel != "small.en" {
+		t.Fatalf("dictation settings did not round-trip: %+v %v", loaded, err)
+	}
+}

@@ -228,6 +228,9 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 			if m.menu.kind == "edit-label" {
 				parent = "labels"
 			}
+			if m.menu.kind == "edit-dictation-model" {
+				parent = "dictation"
+			}
 			m.openMenu(parent)
 			return nil
 		}
@@ -237,6 +240,9 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 			}
 			if m.menu.kind == "edit-label" {
 				return m.saveLabel()
+			}
+			if m.menu.kind == "edit-dictation-model" {
+				return m.saveDictationModel()
 			}
 			return m.saveIdentityEdit()
 		}

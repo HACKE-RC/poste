@@ -1,0 +1,95 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	"poste/internal/mailbox"
+)
+
+func TestSpaceTapPassesThroughEveryTextInput(t *testing.T) {
+	m := privacyFixture(t)
+	tap := func(prepare func()) {
+		t.Helper()
+		prepare()
+		hold := &spaceHoldState{}
+		m.spaceHold = hold
+		m.acceptSpaceHold(spaceHoldPoll{hold: hold})
+	}
+
+	cases := []struct {
+		name    string
+		prepare func()
+		value   func() string
+	}{
+		{"setup", func() {
+			m.menu = overlay{}
+			m.mode, m.field = "setup", 0
+			m.inputs[0].SetValue("x")
+			m.inputs[0].SetCursor(1)
+		}, func() string { return m.inputs[0].Value() }},
+		{"search", func() {
+			m.mode, m.searching = "mail", true
+			m.search = textinput.New()
+			m.search.Focus()
+			m.search.SetValue("x")
+			m.search.CursorEnd()
+		}, func() string { return m.search.Value() }},
+		{"reader find", func() {
+			m.searching, m.readerFind.editing = false, true
+			m.readerFind.input = textinput.New()
+			m.readerFind.input.Focus()
+			m.readerFind.input.SetValue("x")
+			m.readerFind.input.CursorEnd()
+		}, func() string { return m.readerFind.input.Value() }},
+		{"command filter", func() {
+			m.readerFind.editing = false
+			m.openMenu("commands")
+			m.menu.filter.SetValue("x")
+			m.menu.filter.CursorEnd()
+		}, func() string { return m.menu.filter.Value() }},
+		{"settings number", func() {
+			m.menu = overlay{kind: "dictation", editingNumber: true, target: "dictation-hold", numberInput: textinput.New()}
+			m.menu.numberInput.Focus()
+			m.menu.numberInput.SetValue("5")
+			m.menu.numberInput.CursorEnd()
+		}, func() string { return m.menu.numberInput.Value() }},
+		{"settings model", func() {
+			m.menu = overlay{}
+			m.openMenu("edit-dictation-model")
+			m.menu.filter.SetValue("x")
+			m.menu.filter.CursorEnd()
+		}, func() string { return m.menu.filter.Value() }},
+		{"composer", func() {
+			m.menu = overlay{}
+			m.mode = "compose"
+			m.openDraft(mailbox.Draft{Body: "x"})
+			m.focusCompose(2)
+			m.body.CursorEnd()
+		}, func() string { return m.body.Value() }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tap(tc.prepare)
+			if got := tc.value(); !strings.HasSuffix(got, " ") {
+				t.Fatalf("tap Space value=%q", got)
+			}
+		})
+	}
+}
+
+func TestDictationOffLeavesSpaceAsOrdinaryInput(t *testing.T) {
+	m := privacyFixture(t)
+	m.prefs.DictationMode = "off"
+	m.openDraft(mailbox.Draft{Body: "x"})
+	m.focusCompose(2)
+	m.body.CursorEnd()
+	m, _ = key(m, " ")
+	if got := m.body.Value(); got != "x " {
+		t.Fatalf("dictation off changed Space behavior: %q", got)
+	}
+	if m.spaceHold != nil || m.dictation != nil {
+		t.Fatal("dictation off started a session")
+	}
+}

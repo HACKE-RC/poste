@@ -16,6 +16,9 @@ func (m Model) composeBottom(width int) string {
 	if m.busy {
 		status = m.spin.View() + " " + status
 	}
+	if m.spaceHold != nil {
+		status, style = "Hold Space to dictate · release to stop", p.accent
+	}
 	if m.dictation != nil {
 		status, style = m.dictationStatus(), p.accent
 	}
@@ -52,6 +55,9 @@ func (m Model) composeBottom(width int) string {
 // composeKeys are the composer's own shortcuts. Vim editing keys stay in
 // help; a confirmation prompt shows only its answers.
 func (m Model) composeKeys() []keyHint {
+	if m.spaceHold != nil {
+		return []keyHint{{"release Space", "dictate"}, {"Esc", "cancel"}}
+	}
 	if m.dictation != nil {
 		if m.dictationPhase == "recording" {
 			return []keyHint{{"Alt+D", "transcribe"}, {"Esc", "cancel"}}

@@ -38,6 +38,18 @@ var settingsSections = []struct{ id, title, detail string }{
 	{"sync", "Sync & storage", "Refresh, startup, cache"},
 	{"notifications", "Notifications", "Desktop alerts, sound, quiet hours, per-account mute"},
 	{"composing", "Composing", "Send delay and sending identity"},
+	{"dictation", "Dictation", "Voxtype voice input and push-to-talk behavior"},
+}
+
+func settingsDictationModeLabel(value string) string {
+	switch value {
+	case "toggle":
+		return "Alt+D toggle"
+	case "off":
+		return "Off"
+	default:
+		return "Hold Space"
+	}
 }
 
 func (m Model) settingCommands() []menuItem {
@@ -48,7 +60,7 @@ func (m Model) settingCommands() []menuItem {
 			_, numeric := m.numberSetting(item.id)
 			// While composing, expose only in-place preferences. Navigation and
 			// service actions must not interrupt or switch the active draft.
-			if m.mode == "compose" && !numeric && !isCycleSetting(item.id) {
+			if m.mode == "compose" && !numeric && !isCycleSetting(item.id) && !isDictationModelSetting(item.id) {
 				continue
 			}
 			item.id = "setting:" + section.id + ":" + item.id
@@ -129,6 +141,17 @@ func (m Model) settingItems() []menuItem {
 		return []menuItem{number("refresh", "Background refresh", "How often to check for new mail · 0 = manual, up to 3600 seconds", refresh), action("background", "Background mail sync", serviceDetail, serviceAction), option("startup", "Startup account", "Open on the account you used last, or on the default sender.", startup), number("cache", "Cache budget per account", "Disk space for cached mail per account · 32–1024 MiB", fmt.Sprintf("%d MiB", p.CacheMB)), action("clear", "Clear this account's disk cache", "Keeps credentials, drafts and current view", "Clear…")}
 	case "composing":
 		return []menuItem{number("delay", "Undo-send delay", "Time to cancel with z after sending · 0–30 seconds", fmt.Sprintf("%d sec", p.SendDelay)), option("vim", "Vim composer bindings", "Edit drafts with Vim keys. Starts in Insert mode; Esc for Normal.", onOff(p.VimBindings)), option("sync-drafts", "Sync drafts with mail provider", "Keep drafts in Gmail or Outlook too, so other mail apps see them.", onOff(p.SyncDrafts)), action("identities", "Sending accounts & signatures", "Account selection and individual signatures", "Open ›")}
+	case "dictation":
+		model := "Voxtype config"
+		if p.DictationModel != "" {
+			model = p.DictationModel
+		}
+		return []menuItem{
+			option("dictation-mode", "Dictation mode", "Hold Space requires a physical keyboard; tap Space types normally. Alt+D remains available in hold mode.", settingsDictationModeLabel(p.DictationMode)),
+			number("dictation-hold", "Hold delay", "Delay before hold-to-talk begins · 200–1500 milliseconds", fmt.Sprintf("%d ms", p.DictationHoldMS)),
+			number("dictation-timeout", "Dictation timeout", "Maximum recording time · 15–300 seconds", fmt.Sprintf("%d sec", p.DictationTimeoutSeconds)),
+			action("dictation-model", "Voxtype model", "Optional model name; it must already be installed with Voxtype. Empty uses the daemon configuration.", model),
+		}
 	case "notifications":
 		return []menuItem{
 			{"notify", "", "Desktop notifications", "Local alerts for new mail. Needs Background mail sync to alert while Poste is closed.", onOff(p.NotificationsEnabled)},
@@ -157,16 +180,24 @@ func (m Model) numberSetting(id string) (numberSetting, bool) {
 		return numberSetting{"Cache budget per account", "MiB", m.prefs.CacheMB, 32, 1024, false}, true
 	case "delay":
 		return numberSetting{"Undo-send delay", "seconds", m.prefs.SendDelay, 0, 30, true}, true
+	case "dictation-hold":
+		return numberSetting{"Hold delay", "milliseconds", m.prefs.DictationHoldMS, 200, 1500, false}, true
+	case "dictation-timeout":
+		return numberSetting{"Dictation timeout", "seconds", m.prefs.DictationTimeoutSeconds, 15, 300, false}, true
 	}
 	return numberSetting{}, false
 }
 
 func isCycleSetting(id string) bool {
 	switch id {
-	case "density", "hide-emails", "unread-counts", "mark", "quotes", "html", "images", "render-images", "startup", "vim", "sync-drafts", "notify", "notify-sound", "notify-quiet", "notify-account":
+	case "density", "hide-emails", "unread-counts", "mark", "quotes", "html", "images", "render-images", "startup", "vim", "sync-drafts", "notify", "notify-sound", "notify-quiet", "notify-account", "dictation-mode":
 		return true
 	}
 	return false
+}
+
+func isDictationModelSetting(id string) bool {
+	return id == "dictation-model"
 }
 
 func (m *Model) openNumberSetting(id string) {
@@ -220,6 +251,10 @@ func (m *Model) saveNumberSetting() tea.Cmd {
 		m.prefs.CacheMB = value
 	case "delay":
 		m.prefs.SendDelay = value
+	case "dictation-hold":
+		m.prefs.DictationHoldMS = value
+	case "dictation-timeout":
+		m.prefs.DictationTimeoutSeconds = value
 	}
 	id := m.menu.target
 	cmd := m.persistSettings(before, id)
@@ -232,9 +267,32 @@ func (m *Model) saveNumberSetting() tea.Cmd {
 	m.setStatus("Saved", false)
 	return cmd
 }
+
+func (m *Model) openDictationModel() {
+	m.openMenu("edit-dictation-model")
+	m.menu.filter.Placeholder = "Voxtype model name (empty = daemon config)"
+	m.menu.filter.CharLimit = 200
+	m.menu.filter.SetValue(m.prefs.DictationModel)
+	m.menu.filter.Focus()
+}
+
+func (m *Model) saveDictationModel() tea.Cmd {
+	before := m.prefs
+	m.prefs.DictationModel = strings.TrimSpace(m.menu.filter.Value())
+	cmd := m.persistSettings(before, "dictation-model")
+	if m.failure {
+		return cmd
+	}
+	m.openMenu("dictation")
+	return cmd
+}
 func (m *Model) changeSetting(id string) tea.Cmd {
 	if _, ok := m.numberSetting(id); ok {
 		m.openNumberSetting(id)
+		return nil
+	}
+	if id == "dictation-model" {
+		m.openDictationModel()
 		return nil
 	}
 	before := m.prefs
@@ -293,6 +351,15 @@ func (m *Model) changeSetting(id string) tea.Cmd {
 			m.prefs.RemoteImages = "never"
 		default:
 			m.prefs.RemoteImages = "ask"
+		}
+	case "dictation-mode":
+		switch m.prefs.DictationMode {
+		case "hold":
+			m.prefs.DictationMode = "toggle"
+		case "toggle":
+			m.prefs.DictationMode = "off"
+		default:
+			m.prefs.DictationMode = "hold"
 		}
 	case "startup":
 		if m.prefs.Startup == "last" {
