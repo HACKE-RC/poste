@@ -179,6 +179,20 @@ func (m Model) dictationStatus() string {
 	return ""
 }
 
+// dictationIndicator keeps the active state visible while Bubble Tea's
+// spinner ticks. The same indicator is used by every surface that can host a
+// text input, including menus and setup.
+func (m Model) dictationIndicator() string {
+	switch {
+	case m.dictation != nil:
+		return m.spin.View() + " " + m.dictationStatus()
+	case m.spaceHold != nil:
+		return m.spin.View() + " Hold Space to dictate · release to stop"
+	default:
+		return ""
+	}
+}
+
 // CloseDictation releases microphone ownership and removes temporary transcripts
 // before the terminal process exits, including on signals or terminal errors.
 func (a App) CloseDictation() {

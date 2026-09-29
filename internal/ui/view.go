@@ -337,7 +337,9 @@ func (m Model) setupView() string {
 		}
 		status = s.Render(m.wrap(m.status, w-4))
 	}
-	if m.busy {
+	if indicator := m.dictationIndicator(); indicator != "" {
+		status = themeStyles().accent.Render(m.wrap(indicator, w-4))
+	} else if m.busy {
 		status = m.spin.View() + " " + status
 	}
 	content := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  make room for your mail") + "\n\n" + themeStyles().strong.Render("Your inbox. A little quieter.") + "\n\n" + themeStyles().normal.Render("Connect Gmail in one small step.") + "\n" + themeStyles().quiet.Render("Use your email and a Google app password.") + "\n\n" + themeStyles().quiet.Render("EMAIL ADDRESS") + "\n" + m.inputView(m.inputs[0], true) + "\n\n" + themeStyles().quiet.Render("APP PASSWORD") + "\n" + m.inputs[1].View() + "\n\n" + themeStyles().accent.Render(check+" Remember in system keyring") + themeStyles().quiet.Render("  ctrl+r") + "\n\n" + themeStyles().normal.Render("1. Open myaccount.google.com/apppasswords") + "\n" + themeStyles().normal.Render("2. Name it “poste”, then paste the generated code") + "\n" + themeStyles().quiet.Render("Requires 2-Step Verification. Managed accounts may restrict it.") + "\n\n" + status + "\n\n" + themeStyles().accent.Render("enter connect") + themeStyles().quiet.Render("   tab next   ctrl+o open Google   esc quit")

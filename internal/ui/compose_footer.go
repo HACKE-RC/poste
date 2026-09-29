@@ -16,11 +16,8 @@ func (m Model) composeBottom(width int) string {
 	if m.busy {
 		status = m.spin.View() + " " + status
 	}
-	if m.spaceHold != nil {
-		status, style = "Hold Space to dictate · release to stop", p.accent
-	}
-	if m.dictation != nil {
-		status, style = m.dictationStatus(), p.accent
+	if indicator := m.dictationIndicator(); indicator != "" {
+		status, style = indicator, p.accent
 	}
 	// Prompts ask the question here; their keys replace the composer's on the
 	// key line below.

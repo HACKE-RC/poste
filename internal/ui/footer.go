@@ -149,6 +149,17 @@ func (m Model) footerView() string {
 	if pending := m.pendingNotice(); pending != "" && m.confirm == "" {
 		status = pending
 	}
+	if indicator := m.dictationIndicator(); indicator != "" {
+		status, color = indicator, p.sage
+		if m.dictation != nil {
+			mode = "DICTATION"
+			keys := []keyHint{{"Esc", "cancel"}}
+			if m.dictationPhase == "recording" {
+				keys = append([]keyHint{{"Alt+D", "transcribe"}}, keys...)
+			}
+			groups = []hintGroup{{"DICTATION", keys}}
+		}
+	}
 	if status == "" && !m.savingMail() {
 		status = "Ready"
 	}

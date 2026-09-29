@@ -1,0 +1,63 @@
+package ui
+
+import (
+	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/x/ansi"
+	"poste/internal/mailbox"
+	"strings"
+	"testing"
+)
+
+func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(*testing.T) (Model, func(Model) string)
+	}{
+		{
+			name: "composer",
+			setup: func(t *testing.T) (Model, func(Model) string) {
+				m := privacyFixture(t)
+				m.openDraft(mailbox.Draft{Body: "draft"})
+				m.focusCompose(2)
+				dictationFixture(t, &m)
+				m.dictationPhase = "recording"
+				return m, func(m Model) string { return ansi.Strip(m.composeBottom(84)) }
+			},
+		},
+		{
+			name: "footer",
+			setup: func(t *testing.T) (Model, func(Model) string) {
+				m := fixture(t)
+				m.width, m.height = 100, 34
+				m.dictation, m.dictationPhase = &composeDictation{}, "recording"
+
+				return m, func(m Model) string { return ansi.Strip(m.footerView()) }
+			},
+		},
+		{
+			name: "settings menu",
+			setup: func(t *testing.T) (Model, func(Model) string) {
+				m := fixture(t)
+				m.width, m.height = 100, 34
+				m.openMenu("settings")
+				m.dictation, m.dictationPhase = &composeDictation{}, "recording"
+				return m, func(m Model) string { return ansi.Strip(m.menuView()) }
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			m, render := test.setup(t)
+			first := render(m)
+			if !strings.Contains(first, "Recording · speak now") {
+				t.Fatalf("dictation state is not visible: %q", first)
+			}
+			next, _ := m.Update(spinner.TickMsg{})
+			second := render(next.(Model))
+			if first == second {
+				t.Fatal("dictation indicator did not move on a spinner tick")
+			}
+		})
+	}
+}

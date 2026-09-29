@@ -287,7 +287,9 @@ func (m Model) menuView() string {
 	}
 	if m.menuShowsStatus() {
 		status, statusStyle := "", p.accent
-		if m.statusSeq != m.menu.statusSeq {
+		if indicator := m.dictationIndicator(); indicator != "" {
+			status = indicator
+		} else if m.statusSeq != m.menu.statusSeq {
 			status = m.status
 		}
 		if m.failure {
