@@ -15,6 +15,7 @@ func (m Model) commandItems() []menuItem {
 			{"compose-send", "COMPOSER", "Review and send", "Validate the message, then ask for confirmation", "Ctrl+X"},
 			{"compose-save", "COMPOSER", "Save and close", "Save this account's local draft and return to mail", "Ctrl+S"},
 			{"compose-attach", "COMPOSER", "Attach a file", "Open the local file picker", "Ctrl+O"},
+			{"compose-dictate", "COMPOSER", "Voice dictation", "Voxtype speech to text in the focused field; Alt+D stops, Esc cancels", "Alt+D"},
 			{"compose-remove", "COMPOSER", "Remove an attachment", "Choose a file already attached to this draft", "Ctrl+D"},
 			{"compose-recipients", "COMPOSER", "Suggest recipients", "Search contacts learned from this account's cached mail", "Ctrl+N"},
 			{"compose-account", "COMPOSER", "Switch sending account", "Save this draft before changing accounts", "Ctrl+A"},
@@ -215,6 +216,7 @@ func helpOnlyItems() []menuItem {
 		{"", "COMPOSER", "Review and send", "Confirm, then z cancels or Ctrl+X sends at once during the send delay", "Ctrl+X"},
 		{"", "COMPOSER", "Save and close", "Drafts also autosave after a pause in typing", "Ctrl+S"},
 		{"", "COMPOSER", "Attach a file", "Local file picker; up to 18 MiB of attachments combined", "Ctrl+O"},
+		{"", "COMPOSER", "Voice dictation", "Start/stop Voxtype in the focused field; Esc cancels", "Alt+D"},
 		{"", "COMPOSER", "Remove attachment", "Choose an attached file, then Enter removes it", "Ctrl+D"},
 		{"", "COMPOSER", "Suggest recipients", "Contacts come only from mail cached for this account", "Ctrl+N"},
 		{"", "COMPOSER", "Switch sending account", "Saves this account's draft before switching; return to resume it", "Ctrl+A"},
@@ -385,6 +387,8 @@ func (m *Model) executeCommand(id string) tea.Cmd {
 		key = tea.KeyMsg{Type: tea.KeyCtrlS}
 	case "compose-attach":
 		key = tea.KeyMsg{Type: tea.KeyCtrlO}
+	case "compose-dictate":
+		key = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}, Alt: true}
 	case "compose-remove":
 		key = tea.KeyMsg{Type: tea.KeyCtrlD}
 	case "compose-recipients":

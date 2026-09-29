@@ -30,6 +30,8 @@ type Model struct {
 	draftBaseGeneration uint64
 	draftOriginal       *mailbox.Draft // saved content when an existing draft was opened; nil for new mail
 	composeToken        int
+	dictation           *composeDictation
+	dictationPhase      string
 	draftFiles          []mailbox.Attachment
 	draftRecords        []account.DraftRecord
 	demoDrafts          map[string]account.DraftRecord
@@ -407,6 +409,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	switch v := msg.(type) {
+	case dictationEvent:
+		return m.with(m.acceptDictation(v))
 	case labelsResult:
 		m.busy = false
 		if v.err != nil {
@@ -596,6 +600,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
+		if m.dictation != nil {
+			return m.with(m.dictationKey(v))
+		}
 		if v.String() != "esc" {
 			m.searchClearArmed = false
 		}
@@ -835,6 +842,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.with(m.mailKey(v))
 	case tea.MouseMsg:
+		if m.dictation != nil {
+			return m, nil
+		}
 		if m.mode == "mail" && m.searching && m.menu.kind == "" {
 			m.searchCompletionMouse(v)
 			return m, nil
@@ -872,7 +882,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.mode == "mail" && m.readerFind.editing {
 		m.readerFind.input, cmd = m.readerFind.input.Update(msg)
 	}
-	if m.mode == "compose" {
+	if m.mode == "compose" && m.dictation == nil {
 		if m.composeField == 2 {
 			m.body, cmd = m.body.Update(msg)
 		} else {

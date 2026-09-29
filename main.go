@@ -207,7 +207,11 @@ func main() {
 	output := terminaltext.NewWriter(os.Stdout)
 	ui.SetClipboardOutput(output)
 	defer output.Flush()
-	if _, err := tea.NewProgram(ui.NewApp(*demo), tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus()).Run(); err != nil {
+	final, err := tea.NewProgram(ui.NewApp(*demo), tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus()).Run()
+	if app, ok := final.(ui.App); ok {
+		app.CloseDictation()
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

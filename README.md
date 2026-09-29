@@ -136,6 +136,10 @@ Enable **Settings → Composing → Vim composer bindings** (also in Ctrl+K). Ne
 
 With Vim bindings the body keeps a steady cursor that always stays on screen, including while a key is held; the header fields' cursor never stays in the hidden half of its blink after a Vim key. The composer shows only **INSERT**, **NORMAL**, **VISUAL** or **VISUAL LINE** on the terminal's last row. No mode badge or shortcut guide is shown while writing. Sending displays a short confirmation prompt; **Y**, **y**, or **Enter** confirms and **Esc** cancels.
 
+### Voxtype dictation
+
+If the Voxtype daemon is installed and running, **Alt+D** starts recording into the composer’s focused field. Press **Alt+D** again to stop and insert the transcript; **Esc** cancels. Poste uses Voxtype’s private file-output mode, so it does not type into the terminal or change Voxtype’s configuration. Install and configure Voxtype from [voxtype.io](https://voxtype.io/), then start its daemon before using this shortcut.
+
 ## Keys
 
 | Key | Action |
@@ -183,7 +187,7 @@ With Vim bindings the body keeps a steady cursor that always stays on screen, in
 
 **Ctrl+K** opens the executable command palette from mail, attachments, conversations, or the composer. It starts ready to type, ranks commands for the focused area first, and searches action names before descriptions and shortcuts. Use Up/Down to choose, Enter to run, and Esc to close. **Ctrl+P** goes to the previous mailbox page, not the palette. **?** opens the grouped shortcut reference; press **/** there to filter it.
 
-Compose: Tab switches To, CC, BCC, subject, and body; Shift+Tab goes back. **Ctrl+X** reviews and confirms sending, **Ctrl+S** saves and closes, and Esc offers save/discard/continue. Drafts autosave after a pause in typing, with separate files for each message. **Ctrl+O** attaches a local file, **Ctrl+D** removes an attachment, and **Ctrl+N** suggests recipients from this account's cached mail. Combined attachments are limited to 18 MiB; the encoded message must fit within 25 MiB. BCC recipients are included only in the SMTP envelope. Drafts are local, not synced to Gmail Drafts; **b → Drafts** reads Gmail's folder, while **d** opens poste drafts. In the draft picker, **x** deletes after confirmation.
+Compose: Tab switches To, CC, BCC, subject, and body; Shift+Tab goes back. **Ctrl+X** reviews and confirms sending, **Ctrl+S** saves and closes, and Esc offers save/discard/continue. **Alt+D** starts or stops Voxtype dictation in the focused field; **Esc** cancels an active recording. Drafts autosave after a pause in typing, with separate files for each message. **Ctrl+O** attaches a local file, **Ctrl+D** removes an attachment, and **Ctrl+N** suggests recipients from this account's cached mail. Combined attachments are limited to 18 MiB; the encoded message must fit within 25 MiB. BCC recipients are included only in the SMTP envelope. Drafts are local, not synced to Gmail Drafts; **b → Drafts** reads Gmail's folder, while **d** opens poste drafts. In the draft picker, **x** deletes after confirmation.
 
 After confirming send, the footer shows a countdown. **z** cancels during that delay and keeps the message as a draft; it cannot recall a message after transmission starts. **O** opens the outbox. Switching accounts preserves the original sending identity and countdown. Quitting never schedules automatic sends on the next launch: persisted queued messages require review. A connection failure after SMTP submission can leave delivery uncertain; poste says to check Sent before sending again and never automatically retries it.
 

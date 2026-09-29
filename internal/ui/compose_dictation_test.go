@@ -1,0 +1,108 @@
+package ui
+
+import (
+	"context"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/mailbox"
+)
+
+func dictationFixture(t *testing.T, m *Model) *composeDictation {
+	t.Helper()
+	_, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	text, cursor := m.vimText()
+	s := &composeDictation{cancel: cancel, stop: make(chan struct{}), draftID: m.draftID, email: m.email, field: m.composeField, before: vimSnapshot{text, cursor}}
+	m.dictation, m.dictationPhase = s, "transcribing"
+	return s
+}
+
+func TestDictationInsertsLiteralTextAtCursorAndVimCanUndo(t *testing.T) {
+	for _, field := range []int{1, 2} {
+		m := privacyFixture(t)
+		m.prefs.VimBindings = true
+		m.openDraft(mailbox.Draft{Subject: "αω", Body: "αω"})
+		m.focusCompose(field)
+		m.vimSet("αω", 1)
+		m.vim.normal = true
+		s := dictationFixture(t, &m)
+		text := "dd :quit α"
+		want := "αdd :quit αω"
+		if field == 2 {
+			text, want = "dd\n:quit α", "αdd\n:quit αω"
+		}
+		m.acceptDictation(dictationEvent{session: s, text: text})
+		if got, _ := m.vimText(); got != want {
+			t.Fatalf("field=%d: inserted %q, want %q", field, got, want)
+		}
+		m, _ = key(m, "u")
+		if got, cursor := m.vimText(); got != "αω" || cursor != 1 {
+			t.Fatalf("field=%d: undo restored %q at %d", field, got, cursor)
+		}
+	}
+}
+
+func TestDictationCannotEscapeItsDestination(t *testing.T) {
+	for _, change := range []string{"cancel", "draft", "field", "account", "cursor", "content", "session"} {
+		t.Run(change, func(t *testing.T) {
+			m := privacyFixture(t)
+			m.openDraft(mailbox.Draft{Body: "Original"})
+			m.focusCompose(2)
+			s := dictationFixture(t, &m)
+			switch change {
+			case "cancel":
+				m.dictationKey(tea.KeyMsg{Type: tea.KeyEsc})
+			case "draft":
+				m.draftID = "another-draft"
+			case "field":
+				m.focusCompose(1)
+			case "account":
+				m.email = "another@example.com"
+			case "cursor":
+				m.vimSet("Original", 2)
+			case "content":
+				m.body.SetValue("Changed")
+			case "session":
+				m.dictation = &composeDictation{}
+			}
+			before := m.draft()
+			m.acceptDictation(dictationEvent{session: s, text: "must not appear"})
+			after := m.draft()
+			if before.Body != after.Body || before.Subject != after.Subject || before.To != after.To {
+				t.Fatal("late transcript changed a different or cancelled destination")
+			}
+		})
+	}
+}
+
+func TestDictationLocksEditingUntilCompletion(t *testing.T) {
+	m := privacyFixture(t)
+	m.openDraft(mailbox.Draft{Body: "Original"})
+	m.focusCompose(2)
+	s := dictationFixture(t, &m)
+	for _, phase := range []string{"starting", "recording", "transcribing", "cancelling"} {
+		m.dictationPhase = phase
+		for _, k := range []tea.KeyMsg{{Type: tea.KeyTab}, {Type: tea.KeyCtrlX}, {Type: tea.KeyCtrlS}, {Type: tea.KeyCtrlA}, {Type: tea.KeyCtrlK}, {Type: tea.KeyRunes, Runes: []rune("accidental typing")}} {
+			next, _ := m.Update(k)
+			m = next.(Model)
+			if m.mode != "compose" || m.composeField != 2 || m.menu.kind != "" || m.confirm != "" || m.body.Value() != "Original" {
+				t.Fatalf("%s: %s escaped recording lock", phase, k.String())
+			}
+		}
+	}
+	m.dictationPhase = "recording"
+	stop := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}, Alt: true}
+	m.dictationKey(stop)
+	m.dictationKey(stop) // Repeated keypress must not close the channel twice.
+	select {
+	case <-s.stop:
+	default:
+		t.Fatal("stop did not request transcription")
+	}
+	m.acceptDictation(dictationEvent{session: s})
+	m, _ = key(m, "!")
+	if m.body.Value() != "Original!" {
+		t.Fatalf("editor did not unlock after empty transcription: %q", m.body.Value())
+	}
+}

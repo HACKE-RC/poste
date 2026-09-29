@@ -16,6 +16,9 @@ func (m Model) composeBottom(width int) string {
 	if m.busy {
 		status = m.spin.View() + " " + status
 	}
+	if m.dictation != nil {
+		status, style = m.dictationStatus(), p.accent
+	}
 	// Prompts ask the question here; their keys replace the composer's on the
 	// key line below.
 	if m.confirm == "send" {
@@ -39,6 +42,7 @@ func (m Model) composeBottom(width int) string {
 	// Reserve the rows the editing keys need, so a prompt never moves the body.
 	editing := m
 	editing.confirm = ""
+	editing.dictation = nil
 	for len(keys) < len(editing.composeKeyLines(width)) {
 		keys = append(keys, "")
 	}
@@ -48,6 +52,12 @@ func (m Model) composeBottom(width int) string {
 // composeKeys are the composer's own shortcuts. Vim editing keys stay in
 // help; a confirmation prompt shows only its answers.
 func (m Model) composeKeys() []keyHint {
+	if m.dictation != nil {
+		if m.dictationPhase == "recording" {
+			return []keyHint{{"Alt+D", "transcribe"}, {"Esc", "cancel"}}
+		}
+		return []keyHint{{"Esc", "cancel"}}
+	}
 	switch m.confirm {
 	case "send", "send-conflict":
 		verb := "send"
@@ -69,7 +79,7 @@ func (m Model) composeKeys() []keyHint {
 		closeKey = keyHint{"^C", "close"}
 	}
 	// Most useful first: composeKeyLines drops from the end on small screens.
-	return []keyHint{{"^X", "send"}, {"^S", "save & close"}, {"^O", "attach"}, {"^N", "contacts"}, {"Tab", "next field"}, {"^D", "files"}, {"^A", "from"}, closeKey}
+	return []keyHint{{"^X", "send"}, {"^S", "save & close"}, {"^O", "attach"}, {"Alt+D", "dictate"}, {"^N", "contacts"}, {"Tab", "next field"}, {"^D", "files"}, {"^A", "from"}, closeKey}
 }
 
 // composeKeyLines keeps the key block to two rows (one on short terminals) so
