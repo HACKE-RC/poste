@@ -152,10 +152,10 @@ func (m Model) menuKeys() []keyHint {
 
 func (m Model) menuKeyLines(w int) []string { return m.keyLines(m.menuKeys(), w) }
 
-// menuShowsStatus is false where running an item closes the popup, so a
-// status line would only ever be empty.
+// Command and help popups normally need no status row, but dictation must
+// remain visible while their filters own the input.
 func (m Model) menuShowsStatus() bool {
-	return m.menu.kind != "help" && m.menu.kind != "commands"
+	return m.dictation != nil || m.spaceHold != nil || m.menu.kind != "help" && m.menu.kind != "commands"
 }
 
 func (m Model) menuView() string {

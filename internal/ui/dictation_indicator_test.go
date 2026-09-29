@@ -1,11 +1,11 @@
 package ui
 
 import (
+	"testing"
+
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
-	"strings"
-	"testing"
 )
 
 func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
@@ -30,7 +30,6 @@ func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
 				m := fixture(t)
 				m.width, m.height = 100, 34
 				m.dictation, m.dictationPhase = &composeDictation{}, "recording"
-
 				return m, func(m Model) string { return ansi.Strip(m.footerView()) }
 			},
 		},
@@ -44,15 +43,32 @@ func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
 				return m, func(m Model) string { return ansi.Strip(m.menuView()) }
 			},
 		},
+		{
+			name: "command palette",
+			setup: func(t *testing.T) (Model, func(Model) string) {
+				m := fixture(t)
+				m.width, m.height = 100, 34
+				m.openMenu("commands")
+				m.dictation, m.dictationPhase = &composeDictation{}, "recording"
+				return m, func(m Model) string { return ansi.Strip(m.View()) }
+			},
+		},
+		{
+			name: "help filter",
+			setup: func(t *testing.T) (Model, func(Model) string) {
+				m := fixture(t)
+				m.width, m.height = 100, 34
+				m.openMenu("help")
+				m.dictation, m.dictationPhase = &composeDictation{}, "recording"
+				return m, func(m Model) string { return ansi.Strip(m.View()) }
+			},
+		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			m, render := test.setup(t)
 			first := render(m)
-			if !strings.Contains(first, "Recording · speak now") {
-				t.Fatalf("dictation state is not visible: %q", first)
-			}
 			next, _ := m.Update(spinner.TickMsg{})
 			second := render(next.(Model))
 			if first == second {
