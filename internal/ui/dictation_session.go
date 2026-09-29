@@ -10,14 +10,17 @@ import (
 	"poste/internal/dictation"
 )
 
-type dictationTarget struct {
-	kind, menuKind string
-	field          int
-	draftID, email string
-	before         vimSnapshot
-}
+type dictationPhase uint8
 
-type composeDictation struct {
+const (
+	dictationIdle dictationPhase = iota
+	dictationStarting
+	dictationRecording
+	dictationTranscribing
+	dictationCancelling
+)
+
+type dictationSession struct {
 	cancel context.CancelFunc
 	stop   chan struct{}
 	events chan dictationEvent
@@ -26,67 +29,42 @@ type composeDictation struct {
 }
 
 type dictationEvent struct {
-	session *composeDictation
+	session *dictationSession
 	ready   bool
 	text    string
 	err     error
 }
 
-func (s *composeDictation) next() tea.Msg { return <-s.events }
-
-func (m Model) dictationDestination() (dictationTarget, bool) {
-	text, cursor := "", 0
-	target := dictationTarget{field: m.composeField, draftID: m.draftID, email: m.email}
-	switch {
-	case m.mode == "setup":
-		target.kind, text, cursor = "setup", m.inputs[m.field].Value(), m.inputs[m.field].Position()
-		target.field = m.field
-	case m.mode == "compose":
-		target.kind = "compose"
-		text, cursor = m.vimText()
-	case m.searching:
-		target.kind, text, cursor = "search", m.search.Value(), m.search.Position()
-	case m.readerFind.editing:
-		target.kind, text, cursor = "reader-find", m.readerFind.input.Value(), m.readerFind.input.Position()
-	case m.menu.editingNumber:
-		target.kind, target.menuKind, text, cursor = "menu-number", m.menu.kind, m.menu.numberInput.Value(), m.menu.numberInput.Position()
-	case m.menu.editing || strings.HasPrefix(m.menu.kind, "edit-"):
-		target.kind, target.menuKind, text, cursor = "menu-filter", m.menu.kind, m.menu.filter.Value(), m.menu.filter.Position()
-	default:
-		return dictationTarget{}, false
-	}
-	target.before = vimSnapshot{text, cursor}
-	return target, true
-}
+func (s *dictationSession) next() tea.Msg { return <-s.events }
 
 func (m *Model) startDictation() tea.Cmd {
 	if m.prefs.DictationMode == "off" {
 		m.setStatus("Dictation is disabled in Settings → Dictation", false)
 		return nil
 	}
-	target, ok := m.dictationDestination()
+	target, ok := m.activeDictationTarget()
 	if !ok {
 		return nil
 	}
-	if target.kind == "compose" {
+	if target.kind == dictationTargetCompose {
 		m.vimFinishInsert()
 		m.vim.visual, m.vim.pending, m.vim.count = "", "", 0
 		target.before.text, target.before.cursor = m.vimText()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &composeDictation{
+	s := &dictationSession{
 		cancel: cancel, stop: make(chan struct{}), events: make(chan dictationEvent, 2), done: make(chan struct{}),
 		dictationTarget: target,
 	}
 	options := dictation.RecordOptions{Model: m.prefs.DictationModel, TranscriptionTimeout: time.Duration(m.prefs.DictationTimeoutSeconds) * time.Second}
-	m.dictation, m.dictationPhase = s, "starting"
+	m.dictation, m.dictationPhase = s, dictationStarting
 	m.setStatus("Starting Voxtype…", false)
 	// Own the worker before returning a command: terminal shutdown can then
 	// cancel it even if Bubble Tea has not yet started waiting for its events.
 	go func() {
 		defer close(s.done)
 		defer cancel()
-		text, err := dictation.RecordWithOptions(ctx, s.stop, func() { s.events <- dictationEvent{session: s, ready: true} }, options)
+		text, err := dictation.Record(ctx, s.stop, func() { s.events <- dictationEvent{session: s, ready: true} }, options)
 		s.events <- dictationEvent{session: s, text: text, err: err}
 	}()
 	return s.next
@@ -96,17 +74,17 @@ func (m *Model) dictationKey(k tea.KeyMsg) tea.Cmd {
 	switch k.String() {
 	case "alt+d":
 		switch m.dictationPhase {
-		case "recording":
-			m.dictationPhase = "transcribing"
+		case dictationRecording:
+			m.dictationPhase = dictationTranscribing
 			m.setStatus("Voxtype is transcribing…", false)
 			close(m.dictation.stop)
-		case "starting":
-			m.dictationPhase = "cancelling"
+		case dictationStarting:
+			m.dictationPhase = dictationCancelling
 			m.setStatus("Cancelling dictation…", false)
 			m.dictation.cancel()
 		}
 	case "esc", "ctrl+c":
-		m.dictationPhase = "cancelling"
+		m.dictationPhase = dictationCancelling
 		m.setStatus("Cancelling dictation…", false)
 		m.dictation.cancel()
 	}
@@ -118,17 +96,17 @@ func (m *Model) acceptDictation(v dictationEvent) tea.Cmd {
 		return nil
 	}
 	if v.ready {
-		if m.dictationPhase == "starting" {
-			m.dictationPhase = "recording"
+		if m.dictationPhase == dictationStarting {
+			m.dictationPhase = dictationRecording
 			m.setStatus("Recording · speak now", false)
 		}
 		return v.session.next
 	}
-	cancelled := m.dictationPhase == "cancelling" || errors.Is(v.err, context.Canceled)
+	cancelled := m.dictationPhase == dictationCancelling || errors.Is(v.err, context.Canceled)
 	if m.spaceHold != nil && m.spaceHold.session == v.session {
 		m.spaceHold = nil
 	}
-	m.dictation, m.dictationPhase = nil, ""
+	m.dictation, m.dictationPhase = nil, dictationIdle
 	if cancelled {
 		m.setStatus("Dictation cancelled", false)
 		return nil
@@ -142,7 +120,7 @@ func (m *Model) acceptDictation(v dictationEvent) tea.Cmd {
 		return nil
 	}
 	s := v.session
-	current, ok := m.dictationDestination()
+	current, ok := m.activeDictationTarget()
 	if !ok || current != s.dictationTarget {
 		m.setStatus("Dictation discarded: the destination changed", true)
 		return nil
@@ -150,7 +128,7 @@ func (m *Model) acceptDictation(v dictationEvent) tea.Cmd {
 	// Paste directly into the active field, never through Vim's command
 	// interpreter. Composer insertions also become one undo step.
 	cmd := m.insertTextInput(v.text)
-	if s.kind == "compose" {
+	if s.kind == dictationTargetCompose {
 		after, pos := m.vimText()
 		if m.prefs.VimBindings && after != s.before.text {
 			m.vimRemember(s.before)
@@ -167,13 +145,13 @@ func (m *Model) acceptDictation(v dictationEvent) tea.Cmd {
 
 func (m Model) dictationStatus() string {
 	switch m.dictationPhase {
-	case "starting":
+	case dictationStarting:
 		return "Starting Voxtype…"
-	case "recording":
+	case dictationRecording:
 		return "Recording · speak now"
-	case "transcribing":
+	case dictationTranscribing:
 		return "Voxtype is transcribing…"
-	case "cancelling":
+	case dictationCancelling:
 		return "Cancelling dictation…"
 	}
 	return ""
@@ -206,12 +184,7 @@ func (a App) CloseDictation() {
 	for _, m := range a.accountViews {
 		closeSession(*m)
 	}
-	if a.spaceKey != nil {
-		_ = a.spaceKey.Close()
-	}
-	for _, m := range a.accountViews {
-		if m.spaceKey != nil && m.spaceKey != a.spaceKey {
-			_ = m.spaceKey.Close()
-		}
+	if a.dictationRuntime != nil && a.dictationRuntime.spaceKey != nil {
+		_ = a.dictationRuntime.spaceKey.Close()
 	}
 }

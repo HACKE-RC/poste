@@ -147,7 +147,7 @@ func (m Model) settingItems() []menuItem {
 			model = p.DictationModel
 		}
 		return []menuItem{
-			option("dictation-mode", "Dictation mode", "Hold Space requires a physical keyboard; tap Space types normally. Alt+D remains available in hold mode.", settingsDictationModeLabel(p.DictationMode)),
+			option("dictation-mode", "Dictation mode", "Hold Space requires a physical keyboard; if unavailable, Space remains ordinary input. Alt+D is always available when dictation is enabled.", settingsDictationModeLabel(p.DictationMode)),
 			number("dictation-hold", "Hold delay", "Delay before hold-to-talk begins · 200–1500 milliseconds", fmt.Sprintf("%d ms", p.DictationHoldMS)),
 			number("dictation-timeout", "Dictation timeout", "Maximum recording time · 15–300 seconds", fmt.Sprintf("%d sec", p.DictationTimeoutSeconds)),
 			action("dictation-model", "Voxtype model", "Optional model name; it must already be installed with Voxtype. Empty uses the daemon configuration.", model),
@@ -360,6 +360,9 @@ func (m *Model) changeSetting(id string) tea.Cmd {
 			m.prefs.DictationMode = "off"
 		default:
 			m.prefs.DictationMode = "hold"
+		}
+		if m.prefs.DictationMode == "hold" {
+			m.enableSpaceHold()
 		}
 	case "startup":
 		if m.prefs.Startup == "last" {

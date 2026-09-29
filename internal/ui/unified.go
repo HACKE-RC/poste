@@ -50,7 +50,7 @@ func (m *Model) openAllAccounts() tea.Cmd {
 		key := identity.Key()
 		view := views[strings.ToLower(key)]
 		if view == nil {
-			fresh := newModel(m.demo, key)
+			fresh := newModelWithRuntime(m.demo, key, m.dictationRuntime)
 			view = &fresh
 			views[strings.ToLower(key)] = view
 		}
@@ -90,7 +90,7 @@ func (m *Model) openAllAccounts() tea.Cmd {
 		}
 	}
 	service := mailbox.NewUnified(sources)
-	fresh := blankModel(m.demo)
+	fresh := blankModelWithRuntime(m.demo, m.dictationRuntime)
 	fresh.email = allAccountsKey
 	fresh.mode = "mail"
 	fresh.online = true

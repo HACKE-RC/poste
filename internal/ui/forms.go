@@ -243,9 +243,6 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if key == "alt+d" {
-		return m.with(m.startDictation())
-	}
 	if m.prefs.VimBindings {
 		if cmd, handled := m.vimKey(k); handled {
 			return m, cmd

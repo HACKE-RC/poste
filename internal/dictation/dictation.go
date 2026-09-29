@@ -35,29 +35,91 @@ func (o RecordOptions) timeout() time.Duration {
 	return o.TranscriptionTimeout
 }
 
-func Record(ctx context.Context, stop <-chan struct{}, ready func()) (string, error) {
-	return RecordWithOptions(ctx, stop, ready, RecordOptions{})
-}
-
-// RecordWithOptions is Record with per-recording Voxtype options.
-func RecordWithOptions(ctx context.Context, stop <-chan struct{}, ready func(), options RecordOptions) (string, error) {
-	return recordWithOptions(ctx, stop, ready, options)
-}
-
 // Record starts one Voxtype file-mode recording, waits until stop is closed,
 // and returns the completed transcript. The ready callback is invoked exactly
 // once after Voxtype reports that recording has started.
-func recordWithOptions(ctx context.Context, stop <-chan struct{}, ready func(), options RecordOptions) (string, error) {
+func Record(ctx context.Context, stop <-chan struct{}, ready func(), options RecordOptions) (string, error) {
 	if ctx == nil {
 		return "", errors.New("dictation: nil context")
 	}
-
 	binary, err := exec.LookPath(voxtypeCommand)
 	if err != nil {
 		return "", fmt.Errorf("voxtype is not installed or not on PATH; install Voxtype and start its daemon: %w", err)
 	}
+	return recordWithDeps(ctx, stop, ready, options, productionDeps(binary))
+}
 
-	state, err := status(ctx, binary)
+// recordDeps is deliberately per-recording rather than a package-level hook.
+// Besides keeping tests deterministic, that makes all command ownership and
+// timeout decisions local to one recording.
+type recordDeps struct {
+	binary               string
+	run                  func(context.Context, string, ...string) ([]byte, error)
+	newTranscriptPath    func() (string, string, error)
+	now                  func() time.Time
+	after                func(time.Duration) <-chan time.Time
+	commandTimeout       time.Duration
+	startAckTimeout      time.Duration
+	transcriptionTimeout func(RecordOptions) time.Duration
+	cancelAckTimeout     time.Duration
+	pollInterval         time.Duration
+}
+
+func productionDeps(binary string) recordDeps {
+	return recordDeps{
+		binary:               binary,
+		run:                  runCommand,
+		now:                  time.Now,
+		after:                time.After,
+		commandTimeout:       commandTimeout,
+		startAckTimeout:      startAckTimeout,
+		transcriptionTimeout: func(options RecordOptions) time.Duration { return options.timeout() },
+		cancelAckTimeout:     cancelAckTimeout,
+		pollInterval:         pollInterval,
+	}
+}
+
+func (d recordDeps) withDefaults() recordDeps {
+	if d.run == nil {
+		d.run = runCommand
+	}
+	if d.newTranscriptPath == nil {
+		d.newTranscriptPath = newTranscriptPath
+	}
+	if d.now == nil {
+		d.now = time.Now
+	}
+	if d.after == nil {
+		d.after = time.After
+	}
+	if d.commandTimeout <= 0 {
+		d.commandTimeout = commandTimeout
+	}
+	if d.startAckTimeout <= 0 {
+		d.startAckTimeout = startAckTimeout
+	}
+	if d.transcriptionTimeout == nil {
+		d.transcriptionTimeout = func(options RecordOptions) time.Duration { return options.timeout() }
+	}
+	if d.cancelAckTimeout <= 0 {
+		d.cancelAckTimeout = cancelAckTimeout
+	}
+	if d.pollInterval <= 0 {
+		d.pollInterval = pollInterval
+	}
+	return d
+}
+
+func recordWithDeps(ctx context.Context, stop <-chan struct{}, ready func(), options RecordOptions, deps recordDeps) (string, error) {
+	if ctx == nil {
+		return "", errors.New("dictation: nil context")
+	}
+	deps = deps.withDefaults()
+	if deps.binary == "" {
+		return "", errors.New("dictation: Voxtype binary is not configured")
+	}
+
+	state, err := status(ctx, deps)
 	if err != nil {
 		return "", err
 	}
@@ -65,7 +127,7 @@ func recordWithOptions(ctx context.Context, stop <-chan struct{}, ready func(), 
 		return "", daemonStateError(state)
 	}
 
-	directory, transcriptPath, err := newTranscriptPath()
+	directory, transcriptPath, err := deps.newTranscriptPath()
 	if err != nil {
 		return "", fmt.Errorf("create private Voxtype transcript: %w", err)
 	}
@@ -79,18 +141,21 @@ func recordWithOptions(ctx context.Context, stop <-chan struct{}, ready func(), 
 		}
 	}()
 
-	// The start command only signals the daemon. Do not report readiness until
-	// the daemon's public status says recording, otherwise a fast stop can be
-	// lost before audio capture has started.
-	startCtx, cancelStart := context.WithTimeout(ctx, startAckTimeout)
 	args := []string{"record", "start", "--file=" + transcriptPath}
 	if strings.TrimSpace(options.Model) != "" {
 		args = append(args, "--model="+strings.TrimSpace(options.Model))
 	}
-	_, startErr := run(startCtx, binary, args...)
+
+	// A release while the start signal is still in flight must interrupt the
+	// client process, but we still inspect daemon state before deciding that
+	// cleanup is safe.
+	startParent, cancelStartParent := contextWithStop(ctx, stop)
+	startCtx, cancelStart := context.WithTimeout(startParent, deps.commandTimeout)
+	_, startErr := deps.run(startCtx, deps.binary, args...)
 	cancelStart()
+	cancelStartParent()
 	if startErr != nil {
-		safeErr := abortStartupAndAwait(binary)
+		safeErr := abortStartupAndAwait(deps)
 		if safeErr != nil {
 			cleanupPath = false
 			return "", errors.Join(startRecordingError(startErr), safeErr)
@@ -98,28 +163,37 @@ func recordWithOptions(ctx context.Context, stop <-chan struct{}, ready func(), 
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
+		if stopClosed(stop) {
+			return "", nil
+		}
 		return "", startRecordingError(startErr)
 	}
 
-	if err := waitForRecording(ctx, binary); err != nil {
-		var busy daemonBusyError
-		if errors.As(err, &busy) {
-			return "", err
-		}
-		if ctx.Err() != nil {
-			safeErr := abortStartupAndAwait(binary)
-			if safeErr != nil {
-				cleanupPath = false
-				return "", errors.Join(ctx.Err(), safeErr)
-			}
-			return "", ctx.Err()
-		}
-		safeErr := abortStartupAndAwait(binary)
+	stopBeforeAck, err := waitForRecording(ctx, stop, deps)
+	if err != nil {
+		safeErr := abortStartupAndAwait(deps)
 		if safeErr != nil {
 			cleanupPath = false
+			if ctx.Err() != nil {
+				return "", errors.Join(ctx.Err(), safeErr)
+			}
 			return "", errors.Join(err, safeErr)
 		}
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if stopBeforeAck {
+			return "", nil
+		}
 		return "", err
+	}
+	if stopBeforeAck || stopClosed(stop) {
+		safeErr := abortAndAwait(deps)
+		if safeErr != nil {
+			cleanupPath = false
+			return "", safeErr
+		}
+		return "", nil
 	}
 	if ready != nil {
 		ready()
@@ -128,7 +202,7 @@ func recordWithOptions(ctx context.Context, stop <-chan struct{}, ready func(), 
 	select {
 	case <-stop:
 	case <-ctx.Done():
-		safeErr := abortAndAwait(binary)
+		safeErr := abortAndAwait(deps)
 		if safeErr != nil {
 			cleanupPath = false
 			return "", errors.Join(ctx.Err(), safeErr)
@@ -136,13 +210,13 @@ func recordWithOptions(ctx context.Context, stop <-chan struct{}, ready func(), 
 		return "", ctx.Err()
 	}
 
-	stopCtx, cancelStop := context.WithTimeout(ctx, commandTimeout)
-	_, stopErr := run(stopCtx, binary, "record", "stop")
+	stopCtx, cancelStop := context.WithTimeout(ctx, deps.commandTimeout)
+	_, stopErr := deps.run(stopCtx, deps.binary, "record", "stop")
 	cancelStop()
 	if stopErr != nil {
 		// A stop signal may have reached the daemon before its CLI process
 		// reported an error. Cancel and wait before removing our path.
-		safeErr := abortAndAwait(binary)
+		safeErr := abortAndAwait(deps)
 		if safeErr != nil {
 			cleanupPath = false
 			return "", errors.Join(stopErr, safeErr)
@@ -153,14 +227,13 @@ func recordWithOptions(ctx context.Context, stop <-chan struct{}, ready func(), 
 		return "", fmt.Errorf("stop Voxtype recording: %w", stopErr)
 	}
 
-	transcribeCtx, cancelTranscribe := context.WithTimeout(ctx, options.timeout())
-	state, err = waitForIdle(transcribeCtx, binary)
-	cancelTranscribe()
+	state, err = waitForIdle(ctx, deps, deps.transcriptionTimeout(options))
 	if err != nil {
-		safeErr := abortAndAwait(binary)
+		safeErr := abortAndAwait(deps)
 		if safeErr != nil {
 			cleanupPath = false
-			return "", errors.Join(err, safeErr)
+			wrappedErr := fmt.Errorf("wait for Voxtype transcription: %w", err)
+			return "", errors.Join(wrappedErr, safeErr)
 		}
 		if ctx.Err() != nil {
 			return "", ctx.Err()
@@ -173,8 +246,8 @@ func recordWithOptions(ctx context.Context, stop <-chan struct{}, ready func(), 
 
 	contents, err := os.ReadFile(transcriptPath)
 	if errors.Is(err, os.ErrNotExist) {
-		// Voxtype 0.5.5 deliberately writes no file for no speech or a
-		// recording shorter than its minimum duration.
+		// Voxtype deliberately writes no file for no speech or a recording
+		// shorter than its minimum duration.
 		return "", nil
 	}
 	if err != nil {
@@ -213,9 +286,9 @@ func daemonStateError(state string) error {
 	}
 }
 
-func status(ctx context.Context, binary string) (string, error) {
-	statusCtx, cancel := context.WithTimeout(ctx, commandTimeout)
-	output, err := run(statusCtx, binary, "status", "--format", "json")
+func status(ctx context.Context, deps recordDeps) (string, error) {
+	statusCtx, cancel := context.WithTimeout(ctx, deps.commandTimeout)
+	output, err := deps.run(statusCtx, deps.binary, "status", "--format", "json")
 	cancel()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -241,42 +314,66 @@ func status(ctx context.Context, binary string) (string, error) {
 	return state, nil
 }
 
-func waitForRecording(ctx context.Context, binary string) error {
-	deadline := time.NewTimer(startAckTimeout)
-	defer deadline.Stop()
+func waitForRecording(ctx context.Context, stop <-chan struct{}, deps recordDeps) (bool, error) {
+	deadline := deps.now().Add(deps.startAckTimeout)
+	stopRequested := stopClosed(stop)
 	for {
-		state, err := status(ctx, binary)
+		if ctx.Err() != nil {
+			return stopRequested, ctx.Err()
+		}
+		state, err := status(ctx, deps)
 		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return stopRequested, ctx.Err()
 			}
-			return err
+			return stopRequested, err
 		}
 		switch state {
 		case "recording":
-			return nil
+			return stopRequested, nil
 		case "idle":
 			// The start signal is asynchronous; keep waiting for its ack.
 		case "stopped":
-			return errors.New("Voxtype daemon stopped before recording started; start the daemon and try again")
+			return stopRequested, errors.New("Voxtype daemon stopped before recording started; start the daemon and try again")
 		case "transcribing", "streaming":
-			return daemonStateError(state)
+			return stopRequested, daemonStateError(state)
 		default:
-			return daemonStateError(state)
+			return stopRequested, daemonStateError(state)
+		}
+
+		if !stopRequested && stopClosed(stop) {
+			stopRequested = true
+		}
+		remaining := deadline.Sub(deps.now())
+		if remaining <= 0 {
+			return stopRequested, errors.New("timed out waiting for Voxtype to acknowledge recording; check the daemon and audio setup")
+		}
+		if deps.pollInterval < remaining {
+			remaining = deps.pollInterval
+		}
+		timer := deps.after(remaining)
+		if stopRequested {
+			select {
+			case <-ctx.Done():
+				return stopRequested, ctx.Err()
+			case <-timer:
+			}
+			continue
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
-		case <-deadline.C:
-			return errors.New("timed out waiting for Voxtype to acknowledge recording; check the daemon and audio setup")
-		case <-time.After(pollInterval):
+			return stopRequested, ctx.Err()
+		case <-stop:
+			stopRequested = true
+		case <-timer:
 		}
 	}
 }
 
-func waitForIdle(ctx context.Context, binary string) (string, error) {
+func waitForIdle(ctx context.Context, deps recordDeps, timeout time.Duration) (string, error) {
+	deadline := deps.now().Add(timeout)
 	for {
-		state, err := status(ctx, binary)
+		state, err := status(ctx, deps)
 		if err != nil {
 			if ctx.Err() != nil {
 				return "", ctx.Err()
@@ -286,68 +383,103 @@ func waitForIdle(ctx context.Context, binary string) (string, error) {
 		if state == "idle" || state == "stopped" {
 			return state, nil
 		}
+		remaining := deadline.Sub(deps.now())
+		if remaining <= 0 {
+			return "", context.DeadlineExceeded
+		}
+		if deps.pollInterval < remaining {
+			remaining = deps.pollInterval
+		}
+		timer := deps.after(remaining)
 		select {
 		case <-ctx.Done():
 			return "", ctx.Err()
-		case <-time.After(pollInterval):
+		case <-timer:
 		}
 	}
 }
 
-func cancelRecording(binary string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
+func cancelRecording(deps recordDeps) error {
+	ctx, cancel := context.WithTimeout(context.Background(), deps.commandTimeout)
 	defer cancel()
-	_, err := run(ctx, binary, "record", "cancel")
+	_, err := deps.run(ctx, deps.binary, "record", "cancel")
 	return err
 }
 
-func waitForSafeStop(binary string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), cancelAckTimeout)
+func waitForSafeStop(deps recordDeps) error {
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	_, err := waitForIdle(ctx, binary)
+	_, err := waitForIdle(ctx, deps, deps.cancelAckTimeout)
 	return err
 }
 
-func abortAndAwait(binary string) error {
-	cancelErr := cancelOwnRecording(binary)
-	safeErr := waitForSafeStop(binary)
+func abortAndAwait(deps recordDeps) error {
+	cancelErr := cancelOwnRecording(deps)
+	safeErr := waitForSafeStop(deps)
 	return errors.Join(cancelErr, safeErr)
 }
 
 // cancelOwnRecording avoids sending cancel to an idle daemon after a start
 // command failed before reaching it. The caller has already established that
 // this operation owned the recording whenever a busy state is observed.
-func cancelOwnRecording(binary string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
+func cancelOwnRecording(deps recordDeps) error {
+	ctx, cancel := context.WithTimeout(context.Background(), deps.commandTimeout)
 	defer cancel()
-	state, err := status(ctx, binary)
+	state, err := status(ctx, deps)
 	if err != nil {
 		return err
 	}
 	switch state {
 	case "recording", "transcribing", "streaming":
-		return cancelRecording(binary)
+		return cancelRecording(deps)
 	default:
 		return nil
 	}
 }
 
-func abortStartupAndAwait(binary string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
+func abortStartupAndAwait(deps recordDeps) error {
+	ctx, cancel := context.WithTimeout(context.Background(), deps.commandTimeout)
 	defer cancel()
-	state, err := status(ctx, binary)
+	state, err := status(ctx, deps)
 	if err != nil {
 		return err
 	}
 	if state == "recording" {
-		if err := cancelRecording(binary); err != nil {
+		if err := cancelRecording(deps); err != nil {
 			return err
 		}
 	}
-	return waitForSafeStop(binary)
+	return waitForSafeStop(deps)
 }
 
-func run(ctx context.Context, binary string, args ...string) ([]byte, error) {
+func contextWithStop(parent context.Context, stop <-chan struct{}) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	if stop == nil {
+		return ctx, cancel
+	}
+	go func() {
+		select {
+		case <-stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, cancel
+}
+
+func stopClosed(stop <-chan struct{}) bool {
+	if stop == nil {
+		return false
+	}
+	select {
+	case <-stop:
+		return true
+	default:
+		return false
+	}
+}
+
+func runCommand(ctx context.Context, binary string, args ...string) ([]byte, error) {
 	command := exec.CommandContext(ctx, binary, args...)
 	output, err := command.CombinedOutput()
 	if ctx.Err() != nil {

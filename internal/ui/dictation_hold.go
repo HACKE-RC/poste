@@ -2,18 +2,15 @@ package ui
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
 type spaceHoldState struct {
 	started   time.Time
 	cancelled bool
-	recording bool
-	session   *composeDictation
+	session   *dictationSession
 }
 
 type spaceHoldPoll struct {
@@ -24,19 +21,6 @@ type spaceHoldPoll struct {
 
 const spacePollInterval = 25 * time.Millisecond
 
-func (m Model) textInputActive() bool {
-	if m.mode == "setup" || m.mode == "compose" {
-		return true
-	}
-	if m.searching || m.readerFind.editing {
-		return true
-	}
-	if m.menu.kind == "" {
-		return false
-	}
-	return m.menu.editing || m.menu.editingNumber || strings.HasPrefix(m.menu.kind, "edit-")
-}
-
 func (m *Model) beginSpaceHold() tea.Cmd {
 	hold := &spaceHoldState{started: time.Now()}
 	m.spaceHold = hold
@@ -45,7 +29,7 @@ func (m *Model) beginSpaceHold() tea.Cmd {
 }
 
 func (m Model) pollSpaceHold(hold *spaceHoldState) tea.Cmd {
-	key := m.spaceKey
+	key := m.physicalSpaceKey()
 	return func() tea.Msg {
 		time.Sleep(spacePollInterval)
 		if key == nil {
@@ -61,32 +45,37 @@ func (m *Model) acceptSpaceHold(v spaceHoldPoll) tea.Cmd {
 		return nil
 	}
 	if v.err != nil {
-		if v.hold.recording && m.dictation != nil {
-			m.dictationPhase = "cancelling"
+		m.disableSpaceHold()
+		if v.hold.session != nil && m.dictation == v.hold.session {
+			m.dictationPhase = dictationCancelling
 			m.dictation.cancel()
 			m.setStatus("Dictation cancelled: "+v.err.Error(), true)
 			return m.dictation.next
 		}
 		m.spaceHold = nil
-		m.setStatus("Hold dictation unavailable: "+v.err.Error(), true)
+		m.setStatus("Hold Space unavailable · use Alt+D", false)
 		return m.insertTextInput(" ")
 	}
 	if v.pressed {
-		if !v.hold.cancelled && !v.hold.recording && time.Since(v.hold.started) >= time.Duration(m.prefs.DictationHoldMS)*time.Millisecond {
-			v.hold.recording = true
+		if !v.hold.cancelled && v.hold.session == nil && time.Since(v.hold.started) >= time.Duration(m.prefs.DictationHoldMS)*time.Millisecond {
 			cmd := m.startDictation()
+			if m.dictation == nil {
+				m.spaceHold = nil
+				return tea.Batch(cmd, m.insertTextInput(" "))
+			}
 			v.hold.session = m.dictation
 			return tea.Batch(cmd, m.pollSpaceHold(v.hold))
 		}
 		return m.pollSpaceHold(v.hold)
 	}
-	if v.hold.recording && m.dictation != nil {
-		if m.dictationPhase == "recording" {
-			m.dictationPhase = "transcribing"
+	if v.hold.session != nil && m.dictation == v.hold.session {
+		switch m.dictationPhase {
+		case dictationRecording:
+			m.dictationPhase = dictationTranscribing
 			m.setStatus("Voxtype is transcribing…", false)
 			close(m.dictation.stop)
-		} else if m.dictationPhase == "starting" {
-			m.dictationPhase = "cancelling"
+		case dictationStarting:
+			m.dictationPhase = dictationCancelling
 			m.setStatus("Cancelling dictation…", false)
 			m.dictation.cancel()
 		}
@@ -100,32 +89,17 @@ func (m *Model) acceptSpaceHold(v spaceHoldPoll) tea.Cmd {
 	return nil
 }
 
-func (m *Model) cancelSpaceHold() {
-	if m.spaceHold != nil {
-		m.spaceHold.cancelled = true
-		m.setStatus("Space dictation cancelled", false)
+func (m *Model) cancelSpaceHold() tea.Cmd {
+	if m.spaceHold == nil {
+		return nil
 	}
-}
-
-func (m *Model) insertTextInput(text string) tea.Cmd {
-	var cmd tea.Cmd
-	switch {
-	case m.mode == "setup":
-		m.inputs[m.field], cmd = insertTextIntoInput(m.inputs[m.field], text)
-	case m.mode == "compose":
-		cmd = m.updateComposeField(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text), Paste: true})
-	case m.searching:
-		m.search, cmd = insertTextIntoInput(m.search, text)
-	case m.readerFind.editing:
-		m.readerFind.input, cmd = insertTextIntoInput(m.readerFind.input, text)
-	case m.menu.editingNumber:
-		m.menu.numberInput, cmd = insertTextIntoInput(m.menu.numberInput, text)
-	case m.menu.editing || strings.HasPrefix(m.menu.kind, "edit-"):
-		m.menu.filter, cmd = insertTextIntoInput(m.menu.filter, text)
+	if m.spaceHold.session != nil && m.dictation == m.spaceHold.session {
+		m.dictationPhase = dictationCancelling
+		m.setStatus("Cancelling dictation…", false)
+		m.dictation.cancel()
+		return m.dictation.next
 	}
-	return cmd
-}
-
-func insertTextIntoInput(input textinput.Model, text string) (textinput.Model, tea.Cmd) {
-	return input.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text), Paste: true})
+	m.spaceHold.cancelled = true
+	m.setStatus("Space dictation cancelled", false)
+	return nil
 }

@@ -40,9 +40,11 @@ var errClosed = errors.New("keyhold: SpaceKey is closed")
 // A SpaceKey owns cached read-only descriptors for suitable /dev/input/event*
 // devices. It is safe to call Pressed and Close from different goroutines.
 type SpaceKey struct {
-	mu      sync.Mutex
-	devices []device
-	closed  bool
+	mu             sync.Mutex
+	devices        []device
+	closed         bool
+	needsDiscovery bool
+	access         deviceAccess
 }
 
 type device struct {
@@ -50,10 +52,37 @@ type device struct {
 	fd   int
 }
 
+// deviceAccess is the complete device-operation seam used by SpaceKey. Keeping
+// it in one place makes lifecycle tests deterministic and keeps device calls
+// out of the polling logic's hot path fallback branches.
+type deviceAccess struct {
+	readDir       func(string) ([]os.DirEntry, error)
+	open          func(string) (int, error)
+	supportsSpace func(int) bool
+	readState     func(int, uint, []byte) error
+	closeDevice   func(int) error
+}
+
+func defaultDeviceAccess() deviceAccess {
+	return deviceAccess{
+		readDir:       os.ReadDir,
+		open:          func(path string) (int, error) { return unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC, 0) },
+		supportsSpace: supportsSpace,
+		readState:     inputIoctl,
+		closeDevice:   unix.Close,
+	}
+}
+
+// newSpaceKey is the test seam for device access. Production callers use New;
+// tests provide every operation through deviceAccess and never touch evdev.
+func newSpaceKey(access deviceAccess) *SpaceKey {
+	return &SpaceKey{access: access}
+}
+
 // New creates a SpaceKey. Device access is lazy; Pressed reports an actionable
 // error if no readable keyboard device can be found.
 func New() *SpaceKey {
-	return &SpaceKey{}
+	return newSpaceKey(defaultDeviceAccess())
 }
 
 // Pressed reports the current state of Space. It never consumes input events.
@@ -76,26 +105,30 @@ func (s *SpaceKey) Pressed() (bool, error) {
 		}
 	}
 
-	pressed, usable, err := s.readLocked()
-	if usable > 0 {
-		return pressed, nil
-	}
-
-	// Every cached descriptor failed, which commonly means the keyboard was
-	// unplugged. Re-probe before reporting failure so a replacement keyboard is
-	// picked up without restarting Poste.
-	if probeErr := s.discoverLocked(); probeErr != nil {
-		return false, fmt.Errorf("keyhold: input devices became unavailable: %w", probeErr)
-	}
 	pressed, usable, readErr := s.readLocked()
+	if s.needsDiscovery {
+		// A failed descriptor is evidence of a topology change. Probe once
+		// now, rather than rescanning on every poll while surviving devices
+		// remain available.
+		s.needsDiscovery = false
+		before := len(s.devices)
+		probeErr := s.discoverLocked()
+		if len(s.devices) > before {
+			pressed, usable, readErr = s.readLocked()
+			s.needsDiscovery = false
+		}
+		if usable > 0 {
+			return pressed, nil
+		}
+		if probeErr != nil {
+			return false, fmt.Errorf("keyhold: input devices became unavailable: %w", probeErr)
+		}
+	}
 	if usable > 0 {
 		return pressed, nil
 	}
 	if readErr != nil {
 		return false, fmt.Errorf("keyhold: cannot read Space state: %w", readErr)
-	}
-	if err != nil {
-		return false, fmt.Errorf("keyhold: cannot read Space state: %w", err)
 	}
 	return false, errors.New("keyhold: no input device provided a Space state")
 }
@@ -122,8 +155,9 @@ func (s *SpaceKey) readLocked() (pressed bool, usable int, readErr error) {
 	remaining := s.devices[:0]
 	for _, d := range s.devices {
 		var state [keyBitmapBytes]byte
-		if err := inputIoctl(d.fd, evioCGKey(len(state)), state[:]); err != nil {
-			_ = unix.Close(d.fd)
+		if err := s.access.readState(d.fd, evioCGKey(len(state)), state[:]); err != nil {
+			_ = s.access.closeDevice(d.fd)
+			s.needsDiscovery = true
 			if readErr == nil {
 				readErr = fmt.Errorf("%s: %w", d.path, err)
 			}
@@ -132,7 +166,7 @@ func (s *SpaceKey) readLocked() (pressed bool, usable int, readErr error) {
 
 		remaining = append(remaining, d)
 		usable++
-		if state[keySpace/8]&(1<<uint(keySpace%8)) != 0 {
+		if keyBitSet(state[:], keySpace) {
 			pressed = true
 		}
 	}
@@ -144,26 +178,25 @@ func (s *SpaceKey) readLocked() (pressed bool, usable int, readErr error) {
 // advertise KEY_SPACE. It deliberately does not inspect names, read events,
 // grab devices, or alter device configuration.
 func (s *SpaceKey) discoverLocked() error {
-	entries, err := os.ReadDir(inputDirectory)
+	entries, err := s.access.readDir(inputDirectory)
 	if err != nil {
-		return fmt.Errorf("cannot scan %s: %w", inputDirectory, err)
+		return fmt.Errorf("cannot scan %s: %w; check input-group permissions", inputDirectory, err)
 	}
 
-	// A failed read removed all cached devices. Keep this helper defensive in
-	// case it is called after a future probe policy change.
-	if len(s.devices) != 0 {
-		if err := s.closeDevicesLocked(); err != nil {
-			return fmt.Errorf("cannot reset input devices: %w", err)
-		}
+	known := make(map[string]struct{}, len(s.devices))
+	for _, d := range s.devices {
+		known[d.path] = struct{}{}
 	}
-
 	for _, entry := range entries {
 		name := entry.Name()
 		if !strings.HasPrefix(name, eventPrefix) {
 			continue
 		}
 		path := filepath.Join(inputDirectory, name)
-		fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC, 0)
+		if _, ok := known[path]; ok {
+			continue
+		}
+		fd, err := s.access.open(path)
 		if err != nil {
 			// Individual event nodes can disappear during enumeration or be
 			// unreadable. They are intentionally ignored; all-node failure is
@@ -171,11 +204,12 @@ func (s *SpaceKey) discoverLocked() error {
 			continue
 		}
 
-		if !supportsSpace(fd) {
-			_ = unix.Close(fd)
+		if !s.access.supportsSpace(fd) {
+			_ = s.access.closeDevice(fd)
 			continue
 		}
 		s.devices = append(s.devices, device{path: path, fd: fd})
+		known[path] = struct{}{}
 	}
 
 	if len(s.devices) == 0 {
@@ -187,7 +221,7 @@ func (s *SpaceKey) discoverLocked() error {
 func (s *SpaceKey) closeDevicesLocked() error {
 	var closeErr error
 	for _, d := range s.devices {
-		if err := unix.Close(d.fd); err != nil && closeErr == nil {
+		if err := s.access.closeDevice(d.fd); err != nil && closeErr == nil {
 			closeErr = fmt.Errorf("%s: %w", d.path, err)
 		}
 	}
@@ -200,7 +234,14 @@ func supportsSpace(fd int) bool {
 	if err := inputIoctl(fd, evioCGBit(eventKey, len(bits)), bits[:]); err != nil {
 		return false
 	}
-	return bits[keySpace/8]&(1<<uint(keySpace%8)) != 0
+	return keyBitSet(bits[:], keySpace)
+}
+
+func keyBitSet(bits []byte, key int) bool {
+	if key < 0 || key/8 >= len(bits) {
+		return false
+	}
+	return bits[key/8]&(1<<uint(key%8)) != 0
 }
 
 func inputIoctl(fd int, request uint, data []byte) error {

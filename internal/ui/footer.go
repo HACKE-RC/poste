@@ -154,7 +154,7 @@ func (m Model) footerView() string {
 		if m.dictation != nil {
 			mode = "DICTATION"
 			keys := []keyHint{{"Esc", "cancel"}}
-			if m.dictationPhase == "recording" {
+			if m.dictationPhase == dictationRecording {
 				keys = append([]keyHint{{"Alt+D", "transcribe"}}, keys...)
 			}
 			groups = []hintGroup{{"DICTATION", keys}}

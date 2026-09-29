@@ -107,7 +107,7 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 			cmd = restoreAccount(m.email)
 		}
 	} else {
-		*m = newModel(demo, email)
+		*m = newModelWithRuntime(demo, email, m.dictationRuntime)
 		cmd = m.initialCommands()
 	}
 	privacyChanged := m.prefs.HideEmailAddresses != prefs.HideEmailAddresses
@@ -186,7 +186,7 @@ func (m *Model) startAccountSetup(provider string) tea.Cmd {
 		return nil
 	}
 	m.rememberView()
-	fresh := blankModel(false)
+	fresh := blankModelWithRuntime(false, m.dictationRuntime)
 	fresh.returnAccount = m.email
 	fresh.accountViews, fresh.identities = m.accountViews, m.identities
 	fresh.width, fresh.height, fresh.prefs = m.width, m.height, m.prefs

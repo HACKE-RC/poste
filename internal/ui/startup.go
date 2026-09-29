@@ -49,7 +49,7 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 	if v.err == nil && len(v.folders) > 0 && !strings.EqualFold(m.email, v.email) {
 		// A different login gets fresh mail, draft, thread, and outbox state.
 		// Pending deliveries belong to the saved account view in App.
-		fresh := blankModel(m.demo)
+		fresh := blankModelWithRuntime(m.demo, m.dictationRuntime)
 		fresh.accountViews, fresh.identities = m.accountViews, m.identities
 		fresh.width, fresh.height, fresh.prefs = m.width, m.height, m.prefs
 		fresh.unread = m.unread

@@ -20,7 +20,7 @@ func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
 				m.openDraft(mailbox.Draft{Body: "draft"})
 				m.focusCompose(2)
 				dictationFixture(t, &m)
-				m.dictationPhase = "recording"
+				m.dictationPhase = dictationRecording
 				return m, func(m Model) string { return ansi.Strip(m.composeBottom(84)) }
 			},
 		},
@@ -29,7 +29,7 @@ func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
 			setup: func(t *testing.T) (Model, func(Model) string) {
 				m := fixture(t)
 				m.width, m.height = 100, 34
-				m.dictation, m.dictationPhase = &composeDictation{}, "recording"
+				m.dictation, m.dictationPhase = &dictationSession{}, dictationRecording
 				return m, func(m Model) string { return ansi.Strip(m.footerView()) }
 			},
 		},
@@ -39,7 +39,7 @@ func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
 				m := fixture(t)
 				m.width, m.height = 100, 34
 				m.openMenu("settings")
-				m.dictation, m.dictationPhase = &composeDictation{}, "recording"
+				m.dictation, m.dictationPhase = &dictationSession{}, dictationRecording
 				return m, func(m Model) string { return ansi.Strip(m.menuView()) }
 			},
 		},
@@ -49,7 +49,7 @@ func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
 				m := fixture(t)
 				m.width, m.height = 100, 34
 				m.openMenu("commands")
-				m.dictation, m.dictationPhase = &composeDictation{}, "recording"
+				m.dictation, m.dictationPhase = &dictationSession{}, dictationRecording
 				return m, func(m Model) string { return ansi.Strip(m.View()) }
 			},
 		},
@@ -59,7 +59,7 @@ func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
 				m := fixture(t)
 				m.width, m.height = 100, 34
 				m.openMenu("help")
-				m.dictation, m.dictationPhase = &composeDictation{}, "recording"
+				m.dictation, m.dictationPhase = &dictationSession{}, dictationRecording
 				return m, func(m Model) string { return ansi.Strip(m.View()) }
 			},
 		},

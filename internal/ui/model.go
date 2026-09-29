@@ -13,7 +13,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
 	"poste/internal/htmlmail"
-	"poste/internal/keyhold"
 	"poste/internal/mailbox"
 	"poste/internal/notify"
 )
@@ -31,10 +30,10 @@ type Model struct {
 	draftBaseGeneration uint64
 	draftOriginal       *mailbox.Draft // saved content when an existing draft was opened; nil for new mail
 	composeToken        int
-	dictation           *composeDictation
-	spaceKey            *keyhold.SpaceKey
+	dictation           *dictationSession
+	dictationRuntime    *dictationRuntime
 	spaceHold           *spaceHoldState
-	dictationPhase      string
+	dictationPhase      dictationPhase
 	draftFiles          []mailbox.Attachment
 	draftRecords        []account.DraftRecord
 	demoDrafts          map[string]account.DraftRecord
@@ -176,8 +175,13 @@ type backgroundServiceResult struct {
 	err       error
 }
 
-func New(demo bool) Model { return newModel(demo, "") }
-func blankModel(demo bool) Model {
+func New(demo bool) Model        { return newModel(demo, "") }
+func blankModel(demo bool) Model { return blankModelWithRuntime(demo, nil) }
+
+func blankModelWithRuntime(demo bool, runtime *dictationRuntime) Model {
+	if runtime == nil {
+		runtime = newDictationRuntime()
+	}
 	s := spinner.New()
 	s.Spinner = spinner.Dot
 	s.Style = themeStyles().accent
@@ -208,7 +212,7 @@ func blankModel(demo bool) Model {
 	body.Placeholder = "Write something worth sending."
 	body.CharLimit = 100000
 	body.ShowLineNumbers = false
-	m := Model{generation: generation.Add(1), demo: demo, width: 120, height: 36, mode: "setup", spin: s, search: search, readerFind: readerFind{input: readerSearch, current: -1}, inputs: inputs, remember: true, compose: fields, body: body, viewport: viewport.New(60, 20), focus: 1, anchors: []pageAnchor{{}}, spaceKey: keyhold.New()}
+	m := Model{generation: generation.Add(1), demo: demo, width: 120, height: 36, mode: "setup", spin: s, search: search, readerFind: readerFind{input: readerSearch, current: -1}, inputs: inputs, remember: true, compose: fields, body: body, viewport: viewport.New(60, 20), focus: 1, anchors: []pageAnchor{{}}, dictationRuntime: runtime}
 	var prefsErr error
 	m.prefs, prefsErr = account.LoadPreferences()
 	if prefsErr != nil {
@@ -219,7 +223,11 @@ func blankModel(demo bool) Model {
 	return m
 }
 func newModel(demo bool, accountOverride string) Model {
-	m := blankModel(demo)
+	return newModelWithRuntime(demo, accountOverride, nil)
+}
+
+func newModelWithRuntime(demo bool, accountOverride string, runtime *dictationRuntime) Model {
+	m := blankModelWithRuntime(demo, runtime)
 	r, _ := account.Accounts()
 	m.identities = r.Accounts
 	if demo {
@@ -606,15 +614,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyMsg:
 		if m.spaceHold != nil {
-			if v.String() == "esc" {
-				m.cancelSpaceHold()
+			if v.String() == "esc" || v.String() == "ctrl+c" {
+				return m, m.cancelSpaceHold()
 			}
 			return m, nil
 		}
 		if m.dictation != nil {
 			return m.with(m.dictationKey(v))
 		}
-		if v.String() == " " && m.prefs.DictationMode == "hold" && m.confirm == "" && !m.busy && m.textInputActive() {
+		if v.String() == " " && m.prefs.DictationMode == "hold" && m.spaceHoldAvailable() && m.confirm == "" && !m.busy && m.textInputActive() {
 			return m, m.beginSpaceHold()
 		}
 		if v.String() == "alt+d" && m.confirm == "" && !m.busy && m.textInputActive() {

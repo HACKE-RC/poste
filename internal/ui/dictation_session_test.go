@@ -8,13 +8,13 @@ import (
 	"poste/internal/mailbox"
 )
 
-func dictationFixture(t *testing.T, m *Model) *composeDictation {
+func dictationFixture(t *testing.T, m *Model) *dictationSession {
 	t.Helper()
 	_, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	text, cursor := m.vimText()
-	s := &composeDictation{cancel: cancel, stop: make(chan struct{}), dictationTarget: dictationTarget{kind: "compose", draftID: m.draftID, email: m.email, field: m.composeField, before: vimSnapshot{text, cursor}}}
-	m.dictation, m.dictationPhase = s, "transcribing"
+	s := &dictationSession{cancel: cancel, stop: make(chan struct{}), dictationTarget: dictationTarget{kind: dictationTargetCompose, draftID: m.draftID, email: m.email, field: m.composeField, before: vimSnapshot{text, cursor}}}
+	m.dictation, m.dictationPhase = s, dictationTranscribing
 	return s
 }
 
@@ -64,7 +64,7 @@ func TestDictationCannotEscapeItsDestination(t *testing.T) {
 			case "content":
 				m.body.SetValue("Changed")
 			case "session":
-				m.dictation = &composeDictation{}
+				m.dictation = &dictationSession{}
 			}
 			before := m.draft()
 			m.acceptDictation(dictationEvent{session: s, text: "must not appear"})
@@ -81,17 +81,16 @@ func TestDictationLocksEditingUntilCompletion(t *testing.T) {
 	m.openDraft(mailbox.Draft{Body: "Original"})
 	m.focusCompose(2)
 	s := dictationFixture(t, &m)
-	for _, phase := range []string{"starting", "recording", "transcribing", "cancelling"} {
-		m.dictationPhase = phase
+	for _, phase := range []dictationPhase{dictationStarting, dictationRecording, dictationTranscribing, dictationCancelling} {
 		for _, k := range []tea.KeyMsg{{Type: tea.KeyTab}, {Type: tea.KeyCtrlX}, {Type: tea.KeyCtrlS}, {Type: tea.KeyCtrlA}, {Type: tea.KeyCtrlK}, {Type: tea.KeyRunes, Runes: []rune("accidental typing")}} {
 			next, _ := m.Update(k)
 			m = next.(Model)
 			if m.mode != "compose" || m.composeField != 2 || m.menu.kind != "" || m.confirm != "" || m.body.Value() != "Original" {
-				t.Fatalf("%s: %s escaped recording lock", phase, k.String())
+				t.Fatalf("%v: %s escaped recording lock", phase, k.String())
 			}
 		}
 	}
-	m.dictationPhase = "recording"
+	m.dictationPhase = dictationRecording
 	stop := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}, Alt: true}
 	m.dictationKey(stop)
 	m.dictationKey(stop) // Repeated keypress must not close the channel twice.

@@ -138,7 +138,7 @@ With Vim bindings the body keeps a steady cursor that always stays on screen, in
 
 ### Voxtype dictation
 
-If the Voxtype daemon is installed and running, **hold Space** in any Poste text input to record and release it to transcribe. A quick Space tap remains a normal space. This covers account setup, mail search, message find, settings editors, and every composer field. While active, the status bar shows a moving indicator and the current recording or transcription phase. **Alt+D** remains an explicit start/stop toggle. Configure the behavior under **Settings → Dictation**: **Hold Space**, **Alt+D toggle**, or **Off**, plus hold delay, transcription timeout, and an optional installed Voxtype model. Hold Space uses Linux physical-key state; other terminals can use Alt+D.
+If the Voxtype daemon is installed and running, **hold Space** in any Poste text input to record and release it to transcribe. A quick Space tap remains a normal space. This covers account setup, mail search, message find, settings editors, and every composer field. While active, the status bar shows a moving indicator and the current recording or transcription phase. **Alt+D** remains an explicit start/stop toggle. Configure the behavior under **Settings → Dictation**: **Hold Space**, **Alt+D toggle**, or **Off**, plus hold delay, transcription timeout, and an optional installed Voxtype model. Hold Space uses Linux physical-key state when available; if physical polling is unavailable, Space remains ordinary input and Poste points you to Alt+D.
 
 ## Keys
 
