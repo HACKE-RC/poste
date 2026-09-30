@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -207,35 +208,52 @@ func DraftRecords(email string) ([]DraftRecord, error) {
 	return records, nil
 }
 
-// DeleteDraftRecord retains a tombstone until any corresponding provider draft
-// has been safely deleted. No caller may unlink a remotely linked draft directly.
+// DeleteDraftRecord records discard under the short storage lock, even while an
+// autosave is uploading. The worker keeps its journal and drains the tombstone
+// after the upload; local discard must not wait for the provider-job lock.
 func DeleteDraftRecord(email, id string) error {
-	return WithDraftLock(email, id, func() error {
+	err := WithDraftLock(email, id, func() error {
 		return withDraftStorageLock(email, id, func() error {
-			r, err := LoadDraftRecord(email, id)
-			if os.IsNotExist(err) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if r.State == "sending" {
-				r.State = "uncertain"
-				r.Error = "Delivery was interrupted. Check Sent before retrying or discarding."
-				if err = saveDraftRecord(r); err != nil {
-					return err
-				}
-				return fmt.Errorf("delivery was interrupted; check Sent before discarding this draft")
-			}
-			if r.Remote.ID == "" && r.Pending == nil {
-				return removeDraftRecord(email, id)
-			}
-			r.DeleteRemote = true
-			r.State = "deleted"
-			r.Updated = time.Now()
-			return saveDraftRecord(r)
+			return deleteDraftRecordLocked(email, id, true)
 		})
 	})
+	if !errors.Is(err, ErrDraftBusy) {
+		return err
+	}
+	// A sync worker owns the provider-job lock while it is uploading. The
+	// storage lock still lets discard mark the record deleted without waiting
+	// for network I/O. An active sender remains protected by State=sending.
+	return withDraftStorageLock(email, id, func() error {
+		return deleteDraftRecordLocked(email, id, false)
+	})
+}
+
+func deleteDraftRecordLocked(email, id string, interrupted bool) error {
+	r, err := LoadDraftRecord(email, id)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if r.State == "sending" {
+		if !interrupted {
+			return ErrDraftBusy
+		}
+		r.State = "uncertain"
+		r.Error = "Delivery was interrupted. Check Sent before discarding this draft."
+		if err = saveDraftRecord(r); err != nil {
+			return err
+		}
+		return fmt.Errorf("delivery was interrupted; check Sent before discarding this draft")
+	}
+	if r.Remote.ID == "" && r.Pending == nil {
+		return removeDraftRecord(email, id)
+	}
+	r.DeleteRemote = true
+	r.State = "deleted"
+	r.Updated = time.Now()
+	return saveDraftRecord(r)
 }
 
 // EditDraftRecord durably cancels a queued/waiting send before compose opens.

@@ -42,6 +42,10 @@ func (m *Model) startDictation() tea.Cmd {
 		m.setStatus("Dictation is disabled in Settings → Dictation", false)
 		return nil
 	}
+	if m.dictation != nil {
+		m.setStatus("Previous dictation is still stopping", false)
+		return nil
+	}
 	target, ok := m.activeDictationTarget()
 	if !ok {
 		return nil
@@ -68,6 +72,17 @@ func (m *Model) startDictation() tea.Cmd {
 		s.events <- dictationEvent{session: s, text: text, err: err}
 	}()
 	return s.next
+}
+
+func (m *Model) closeComposerDuringDictation() {
+	m.spaceHold = nil
+	if m.dictation == nil {
+		return
+	}
+	m.dictationClosing = true
+	m.dictationPhase = dictationCancelling
+	m.setStatus("Cancelling dictation…", false)
+	m.dictation.cancel()
 }
 
 func (m *Model) dictationKey(k tea.KeyMsg) tea.Cmd {
@@ -102,13 +117,17 @@ func (m *Model) acceptDictation(v dictationEvent) tea.Cmd {
 		}
 		return v.session.next
 	}
+	closing := m.dictationClosing
 	cancelled := m.dictationPhase == dictationCancelling || errors.Is(v.err, context.Canceled)
 	if m.spaceHold != nil && m.spaceHold.session == v.session {
 		m.spaceHold = nil
 	}
 	m.dictation, m.dictationPhase = nil, dictationIdle
+	m.dictationClosing = false
 	if cancelled {
-		m.setStatus("Dictation cancelled", false)
+		if !closing {
+			m.setStatus("Dictation cancelled", false)
+		}
 		return nil
 	}
 	if v.err != nil {
@@ -162,7 +181,7 @@ func (m Model) dictationStatus() string {
 // text input, including menus and setup.
 func (m Model) dictationIndicator() string {
 	switch {
-	case m.dictation != nil:
+	case m.dictation != nil && !m.dictationClosing:
 		return m.spin.View() + " " + m.dictationStatus()
 	case m.spaceHold != nil:
 		return m.spin.View() + " Hold Space to dictate · release to stop"

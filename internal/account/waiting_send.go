@@ -13,9 +13,9 @@ var ErrDraftNotReady = errors.New("draft is no longer queued or its send deadlin
 
 type WaitingSendReport struct{ Sent, Failed int }
 
-// SendQueuedDraft is the only local queued delivery path. The same job lock
-// serializes send, draft synchronization, cancellation and discard across all
-// Poste processes. The durable sending state precedes network submission.
+// SendQueuedDraft is the only local queued delivery path. The job lock excludes
+// other provider work. The storage-locked transition to sending arbitrates with
+// discard before any network submission; an active send cannot be discarded.
 func SendQueuedDraft(email, id, expected string, service mailbox.Service) (DraftRecord, error) {
 	var record DraftRecord
 	if expected != "queued" && expected != "waiting" {

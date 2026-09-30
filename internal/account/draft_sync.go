@@ -178,7 +178,7 @@ func SyncDraft(service mailbox.Service, email, id string) error {
 				current.Remote = result.Ref
 				current.Pending = nil
 				current.SyncError = ""
-				caughtUp = mailbox.DraftFingerprint(current.Draft) == mailbox.DraftFingerprint(r.Pending.Draft)
+				caughtUp = !current.DeleteRemote && mailbox.DraftFingerprint(current.Draft) == mailbox.DraftFingerprint(r.Pending.Draft)
 				if caughtUp {
 					current.SyncState = "synced"
 				} else {

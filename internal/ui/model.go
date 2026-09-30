@@ -32,6 +32,7 @@ type Model struct {
 	composeToken        int
 	dictation           *dictationSession
 	dictationRuntime    *dictationRuntime
+	dictationClosing    bool
 	spaceHold           *spaceHoldState
 	dictationPhase      dictationPhase
 	draftFiles          []mailbox.Attachment
@@ -613,16 +614,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
+		if v.String() == "ctrl+c" && m.mode == "compose" {
+			m.closeComposerDuringDictation()
+		}
 		if m.spaceHold != nil {
 			if v.String() == "esc" || v.String() == "ctrl+c" {
 				return m, m.cancelSpaceHold()
 			}
 			return m, nil
 		}
-		if m.dictation != nil {
+		if m.dictation != nil && !m.dictationClosing {
 			return m.with(m.dictationKey(v))
 		}
-		if v.String() == " " && m.prefs.DictationMode == "hold" && m.spaceHoldAvailable() && m.confirm == "" && !m.busy && m.textInputActive() {
+		if v.String() == " " && m.dictation == nil && m.prefs.DictationMode == "hold" && m.spaceHoldAvailable() && m.confirm == "" && !m.busy && m.textInputActive() {
 			return m, m.beginSpaceHold()
 		}
 		if v.String() == "alt+d" && m.confirm == "" && !m.busy && m.textInputActive() {

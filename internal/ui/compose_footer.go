@@ -55,7 +55,7 @@ func (m Model) composeKeys() []keyHint {
 	if m.spaceHold != nil {
 		return []keyHint{{"release Space", "dictate"}, {"Esc", "cancel"}}
 	}
-	if m.dictation != nil {
+	if m.dictation != nil && !m.dictationClosing {
 		if m.dictationPhase == dictationRecording {
 			return []keyHint{{"Alt+D", "transcribe"}, {"Esc", "cancel"}}
 		}

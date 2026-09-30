@@ -186,10 +186,12 @@ func (m Model) draft() mailbox.Draft {
 	return mailbox.Draft{To: m.compose[0].Value(), Subject: m.compose[1].Value(), Body: m.body.Value(), InReplyTo: m.replyID, ReplyTo: m.draftReplyTo, CC: m.compose[2].Value(), BCC: m.compose[3].Value(), Attachments: append([]mailbox.Attachment(nil), m.draftFiles...)}
 }
 func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if m.busy {
+	key := k.String()
+	// Account restoration may still be running behind the composer. Closing
+	// and its save/discard answers only touch local state, not that network job.
+	if m.busy && key != "ctrl+c" && m.confirm != "draft" {
 		return m, nil
 	}
-	key := k.String()
 	if m.confirm == "send" || m.confirm == "send-conflict" {
 		if key == "esc" || strings.EqualFold(key, "n") {
 			m.confirm = ""
@@ -225,7 +227,7 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "esc":
 			m.confirm = ""
 			return m, nil
-		case "d":
+		case "d", "D", "ctrl+d":
 			if err := m.discardDraft(); err != nil {
 				m.setStatus(err.Error(), true)
 				return m, nil
