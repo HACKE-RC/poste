@@ -107,39 +107,30 @@ func (m *Model) acceptOfflineMutation(result offlineMutationResult) tea.Cmd {
 		return nil
 	}
 	sameFolder := result.folder == m.folderPath()
-	if !sameFolder {
-		for _, action := range result.actions {
-			m.finishPendingFlag(action.message.UID, action.operation.Mutation.Flag)
-			m.finishPendingMove(action.message.UID)
+	settle := func(action actionResult) {
+		if !sameFolder {
+			m.finishPendingFlag(action.uid, action.flag)
+			m.finishPendingMove(action.uid)
+			return
 		}
-		for _, failure := range result.failures {
-			m.finishPendingFlag(failure.uid, failure.flag)
-			m.finishPendingMove(failure.uid)
+		if action.err == nil {
+			delete(m.batchSelection, action.uid)
 		}
-	} else {
-		for _, action := range result.actions {
-			change := action.operation.Mutation
-			if change.Kind == "flag" {
-				if value, ok := m.pendingFlagValues[pendingFlag{uid: action.message.UID, flag: change.Flag}]; ok && value == change.Value {
-					m.finishPendingFlag(action.message.UID, change.Flag)
-				}
-			}
-			if change.Kind == "move" {
-				m.finishPendingMove(action.message.UID)
-			}
-			delete(m.batchSelection, action.message.UID)
-		}
-		for _, failure := range result.failures {
-			if failure.kind == "flag" {
-				if value, ok := m.pendingFlagValues[pendingFlag{uid: failure.uid, flag: failure.flag}]; ok && value == failure.value {
-					m.setLocalFlag(failure.uid, failure.flag, failure.before)
-					m.finishPendingFlag(failure.uid, failure.flag)
-				}
-			}
-			if failure.kind == "move" {
-				m.restorePendingMove(failure.uid)
+		if action.kind == "flag" {
+			// A journal acknowledgement must not clear a newer unsaved intent.
+			value, pending := m.pendingFlagValues[pendingFlag{uid: action.uid, flag: action.flag}]
+			if !pending || value != action.value {
+				return
 			}
 		}
+		m.settlePendingMutation(action)
+	}
+	for _, action := range result.actions {
+		change := action.operation.Mutation
+		settle(actionResult{uid: action.message.UID, kind: change.Kind, flag: change.Flag, value: change.Value})
+	}
+	for _, failure := range result.failures {
+		settle(failure)
 	}
 	m.applyOfflineOperations()
 	m.applyPendingFlagsToMessages()

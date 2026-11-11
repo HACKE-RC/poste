@@ -280,6 +280,9 @@ with each feature behind `menuSpec`; settings rows share one catalog for display
 editing. The mail footer builds its badge, status, and hint groups before fitting them
 to the terminal width. `footerState` records the precedence of overlapping contexts;
 `footerView` owns rendering, not feature decisions.
+Optimistic mail actions share pending-state settlement, while durable journal
+acceptance remains distinct from provider confirmation. `App` routes global work
+by account address and admits only specific in-flight results to hidden generations.
 
 ## Mailbox implementation
 

@@ -253,8 +253,8 @@ func TestOfflineMutationQueueFailureRollsBackOnlyFailedSelection(t *testing.T) {
 				if model.messages[0].Unread || !model.messages[1].Unread || model.batchSelection[valid.UID] || !model.batchSelection[invalid.UID] {
 					t.Fatal("queue failure did not restore only the failed read and retain its selection")
 				}
-			} else if len(model.messages) != 1 || model.messages[0].UID != invalid.UID || model.total != 1 {
-				t.Fatalf("queue failure did not restore only the failed move: %#v", model.messages)
+			} else if len(model.messages) != 1 || model.messages[0].UID != invalid.UID || model.total != 1 || len(model.batchSelection) != 0 {
+				t.Fatalf("queue failure did not restore only the failed move with its selection cleared: %#v", model.messages)
 			}
 		})
 	}
@@ -368,5 +368,37 @@ func TestOfflineMutationAcknowledgementPreservesNewerUnsavedFlag(t *testing.T) {
 	model.acceptOfflineMutation(unread().(offlineMutationResult))
 	if !model.messages[0].Unread || !model.letter.Unread || model.savingMail() || model.failure {
 		t.Fatal("newer unread acknowledgement did not finish local saving")
+	}
+}
+
+func TestOfflineMutationFailurePreservesNewerUnsavedFlag(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	message := mailbox.Message{UID: 1, Unread: true}
+	model := Model{
+		email: "failed-flag@example.test", folders: []mailbox.Folder{{Path: "INBOX"}},
+		messages: []mailbox.Message{message}, total: 1, letter: &mailbox.Letter{Message: message},
+		batchSelection: map[uint32]bool{message.UID: true},
+	}
+	read := model.flag(`\Seen`, true)().(offlineMutationResult)
+	if len(read.actions) != 0 || len(read.failures) != 1 {
+		t.Fatalf("missing UIDVALIDITY did not reject the local save: %#v", read)
+	}
+	model.messages[0].Validity = 2
+	model.letter.Validity = 2
+	unread := model.flag(`\Seen`, false)
+	if model.acceptOfflineMutation(read) != nil || !model.failure || !strings.Contains(model.status, "not queued") {
+		t.Fatalf("failed local save did not report its rejection: %q", model.status)
+	}
+	if !model.messages[0].Unread || !model.letter.Unread || !model.savingMail() || !model.batchSelection[message.UID] {
+		t.Fatal("an older failed save cleared the newer unsaved unread intent or selection")
+	}
+	result := unread().(offlineMutationResult)
+	if len(result.actions) != 1 || len(result.failures) != 0 {
+		t.Fatalf("newer unread intent was not saved: %#v", result)
+	}
+	model.acceptOfflineMutation(result)
+	if !model.messages[0].Unread || !model.letter.Unread || model.savingMail() || model.failure || len(model.batchSelection) != 0 {
+		t.Fatal("newer unread acknowledgement did not settle its intent and selection")
 	}
 }

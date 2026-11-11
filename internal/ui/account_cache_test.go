@@ -119,3 +119,34 @@ func TestInactiveReadIsReadyWhenSwitchingBack(t *testing.T) {
 		t.Fatal("completed read was discarded when switching accounts")
 	}
 }
+
+func TestDraftResultAddressRoutingStaysSeparateFromHiddenGeneration(t *testing.T) {
+	for _, tc := range []struct {
+		name, email string
+		scoped      bool
+		target      string
+	}{
+		{name: "active address", email: "ACTIVE@EXAMPLE.TEST", target: "active"},
+		{name: "hidden address", email: "SAVED@EXAMPLE.TEST", target: "saved"},
+		{name: "unknown address", email: "missing@example.test"},
+		{name: "hidden generation does not route global work", email: "saved@example.test", scoped: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			saved := Model{email: "saved@example.test", generation: 11}
+			app := App{Model{
+				email: "active@example.test", generation: 12,
+				accountViews: map[string]*Model{saved.email: &saved},
+			}}
+			result := draftSyncResult{email: tc.email, err: mailbox.ErrOffline}
+			msg := scopeCommand(99, func() tea.Msg { return result })()
+			if tc.scoped {
+				msg = scopedMessage{saved.generation, result}
+			}
+			next, cmd := app.Update(msg)
+			app = next.(App)
+			if cmd != nil || app.failure != (tc.target == "active") || saved.failure != (tc.target == "saved") {
+				t.Fatalf("draft failure crossed its routing boundary: active=%v saved=%v", app.failure, saved.failure)
+			}
+		})
+	}
+}

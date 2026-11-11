@@ -294,6 +294,24 @@ func (m *Model) restorePendingMove(uid uint32) bool {
 	return true
 }
 
+// settlePendingMutation releases optimistic state, restoring rejected edits.
+// Accepted values come from provider results or the durable journal.
+func (m *Model) settlePendingMutation(result actionResult) bool {
+	switch result.kind {
+	case "flag":
+		if result.err != nil {
+			m.setLocalFlag(result.uid, result.flag, result.before)
+		}
+		m.finishPendingFlag(result.uid, result.flag)
+	case "move":
+		if result.err != nil {
+			return m.restorePendingMove(result.uid)
+		}
+		m.finishPendingMove(result.uid)
+	}
+	return false
+}
+
 func (m *Model) applyBatch(change mailbox.Mutation) tea.Cmd {
 	m.mailRange = mailRange{}
 	var selected []mailbox.Message
@@ -310,40 +328,33 @@ func (m *Model) applyBatch(change mailbox.Mutation) tea.Cmd {
 	if len(selected) == 0 {
 		return nil
 	}
-	if !m.demo {
-		change.Folder = m.folderPath()
-		var render tea.Cmd
-		if change.Kind == "flag" {
-			for _, item := range selected {
-				m.beginPendingFlag(item.UID, change.Flag, change.Value)
-			}
-		} else if change.Kind == "move" && m.beginPendingMove(selected, change.Folder) {
-			render = m.preview()
-		}
-		m.setStatus("Saving local operation…", false)
-		return tea.Batch(m.offlineMutationCmd(change, selected), render)
-	}
 	s := m.service
 	change.Folder = m.folderPath()
-	if change.Kind == "flag" {
+	removedCurrent := false
+	switch change.Kind {
+	case "flag":
 		for _, item := range selected {
 			m.beginPendingFlag(item.UID, change.Flag, change.Value)
 		}
-	} else if change.Kind == "move" {
-		removedCurrent := m.beginPendingMove(selected, change.Folder)
-		m.setStatus("", false)
-		render := tea.Cmd(nil)
-		if removedCurrent {
-			render = m.preview()
+	case "move":
+		removedCurrent = m.beginPendingMove(selected, change.Folder)
+	}
+	if m.demo {
+		if change.Kind == "flag" || change.Kind == "move" {
+			m.setStatus("", false)
+		} else {
+			m.setStatus(fmt.Sprintf("Updating %d messages in background…", len(selected)), false)
 		}
-		return tea.Batch(m.batchMutationCmd(s, change, selected), render)
 	}
-	if change.Kind == "flag" {
-		m.setStatus("", false)
-	} else {
-		m.setStatus(fmt.Sprintf("Updating %d messages in background…", len(selected)), false)
+	var render tea.Cmd
+	if removedCurrent {
+		render = m.preview()
 	}
-	return m.batchMutationCmd(s, change, selected)
+	if !m.demo {
+		m.setStatus("Saving local operation…", false)
+		return tea.Batch(m.offlineMutationCmd(change, selected), render)
+	}
+	return tea.Batch(m.batchMutationCmd(s, change, selected), render)
 }
 
 func (m *Model) batchMutationCmd(s mailbox.Service, change mailbox.Mutation, selected []mailbox.Message) tea.Cmd {
@@ -396,15 +407,10 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 		if result.receipt != nil {
 			receipts = append(receipts, *result.receipt)
 		}
-		if result.kind == "move" {
-			m.finishPendingMove(result.uid)
-			delete(m.batchSelection, result.uid)
-			continue
-		}
 		if result.kind == "flag" {
 			m.setLocalFlag(result.uid, result.flag, result.value)
-			m.finishPendingFlag(result.uid, result.flag)
 		}
+		m.settlePendingMutation(result)
 		delete(m.batchSelection, result.uid)
 	}
 	for _, failure := range v.failures {
@@ -417,16 +423,11 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 			continue
 		}
 		failures = append(failures, failure)
-		if failure.kind == "flag" {
-			m.setLocalFlag(failure.uid, failure.flag, failure.before)
-			m.finishPendingFlag(failure.uid, failure.flag)
-		} else if failure.kind == "move" {
-			if m.restorePendingMove(failure.uid) {
-				if m.batchSelection == nil {
-					m.batchSelection = map[uint32]bool{}
-				}
-				m.batchSelection[failure.uid] = true
+		if m.settlePendingMutation(failure) {
+			if m.batchSelection == nil {
+				m.batchSelection = map[uint32]bool{}
 			}
+			m.batchSelection[failure.uid] = true
 		}
 	}
 	m.cursor = min(m.cursor, max(0, len(m.messages)-1))

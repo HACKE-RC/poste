@@ -27,6 +27,7 @@ func (a App) Init() tea.Cmd {
 	return tea.Batch(scopeCommand(a.generation, a.Model.Init()), a.notificationTimer(), a.reminderTimer(), localWorkTimer())
 }
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	target := &a.Model
 	email := ""
 	switch v := msg.(type) {
 	case sendDue:
@@ -39,71 +40,67 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		email = v.email
 	}
 	if email != "" {
-		target := &a.Model
 		if !strings.EqualFold(email, a.email) {
 			target = a.accountViews[strings.ToLower(email)]
 		}
 		if target == nil {
 			return a, nil
 		}
-		next, cmd := target.Update(msg)
-		*target = next.(Model)
-		return a, scopeCommand(target.generation, cmd)
-	}
-	if scoped, ok := msg.(scopedMessage); ok {
+	} else if scoped, ok := msg.(scopedMessage); ok {
 		if scoped.generation != a.generation {
-			// Keep completed reads with their inactive account. Do not run the
-			// returned preview/mark-read commands while that account is hidden.
 			for _, saved := range a.accountViews {
-				if saved.generation != scoped.generation || strings.EqualFold(saved.email, a.email) {
-					continue
+				if saved.generation == scoped.generation && !strings.EqualFold(saved.email, a.email) {
+					return a, scopeCommand(saved.generation, saved.acceptHiddenMessage(scoped.value))
 				}
-				switch v := scoped.value.(type) {
-				case searchExcerptResult:
-					// Finish this read, but leave further reads paused until return.
-					saved.acceptSearchExcerpt(v)
-				case offlineMutationResult:
-					return a, scopeCommand(saved.generation, saved.acceptOfflineMutation(v))
-				case offlineUndoResult:
-					return a, scopeCommand(saved.generation, saved.acceptOfflineUndo(v))
-				case offlineReplayResult:
-					return a, scopeCommand(saved.generation, saved.acceptOfflineReplay(v))
-				case notificationReadResult:
-					saved.notificationOpening = false
-					saved.reading = false
-					// Keep its target retryable when that account is foregrounded.
-				case loaded:
-					if v.token != 0 && v.token == saved.loadToken && (saved.syncing || v.prefetch) {
-						visible := !v.prefetch || v.request.key == saved.pendingKey
-						cmd := saved.acceptPage(v)
-						saved.reading = false
-						// A hidden account may finish warming its next pages. Reader
-						// previews stay paused until the account becomes visible again.
-						if v.prefetch && !visible {
-							return a, scopeCommand(saved.generation, cmd)
-						}
-					}
-				case pageRetry:
-					if v.request.token != 0 && v.request.token == saved.loadToken {
-						return a, scopeCommand(saved.generation, saved.resumePage(v))
-					}
-				case readResult:
-					if v.token != 0 && v.token == saved.previewToken && saved.reading {
-						saved.reading = false
-						if v.err == nil {
-							saved.letter = &v.letter
-						}
-					}
-				}
-				break
 			}
 			return a, nil
 		}
 		msg = scoped.value
 	}
-	next, cmd := a.Model.Update(msg)
-	a.Model = next.(Model)
-	return a, scopeCommand(a.generation, cmd)
+	next, cmd := target.Update(msg)
+	*target = next.(Model)
+	return a, scopeCommand(target.generation, cmd)
+}
+
+// Hidden accounts accept only their in-flight work. Reader previews and
+// mark-read commands stay paused until the account becomes visible again.
+func (m *Model) acceptHiddenMessage(msg tea.Msg) tea.Cmd {
+	switch v := msg.(type) {
+	case searchExcerptResult:
+		m.acceptSearchExcerpt(v)
+	case offlineMutationResult:
+		return m.acceptOfflineMutation(v)
+	case offlineUndoResult:
+		return m.acceptOfflineUndo(v)
+	case offlineReplayResult:
+		return m.acceptOfflineReplay(v)
+	case notificationReadResult:
+		m.notificationOpening = false
+		m.reading = false
+		// Keep its target retryable when that account is foregrounded.
+	case loaded:
+		if v.token != 0 && v.token == m.loadToken && (m.syncing || v.prefetch) {
+			visible := !v.prefetch || v.request.key == m.pendingKey
+			cmd := m.acceptPage(v)
+			m.reading = false
+			// Hidden accounts may still finish warming their next pages.
+			if v.prefetch && !visible {
+				return cmd
+			}
+		}
+	case pageRetry:
+		if v.request.token != 0 && v.request.token == m.loadToken {
+			return m.resumePage(v)
+		}
+	case readResult:
+		if v.token != 0 && v.token == m.previewToken && m.reading {
+			m.reading = false
+			if v.err == nil {
+				m.letter = &v.letter
+			}
+		}
+	}
+	return nil
 }
 func scopeCommand(id uint64, cmd tea.Cmd) tea.Cmd {
 	if cmd == nil {
