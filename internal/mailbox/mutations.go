@@ -6,10 +6,21 @@ import (
 	"strings"
 )
 
+type MutationKind string
+
+const (
+	MutationFlag  MutationKind = "flag"
+	MutationMove  MutationKind = "move"
+	MutationLabel MutationKind = "label"
+)
+
 type Mutation struct {
-	Kind, Folder, Destination, Flag, Label string
-	Message                                Message
-	Value                                  bool
+	Kind                MutationKind
+	Folder, Destination string
+	Flag                Flag
+	Label               string
+	Message             Message
+	Value               bool
 }
 type MailState struct {
 	Folder  string
@@ -38,9 +49,9 @@ func Apply(s Service, change Mutation) (Receipt, error) {
 	}
 	var err error
 	switch change.Kind {
-	case "flag":
+	case MutationFlag:
 		err = s.Flag(change.Folder, change.Message, change.Flag, change.Value)
-	case "move":
+	case MutationMove:
 		err = s.Move(change.Folder, change.Message, change.Destination)
 	default:
 		err = fmt.Errorf("label changes unavailable")
@@ -55,14 +66,19 @@ func Undo(s Service, r Receipt) error {
 	return ErrUndoUnavailable
 }
 
-func flagValue(m Message, flag string) bool {
-	if flag == `\Seen` {
+// MessageFlagValue reads the local representation of a provider flag.
+// Unknown flags retain the historical starred fallback, including journal replay.
+func MessageFlagValue(m Message, flag Flag) bool {
+	if flag == FlagSeen {
 		return !m.Unread
 	}
 	return m.Starred
 }
-func setFlag(m *Message, flag string, value bool) {
-	if flag == `\Seen` {
+
+// SetMessageFlag updates the local representation of a provider flag.
+// Like MessageFlagValue, unknown flags retain the historical starred fallback.
+func SetMessageFlag(m *Message, flag Flag, value bool) {
+	if flag == FlagSeen {
 		m.Unread = !value
 	} else {
 		m.Starred = value
@@ -85,12 +101,12 @@ func (d *Demo) Apply(change Mutation) (Receipt, error) {
 	}
 	before := MailState{Folder: d.folders[l.UID], Message: l.Message, Labels: slices.Clone(d.labels[l.UID])}
 	switch change.Kind {
-	case "flag":
-		setFlag(&l.Message, change.Flag, change.Value)
+	case MutationFlag:
+		SetMessageFlag(&l.Message, change.Flag, change.Value)
 		d.letters[l.UID] = l
-	case "move":
+	case MutationMove:
 		d.folders[l.UID] = change.Destination
-	case "label":
+	case MutationLabel:
 		labels := slices.Clone(d.labels[l.UID])
 		labels = slices.DeleteFunc(labels, func(v string) bool { return v == change.Label })
 		if change.Value {
@@ -111,18 +127,18 @@ func (d *Demo) Undo(r Receipt) error {
 		return ErrUndoConflict
 	}
 	switch r.Mutation.Kind {
-	case "move":
+	case MutationMove:
 		if d.folders[l.UID] != r.After.Folder {
 			return ErrUndoConflict
 		}
 		d.folders[l.UID] = r.Before.Folder
-	case "flag":
-		if flagValue(l.Message, r.Mutation.Flag) != flagValue(r.After.Message, r.Mutation.Flag) {
+	case MutationFlag:
+		if MessageFlagValue(l.Message, r.Mutation.Flag) != MessageFlagValue(r.After.Message, r.Mutation.Flag) {
 			return ErrUndoConflict
 		}
-		setFlag(&l.Message, r.Mutation.Flag, flagValue(r.Before.Message, r.Mutation.Flag))
+		SetMessageFlag(&l.Message, r.Mutation.Flag, MessageFlagValue(r.Before.Message, r.Mutation.Flag))
 		d.letters[l.UID] = l
-	case "label":
+	case MutationLabel:
 		if !labelsEqual(d.labels[l.UID], r.After.Labels) {
 			return ErrUndoConflict
 		}

@@ -37,11 +37,11 @@ func TestEnterEditsSelectedDraftUsingLatestLocalContent(t *testing.T) {
 	m.demo = false
 	ref := mailbox.DraftRef{Provider: "gmail", ID: "701", Key: "local-draft", Folder: "Drafts", UID: 7, Validity: 1, Revision: "701"}
 	want := mailbox.Draft{To: "friend@example.com", CC: "cc@example.com", BCC: "hidden@example.com", Subject: "Finished subject", Body: "Complete saved body", Attachments: []mailbox.Attachment{{Name: "note.txt", Data: []byte("note")}}}
-	record := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: "draft", Remote: ref, Draft: want}
+	record := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: account.DraftStateDraft, Remote: ref, Draft: want}
 	if err := account.SaveDraftRecord(record); err != nil {
 		t.Fatal(err)
 	}
-	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: "drafts"}}
+	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: mailbox.FolderDrafts}}
 	m.folder = 0
 	message := mailbox.Message{UID: 7, Validity: 1, GmailID: "701", IsDraft: true, Subject: "Old empty subject"}
 	m.messages = []mailbox.Message{message}
@@ -74,11 +74,11 @@ func TestEnterNeverOpensAnotherDraftForStaleRow(t *testing.T) {
 	m := privacyFixture(t)
 	m.demo = false
 	other := mailbox.DraftRef{Provider: "gmail", ID: "702", Key: "other-draft", Folder: "Drafts", UID: 8, Validity: 1, Revision: "702"}
-	record := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: "draft", Remote: other, Draft: mailbox.Draft{Subject: "Unrelated draft", Body: "Wrong email"}}
+	record := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: account.DraftStateDraft, Remote: other, Draft: mailbox.Draft{Subject: "Unrelated draft", Body: "Wrong email"}}
 	if err := account.SaveDraftRecord(record); err != nil {
 		t.Fatal(err)
 	}
-	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: "drafts"}}
+	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: mailbox.FolderDrafts}}
 	m.folder = 0
 	m.messages = []mailbox.Message{{UID: 7, Validity: 1, GmailID: "701", IsDraft: true, Subject: "Selected draft"}}
 	m.cursor = 0
@@ -102,8 +102,8 @@ func TestDiscardingAResumedDraftKeepsItAsItWas(t *testing.T) {
 	m := privacyFixture(t)
 	m.demo = false
 	original := mailbox.Draft{To: "friend@example.com", Subject: "Keep me", Body: "Saved body"}
-	record := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: "draft", Draft: original,
-		Remote: mailbox.DraftRef{Provider: "gmail", ID: "701", Key: "k", Revision: "701"}, SyncState: "synced"}
+	record := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: account.DraftStateDraft, Draft: original,
+		Remote: mailbox.DraftRef{Provider: "gmail", ID: "701", Key: "k", Revision: "701"}, SyncState: account.DraftSyncSynced}
 	if err := account.SaveDraftRecord(record); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestDiscardingAResumedDraftKeepsItAsItWas(t *testing.T) {
 		t.Fatal("draft list did not open the draft for editing")
 	}
 	m.body.SetValue("Edits I do not want")
-	if err := m.persistDraft("draft"); err != nil { // autosave has already written the edits
+	if err := m.persistDraft(account.DraftStateDraft); err != nil { // autosave has already written the edits
 		t.Fatal(err)
 	}
 	m, _ = key(m, "esc")
@@ -125,7 +125,7 @@ func TestDiscardingAResumedDraftKeepsItAsItWas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("discarding changes deleted the draft: %v", err)
 	}
-	if kept.Draft.Body != original.Body || kept.Draft.Subject != original.Subject || kept.State != "draft" || kept.DeleteRemote {
+	if kept.Draft.Body != original.Body || kept.Draft.Subject != original.Subject || kept.State != account.DraftStateDraft || kept.DeleteRemote {
 		t.Fatalf("draft not kept as it was: %+v", kept)
 	}
 	if m.mode != modeMail || !strings.Contains(m.status, "kept as it was") {
@@ -135,7 +135,7 @@ func TestDiscardingAResumedDraftKeepsItAsItWas(t *testing.T) {
 	// A message started in this session did not exist before: discard drops it.
 	m, _ = key(m, "c")
 	m.body.SetValue("New mail")
-	if err := m.persistDraft("draft"); err != nil {
+	if err := m.persistDraft(account.DraftStateDraft); err != nil {
 		t.Fatal(err)
 	}
 	fresh := m.draftID
@@ -167,13 +167,13 @@ func TestFooterShowsHowToDeleteMailAndDrafts(t *testing.T) {
 	m.width = 90
 	m.demo = false
 	ref := mailbox.DraftRef{Provider: "gmail", ID: "701", Key: "k", Folder: "Drafts", UID: 7, Validity: 1, Revision: "701"}
-	record := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: "draft", Remote: ref, SyncState: "synced", Draft: mailbox.Draft{Subject: "Old draft"}}
+	record := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: account.DraftStateDraft, Remote: ref, SyncState: account.DraftSyncSynced, Draft: mailbox.Draft{Subject: "Old draft"}}
 	if err := account.SaveDraftRecord(record); err != nil {
 		t.Fatal(err)
 	}
 	var deleted []mailbox.DraftRef
 	m.service = deletingDraftProvider{editableDraftProvider{remote: mailbox.RemoteDraft{Ref: ref, Draft: record.Draft}}, &deleted}
-	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: "drafts"}}
+	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: mailbox.FolderDrafts}}
 	m.folder = 0
 	m.messages = []mailbox.Message{{UID: 7, Validity: 1, GmailID: "701", IsDraft: true, Subject: "Old draft"}, {UID: 8, Validity: 1, GmailID: "702", IsDraft: true, Subject: "Other"}}
 	m.total = 2
@@ -226,16 +226,16 @@ func TestEditDraftRebindsProviderReplacementAndRetainsLocalContent(t *testing.T)
 	record := account.DraftRecord{
 		ID:         account.NewDraftID(),
 		Email:      m.email,
-		State:      "draft",
+		State:      account.DraftStateDraft,
 		Remote:     old,
-		SyncState:  "synced",
+		SyncState:  account.DraftSyncSynced,
 		Draft:      mailbox.Draft{Subject: "Old subject", Body: "Old body"},
 		Generation: 1,
 	}
 	if err := account.SaveDraftRecord(record); err != nil {
 		t.Fatal(err)
 	}
-	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: "drafts"}}
+	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: mailbox.FolderDrafts}}
 	m.folder = 0
 	m.messages = []mailbox.Message{{UID: 8, Validity: 1, GmailID: "702", IsDraft: true, Subject: "Latest subject"}}
 	m.cursor = 0
@@ -260,7 +260,7 @@ func TestEditProviderDraftImportsCompleteContent(t *testing.T) {
 	m.demo = false
 	remote := mailbox.RemoteDraft{Ref: mailbox.DraftRef{Provider: "microsoft", ID: "immutable", Key: "provider-key", Folder: "drafts", Revision: "revision"}, Draft: mailbox.Draft{To: "friend@example.com", Subject: "External draft", Body: "From another client"}}
 	m.service = editableDraftProvider{remote: remote}
-	m.folders = []mailbox.Folder{{Path: "drafts", Role: "drafts"}}
+	m.folders = []mailbox.Folder{{Path: "drafts", Role: mailbox.FolderDrafts}}
 	m.folder = 0
 	m.messages = []mailbox.Message{{UID: 1, Validity: 1, RemoteID: "immutable", IsDraft: true}}
 	m.cursor = 0
@@ -282,8 +282,8 @@ func TestEditProviderDraftImportsCompleteContent(t *testing.T) {
 func TestDraftRefreshPreservesSelectedDraftAndFilter(t *testing.T) {
 	m := privacyFixture(t)
 	m.demo = false
-	first := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: "draft", Draft: mailbox.Draft{Subject: "Draft first", Body: "First"}}
-	second := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: "draft", Draft: mailbox.Draft{Subject: "Draft second", Body: "Second"}}
+	first := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: account.DraftStateDraft, Draft: mailbox.Draft{Subject: "Draft first", Body: "First"}}
+	second := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, State: account.DraftStateDraft, Draft: mailbox.Draft{Subject: "Draft second", Body: "Second"}}
 	for _, r := range []account.DraftRecord{first, second} {
 		if err := account.SaveDraftRecord(r); err != nil {
 			t.Fatal(err)

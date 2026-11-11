@@ -4,6 +4,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"poste/internal/mailbox"
 	"strings"
 	"testing"
 )
@@ -52,7 +53,7 @@ func TestSelectionStarIsExplicitInsteadOfCursorDependent(t *testing.T) {
 	}
 	result := batchResultFrom(t, cmd)
 	for _, item := range result.results {
-		if !item.value || item.flag != `\Flagged` {
+		if !item.value || item.flag != mailbox.FlagStarred {
 			t.Fatal("selection star depended on the cursor message's previous state")
 		}
 	}

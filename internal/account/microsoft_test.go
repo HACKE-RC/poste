@@ -180,7 +180,7 @@ func TestMicrosoftAndGmailShareAddressWithoutSharingIdentity(t *testing.T) {
 			}
 			draftID := NewDraftID()
 			for _, key := range []string{email, identity.Key()} {
-				if err := SaveDraftRecord(DraftRecord{ID: draftID, Email: key, Draft: mailbox.Draft{Subject: key}, State: "draft"}); err != nil {
+				if err := SaveDraftRecord(DraftRecord{ID: draftID, Email: key, Draft: mailbox.Draft{Subject: key}, State: DraftStateDraft}); err != nil {
 					t.Fatal(err)
 				}
 			}

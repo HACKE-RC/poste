@@ -21,7 +21,7 @@ func TestAccountSwitcherPinnedBelowScrollingMailboxes(t *testing.T) {
 				m.identities = []account.Identity{{Email: m.email, Name: "Do not show this alias"}}
 				m.total = 24576
 				for i := 0; i < 50; i++ {
-					m.folders = append(m.folders, mailbox.Folder{Name: fmt.Sprintf("Label %d", i), Path: fmt.Sprintf("label-%d", i), Role: "label"})
+					m.folders = append(m.folders, mailbox.Folder{Name: fmt.Sprintf("Label %d", i), Path: fmt.Sprintf("label-%d", i), Role: mailbox.FolderLabel})
 				}
 				m.folder = len(m.folders) - 1
 				m.ensureVisible()

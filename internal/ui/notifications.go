@@ -69,7 +69,7 @@ func (m Model) checkNotificationPage(v loaded) tea.Cmd {
 	}
 	inbox := false
 	for _, folder := range m.folders {
-		if folder.Path == v.request.folder && folder.Role == "inbox" {
+		if folder.Path == v.request.folder && folder.Role == mailbox.FolderInbox {
 			inbox = true
 			break
 		}
@@ -107,7 +107,7 @@ func (m Model) checkNotificationPage(v loaded) tea.Cmd {
 				continue
 			}
 			for _, native := range folders {
-				if native.Role != "inbox" {
+				if native.Role != mailbox.FolderInbox {
 					continue
 				}
 				_, err = notify.CheckInbox(ctx, key, native.Path, service, nil, account.NotificationOptions(prefs, key))

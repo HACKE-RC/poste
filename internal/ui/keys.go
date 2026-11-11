@@ -2,6 +2,7 @@ package ui
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/mailbox"
 )
 
 // keyPressed routes a key to the innermost surface that owns the keyboard:
@@ -124,7 +125,7 @@ func (m *Model) confirmKey(key string) tea.Cmd {
 		m.confirm = confirmNone
 	case "y", "enter":
 		m.confirm = confirmNone
-		return m.move("trash")
+		return m.move(mailbox.FolderTrash)
 	}
 	return nil
 }
@@ -271,11 +272,11 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 	case "u":
 		return m.toggleRead()
 	case "e":
-		if m.folder < len(m.folders) && m.folders[m.folder].Role != "inbox" {
+		if m.folder < len(m.folders) && m.folders[m.folder].Role != mailbox.FolderInbox {
 			m.setStatus("Archive is available in Inbox", false)
 			return nil
 		}
-		return m.move("all")
+		return m.move(mailbox.FolderAll)
 	case "#", "delete":
 		return m.trashSelected()
 	case "x":
@@ -350,7 +351,7 @@ func (m *Model) openSelected() tea.Cmd {
 	}
 	m.focus = paneReader
 	if item, ok := m.selected(); ok && item.Unread {
-		return m.flag(`\Seen`, true)
+		return m.flag(mailbox.FlagSeen, true)
 	}
 	return nil
 }

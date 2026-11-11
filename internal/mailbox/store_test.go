@@ -10,7 +10,7 @@ import (
 func TestStorePersistsPrivatelyAcrossInstances(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	s, _ := OpenStore("you@example.com")
-	folders := []Folder{{Name: "Inbox", Path: "INBOX", Role: "inbox"}}
+	folders := []Folder{{Name: "Inbox", Path: "INBOX", Role: FolderInbox}}
 	msg := Message{UID: 42, Validity: 7, Unread: true}
 	p := Page{Messages: []Message{msg}, Total: 45, NextBefore: 42, Validity: 7}
 	s.SaveFolders(folders)

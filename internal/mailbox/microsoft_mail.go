@@ -82,13 +82,16 @@ type graphFolder struct {
 
 // Graph addresses these folders by a stable name; every other folder only by
 // its opaque ID.
-var graphWellKnownFolders = []struct{ key, name, role string }{
-	{"inbox", "Inbox", "inbox"},
-	{"sentitems", "Sent", "sent"},
-	{"drafts", "Drafts", "drafts"},
-	{"deleteditems", "Trash", "trash"},
-	{"junkemail", "Spam", "spam"},
-	{"archive", "Archive", "all"},
+var graphWellKnownFolders = []struct {
+	key, name string
+	role      FolderRole
+}{
+	{"inbox", "Inbox", FolderInbox},
+	{"sentitems", "Sent", FolderSent},
+	{"drafts", "Drafts", FolderDrafts},
+	{"deleteditems", "Trash", FolderTrash},
+	{"junkemail", "Spam", FolderSpam},
+	{"archive", "Archive", FolderAll},
 }
 
 func graphWellKnownFolder(name string) bool {
@@ -176,7 +179,7 @@ func (g *Microsoft) Folders() ([]Folder, error) {
 		}
 		folder, ok := known[f.ID]
 		if !ok {
-			folder = Folder{Name: Clean(f.DisplayName), Role: "folder"}
+			folder = Folder{Name: Clean(f.DisplayName), Role: FolderRegular}
 		}
 		folder.Path = f.ID
 		folders = append(folders, folder)
@@ -185,8 +188,8 @@ func (g *Microsoft) Folders() ([]Folder, error) {
 	if err != nil {
 		return nil, err
 	}
-	folders = append(folders, Folder{"Starred", "graph:starred", "starred"}, Folder{"All folders", "graph:all", "aggregate"})
-	rank := map[string]int{"inbox": 0, "starred": 1, "sent": 2, "drafts": 3, "all": 4, "aggregate": 5, "folder": 6, "spam": 7, "trash": 8}
+	folders = append(folders, Folder{"Starred", "graph:starred", FolderStarred}, Folder{"All folders", "graph:all", FolderAggregate})
+	rank := map[FolderRole]int{FolderInbox: 0, FolderStarred: 1, FolderSent: 2, FolderDrafts: 3, FolderAll: 4, FolderAggregate: 5, FolderRegular: 6, FolderSpam: 7, FolderTrash: 8}
 	sort.SliceStable(folders, func(i, j int) bool {
 		if rank[folders[i].Role] != rank[folders[j].Role] {
 			return rank[folders[i].Role] < rank[folders[j].Role]

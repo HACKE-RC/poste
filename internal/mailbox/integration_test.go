@@ -46,7 +46,7 @@ func TestIMAPOverTLS(t *testing.T) {
 		return dial(addr)
 	}}
 	folders, err := g.Folders()
-	if err != nil || len(folders) != 1 || folders[0].Role != "inbox" {
+	if err != nil || len(folders) != 1 || folders[0].Role != FolderInbox {
 		t.Fatalf("folders: %#v %v", folders, err)
 	}
 	page, err := g.List("INBOX", "", 50)
@@ -61,7 +61,7 @@ func TestIMAPOverTLS(t *testing.T) {
 	if err != nil || !strings.Contains(letter.Body, "Hi there") {
 		t.Fatalf("read: %#v %v", letter, err)
 	}
-	if err = g.Flag("INBOX", item, `\Seen`, false); err != nil {
+	if err = g.Flag("INBOX", item, FlagSeen, false); err != nil {
 		t.Fatal(err)
 	}
 	page, err = g.List("INBOX", "", 50)
@@ -104,7 +104,7 @@ func TestIMAPOverTLS(t *testing.T) {
 	}
 	stale := item
 	stale.Validity++
-	if err = g.Flag("INBOX", stale, `\Seen`, true); err == nil {
+	if err = g.Flag("INBOX", stale, FlagSeen, true); err == nil {
 		t.Fatal("stale UIDVALIDITY accepted")
 	}
 	if err = g.Move("INBOX", item, "Trash"); err == nil {

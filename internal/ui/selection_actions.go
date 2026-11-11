@@ -57,9 +57,9 @@ func (m *Model) selectionAction(id string) tea.Cmd {
 		m.setStatus("Selection cleared", false)
 		return nil
 	case "read", "unread":
-		return m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: `\Seen`, Value: id == "read"})
+		return m.applyBatch(mailbox.Mutation{Kind: mailbox.MutationFlag, Flag: mailbox.FlagSeen, Value: id == "read"})
 	case "star", "unstar":
-		return m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: `\Flagged`, Value: id == "star"})
+		return m.applyBatch(mailbox.Mutation{Kind: mailbox.MutationFlag, Flag: mailbox.FlagStarred, Value: id == "star"})
 	}
 	return m.executeCommand(id)
 }

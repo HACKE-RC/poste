@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
 	"poste/internal/mailbox"
 )
 
@@ -83,7 +84,7 @@ func TestSpaceTapPassesThroughEveryTextInput(t *testing.T) {
 
 func TestDictationOffLeavesSpaceAsOrdinaryInput(t *testing.T) {
 	m := privacyFixture(t)
-	m.prefs.DictationMode = "off"
+	m.prefs.DictationMode = account.DictationOff
 	m.openDraft(mailbox.Draft{Body: "x"})
 	m.focusCompose(2)
 	m.body.CursorEnd()

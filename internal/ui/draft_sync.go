@@ -74,7 +74,7 @@ func (m *Model) finishDraftSync(v draftSyncResult) tea.Cmd {
 		m.setStatus("Draft kept locally · "+v.err.Error(), true)
 	} else if v.err == nil && v.id != "" && v.id == m.draftID && !m.demo {
 		if r, err := account.LoadDraftRecord(m.email, v.id); err == nil {
-			m.setStatus("Draft saved · "+account.DraftSyncNotice(r), r.SyncState == "conflict")
+			m.setStatus("Draft saved · "+account.DraftSyncNotice(r), r.SyncState == account.DraftSyncConflict)
 		}
 	}
 	if v.err == nil && m.mode == modeMail && m.menu.kind == menuNone && m.draftsMailbox() {

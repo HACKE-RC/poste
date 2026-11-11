@@ -143,10 +143,10 @@ func (m *Model) remoteImageLoadTarget(manual, force bool) (letter *mailbox.Lette
 	if !kittyEnabled() {
 		return nil, "Remote image preview needs a direct Kitty terminal", true
 	}
-	if m.prefs.RemoteImages == "never" {
+	if m.prefs.RemoteImages == account.RemoteImagesNever {
 		return nil, "Remote images are disabled in Settings → Reading", false
 	}
-	if !manual && !force && (m.prefs.RemoteImages != "trusted" || !m.trustedImageSender(l)) {
+	if !manual && !force && (m.prefs.RemoteImages != account.RemoteImagesTrusted || !m.trustedImageSender(l)) {
 		return nil, "", false
 	}
 	if m.remoteImages.loading || len(m.remoteImages.rendered) > 0 {
@@ -420,7 +420,7 @@ func (m *Model) toggleTrustedImageSender() tea.Cmd {
 		trusted = append(trusted, sender)
 		sort.Strings(trusted)
 		m.prefs.TrustedImageSenders[accountKey] = trusted
-		m.prefs.RemoteImages = "trusted"
+		m.prefs.RemoteImages = account.RemoteImagesTrusted
 		m.setStatus("Trusted remote images from "+sender, false)
 	}
 	if err := account.SavePreferences(m.prefs); err != nil {

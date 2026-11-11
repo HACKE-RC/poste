@@ -36,7 +36,7 @@ func TestMergedReplayResolvesLazySourceOnlyInsideCommand(t *testing.T) {
 		return &lazyOperationFolders{lazyOperationProvider: provider}, nil
 	}}})
 	message := mailbox.Message{UID: 1, Validity: 2, GmailID: "3", Unread: true}
-	if _, err := account.QueueOperation(key, mailbox.Mutation{Kind: "flag", Folder: "INBOX", Message: message, Flag: `\Seen`, Value: true}); err != nil {
+	if _, err := account.QueueOperation(key, mailbox.Mutation{Kind: mailbox.MutationFlag, Folder: "INBOX", Message: message, Flag: mailbox.FlagSeen, Value: true}); err != nil {
 		t.Fatal(err)
 	}
 	model := Model{email: allAccountsKey, online: true, service: root, identities: []account.Identity{{Email: key}}}
@@ -53,7 +53,7 @@ func TestMergedReplayResolvesLazySourceOnlyInsideCommand(t *testing.T) {
 type lazyOperationFolders struct{ *lazyOperationProvider }
 
 func (p *lazyOperationFolders) Folders() ([]mailbox.Folder, error) {
-	return []mailbox.Folder{{Name: "Inbox", Path: "INBOX", Role: "inbox"}}, nil
+	return []mailbox.Folder{{Name: "Inbox", Path: "INBOX", Role: mailbox.FolderInbox}}, nil
 }
 
 type blockingOperationProvider struct {
@@ -100,7 +100,7 @@ func TestOfflineMutationAcknowledgesLocalSaveBeforeProvider(t *testing.T) {
 		letter: &mailbox.Letter{Message: message},
 	}
 	model.displayedKey = model.pageKey()
-	queue := model.flag(`\Seen`, true)
+	queue := model.flag(mailbox.FlagSeen, true)
 	if queue == nil || model.messages[0].Unread || model.letter.Unread || !model.savingMail() {
 		t.Fatal("mark read did not update optimistically while saving locally")
 	}
@@ -119,7 +119,7 @@ func TestOfflineMutationAcknowledgesLocalSaveBeforeProvider(t *testing.T) {
 		t.Fatal("local save did not acknowledge the durable queue")
 	}
 	operations, err := account.LoadOperations(key)
-	if err != nil || len(operations) != 1 || operations[0].State != account.OperationQueued || operations[0].Attempts != 0 || operations[0].Mutation.Flag != `\Seen` || !operations[0].Mutation.Value {
+	if err != nil || len(operations) != 1 || operations[0].State != account.OperationQueued || operations[0].Attempts != 0 || operations[0].Mutation.Flag != mailbox.FlagSeen || !operations[0].Mutation.Value {
 		t.Fatalf("local acknowledgement did not persist the queued read: %#v %v", operations, err)
 	}
 	replay := model.acceptOfflineMutation(local)
@@ -134,7 +134,7 @@ func TestOfflineMutationAcknowledgesLocalSaveBeforeProvider(t *testing.T) {
 	run(replay)
 	select {
 	case change := <-provider.entered:
-		if change.Folder != "INBOX" || change.Message.UID != message.UID || change.Flag != `\Seen` || !change.Value {
+		if change.Folder != "INBOX" || change.Message.UID != message.UID || change.Flag != mailbox.FlagSeen || !change.Value {
 			t.Fatalf("background replay sent the wrong read mutation: %#v", change)
 		}
 	case <-time.After(2 * time.Second):
@@ -179,7 +179,7 @@ func TestOfflineMutationDefersLazySourceAndReplaysOnlyTouchedAccount(t *testing.
 		return &lazyOperationFolders{lazyOperationProvider: provider}, nil
 	}}})
 	message := mailbox.Message{UID: 1, Validity: 2, Unread: true}
-	if _, err := account.QueueOperation(other, mailbox.Mutation{Kind: "flag", Folder: "INBOX", Message: message, Flag: `\Seen`, Value: true}); err != nil {
+	if _, err := account.QueueOperation(other, mailbox.Mutation{Kind: mailbox.MutationFlag, Folder: "INBOX", Message: message, Flag: mailbox.FlagSeen, Value: true}); err != nil {
 		t.Fatal(err)
 	}
 	merged := mailbox.Message{UID: 99, Unread: true, Source: &mailbox.Source{Account: key, Folder: "INBOX", Message: message}}
@@ -190,7 +190,7 @@ func TestOfflineMutationDefersLazySourceAndReplaysOnlyTouchedAccount(t *testing.
 		identities:   []account.Identity{{Email: other}},
 		accountViews: map[string]*Model{other: {email: other, online: true, service: otherProvider}},
 	}
-	local := model.flag(`\Seen`, true)().(offlineMutationResult)
+	local := model.flag(mailbox.FlagSeen, true)().(offlineMutationResult)
 	if opened != 0 || !provider.unread || len(local.failures) != 0 {
 		t.Fatalf("local queue connected the lazy provider: opened=%d result=%#v", opened, local)
 	}
@@ -216,7 +216,7 @@ func TestOfflineMutationWithoutServiceStaysDurablyQueued(t *testing.T) {
 		messages: []mailbox.Message{message}, total: 1,
 		letter: &mailbox.Letter{Message: message},
 	}
-	result := model.flag(`\Seen`, true)().(offlineMutationResult)
+	result := model.flag(mailbox.FlagSeen, true)().(offlineMutationResult)
 	if len(result.failures) != 0 || model.acceptOfflineMutation(result) != nil {
 		t.Fatalf("offline save failed or scheduled a provider without a service: %#v", result)
 	}
@@ -230,8 +230,8 @@ func TestOfflineMutationWithoutServiceStaysDurablyQueued(t *testing.T) {
 }
 
 func TestOfflineMutationQueueFailureRollsBackOnlyFailedSelection(t *testing.T) {
-	for _, kind := range []string{"flag", "move"} {
-		t.Run(kind, func(t *testing.T) {
+	for _, kind := range []mailbox.MutationKind{mailbox.MutationFlag, mailbox.MutationMove} {
+		t.Run(string(kind), func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			t.Setenv("XDG_CACHE_HOME", t.TempDir())
 			valid := mailbox.Message{UID: 1, Validity: 2, Unread: true}
@@ -241,7 +241,7 @@ func TestOfflineMutationQueueFailureRollsBackOnlyFailedSelection(t *testing.T) {
 				messages: []mailbox.Message{valid, invalid}, total: 2,
 				batchSelection: map[uint32]bool{valid.UID: true, invalid.UID: true},
 			}
-			change := mailbox.Mutation{Kind: kind, Flag: `\Seen`, Value: true, Destination: "Trash"}
+			change := mailbox.Mutation{Kind: kind, Flag: mailbox.FlagSeen, Value: true, Destination: "Trash"}
 			local := model.applyBatch(change)().(offlineMutationResult)
 			if len(local.actions) != 1 || len(local.failures) != 1 {
 				t.Fatalf("queue did not isolate the message with no UIDVALIDITY: %#v", local)
@@ -249,7 +249,7 @@ func TestOfflineMutationQueueFailureRollsBackOnlyFailedSelection(t *testing.T) {
 			if model.acceptOfflineMutation(local) != nil || !model.failure || model.savingMail() {
 				t.Fatalf("partial queue failure did not finish local saving: %q", model.status)
 			}
-			if kind == "flag" {
+			if kind == mailbox.MutationFlag {
 				if model.messages[0].Unread || !model.messages[1].Unread || model.batchSelection[valid.UID] || !model.batchSelection[invalid.UID] {
 					t.Fatal("queue failure did not restore only the failed read and retain its selection")
 				}
@@ -271,7 +271,7 @@ func TestOfflineMutationReplaysAfterFolderChanges(t *testing.T) {
 		folders:  []mailbox.Folder{{Path: "INBOX"}, {Path: "Archive"}},
 		messages: []mailbox.Message{message}, total: 1,
 	}
-	queue := model.flag(`\Seen`, true)
+	queue := model.flag(mailbox.FlagSeen, true)
 	model.folder = 1
 	model.messages = []mailbox.Message{message}
 	model.batchSelection = map[uint32]bool{message.UID: true}
@@ -300,7 +300,7 @@ func TestInactiveAccountAcknowledgementStillReplaysInItsScope(t *testing.T) {
 		folders: []mailbox.Folder{{Path: "INBOX"}}, messages: []mailbox.Message{message}, total: 1,
 	}
 	saved.displayedKey = saved.pageKey()
-	queue := saved.flag(`\Seen`, true)
+	queue := saved.flag(mailbox.FlagSeen, true)
 	app := App{Model{
 		email: "active@example.test", generation: 12, status: "active account",
 		folders: []mailbox.Folder{{Path: "INBOX"}}, messages: []mailbox.Message{message}, total: 1,
@@ -335,8 +335,8 @@ func TestOfflineMutationOlderAcknowledgementPreservesLatestFlag(t *testing.T) {
 			folders:  []mailbox.Folder{{Path: "INBOX"}},
 			messages: []mailbox.Message{message}, total: 1, letter: &mailbox.Letter{Message: message},
 		}
-		read := model.flag(`\Seen`, true)().(offlineMutationResult)
-		unread := model.flag(`\Seen`, false)().(offlineMutationResult)
+		read := model.flag(mailbox.FlagSeen, true)().(offlineMutationResult)
+		unread := model.flag(mailbox.FlagSeen, false)().(offlineMutationResult)
 		replay := model.acceptOfflineMutation(unread)
 		if confirm {
 			result := replay().(offlineReplayResult)
@@ -359,8 +359,8 @@ func TestOfflineMutationAcknowledgementPreservesNewerUnsavedFlag(t *testing.T) {
 		email: "unsaved-flag@example.test", folders: []mailbox.Folder{{Path: "INBOX"}},
 		messages: []mailbox.Message{message}, total: 1, letter: &mailbox.Letter{Message: message},
 	}
-	read := model.flag(`\Seen`, true)().(offlineMutationResult)
-	unread := model.flag(`\Seen`, false)
+	read := model.flag(mailbox.FlagSeen, true)().(offlineMutationResult)
+	unread := model.flag(mailbox.FlagSeen, false)
 	model.acceptOfflineMutation(read)
 	if !model.messages[0].Unread || !model.letter.Unread || !model.savingMail() {
 		t.Fatal("an older durable read acknowledgement cleared the newer unsaved unread intent")

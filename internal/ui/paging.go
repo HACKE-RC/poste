@@ -78,7 +78,7 @@ func (m *Model) hydrate() bool {
 	}
 	index := -1
 	for i, f := range folders {
-		if f.Role == "inbox" {
+		if f.Role == mailbox.FolderInbox {
 			index = i
 			break
 		}

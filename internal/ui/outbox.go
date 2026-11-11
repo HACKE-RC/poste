@@ -24,9 +24,9 @@ func (m *Model) queueSend() (tea.Cmd, error) {
 	if m.draftID == "" {
 		m.draftID = account.NewDraftID()
 	}
-	r := account.DraftRecord{ID: m.draftID, Email: m.email, Draft: m.draft(), State: "queued", SendAt: time.Now().Add(time.Duration(m.prefs.SendDelay) * time.Second), Updated: time.Now()}
+	r := account.DraftRecord{ID: m.draftID, Email: m.email, Draft: m.draft(), State: account.DraftStateQueued, SendAt: time.Now().Add(time.Duration(m.prefs.SendDelay) * time.Second), Updated: time.Now()}
 	if !m.online {
-		r.State = "waiting"
+		r.State = account.DraftStateWaiting
 	}
 	if err := m.draftStoreFor(m.email).save(r, m.draftBaseGeneration); err != nil {
 		return nil, err
@@ -39,7 +39,7 @@ func (m *Model) queueSend() (tea.Cmd, error) {
 	m.confirm = confirmNone
 	m.busy = false
 	m.setStatus("Message queued · z cancel send · O outbox", false)
-	if r.State == "waiting" {
+	if r.State == account.DraftStateWaiting {
 		m.setStatus("Queued until online on this device · O outbox to cancel", false)
 		return nil, nil
 	}
@@ -49,7 +49,7 @@ func (m *Model) queueSend() (tea.Cmd, error) {
 }
 func (m *Model) beginDelivery(v sendDue) tea.Cmd {
 	r, ok := m.outbox[v.id]
-	if !ok || r.State != "queued" || !strings.EqualFold(v.email, m.email) {
+	if !ok || r.State != account.DraftStateQueued || !strings.EqualFold(v.email, m.email) {
 		return nil
 	}
 	// A canceled draft can be queued again with the same ID. An older timer
@@ -57,7 +57,7 @@ func (m *Model) beginDelivery(v sendDue) tea.Cmd {
 	if remaining := time.Until(r.SendAt); remaining > 0 {
 		return tea.Tick(min(time.Second, remaining), func(time.Time) tea.Msg { return v })
 	}
-	r.State = "sending"
+	r.State = account.DraftStateSending
 	// Only the command may claim durable sending while holding the job lock.
 	// This in-memory marker prevents another UI timer from dispatching twice.
 	m.outbox[v.id] = r
@@ -66,7 +66,7 @@ func (m *Model) beginDelivery(v sendDue) tea.Cmd {
 		return func() tea.Msg { return deliveryResult{email: v.email, id: v.id, err: s.Send(r.Draft)} }
 	}
 	return func() tea.Msg {
-		record, err := account.SendQueuedDraft(v.email, v.id, "queued", s)
+		record, err := account.SendQueuedDraft(v.email, v.id, account.DraftStateQueued, s)
 		return deliveryResult{email: v.email, id: v.id, record: record, err: err}
 	}
 }
@@ -78,7 +78,7 @@ func (m *Model) finishDelivery(v deliveryResult) tea.Cmd {
 	delete(m.outbox, v.id)
 	if !m.demo && (errors.Is(v.err, account.ErrDraftBusy) || errors.Is(v.err, account.ErrDraftNotReady)) {
 		current, err := account.LoadDraftRecord(v.email, v.id)
-		if err == nil && current.State == "queued" {
+		if err == nil && current.State == account.DraftStateQueued {
 			m.outbox[v.id] = current
 			return tea.Tick(time.Second, func(time.Time) tea.Msg { return sendDue{v.email, v.id} })
 		}
@@ -90,9 +90,9 @@ func (m *Model) finishDelivery(v deliveryResult) tea.Cmd {
 	if m.demo {
 		store := m.draftStoreFor(v.email)
 		if v.err != nil {
-			r.State = "failed"
+			r.State = account.DraftStateFailed
 			if errors.Is(v.err, mailbox.ErrDeliveryUncertain) {
-				r.State = "uncertain"
+				r.State = account.DraftStateUncertain
 			}
 			r.Error = v.err.Error()
 			store.saveDemo(r)
@@ -103,7 +103,7 @@ func (m *Model) finishDelivery(v deliveryResult) tea.Cmd {
 	switch {
 	case v.err == nil:
 		m.setStatus("Message sent", false)
-	case !m.demo && v.record.State == "sent":
+	case !m.demo && v.record.State == account.DraftStateSent:
 		m.setStatus(v.err.Error(), true)
 	default:
 		m.setStatus("Send needs attention · O outbox · "+v.err.Error(), true)
@@ -117,7 +117,7 @@ func (m *Model) finishDelivery(v deliveryResult) tea.Cmd {
 func (m Model) pendingSend() (account.DraftRecord, bool) {
 	var shown account.DraftRecord
 	for _, r := range m.outbox {
-		if r.State == "sending" {
+		if r.State == account.DraftStateSending {
 			return r, true
 		}
 		if shown.ID == "" || r.SendAt.Before(shown.SendAt) {
@@ -131,7 +131,7 @@ func (m *Model) cancelPendingSend() bool {
 	if !ok {
 		return false
 	}
-	if r.State == "sending" {
+	if r.State == account.DraftStateSending {
 		m.setStatus("Transmission has started; wait for the result", true)
 		return true
 	}
@@ -150,7 +150,7 @@ const sendNowLabel = "^X send now"
 // notice shows. It does nothing unless that notice offers sendNowLabel.
 func (m *Model) sendPendingNow() tea.Cmd {
 	r, ok := m.pendingSend()
-	if !ok || r.State != "queued" {
+	if !ok || r.State != account.DraftStateQueued {
 		return nil
 	}
 	saved, err := m.draftStoreFor(r.Email).sendNow(r)
@@ -178,9 +178,9 @@ func (m Model) pendingNotice() string {
 	switch {
 	case !ok:
 		return ""
-	case r.State == "sending":
+	case r.State == account.DraftStateSending:
 		return "Sending…"
-	case r.State == "waiting":
+	case r.State == account.DraftStateWaiting:
 		return "Queued until online · z cancel · O outbox"
 	}
 	seconds := max(0, int(time.Until(r.SendAt).Seconds())+1)

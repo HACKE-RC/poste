@@ -30,7 +30,7 @@ func TestDiscardWhileAutosaveUploadIsInFlight(t *testing.T) {
 	provider := &discardUploadProvider{draftSaveProvider: &draftSaveProvider{started: make(chan struct{}), release: make(chan struct{})}}
 	m.service = provider
 	m.openDraft(mailbox.Draft{Body: "Synthetic unsaved message"})
-	if err := m.persistDraft("draft"); err != nil {
+	if err := m.persistDraft(account.DraftStateDraft); err != nil {
 		t.Fatal(err)
 	}
 	email, id := m.email, m.draftID
@@ -56,7 +56,7 @@ func TestDiscardWhileAutosaveUploadIsInFlight(t *testing.T) {
 		t.Fatalf("discard waited for network upload: mode=%q confirm=%q status=%q", m.mode, m.confirm, m.status)
 	}
 	pending, err := account.LoadDraftRecord(email, id)
-	if err != nil || pending.State != "deleted" || !pending.DeleteRemote || pending.Pending == nil {
+	if err != nil || pending.State != account.DraftStateDeleted || !pending.DeleteRemote || pending.Pending == nil {
 		t.Fatalf("discard lost its durable deletion or upload journal: %+v, %v", pending, err)
 	}
 

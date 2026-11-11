@@ -85,7 +85,7 @@ func (s *Store) InvalidateUnreadCounts() {
 // InboxUnread deliberately chooses one Inbox and never sums overlapping labels.
 func InboxUnread(folders []Folder, counts map[string]uint32) (uint32, bool) {
 	for _, folder := range folders {
-		if folder.Role == "inbox" {
+		if folder.Role == FolderInbox {
 			count, known := counts[folder.Path]
 			return count, known
 		}

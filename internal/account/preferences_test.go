@@ -9,7 +9,7 @@ import (
 func TestThemePreferencesRemainSeparateFromAccount(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", root)
-	if p, err := LoadPreferences(); err != nil || p.Theme != "poste" || p.RemoteImages != "ask" {
+	if p, err := LoadPreferences(); err != nil || p.Theme != "poste" || p.RemoteImages != RemoteImagesAsk {
 		t.Fatalf("default preference: %+v %v", p, err)
 	}
 	if err := write("account.json", []byte(`{"email":"demo@example.com"}`)); err != nil {
@@ -36,13 +36,13 @@ func TestThemePreferencesRemainSeparateFromAccount(t *testing.T) {
 func TestRemoteImageTrustPreferencesRoundTrip(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	p := DefaultPreferences()
-	p.RemoteImages = "trusted"
+	p.RemoteImages = RemoteImagesTrusted
 	p.TrustedImageSenders = map[string][]string{"me@gmail.com": {"news@example.com"}}
 	if err := SavePreferences(p); err != nil {
 		t.Fatal(err)
 	}
 	loaded, err := LoadPreferences()
-	if err != nil || loaded.RemoteImages != "trusted" || len(loaded.TrustedImageSenders["me@gmail.com"]) != 1 {
+	if err != nil || loaded.RemoteImages != RemoteImagesTrusted || len(loaded.TrustedImageSenders["me@gmail.com"]) != 1 {
 		t.Fatalf("remote image preferences: %+v %v", loaded, err)
 	}
 }
@@ -77,10 +77,10 @@ func TestDictationPreferencesNormalizeAndRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.DictationMode != "hold" || p.DictationHoldMS != 500 || p.DictationTimeoutSeconds != 120 || p.DictationModel != "" {
+	if p.DictationMode != DictationHold || p.DictationHoldMS != 500 || p.DictationTimeoutSeconds != 120 || p.DictationModel != "" {
 		t.Fatalf("invalid dictation settings were not normalized: %+v", p)
 	}
-	p.DictationMode = "toggle"
+	p.DictationMode = DictationToggle
 	p.DictationHoldMS = 1500
 	p.DictationTimeoutSeconds = 15
 	p.DictationModel = "small.en"
@@ -88,7 +88,7 @@ func TestDictationPreferencesNormalizeAndRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	loaded, err := LoadPreferences()
-	if err != nil || loaded.DictationMode != "toggle" || loaded.DictationHoldMS != 1500 || loaded.DictationTimeoutSeconds != 15 || loaded.DictationModel != "small.en" {
+	if err != nil || loaded.DictationMode != DictationToggle || loaded.DictationHoldMS != 1500 || loaded.DictationTimeoutSeconds != 15 || loaded.DictationModel != "small.en" {
 		t.Fatalf("dictation settings did not round-trip: %+v %v", loaded, err)
 	}
 }

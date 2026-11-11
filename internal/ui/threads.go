@@ -77,9 +77,9 @@ func (m *Model) openThread() tea.Cmd {
 	t.id = item.ThreadID
 	t.folder = m.folderPath()
 	role := m.folders[m.folder].Role
-	if role != "trash" && role != "spam" {
+	if role != mailbox.FolderTrash && role != mailbox.FolderSpam {
 		for _, f := range m.folders {
-			if f.Role == "all" {
+			if f.Role == mailbox.FolderAll {
 				t.folder = f.Path
 				break
 			}

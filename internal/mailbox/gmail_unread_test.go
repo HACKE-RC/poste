@@ -56,7 +56,7 @@ func TestGmailUnreadCountsDoNotSelectOrMarkRead(t *testing.T) {
 		t.Fatalf("initial zero: %v %v", counts, err)
 	}
 	message := Message{UID: 6, Validity: 1}
-	if err = g.Flag("INBOX", message, `\Seen`, false); err != nil {
+	if err = g.Flag("INBOX", message, FlagSeen, false); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -65,7 +65,7 @@ func TestGmailUnreadCountsDoNotSelectOrMarkRead(t *testing.T) {
 			t.Fatalf("count changed read state: %v %v", counts, err)
 		}
 	}
-	if err = g.Flag("INBOX", message, `\Seen`, true); err != nil {
+	if err = g.Flag("INBOX", message, FlagSeen, true); err != nil {
 		t.Fatal(err)
 	}
 	counts, err = g.UnreadCounts()

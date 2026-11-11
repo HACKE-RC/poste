@@ -39,7 +39,7 @@ func TestSelfReferencingFirstMessageShowsItsDirectReplies(t *testing.T) {
 	m, cmd = key(m, "g")
 	n, _ = m.Update(cmd())
 	m = n.(Model)
-	if m.thread.links[0].Parent != -1 || m.thread.links[0].State != "self" {
+	if m.thread.links[0].Parent != -1 || m.thread.links[0].State != mailbox.ReplySelf {
 		t.Fatal("self-reference became a parent")
 	}
 	if !strings.Contains(m.View(), "Conversation start · 1 reply") || !strings.Contains(m.View(), "Replied by #2 · You") {

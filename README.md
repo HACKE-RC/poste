@@ -298,6 +298,8 @@ with `mailbox.As[T]`, which selects the outermost implementation; direct asserti
 on a cached service bypass this lookup. Wrappers implement a capability only when
 they intercept it, so persistent paging, unread totals, and conversations retain
 their cache behavior without forwarding stubs for every provider feature.
+Mutation kinds, flags, folder roles, and reply relationships use named string types.
+`MessageFlagValue` and `SetMessageFlag` own their shared local flag projection.
 
 ## Account persistence
 
@@ -305,6 +307,8 @@ their cache behavior without forwarding stubs for every provider feature.
 acquisition. Operation replay separates claiming durable intent, calling the provider,
 and committing the result. The provider lock serializes replay; the journal lock is
 released during network calls so new local edits can still be saved.
+Draft, sync, operation, and reminder states and closed preference choices use named
+string types with unchanged JSON values. Theme and model identifiers remain open strings.
 
 ## Runtime services
 

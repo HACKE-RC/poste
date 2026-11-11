@@ -6,6 +6,29 @@ import (
 	"os"
 )
 
+type RemoteImagePolicy string
+
+const (
+	RemoteImagesAsk     RemoteImagePolicy = "ask"
+	RemoteImagesNever   RemoteImagePolicy = "never"
+	RemoteImagesTrusted RemoteImagePolicy = "trusted"
+)
+
+type StartupPolicy string
+
+const (
+	StartupLast    StartupPolicy = "last"
+	StartupDefault StartupPolicy = "default"
+)
+
+type DictationMode string
+
+const (
+	DictationHold   DictationMode = "hold"
+	DictationToggle DictationMode = "toggle"
+	DictationOff    DictationMode = "off"
+)
+
 type Preferences struct {
 	Theme                     string              `json:"theme"`
 	ListWidth                 int                 `json:"list_width"`
@@ -16,11 +39,11 @@ type Preferences struct {
 	ExpandQuotes              bool                `json:"expand_quotes"`
 	RenderImages              bool                `json:"render_images"`
 	OriginalHTML              bool                `json:"original_html"`
-	RemoteImages              string              `json:"remote_images"`
+	RemoteImages              RemoteImagePolicy   `json:"remote_images"`
 	TrustedImageSenders       map[string][]string `json:"trusted_image_senders,omitempty"`
 	RefreshSeconds            int                 `json:"refresh_seconds"`
 	CacheMB                   int                 `json:"cache_mb"`
-	Startup                   string              `json:"startup"`
+	Startup                   StartupPolicy       `json:"startup"`
 	SendDelay                 int                 `json:"send_delay_seconds"`
 	VimBindings               bool                `json:"vim_bindings"`
 	SyncDrafts                bool                `json:"sync_drafts"`
@@ -30,14 +53,13 @@ type Preferences struct {
 	NotificationQuietStart    string              `json:"notification_quiet_start"`
 	NotificationQuietEnd      string              `json:"notification_quiet_end"`
 	MutedNotificationAccounts map[string]bool     `json:"muted_notification_accounts,omitempty"`
-	DictationMode             string              `json:"dictation_mode"`
+	DictationMode             DictationMode       `json:"dictation_mode"`
 	DictationHoldMS           int                 `json:"dictation_hold_ms"`
 	DictationTimeoutSeconds   int                 `json:"dictation_timeout_seconds"`
 	DictationModel            string              `json:"dictation_model"`
 }
 
 const (
-	defaultDictationMode           = "hold"
 	defaultDictationHoldMS         = 500
 	defaultDictationTimeoutSeconds = 120
 )
@@ -45,15 +67,15 @@ const (
 func DefaultPreferences() Preferences {
 	return Preferences{
 		Theme:                   "poste",
-		RemoteImages:            "ask",
+		RemoteImages:            RemoteImagesAsk,
 		RefreshSeconds:          120,
 		CacheMB:                 128,
-		Startup:                 "last",
+		Startup:                 StartupLast,
 		SendDelay:               10,
 		SyncDrafts:              true,
 		NotificationQuietStart:  "22:00",
 		NotificationQuietEnd:    "08:00",
-		DictationMode:           defaultDictationMode,
+		DictationMode:           DictationHold,
 		DictationHoldMS:         defaultDictationHoldMS,
 		DictationTimeoutSeconds: defaultDictationTimeoutSeconds,
 	}
@@ -79,8 +101,8 @@ func normalizePreferences(p *Preferences) {
 	if p.Theme == "" {
 		p.Theme = "poste"
 	}
-	if p.RemoteImages != "never" && p.RemoteImages != "trusted" {
-		p.RemoteImages = "ask"
+	if p.RemoteImages != RemoteImagesNever && p.RemoteImages != RemoteImagesTrusted {
+		p.RemoteImages = RemoteImagesAsk
 	}
 	if p.TrustedImageSenders == nil {
 		p.TrustedImageSenders = make(map[string][]string)
@@ -97,13 +119,13 @@ func normalizePreferences(p *Preferences) {
 	if p.SendDelay < 0 || p.SendDelay > 30 {
 		p.SendDelay = 10
 	}
-	if p.Startup != "default" {
-		p.Startup = "last"
+	if p.Startup != StartupDefault {
+		p.Startup = StartupLast
 	}
 	switch p.DictationMode {
-	case "hold", "toggle", "off":
+	case DictationHold, DictationToggle, DictationOff:
 	default:
-		p.DictationMode = defaultDictationMode
+		p.DictationMode = DictationHold
 	}
 	if p.DictationHoldMS < 200 || p.DictationHoldMS > 1500 {
 		p.DictationHoldMS = defaultDictationHoldMS

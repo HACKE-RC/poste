@@ -32,9 +32,9 @@ func TestNotificationOpenClearsPreviousReaderSurface(t *testing.T) {
 			m := fixture(t)
 			m.demo, m.online = false, true
 			m.prefs.RenderImages, m.prefs.OriginalHTML, m.prefs.MarkRead = false, false, false
-			m.prefs.RemoteImages = "never"
+			m.prefs.RemoteImages = account.RemoteImagesNever
 			m.email = "reader@example.test"
-			m.folders = []mailbox.Folder{{Path: "INBOX", Role: "inbox"}}
+			m.folders = []mailbox.Folder{{Path: "INBOX", Role: mailbox.FolderInbox}}
 			m.folder = 0
 			target := mailbox.Letter{
 				Message: mailbox.Message{UID: 31, Validity: 7, GmailID: "clicked", From: "Clicked sender", Address: "clicked@example.test", Subject: "Clicked subject"},
@@ -96,7 +96,7 @@ type notificationNativeFixture struct {
 }
 
 func (f *notificationNativeFixture) Folders() ([]mailbox.Folder, error) {
-	return []mailbox.Folder{{Path: "INBOX", Role: "inbox"}}, nil
+	return []mailbox.Folder{{Path: "INBOX", Role: mailbox.FolderInbox}}, nil
 }
 
 func (f *notificationNativeFixture) ListPage(folder, query string, before, validity uint32, limit int) (mailbox.Page, error) {
@@ -113,7 +113,7 @@ func TestUnifiedNotificationCheckScansEveryNativeInbox(t *testing.T) {
 	first := &notificationNativeFixture{notificationReaderFixture: notificationReaderFixture{letter: mailbox.Letter{Message: mailbox.Message{UID: 1, Validity: 1, GmailID: "a"}}}}
 	second := &notificationNativeFixture{notificationReaderFixture: notificationReaderFixture{letter: mailbox.Letter{Message: mailbox.Message{UID: 1, Validity: 1, RemoteID: "b"}}}}
 	m.service = mailbox.NewUnified([]*mailbox.UnifiedSource{{Key: m.identities[0].Key(), Service: first}, {Key: m.identities[1].Key(), Service: second}})
-	m.folders = []mailbox.Folder{{Path: "inbox", Role: "inbox"}}
+	m.folders = []mailbox.Folder{{Path: "inbox", Role: mailbox.FolderInbox}}
 	m.loadToken = 4
 	cmd := m.checkNotificationPage(loaded{token: 4, request: pageRequest{folder: "inbox"}})
 	if cmd == nil {

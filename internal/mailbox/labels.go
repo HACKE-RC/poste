@@ -32,7 +32,7 @@ func (g *Gmail) ManageLabel(op, name, dest string) error {
 		}
 		allowed := false
 		for _, f := range folders {
-			if f.Path == name && f.Role == "label" {
+			if f.Path == name && f.Role == FolderLabel {
 				allowed = true
 			}
 		}
@@ -69,7 +69,7 @@ func (d *Demo) ManageLabel(op, name, dest string) error {
 		if index >= 0 {
 			return fmt.Errorf("label exists")
 		}
-		d.extraFolders = append(d.extraFolders, Folder{name, name, "label"})
+		d.extraFolders = append(d.extraFolders, Folder{name, name, FolderLabel})
 	case "rename":
 		if index < 0 || !userLabel(dest) {
 			return fmt.Errorf("invalid label")
@@ -79,7 +79,7 @@ func (d *Demo) ManageLabel(op, name, dest string) error {
 				return fmt.Errorf("label exists")
 			}
 		}
-		d.extraFolders[index] = Folder{dest, dest, "label"}
+		d.extraFolders[index] = Folder{dest, dest, FolderLabel}
 		for uid, folder := range d.folders {
 			if folder == name {
 				d.folders[uid] = dest

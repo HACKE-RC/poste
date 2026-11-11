@@ -110,7 +110,7 @@ func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
 		remote = nil
 	}
 	if m.prefs.MarkRead && !m.mailRange.active && len(m.batchSelection) == 0 && m.letter.Unread && m.online {
-		return tea.Batch(render, remote, m.flag(`\Seen`, true))
+		return tea.Batch(render, remote, m.flag(mailbox.FlagSeen, true))
 	}
 	return tea.Batch(render, remote)
 }

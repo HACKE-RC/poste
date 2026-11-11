@@ -137,7 +137,7 @@ func (m *Model) composeKey(k tea.KeyMsg) tea.Cmd {
 		m.confirm = confirmSend
 		return nil
 	case "ctrl+a":
-		if err := m.persistDraft("draft"); err != nil {
+		if err := m.persistDraft(account.DraftStateDraft); err != nil {
 			m.setStatus(err.Error(), true)
 			return nil
 		}
@@ -243,7 +243,7 @@ func (m *Model) updateComposeField(msg tea.Msg) tea.Cmd {
 }
 
 func (m *Model) saveDraft() tea.Cmd {
-	if err := m.persistDraft("draft"); err != nil {
+	if err := m.persistDraft(account.DraftStateDraft); err != nil {
 		m.setStatus("Could not save draft: "+err.Error(), true)
 		return nil
 	}

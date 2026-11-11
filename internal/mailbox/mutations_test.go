@@ -2,6 +2,7 @@ package mailbox
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"net"
 	"strings"
@@ -70,7 +71,7 @@ func TestGmailUndoResolvesNewUIDAndMovesBackToSource(t *testing.T) {
 	}()
 	t.Cleanup(func() { listener.Close(); <-done })
 	g := &Gmail{Email: "demo", Password: "test", dialTLS: dial}
-	r, err := g.Apply(Mutation{Kind: "move", Folder: "INBOX", Destination: "All", Message: Message{UID: 6, Validity: 1}})
+	r, err := g.Apply(Mutation{Kind: MutationMove, Folder: "INBOX", Destination: "All", Message: Message{UID: 6, Validity: 1}})
 	if err != nil || !r.Undoable || r.After.Message.UID != 99 {
 		t.Fatalf("move receipt: %+v %v", r, err)
 	}
@@ -87,11 +88,11 @@ func TestDemoUndoDetectsConflictingFlagChange(t *testing.T) {
 	d := NewDemo()
 	p, _ := d.List("INBOX", "", 20)
 	item := p.Messages[0]
-	r, err := d.Apply(Mutation{Kind: "flag", Folder: "INBOX", Message: item, Flag: `\Seen`, Value: true})
+	r, err := d.Apply(Mutation{Kind: MutationFlag, Folder: "INBOX", Message: item, Flag: FlagSeen, Value: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Flag("INBOX", item, `\Seen`, false); err != nil {
+	if err := d.Flag("INBOX", item, FlagSeen, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Undo(r); err != ErrUndoConflict {
@@ -107,7 +108,7 @@ func TestLabelsApplyUndoRenameAndDeletePreserveMail(t *testing.T) {
 	if err := d.ManageLabel("create", "Travel", ""); err != nil {
 		t.Fatal(err)
 	}
-	r, err := d.Apply(Mutation{Kind: "label", Folder: "INBOX", Message: item, Label: "Travel", Value: true})
+	r, err := d.Apply(Mutation{Kind: MutationLabel, Folder: "INBOX", Message: item, Label: "Travel", Value: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +123,7 @@ func TestLabelsApplyUndoRenameAndDeletePreserveMail(t *testing.T) {
 	if p.Total != 0 {
 		t.Fatal("undo did not remove applied label")
 	}
-	if _, err = d.Apply(Mutation{Kind: "move", Folder: "INBOX", Message: item, Destination: "Travel"}); err != nil {
+	if _, err = d.Apply(Mutation{Kind: MutationMove, Folder: "INBOX", Message: item, Destination: "Travel"}); err != nil {
 		t.Fatal(err)
 	}
 	if err = d.ManageLabel("rename", "Travel", "Trips"); err != nil {
@@ -196,7 +197,7 @@ func TestGmailMoveResolvesStaleCachedIdentity(t *testing.T) {
 			}()
 			g := &Gmail{Email: "demo", Password: "test", dialTLS: dial}
 			defer g.Close()
-			r, err := g.Apply(Mutation{Kind: "move", Folder: "INBOX", Destination: "Trash", Message: Message{UID: 6, Validity: 1, GmailID: "123456"}})
+			r, err := g.Apply(Mutation{Kind: MutationMove, Folder: "INBOX", Destination: "Trash", Message: Message{UID: 6, Validity: 1, GmailID: "123456"}})
 			mu.Lock()
 			defer mu.Unlock()
 			if scenario == "gone" {
@@ -215,5 +216,63 @@ func TestGmailMoveResolvesStaleCachedIdentity(t *testing.T) {
 				t.Fatal("replayed somebody else's completed move")
 			}
 		})
+	}
+}
+
+func TestMessageFlagHelpersPreserveUnknownFallback(t *testing.T) {
+	for _, flag := range []Flag{FlagSeen, FlagStarred, "", `\Unknown`} {
+		t.Run(string(flag), func(t *testing.T) {
+			for _, unread := range []bool{false, true} {
+				for _, starred := range []bool{false, true} {
+					before := Message{Unread: unread, Starred: starred, Subject: "unchanged"}
+					want := starred
+					if flag == FlagSeen {
+						want = !unread
+					}
+					if got := MessageFlagValue(before, flag); got != want {
+						t.Fatalf("read %q: got %t, want %t", flag, got, want)
+					}
+					for _, value := range []bool{false, true} {
+						after, expected := before, before
+						if flag == FlagSeen {
+							expected.Unread = !value
+						} else {
+							expected.Starred = value
+						}
+						SetMessageFlag(&after, flag, value)
+						if after != expected {
+							t.Fatalf("write %q=%t: got %+v, want %+v", flag, value, after, expected)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestMailboxContractStringsRoundTrip(t *testing.T) {
+	type contract struct {
+		Kind  MutationKind
+		Flag  Flag
+		Role  FolderRole
+		State ReplyState
+	}
+	for _, tc := range []struct {
+		value contract
+		wire  string
+	}{
+		{contract{MutationFlag, FlagSeen, FolderInbox, ReplyLinked}, `{"Kind":"flag","Flag":"\\Seen","Role":"inbox","State":"linked"}`},
+		{contract{MutationMove, FlagStarred, FolderTrash, ReplyMissing}, `{"Kind":"move","Flag":"\\Flagged","Role":"trash","State":"missing"}`},
+		{contract{MutationLabel, "", FolderLabel, ReplyNone}, `{"Kind":"label","Flag":"","Role":"label","State":"none"}`},
+		{contract{"other", `\Unknown`, "custom", "other"}, `{"Kind":"other","Flag":"\\Unknown","Role":"custom","State":"other"}`},
+	} {
+		data, err := json.Marshal(tc.value)
+		if err != nil || string(data) != tc.wire {
+			t.Fatalf("marshal: %s, %v; want %s", data, err, tc.wire)
+		}
+		var decoded contract
+		if err := json.Unmarshal([]byte(tc.wire), &decoded); err != nil || decoded != tc.value {
+			t.Fatalf("unmarshal: %+v, %v; want %+v", decoded, err, tc.value)
+		}
 	}
 }

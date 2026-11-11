@@ -44,11 +44,23 @@ func readReplyHeaders(r io.Reader, m *Message) {
 	m.References = Clean(h.Get("References"))
 }
 
+type ReplyState string
+
+const (
+	ReplyUnknown  ReplyState = "unknown"
+	ReplyInvalid  ReplyState = "invalid"
+	ReplyNone     ReplyState = "none"
+	ReplyMultiple ReplyState = "multiple"
+	ReplyMissing  ReplyState = "missing"
+	ReplySelf     ReplyState = "self"
+	ReplyLinked   ReplyState = "linked"
+)
+
 // Parent indexes refer to the supplied entries, never to their date ordering.
 // Missing direct parents must not be replaced with another loaded ancestor.
 type ReplyLink struct {
 	Parent int
-	State  string
+	State  ReplyState
 }
 
 func ReplyLinks(entries []ThreadEntry) []ReplyLink {
@@ -66,10 +78,10 @@ func ReplyLinks(entries []ThreadEntry) []ReplyLink {
 	}
 	links := make([]ReplyLink, len(entries))
 	for i, e := range entries {
-		links[i] = ReplyLink{-1, "unknown"}
+		links[i] = ReplyLink{-1, ReplyUnknown}
 		parents := MessageIDs(e.InReplyTo)
 		if len(parents) == 0 && e.InReplyTo != "" {
-			links[i].State = "invalid"
+			links[i].State = ReplyInvalid
 			continue
 		}
 		refs := MessageIDs(e.References)
@@ -78,28 +90,28 @@ func ReplyLinks(entries []ThreadEntry) []ReplyLink {
 		}
 		if len(parents) == 0 {
 			if e.ReplyHeadersKnown {
-				links[i].State = "none"
+				links[i].State = ReplyNone
 			}
 			continue
 		}
 		if len(parents) > 1 {
-			links[i].State = "multiple"
+			links[i].State = ReplyMultiple
 			continue
 		}
 		p, found := index[parents[0]]
 		if !found {
-			links[i].State = "missing"
+			links[i].State = ReplyMissing
 			continue
 		}
 		if p == i {
-			links[i].State = "self"
+			links[i].State = ReplySelf
 			continue
 		}
 		if p < 0 {
-			links[i].State = "invalid"
+			links[i].State = ReplyInvalid
 			continue
 		}
-		links[i] = ReplyLink{p, "linked"}
+		links[i] = ReplyLink{p, ReplyLinked}
 	}
 	// Malformed cyclic references should never create a navigable reply loop.
 	for i := range links {
@@ -108,7 +120,7 @@ func ReplyLinks(entries []ThreadEntry) []ReplyLink {
 		for at := i; at >= 0; at = links[at].Parent {
 			if pos, ok := seen[at]; ok {
 				for _, node := range trail[pos:] {
-					links[node] = ReplyLink{-1, "invalid"}
+					links[node] = ReplyLink{-1, ReplyInvalid}
 				}
 				break
 			}

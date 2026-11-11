@@ -38,7 +38,7 @@ func TestUnreadBadgesKeepAccountInboxCountsSeparate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, message := range page.Messages {
-		if err := second.Flag("INBOX", message, `\Seen`, true); err != nil {
+		if err := second.Flag("INBOX", message, mailbox.FlagSeen, true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -59,7 +59,7 @@ func TestUnreadBadgesKeepAccountInboxCountsSeparate(t *testing.T) {
 	if got := m.folderUnreadBadge("Starred"); got != "2" {
 		t.Fatalf("folder unread=%s", got)
 	}
-	if err := first.Flag("INBOX", mailbox.Message{UID: 9, Validity: 1}, `\Seen`, true); err != nil {
+	if err := first.Flag("INBOX", mailbox.Message{UID: 9, Validity: 1}, mailbox.FlagSeen, true); err != nil {
 		t.Fatal(err)
 	}
 	refresh := m.invalidateUnread()
@@ -90,7 +90,7 @@ func TestUnreadDropsResponseStartedBeforeMutation(t *testing.T) {
 	folders, _ := demo.Folders()
 	m := Model{demo: true, email: "first@example.com", online: true, service: demo, folders: folders}
 	old := m.refreshUnread()().(unreadResult)
-	if err := demo.Flag("INBOX", mailbox.Message{UID: 9, Validity: 1}, `\Seen`, true); err != nil {
+	if err := demo.Flag("INBOX", mailbox.Message{UID: 9, Validity: 1}, mailbox.FlagSeen, true); err != nil {
 		t.Fatal(err)
 	}
 	refresh := m.invalidateUnread()
@@ -112,7 +112,7 @@ func TestUnreadCachedZeroAndUnknownRemainDistinct(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	folders := []mailbox.Folder{{Name: "Inbox", Path: "INBOX", Role: "inbox"}}
+	folders := []mailbox.Folder{{Name: "Inbox", Path: "INBOX", Role: mailbox.FolderInbox}}
 	store.SaveFolders(folders)
 	store.SaveUnreadCounts(map[string]uint32{"INBOX": 0})
 	// Keep a provider service available without making network or keyring calls.
@@ -142,7 +142,7 @@ func TestUnreadResultAccountKeyDoesNotFollowVisibleAccount(t *testing.T) {
 		"second@example.com": {token: 1, inFlight: 1, loading: true},
 	}}
 	m := Model{email: "second@example.com", unread: state}
-	folders := []mailbox.Folder{{Path: "INBOX", Role: "inbox"}}
+	folders := []mailbox.Folder{{Path: "INBOX", Role: mailbox.FolderInbox}}
 	m.acceptUnread(unreadResult{key: "first@example.com", token: 1, folders: folders, counts: map[string]uint32{"INBOX": 4}, saved: time.Now()})
 	if got := m.folderUnreadBadge("INBOX"); got != "?" {
 		t.Fatalf("foreign result polluted active account=%s", got)

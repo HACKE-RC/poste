@@ -67,7 +67,7 @@ func DraftForMessage(email, folder string, message mailbox.Message, service mail
 		return DraftRecord{}, err
 	}
 	for _, record := range records {
-		if record.State == "draft" && record.shownAs(folder, message) {
+		if record.State == DraftStateDraft && record.shownAs(folder, message) {
 			return record, nil
 		}
 	}
@@ -89,7 +89,7 @@ func DraftForMessage(email, folder string, message mailbox.Message, service mail
 		}
 		// A replaced provider copy can still identify a newer local record by key.
 		for _, record := range records {
-			if record.State == "draft" && record.hasRemoteKey(item) {
+			if record.State == DraftStateDraft && record.hasRemoteKey(item) {
 				return reconcileDraftRecord(email, record, full)
 			}
 		}
@@ -106,10 +106,10 @@ func reconcileDraftRecord(email string, local DraftRecord, remote mailbox.Remote
 		if err != nil {
 			return err
 		}
-		if current.Generation != local.Generation || current.State != "draft" || current.SyncState == "conflict" {
+		if current.Generation != local.Generation || current.State != DraftStateDraft || current.SyncState == DraftSyncConflict {
 			return nil
 		}
-		if current.SyncState == "synced" {
+		if current.SyncState == DraftSyncSynced {
 			current.SyncError = ""
 			if mailbox.DraftFingerprint(current.Draft) != mailbox.DraftFingerprint(remote.Draft) {
 				current.Draft = remote.Draft
@@ -153,8 +153,8 @@ func importDraftRecord(email string, full mailbox.RemoteDraft, conflict bool) (D
 			Email:      email,
 			Draft:      full.Draft,
 			Remote:     full.Ref,
-			State:      "draft",
-			SyncState:  "synced",
+			State:      DraftStateDraft,
+			SyncState:  DraftSyncSynced,
 			Updated:    full.Updated,
 			Generation: 1,
 			Warning:    full.Warning,

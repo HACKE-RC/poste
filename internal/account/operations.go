@@ -14,35 +14,38 @@ import (
 	"poste/internal/mailbox"
 )
 
+type OperationState string
+
 const (
-	OperationQueued   = "queued"
-	OperationApplying = "applying"
-	OperationApplied  = "applied"
-	OperationReview   = "needs-review"
-	OperationReviewed = "reviewed"
-	OperationCanceled = "canceled"
-	OperationUndone   = "undone"
+	OperationQueued   OperationState = "queued"
+	OperationApplying OperationState = "applying"
+	OperationApplied  OperationState = "applied"
+	OperationReview   OperationState = "needs-review"
+	OperationReviewed OperationState = "reviewed"
+	OperationCanceled OperationState = "canceled"
+	OperationUndone   OperationState = "undone"
 )
 
 // pendingOperation states still carry local intent: the provider has not
 // confirmed the change, or its outcome needs the user's review.
-func pendingOperation(state string) bool {
+func pendingOperation(state OperationState) bool {
 	return state == OperationQueued || state == OperationApplying || state == OperationReview
 }
 
-func terminalOperation(state string) bool {
+func terminalOperation(state OperationState) bool {
 	return state == OperationApplied || state == OperationCanceled || state == OperationUndone || state == OperationReviewed
 }
 
 type Operation struct {
-	ID, Account, State string
-	Mutation           mailbox.Mutation
-	Created, Updated   time.Time
-	Attempts           int
-	UndoStarted        bool   `json:",omitempty"`
-	Sequence           uint64 `json:",omitempty"`
-	Error              string
-	Receipt            *mailbox.Receipt `json:",omitempty"`
+	ID, Account      string
+	State            OperationState
+	Mutation         mailbox.Mutation
+	Created, Updated time.Time
+	Attempts         int
+	UndoStarted      bool   `json:",omitempty"`
+	Sequence         uint64 `json:",omitempty"`
+	Error            string
+	Receipt          *mailbox.Receipt `json:",omitempty"`
 }
 
 func (op Operation) undoable() bool {
@@ -143,8 +146,8 @@ func NativeOperation(key string, change mailbox.Mutation) (string, mailbox.Mutat
 		if change.Message.Source != nil {
 			return "", change, errors.New("nested message source is invalid")
 		}
-		if change.Kind == "move" {
-			destination, err := cachedFolderPath(key, change.Destination)
+		if change.Kind == mailbox.MutationMove {
+			destination, err := cachedFolderPath(key, mailbox.FolderRole(change.Destination))
 			if err != nil {
 				return "", change, err
 			}
@@ -158,7 +161,7 @@ func NativeOperation(key string, change mailbox.Mutation) (string, mailbox.Mutat
 	return key, change, nil
 }
 
-func cachedFolderPath(key, role string) (string, error) {
+func cachedFolderPath(key string, role mailbox.FolderRole) (string, error) {
 	store, err := mailbox.OpenStore(key)
 	if err != nil {
 		return "", err
@@ -192,15 +195,15 @@ func validateOperation(key string, change mailbox.Mutation) error {
 		return errors.New("Outlook message identity is missing")
 	}
 	switch change.Kind {
-	case "flag":
-		if change.Flag != `\Seen` && change.Flag != `\Flagged` {
+	case mailbox.MutationFlag:
+		if change.Flag != mailbox.FlagSeen && change.Flag != mailbox.FlagStarred {
 			return errors.New("unsupported queued flag")
 		}
-	case "move":
+	case mailbox.MutationMove:
 		if change.Destination == "" || change.Destination == change.Folder || strings.ContainsAny(change.Destination, "\r\n\x00") {
 			return errors.New("choose a different valid destination")
 		}
-	case "label":
+	case mailbox.MutationLabel:
 		if microsoft {
 			return errors.New("Outlook uses folders; use Move instead of labels")
 		}
@@ -330,15 +333,11 @@ func OperationChanges(key string, since time.Time) ([]mailbox.Mutation, error) {
 // the undone operation ran.
 func undoneEffect(change mailbox.Mutation, receipt *mailbox.Receipt) mailbox.Mutation {
 	switch change.Kind {
-	case "flag":
-		if change.Flag == `\Seen` {
-			change.Value = !receipt.Before.Message.Unread
-		} else {
-			change.Value = receipt.Before.Message.Starred
-		}
-	case "label":
+	case mailbox.MutationFlag:
+		change.Value = mailbox.MessageFlagValue(receipt.Before.Message, change.Flag)
+	case mailbox.MutationLabel:
 		change.Value = slices.Contains(receipt.Before.Labels, change.Label)
-	case "move":
+	case mailbox.MutationMove:
 		change.Folder, change.Message, change.Destination = receipt.After.Folder, receipt.After.Message, receipt.Before.Folder
 	}
 	return change
@@ -478,11 +477,11 @@ func (pass *replayPass) claim(id string) (replayClaim, bool, error) {
 			pass.needsReview(identity)
 			return saveOperationJournal(journal)
 		}
-		if op.State == OperationReview && op.Mutation.Kind != "move" {
+		if op.State == OperationReview && op.Mutation.Kind != mailbox.MutationMove {
 			pass.needsReview(identity)
 			return nil
 		}
-		claim.reconcile = op.Mutation.Kind == "move" && (op.State == OperationApplying || op.State == OperationReview)
+		claim.reconcile = op.Mutation.Kind == mailbox.MutationMove && (op.State == OperationApplying || op.State == OperationReview)
 		if !claim.reconcile {
 			op.State, op.Attempts, op.Updated = OperationApplying, op.Attempts+1, operationTime(journal, op)
 			if err := saveOperationJournal(journal); err != nil {
@@ -515,7 +514,7 @@ func (pass *replayPass) commit(claim replayClaim, receipt mailbox.Receipt, provi
 			if claim.reconcile {
 				op.Error = "Move outcome uncertain; inspect source and destination: " + providerErr.Error()
 			}
-			if claim.op.Mutation.Kind == "move" || errors.Is(providerErr, mailbox.ErrMailboxChanged) || errors.Is(providerErr, mailbox.ErrMessageGone) {
+			if claim.op.Mutation.Kind == mailbox.MutationMove || errors.Is(providerErr, mailbox.ErrMailboxChanged) || errors.Is(providerErr, mailbox.ErrMessageGone) {
 				op.State = OperationReview
 			}
 		}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
 	"poste/internal/dictation"
 )
 
@@ -38,7 +39,7 @@ type dictationEvent struct {
 func (s *dictationSession) next() tea.Msg { return <-s.events }
 
 func (m *Model) startDictation() tea.Cmd {
-	if m.prefs.DictationMode == "off" {
+	if m.prefs.DictationMode == account.DictationOff {
 		m.setStatus("Dictation is disabled in Settings → Dictation", false)
 		return nil
 	}
@@ -105,7 +106,7 @@ func (m *Model) dictationKeyPressed(v tea.KeyMsg) (tea.Cmd, bool) {
 	if key == "alt+d" {
 		return m.startDictation(), true
 	}
-	if m.dictation == nil && m.prefs.DictationMode == "hold" && m.spaceHoldAvailable() {
+	if m.dictation == nil && m.prefs.DictationMode == account.DictationHold && m.spaceHoldAvailable() {
 		return m.beginSpaceHold(), true
 	}
 	return nil, false

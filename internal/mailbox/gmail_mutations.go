@@ -127,15 +127,15 @@ func setLabel(c *client.Client, uid uint32, label string, present bool) error {
 	return status.Err()
 }
 
-func storeFlag(c *client.Client, uid uint32, flag string, value bool) error {
-	if flag != imap.SeenFlag && flag != imap.FlaggedFlag {
+func storeFlag(c *client.Client, uid uint32, flag Flag, value bool) error {
+	if flag != FlagSeen && flag != FlagStarred {
 		return fmt.Errorf("unsupported flag")
 	}
 	op := imap.RemoveFlags
 	if value {
 		op = imap.AddFlags
 	}
-	return c.UidStore(uidSet(uid), imap.FormatFlagsOp(imap.FlagsOp(op), true), []interface{}{flag}, nil)
+	return c.UidStore(uidSet(uid), imap.FormatFlagsOp(imap.FlagsOp(op), true), []interface{}{string(flag)}, nil)
 }
 
 // Never use the library's MOVE fallback: it can expunge unrelated deleted mail.
@@ -153,11 +153,11 @@ func safeMove(c *client.Client, uid uint32, destination string) error {
 // applyChange performs one mutation and names the mailbox that then holds the message.
 func applyChange(c *client.Client, uid uint32, change Mutation) (string, error) {
 	switch change.Kind {
-	case "flag":
+	case MutationFlag:
 		return change.Folder, storeFlag(c, uid, change.Flag, change.Value)
-	case "move":
+	case MutationMove:
 		return change.Destination, safeMove(c, uid, change.Destination)
-	case "label":
+	case MutationLabel:
 		if !validLabel(change.Label) {
 			return "", fmt.Errorf("invalid user label")
 		}
@@ -174,7 +174,7 @@ func (g *Gmail) Apply(change Mutation) (Receipt, error) {
 			// A cached UID can become obsolete after moving a message out and
 			// back. Resolve its immutable Gmail ID within the requested folder.
 			before, err = findState(c, change.Folder, change.Message)
-			if errors.Is(err, ErrMessageGone) && change.Kind == "move" {
+			if errors.Is(err, ErrMessageGone) && change.Kind == MutationMove {
 				if after, destErr := findState(c, change.Destination, change.Message); destErr == nil {
 					// Already at its destination. Do not replay the move or claim
 					// an undo receipt for an action we did not perform.
@@ -216,18 +216,18 @@ func (g *Gmail) Undo(r Receipt) error {
 			return err
 		}
 		switch r.Mutation.Kind {
-		case "flag":
-			if flagValue(current.Message, r.Mutation.Flag) != flagValue(r.After.Message, r.Mutation.Flag) {
+		case MutationFlag:
+			if MessageFlagValue(current.Message, r.Mutation.Flag) != MessageFlagValue(r.After.Message, r.Mutation.Flag) {
 				return ErrUndoConflict
 			}
-			return storeFlag(c, current.Message.UID, r.Mutation.Flag, flagValue(r.Before.Message, r.Mutation.Flag))
-		case "label":
+			return storeFlag(c, current.Message.UID, r.Mutation.Flag, MessageFlagValue(r.Before.Message, r.Mutation.Flag))
+		case MutationLabel:
 			label := r.Mutation.Label
 			if slices.Contains(current.Labels, label) != slices.Contains(r.After.Labels, label) {
 				return ErrUndoConflict
 			}
 			return setLabel(c, current.Message.UID, label, slices.Contains(r.Before.Labels, label))
-		case "move":
+		case MutationMove:
 			if !labelsEqual(current.Labels, r.After.Labels) {
 				return ErrUndoConflict
 			}

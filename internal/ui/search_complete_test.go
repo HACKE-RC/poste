@@ -19,7 +19,7 @@ func TestSearchCompletionsPreserveQueryAndCursor(t *testing.T) {
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			m := fixture(t)
-			m.folders = append(m.folders, mailbox.Folder{Name: "Work Projects", Path: "Work Projects", Role: "label"})
+			m.folders = append(m.folders, mailbox.Folder{Name: "Work Projects", Path: "Work Projects", Role: mailbox.FolderLabel})
 			m.startSearch()
 			m.search.SetValue(tc.query)
 			m.search.SetCursor(len([]rune(tc.prefix)))
@@ -35,7 +35,7 @@ func TestSearchCompletionsPreserveQueryAndCursor(t *testing.T) {
 func TestSearchSuggestionsValuesAndSubmit(t *testing.T) {
 	m := fixture(t)
 	m.messages = []mailbox.Message{{Address: "alex@example.com"}}
-	m.folders = []mailbox.Folder{{Name: "Design", Path: "Design", Role: "label"}}
+	m.folders = []mailbox.Folder{{Name: "Design", Path: "Design", Role: mailbox.FolderLabel}}
 	m.startSearch()
 	for _, tc := range []struct{ prefix, want string }{
 		{"from:al", "from:alex@example.com"}, {"has:a", "has:attachment"},

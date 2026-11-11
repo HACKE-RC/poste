@@ -54,7 +54,7 @@ func TestLiveDraftInvariants(t *testing.T) {
 			}
 			folder := ""
 			for _, f := range folders {
-				if f.Role == "drafts" {
+				if f.Role == mailbox.FolderDrafts {
 					folder = f.Path
 				}
 			}

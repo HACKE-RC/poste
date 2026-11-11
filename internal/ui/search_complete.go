@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/mail"
+	"poste/internal/mailbox"
 	"strconv"
 	"strings"
 	"unicode"
@@ -105,7 +106,7 @@ func (m *Model) refreshSearchCompletions() {
 			}
 		case "label":
 			for _, f := range m.folders {
-				if f.Role != "label" {
+				if f.Role != mailbox.FolderLabel {
 					continue
 				}
 				name := f.Path

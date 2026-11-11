@@ -3,16 +3,18 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"poste/internal/mailbox"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	"poste/internal/account"
 )
 
 func demoDraftsMailbox(t *testing.T, m Model) Model {
 	t.Helper()
 	for i, f := range m.folders {
-		if f.Role == "drafts" {
+		if f.Role == mailbox.FolderDrafts {
 			m.folder = i
 			page, err := m.service.List(f.Path, "", 50)
 			if err != nil {
@@ -79,7 +81,7 @@ func TestDemoDraftsEditDiscardDeleteAndSave(t *testing.T) {
 	m = selectSubject(t, m, "Friday plan, final")
 	m, _ = key(m, "enter")
 	m.compose[1].SetValue("Unwanted edit")
-	if err := m.persistDraft("draft"); err != nil { // autosave
+	if err := m.persistDraft(account.DraftStateDraft); err != nil { // autosave
 		t.Fatal(err)
 	}
 	m, _ = key(m, "esc")

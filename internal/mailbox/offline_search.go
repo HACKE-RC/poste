@@ -382,13 +382,13 @@ func ProjectMessage(folder string, msg Message, changes []Mutation) (Message, bo
 			continue
 		}
 		switch change.Kind {
-		case "flag":
-			setFlag(&msg, change.Flag, change.Value)
-		case "move":
+		case MutationFlag:
+			SetMessageFlag(&msg, change.Flag, change.Value)
+		case MutationMove:
 			if change.Folder == folder {
 				visible = false
 			}
-		case "label":
+		case MutationLabel:
 			if !change.Value && change.Label == folder {
 				visible = false
 			}

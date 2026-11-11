@@ -121,7 +121,7 @@ func journalDraftWrite(email, id string) (DraftRecord, error) {
 		journal.Retry = true
 		stored := r
 		stored.Pending = &journal
-		stored.SyncState = "syncing"
+		stored.SyncState = DraftSyncSyncing
 		return saveDraftRecord(stored)
 	})
 	return r, err
@@ -132,7 +132,7 @@ func journalDraftWrite(email, id string) (DraftRecord, error) {
 func forgetDraftWrite(email, id string) error {
 	_, err := amendDraftRecord(email, id, func(current *DraftRecord) error {
 		current.Pending = nil
-		current.SyncState = "pending"
+		current.SyncState = DraftSyncPending
 		current.SyncError = ""
 		return nil
 	})
@@ -147,9 +147,9 @@ func recordDraftWriteFailure(email, id string, sent mailbox.DraftWrite, ref mail
 		current.SyncError = sendErr.Error()
 		conflict := errors.Is(sendErr, mailbox.ErrDraftConflict) || errors.Is(sendErr, mailbox.ErrDraftGone)
 		if conflict {
-			current.SyncState = "conflict"
+			current.SyncState = DraftSyncConflict
 		} else {
-			current.SyncState = "pending"
+			current.SyncState = DraftSyncPending
 		}
 		if !sent.Retry && !errors.Is(sendErr, mailbox.ErrDraftUncertain) && ref.ID == "" && !conflict {
 			current.Pending = nil
@@ -169,9 +169,9 @@ func recordDraftWriteSuccess(email, id string, sent mailbox.DraftWrite, ref mail
 		current.SyncError = ""
 		caughtUp = !current.DeleteRemote && mailbox.DraftFingerprint(current.Draft) == mailbox.DraftFingerprint(sent.Draft)
 		if caughtUp {
-			current.SyncState = "synced"
+			current.SyncState = DraftSyncSynced
 		} else {
-			current.SyncState = "pending"
+			current.SyncState = DraftSyncPending
 		}
 		return nil
 	})
@@ -197,11 +197,11 @@ func syncDraftDelete(s mailbox.DraftService, r DraftRecord) error {
 		if err != nil {
 			return err
 		}
-		if current.State == "sent" {
+		if current.State == DraftStateSent {
 			current.Remote = mailbox.DraftRef{}
 			current.Pending = nil
 			current.DeleteRemote = false
-			current.SyncState = "synced"
+			current.SyncState = DraftSyncSynced
 			current.SyncError = ""
 			return saveDraftRecord(current)
 		}
@@ -261,7 +261,7 @@ func recordDraftSyncError(r DraftRecord, problem error) error {
 	_, err := amendDraftRecord(r.Email, r.ID, func(current *DraftRecord) error {
 		current.SyncError = problem.Error()
 		if errors.Is(problem, mailbox.ErrDraftConflict) {
-			current.SyncState = "conflict"
+			current.SyncState = DraftSyncConflict
 		}
 		return nil
 	})
@@ -329,7 +329,7 @@ func indexLocalDrafts(records []DraftRecord) localDrafts {
 		uploading:   map[string]bool{},
 	}
 	for _, r := range records {
-		conflict := r.SyncState == "conflict"
+		conflict := r.SyncState == DraftSyncConflict
 		if r.Remote.Key != "" {
 			key := remoteDraftKey(r.Remote)
 			if conflict {
@@ -354,14 +354,14 @@ func (local localDrafts) pull(s mailbox.DraftService, email string, item mailbox
 	}
 	key := remoteDraftKey(item.Ref)
 	record, known := local.byRemoteKey[key]
-	if known && (record.DeleteRemote || record.State != "draft" || record.Remote.Revision == item.Ref.Revision) {
+	if known && (record.DeleteRemote || record.State != DraftStateDraft || record.Remote.Revision == item.Ref.Revision) {
 		return nil
 	}
 	full, err := s.LoadDraft(item.Ref)
 	if err != nil {
 		return err
 	}
-	if known && record.SyncState == "synced" {
+	if known && record.SyncState == DraftSyncSynced {
 		return adoptRemoteRevision(email, record, full)
 	}
 	_, err = importDraftRecord(email, full, local.conflicted[key])
@@ -377,7 +377,7 @@ func adoptRemoteRevision(email string, seen DraftRecord, full mailbox.RemoteDraf
 			return err
 		}
 		unchanged := latest.Generation == seen.Generation && latest.Remote.Revision == seen.Remote.Revision
-		if !unchanged || latest.SyncState != "synced" || latest.State != "draft" {
+		if !unchanged || latest.SyncState != DraftSyncSynced || latest.State != DraftStateDraft {
 			return nil
 		}
 		latest.Draft = full.Draft
@@ -395,12 +395,12 @@ func adoptRemoteRevision(email string, seen DraftRecord, full mailbox.RemoteDraf
 func KeepDraftAsCopy(email, id string) error {
 	return WithDraftLock(email, id, func() error {
 		_, err := amendDraftRecord(email, id, func(r *DraftRecord) error {
-			if r.State != "draft" || r.DeleteRemote {
+			if r.State != DraftStateDraft || r.DeleteRemote {
 				return fmt.Errorf("only editable drafts can be kept as copies")
 			}
 			r.Remote = mailbox.DraftRef{Key: NewDraftID()}
 			r.Pending = nil
-			r.SyncState = "pending"
+			r.SyncState = DraftSyncPending
 			r.SyncError = ""
 			r.Generation++
 			return nil
@@ -414,10 +414,10 @@ func DraftSyncNotice(r DraftRecord) string {
 		return "remote deletion pending"
 	}
 	if r.SyncError != "" {
-		return r.SyncState + ": " + r.SyncError
+		return string(r.SyncState) + ": " + r.SyncError
 	}
-	if strings.TrimSpace(r.SyncState) == "" {
+	if strings.TrimSpace(string(r.SyncState)) == "" {
 		return "local"
 	}
-	return r.SyncState
+	return string(r.SyncState)
 }

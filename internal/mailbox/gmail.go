@@ -175,42 +175,42 @@ func (g *Gmail) WaitForMailboxUpdate(ctx context.Context, folder string, maxWait
 	})
 }
 
-var gmailSystemNames = map[string]string{
-	"inbox":     "Inbox",
-	"all":       "All mail",
-	"sent":      "Sent",
-	"drafts":    "Drafts",
-	"trash":     "Trash",
-	"spam":      "Spam",
-	"starred":   "Starred",
-	"important": "Important",
+var gmailSystemNames = map[FolderRole]string{
+	FolderInbox:     "Inbox",
+	FolderAll:       "All mail",
+	FolderSent:      "Sent",
+	FolderDrafts:    "Drafts",
+	FolderTrash:     "Trash",
+	FolderSpam:      "Spam",
+	FolderStarred:   "Starred",
+	FolderImportant: "Important",
 }
 
 // gmailRole reads a LIST entry's special-use attributes. A \Noselect entry is
 // a hierarchy container, not a mailbox.
-func gmailRole(info *imap.MailboxInfo) (role string, selectable bool) {
-	role, selectable = "label", true
+func gmailRole(info *imap.MailboxInfo) (role FolderRole, selectable bool) {
+	role, selectable = FolderLabel, true
 	if strings.EqualFold(info.Name, "INBOX") {
-		role = "inbox"
+		role = FolderInbox
 	}
 	for _, a := range info.Attributes {
 		switch strings.ToLower(a) {
 		case `\noselect`:
 			selectable = false
 		case `\all`:
-			role = "all"
+			role = FolderAll
 		case `\sent`:
-			role = "sent"
+			role = FolderSent
 		case `\drafts`:
-			role = "drafts"
+			role = FolderDrafts
 		case `\trash`:
-			role = "trash"
+			role = FolderTrash
 		case `\junk`:
-			role = "spam"
+			role = FolderSpam
 		case `\important`:
-			role = "important"
+			role = FolderImportant
 		case `\flagged`:
-			role = "starred"
+			role = FolderStarred
 		}
 	}
 	return role, selectable
@@ -238,7 +238,7 @@ func (g *Gmail) Folders() ([]Folder, error) {
 	if err != nil {
 		return nil, err
 	}
-	rank := map[string]int{"inbox": 0, "starred": 1, "sent": 2, "drafts": 3, "all": 4, "important": 5, "label": 5, "spam": 6, "trash": 7}
+	rank := map[FolderRole]int{FolderInbox: 0, FolderStarred: 1, FolderSent: 2, FolderDrafts: 3, FolderAll: 4, FolderImportant: 5, FolderLabel: 5, FolderSpam: 6, FolderTrash: 7}
 	sort.SliceStable(folders, func(i, j int) bool { return rank[folders[i].Role] < rank[folders[j].Role] })
 	return folders, nil
 }
@@ -433,8 +433,8 @@ func (g *Gmail) Read(folder string, msg Message) (Letter, error) {
 	return letter, nil
 }
 
-func (g *Gmail) Flag(folder string, msg Message, flag string, value bool) error {
-	if flag != imap.SeenFlag && flag != imap.FlaggedFlag {
+func (g *Gmail) Flag(folder string, msg Message, flag Flag, value bool) error {
+	if flag != FlagSeen && flag != FlagStarred {
 		return fmt.Errorf("unsupported flag")
 	}
 	return g.withClient(func(c *client.Client) error {

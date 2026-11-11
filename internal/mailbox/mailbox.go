@@ -2,7 +2,34 @@ package mailbox
 
 import "time"
 
-type Folder struct{ Name, Path, Role string }
+type FolderRole string
+
+const (
+	FolderInbox     FolderRole = "inbox"
+	FolderStarred   FolderRole = "starred"
+	FolderSent      FolderRole = "sent"
+	FolderDrafts    FolderRole = "drafts"
+	FolderAll       FolderRole = "all"
+	FolderImportant FolderRole = "important"
+	FolderLabel     FolderRole = "label"
+	FolderSpam      FolderRole = "spam"
+	FolderTrash     FolderRole = "trash"
+	FolderRegular   FolderRole = "folder"
+	FolderArchive   FolderRole = "archive"
+	FolderAggregate FolderRole = "aggregate"
+)
+
+type Flag string
+
+const (
+	FlagSeen    Flag = `\Seen`
+	FlagStarred Flag = `\Flagged`
+)
+
+type Folder struct {
+	Name, Path string
+	Role       FolderRole
+}
 type Message struct {
 	Source                                             *Source `json:",omitempty"`
 	InReplyTo                                          string
@@ -49,7 +76,7 @@ type Service interface {
 	List(folder, query string, limit int) (Page, error)
 	ListPage(folder, query string, before, validity uint32, limit int) (Page, error)
 	Read(folder string, msg Message) (Letter, error)
-	Flag(folder string, msg Message, flag string, value bool) error
+	Flag(folder string, msg Message, flag Flag, value bool) error
 	Move(folder string, msg Message, destination string) error
 	Send(Draft) error
 }

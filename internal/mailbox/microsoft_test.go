@@ -115,14 +115,14 @@ func TestMicrosoftMoveUndoAndFlags(t *testing.T) {
 		}
 	})
 	m, _ := g.message(state)
-	flag, err := g.Apply(Mutation{Kind: "flag", Message: m, Flag: `\Seen`, Value: true})
+	flag, err := g.Apply(Mutation{Kind: MutationFlag, Message: m, Flag: FlagSeen, Value: true})
 	if err != nil || !state.IsRead {
 		t.Fatal("mark read", err)
 	}
 	if err = g.Undo(flag); err != nil || state.IsRead {
 		t.Fatal("undo mark read", err)
 	}
-	moved, err := g.Apply(Mutation{Kind: "move", Message: m, Destination: "trash"})
+	moved, err := g.Apply(Mutation{Kind: MutationMove, Message: m, Destination: "trash"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestMicrosoftAcceptedMoveWithoutReceiptIsStillSuccess(t *testing.T) {
 		io.WriteString(w, "{}")
 	})
 	m, _ := g.message(graphRaw("one"))
-	receipt, err := g.Apply(Mutation{Kind: "move", Message: m, Destination: "trash"})
+	receipt, err := g.Apply(Mutation{Kind: MutationMove, Message: m, Destination: "trash"})
 	if err != nil || receipt.Undoable {
 		t.Fatal("accepted move reported failed or invented undo", err)
 	}
@@ -227,11 +227,11 @@ func TestMicrosoftFoldersUseArchiveAndKeepNestedFolders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	roles := map[string]string{}
+	roles := map[string]FolderRole{}
 	for _, f := range folders {
 		roles[f.Path] = f.Role
 	}
-	if roles["archive"] != "all" || roles["child"] != "folder" || roles["graph:all"] != "aggregate" || roles["graph:starred"] != "starred" {
+	if roles["archive"] != FolderAll || roles["child"] != FolderRegular || roles["graph:all"] != FolderAggregate || roles["graph:starred"] != FolderStarred {
 		t.Fatal("incorrect folder roles", roles)
 	}
 	first, err := g.saveCursor("inbox", "/me/messages?cursor=one")

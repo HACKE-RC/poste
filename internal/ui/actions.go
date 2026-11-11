@@ -12,17 +12,18 @@ import (
 )
 
 type actionResult struct {
-	receipt    *mailbox.Receipt
-	uid        uint32
-	kind, flag string
-	value      bool
-	before     bool
-	err        error
+	receipt *mailbox.Receipt
+	uid     uint32
+	kind    mailbox.MutationKind
+	flag    mailbox.Flag
+	value   bool
+	before  bool
+	err     error
 }
 
 type batchResult struct {
 	title    string
-	kind     string
+	kind     mailbox.MutationKind
 	results  []actionResult
 	failures []actionResult
 }
@@ -35,7 +36,7 @@ type undoResult struct {
 
 type pendingFlag struct {
 	uid  uint32
-	flag string
+	flag mailbox.Flag
 }
 
 type pendingMove struct {
@@ -44,13 +45,13 @@ type pendingMove struct {
 	index   int
 }
 
-func (m *Model) flag(flag string, value bool) tea.Cmd {
-	return m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: flag, Value: value})
+func (m *Model) flag(flag mailbox.Flag, value bool) tea.Cmd {
+	return m.applyBatch(mailbox.Mutation{Kind: mailbox.MutationFlag, Flag: flag, Value: value})
 }
 
 // move sends the selection, or the message under the cursor, to the mailbox
 // that plays a role such as "all" (archive) or "trash".
-func (m *Model) move(role string) tea.Cmd {
+func (m *Model) move(role mailbox.FolderRole) tea.Cmd {
 	if _, ok := m.selected(); !ok {
 		return nil
 	}
@@ -69,7 +70,7 @@ func (m *Model) move(role string) tea.Cmd {
 		m.setStatus("Already in that mailbox", false)
 		return nil
 	}
-	return m.applyBatch(mailbox.Mutation{Kind: "move", Destination: dest})
+	return m.applyBatch(mailbox.Mutation{Kind: mailbox.MutationMove, Destination: dest})
 }
 
 func canUndo(r account.ActionRecord) bool {
@@ -119,32 +120,17 @@ func (m *Model) toggleSelection(all bool) {
 	m.setStatus(fmt.Sprintf("%d selected · Space toggle · * select page · Esc clear", len(m.batchSelection)), false)
 }
 
-func messageFlagValue(item mailbox.Message, flag string) bool {
-	if flag == `\Seen` {
-		return !item.Unread
-	}
-	return item.Starred
-}
-
-func setMessageFlag(item *mailbox.Message, flag string, value bool) {
-	if flag == `\Seen` {
-		item.Unread = !value
-	} else {
-		item.Starred = value
-	}
-}
-
 // setLocalFlag updates every visible representation of a message. Gmail is
 // synchronized by the command returned from flag/applyBatch; this local change
 // is what makes flag actions feel immediate.
-func (m *Model) setLocalFlag(uid uint32, flag string, value bool) {
+func (m *Model) setLocalFlag(uid uint32, flag mailbox.Flag, value bool) {
 	var updated mailbox.Message
 	found := false
 	for i := range m.messages {
 		if m.messages[i].UID != uid {
 			continue
 		}
-		setMessageFlag(&m.messages[i], flag, value)
+		mailbox.SetMessageFlag(&m.messages[i], flag, value)
 		updated = m.messages[i]
 		found = true
 		break
@@ -154,14 +140,14 @@ func (m *Model) setLocalFlag(uid uint32, flag string, value bool) {
 			return
 		}
 		if letter.UID == uid || (found && sameMessage(letter.Message, updated)) {
-			setMessageFlag(&letter.Message, flag, value)
+			mailbox.SetMessageFlag(&letter.Message, flag, value)
 		}
 	}
 	updateLetter(m.letter)
 	updateLetter(m.thread.letter)
 }
 
-func (m *Model) beginPendingFlag(uid uint32, flag string, value bool) {
+func (m *Model) beginPendingFlag(uid uint32, flag mailbox.Flag, value bool) {
 	if m.pendingFlagValues == nil {
 		m.pendingFlagValues = make(map[pendingFlag]bool)
 	}
@@ -169,7 +155,7 @@ func (m *Model) beginPendingFlag(uid uint32, flag string, value bool) {
 	m.setLocalFlag(uid, flag, value)
 }
 
-func (m *Model) finishPendingFlag(uid uint32, flag string) {
+func (m *Model) finishPendingFlag(uid uint32, flag mailbox.Flag) {
 	delete(m.pendingFlagValues, pendingFlag{uid: uid, flag: flag})
 }
 
@@ -188,7 +174,7 @@ func (m *Model) applyPendingFlags(letter *mailbox.Letter) {
 			}
 		}
 		if matches {
-			setMessageFlag(&letter.Message, pending.flag, value)
+			mailbox.SetMessageFlag(&letter.Message, pending.flag, value)
 		}
 	}
 }
@@ -197,7 +183,7 @@ func (m *Model) applyPendingFlagsToMessages() {
 	for pending, value := range m.pendingFlagValues {
 		for i := range m.messages {
 			if m.messages[i].UID == pending.uid {
-				setMessageFlag(&m.messages[i], pending.flag, value)
+				mailbox.SetMessageFlag(&m.messages[i], pending.flag, value)
 				break
 			}
 		}
@@ -298,12 +284,12 @@ func (m *Model) restorePendingMove(uid uint32) bool {
 // Accepted values come from provider results or the durable journal.
 func (m *Model) settlePendingMutation(result actionResult) bool {
 	switch result.kind {
-	case "flag":
+	case mailbox.MutationFlag:
 		if result.err != nil {
 			m.setLocalFlag(result.uid, result.flag, result.before)
 		}
 		m.finishPendingFlag(result.uid, result.flag)
-	case "move":
+	case mailbox.MutationMove:
 		if result.err != nil {
 			return m.restorePendingMove(result.uid)
 		}
@@ -332,15 +318,15 @@ func (m *Model) applyBatch(change mailbox.Mutation) tea.Cmd {
 	change.Folder = m.folderPath()
 	removedCurrent := false
 	switch change.Kind {
-	case "flag":
+	case mailbox.MutationFlag:
 		for _, item := range selected {
 			m.beginPendingFlag(item.UID, change.Flag, change.Value)
 		}
-	case "move":
+	case mailbox.MutationMove:
 		removedCurrent = m.beginPendingMove(selected, change.Folder)
 	}
 	if m.demo {
-		if change.Kind == "flag" || change.Kind == "move" {
+		if change.Kind == mailbox.MutationFlag || change.Kind == mailbox.MutationMove {
 			m.setStatus("", false)
 		} else {
 			m.setStatus(fmt.Sprintf("Updating %d messages in background…", len(selected)), false)
@@ -362,7 +348,7 @@ func (m *Model) batchMutationCmd(s mailbox.Service, change mailbox.Mutation, sel
 		result := batchResult{title: fmt.Sprintf("%s · %d messages", mutationTitle(change), len(selected)), kind: change.Kind}
 		for _, item := range selected {
 			change.Message = item
-			before := messageFlagValue(item, change.Flag)
+			before := mailbox.MessageFlagValue(item, change.Flag)
 			r, err := mailbox.Apply(s, change)
 			if err != nil {
 				result.failures = append(result.failures, actionResult{uid: item.UID, kind: change.Kind, flag: change.Flag, value: change.Value, before: before, err: err})
@@ -376,15 +362,15 @@ func (m *Model) batchMutationCmd(s mailbox.Service, change mailbox.Mutation, sel
 
 func mutationTitle(change mailbox.Mutation) string {
 	switch change.Kind {
-	case "move":
+	case mailbox.MutationMove:
 		return "Move to " + change.Destination
-	case "label":
+	case mailbox.MutationLabel:
 		if change.Value {
 			return "Add label " + change.Label
 		}
 		return "Remove label " + change.Label
-	case "flag":
-		if change.Flag == `\Seen` {
+	case mailbox.MutationFlag:
+		if change.Flag == mailbox.FlagSeen {
 			if change.Value {
 				return "Mark read"
 			}
@@ -398,7 +384,7 @@ func mutationTitle(change mailbox.Mutation) string {
 	return "Update mail"
 }
 func (m *Model) acceptBatch(v batchResult) tea.Cmd {
-	refreshAfterFlags := m.syncing && v.kind == "flag" && len(v.results) > 0
+	refreshAfterFlags := m.syncing && v.kind == mailbox.MutationFlag && len(v.results) > 0
 	missing := 0
 	var failures []actionResult
 	m.busy = false
@@ -407,14 +393,14 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 		if result.receipt != nil {
 			receipts = append(receipts, *result.receipt)
 		}
-		if result.kind == "flag" {
+		if result.kind == mailbox.MutationFlag {
 			m.setLocalFlag(result.uid, result.flag, result.value)
 		}
 		m.settlePendingMutation(result)
 		delete(m.batchSelection, result.uid)
 	}
 	for _, failure := range v.failures {
-		if failure.kind == "move" && errors.Is(failure.err, mailbox.ErrMessageGone) {
+		if failure.kind == mailbox.MutationMove && errors.Is(failure.err, mailbox.ErrMessageGone) {
 			// The server confirms this cached row has already left the folder.
 			// Restoring it would invite the same failed operation indefinitely.
 			m.finishPendingMove(failure.uid)
@@ -441,7 +427,7 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 		status += " · z undo"
 	}
 	if len(failures) > 0 {
-		if v.kind == "flag" || v.kind == "move" {
+		if v.kind == mailbox.MutationFlag || v.kind == mailbox.MutationMove {
 			status += fmt.Sprintf(" · %d restored: %s", len(failures), failures[0].err)
 		} else {
 			status += fmt.Sprintf(" · %d failed: %s", len(failures), failures[0].err)

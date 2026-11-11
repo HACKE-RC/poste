@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"poste/internal/account"
+	"poste/internal/mailbox"
 	"poste/internal/terminaltext"
 	"regexp"
 	"strings"
@@ -101,7 +102,7 @@ func (m Model) viewContent() string {
 }
 func (m Model) sidebar(w, h int) string {
 	rows := []string{themeStyles().label.Bold(true).Render("  MAILBOXES"), ""}
-	icons := map[string]string{"inbox": "▣", "starred": "☆", "sent": "↗", "drafts": "≡", "all": "▤", "trash": "⌫", "spam": "!", "label": "·", "important": "!"}
+	icons := map[mailbox.FolderRole]string{mailbox.FolderInbox: "▣", mailbox.FolderStarred: "☆", mailbox.FolderSent: "↗", mailbox.FolderDrafts: "≡", mailbox.FolderAll: "▤", mailbox.FolderTrash: "⌫", mailbox.FolderSpam: "!", mailbox.FolderLabel: "·", mailbox.FolderImportant: "!"}
 	// Keep the selected mailbox visible even with a long Gmail label list.
 	count := m.sidebarFolderCapacity()
 	start := max(0, m.folder-count+1)

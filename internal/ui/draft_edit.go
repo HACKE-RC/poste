@@ -17,7 +17,7 @@ type editDraftResult struct {
 }
 
 func (m Model) draftsMailbox() bool {
-	return m.folder >= 0 && m.folder < len(m.folders) && m.folders[m.folder].Role == "drafts"
+	return m.folder >= 0 && m.folder < len(m.folders) && m.folders[m.folder].Role == mailbox.FolderDrafts
 }
 
 func (m Model) canEditDraft() bool {

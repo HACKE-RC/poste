@@ -22,7 +22,7 @@ func (m *Model) seedDemoDrafts() {
 	m.demoDrafts = map[string]account.DraftRecord{}
 	for _, remote := range d.Drafts() {
 		id := account.NewDraftID()
-		m.demoDrafts[id] = account.DraftRecord{ID: id, Email: m.email, Draft: remote.Draft, State: "draft", Remote: remote.Ref, SyncState: "synced", Updated: remote.Updated}
+		m.demoDrafts[id] = account.DraftRecord{ID: id, Email: m.email, Draft: remote.Draft, State: account.DraftStateDraft, Remote: remote.Ref, SyncState: account.DraftSyncSynced, Updated: remote.Updated}
 	}
 }
 
@@ -30,7 +30,7 @@ func (m *Model) seedDemoDrafts() {
 // like account.DraftForMessage.
 func (s draftStore) demoDraftForMessage(message mailbox.Message) (account.DraftRecord, error) {
 	for _, r := range s.demo {
-		if r.State == "draft" && r.Remote.ID != "" && r.Remote.ID == message.GmailID {
+		if r.State == account.DraftStateDraft && r.Remote.ID != "" && r.Remote.ID == message.GmailID {
 			return r, nil
 		}
 	}
@@ -42,9 +42,9 @@ func (s draftStore) saveDemo(r account.DraftRecord) {
 	if old, ok := s.demo[r.ID]; ok && r.Remote.ID == "" {
 		r.Remote = old.Remote
 	}
-	if s.mail != nil && r.State == "draft" {
+	if s.mail != nil && r.State == account.DraftStateDraft {
 		r.Remote = mailbox.DraftRef{Provider: "demo", ID: s.mail.PutDraft(r.Remote.ID, r.Draft), Folder: "Drafts"}
-		r.SyncState = "synced"
+		r.SyncState = account.DraftSyncSynced
 	}
 	s.demo[r.ID] = r
 }

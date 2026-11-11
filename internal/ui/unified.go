@@ -108,7 +108,7 @@ func (m *Model) unifiedAccountSources() ([]*mailbox.UnifiedSource, []unifiedInbo
 		}
 		sources = append(sources, src)
 		for _, f := range view.folders {
-			if f.Role != "inbox" {
+			if f.Role != mailbox.FolderInbox {
 				continue
 			}
 			if view.folderPath() == f.Path && view.query == "" && view.pageIndex == 0 && !view.unreadFilter {

@@ -18,7 +18,7 @@ func TestReplyLinksFollowParentsAcrossBranches(t *testing.T) {
 			t.Fatalf("message %d points to %d, want %d", i, links[i].Parent, want)
 		}
 	}
-	if links[0].State != "none" {
+	if links[0].State != ReplyNone {
 		t.Fatal("root incorrectly inferred to be a reply")
 	}
 }
@@ -29,7 +29,7 @@ func TestReplyLinksNeverInventMissingParents(t *testing.T) {
 		{Message: Message{MessageID: "ambiguous@example.com", InReplyTo: "<root@example.com> <reply@example.com>"}},
 	}
 	links := ReplyLinks(entries)
-	if links[0].State != "unknown" || links[1].Parent != -1 || links[1].State != "missing" || links[2].State != "multiple" {
+	if links[0].State != ReplyUnknown || links[1].Parent != -1 || links[1].State != ReplyMissing || links[2].State != ReplyMultiple {
 		t.Fatal("missing relationship guessed from order or ancestry")
 	}
 }

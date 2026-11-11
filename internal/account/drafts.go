@@ -13,20 +13,45 @@ import (
 	"time"
 )
 
+type DraftState string
+
+const (
+	DraftStateEmpty     DraftState = ""
+	DraftStateDraft     DraftState = "draft"
+	DraftStateQueued    DraftState = "queued"
+	DraftStateWaiting   DraftState = "waiting"
+	DraftStateSending   DraftState = "sending"
+	DraftStateSent      DraftState = "sent"
+	DraftStateFailed    DraftState = "failed"
+	DraftStateUncertain DraftState = "uncertain"
+	DraftStateDeleted   DraftState = "deleted"
+)
+
+type DraftSyncState string
+
+const (
+	DraftSyncEmpty    DraftSyncState = ""
+	DraftSyncPending  DraftSyncState = "pending"
+	DraftSyncSyncing  DraftSyncState = "syncing"
+	DraftSyncSynced   DraftSyncState = "synced"
+	DraftSyncConflict DraftSyncState = "conflict"
+)
+
 type DraftRecord struct {
-	ID, Email            string
-	Updated              time.Time
-	Draft                mailbox.Draft
-	State                string // draft, queued, sending, failed, uncertain
-	SendAt               time.Time
-	Error                string
-	Remote               mailbox.DraftRef
-	SyncState, SyncError string
-	Generation           uint64
-	Pending              *mailbox.DraftWrite
-	DeleteRemote         bool
-	Warning              string
-	RemoteGeneration     uint64
+	ID, Email        string
+	Updated          time.Time
+	Draft            mailbox.Draft
+	State            DraftState
+	SendAt           time.Time
+	Error            string
+	Remote           mailbox.DraftRef
+	SyncState        DraftSyncState
+	SyncError        string
+	Generation       uint64
+	Pending          *mailbox.DraftWrite
+	DeleteRemote     bool
+	Warning          string
+	RemoteGeneration uint64
 }
 
 const (
@@ -36,7 +61,7 @@ const (
 
 // awaitsUpload reports whether the local text still has to reach the provider.
 func (r DraftRecord) awaitsUpload() bool {
-	return r.State == "draft" && r.SyncState != "conflict" && r.SyncState != "synced"
+	return r.State == DraftStateDraft && r.SyncState != DraftSyncConflict && r.SyncState != DraftSyncSynced
 }
 
 // mayExistRemotely reports whether the provider holds a copy, or a journaled
@@ -81,7 +106,7 @@ func updateDraftRecord(r DraftRecord, baseline *uint64) error {
 			return err
 		}
 		exists := err == nil
-		if exists && (old.State == "sending" || old.State == "sent") {
+		if exists && (old.State == DraftStateSending || old.State == DraftStateSent) {
 			return fmt.Errorf("draft transmission has started; check Outbox before editing")
 		}
 		edited := !exists || mailbox.DraftFingerprint(old.Draft) != mailbox.DraftFingerprint(r.Draft)
@@ -93,13 +118,13 @@ func updateDraftRecord(r DraftRecord, baseline *uint64) error {
 		}
 		if edited {
 			r.Generation++
-			if r.SyncState != "conflict" {
-				r.SyncState = "pending"
+			if r.SyncState != DraftSyncConflict {
+				r.SyncState = DraftSyncPending
 			}
 		}
-		blockedSend := r.SyncState == "conflict" && (r.State == "queued" || r.State == "waiting")
+		blockedSend := r.SyncState == DraftSyncConflict && (r.State == DraftStateQueued || r.State == DraftStateWaiting)
 		if blockedSend {
-			r.State = "draft"
+			r.State = DraftStateDraft
 			r.SendAt = time.Time{}
 		}
 		r.Updated = time.Now()
@@ -123,15 +148,15 @@ func carryStoredDraft(old DraftRecord, r *DraftRecord, stale bool) error {
 	r.Warning = old.Warning
 	r.RemoteGeneration = old.RemoteGeneration
 	if stale {
-		if old.SyncState != "conflict" {
+		if old.SyncState != DraftSyncConflict {
 			if err := preserveDraftConflictCopy(old); err != nil {
 				return err
 			}
 		}
-		r.SyncState = "conflict"
+		r.SyncState = DraftSyncConflict
 		r.SyncError = "remote draft changed after this compose session opened"
 	}
-	if old.State == "deleted" {
+	if old.State == DraftStateDeleted {
 		return fmt.Errorf("draft has been discarded")
 	}
 	return nil
@@ -145,11 +170,11 @@ func preserveDraftConflictCopy(r DraftRecord) error {
 		} else if !os.IsNotExist(err) {
 			return err
 		}
-		r.State = "draft"
+		r.State = DraftStateDraft
 		r.SendAt = time.Time{}
 		r.Pending = nil
 		r.DeleteRemote = false
-		r.SyncState = "synced"
+		r.SyncState = DraftSyncSynced
 		r.SyncError = draftConflictCopyNotice
 		return saveDraftRecord(r)
 	})
@@ -219,7 +244,7 @@ func DraftRecords(email string) ([]DraftRecord, error) {
 		if !strings.EqualFold(r.Email, email) {
 			return nil, fmt.Errorf("draft account mismatch")
 		}
-		if r.State == "sending" {
+		if r.State == DraftStateSending {
 			recovered, e := recoverDraftDelivery(email, r.ID)
 			if e == nil {
 				r = recovered
@@ -262,11 +287,11 @@ func discardDraftRecord(email, id string, jobLockHeld bool) error {
 	if err != nil {
 		return err
 	}
-	if r.State == "sending" {
+	if r.State == DraftStateSending {
 		if !jobLockHeld {
 			return ErrDraftBusy
 		}
-		r.State = "uncertain"
+		r.State = DraftStateUncertain
 		r.Error = "Delivery was interrupted. Check Sent before discarding this draft."
 		if err = saveDraftRecord(r); err != nil {
 			return err
@@ -277,7 +302,7 @@ func discardDraftRecord(email, id string, jobLockHeld bool) error {
 		return removeDraftRecord(email, id)
 	}
 	r.DeleteRemote = true
-	r.State = "deleted"
+	r.State = DraftStateDeleted
 	r.Updated = time.Now()
 	return saveDraftRecord(r)
 }
@@ -289,17 +314,17 @@ func EditDraftRecord(email, id string) (DraftRecord, error) {
 	err := WithDraftLock(email, id, func() error {
 		var err error
 		record, err = amendDraftRecord(email, id, func(r *DraftRecord) error {
-			if r.State == "sending" {
-				r.State = "uncertain"
+			if r.State == DraftStateSending {
+				r.State = DraftStateUncertain
 				r.Error = draftDeliveryInterrupted
 			}
-			if r.State == "sent" || r.State == "deleted" {
+			if r.State == DraftStateSent || r.State == DraftStateDeleted {
 				return fmt.Errorf("draft cannot be edited after transmission starts or discard")
 			}
-			if r.State == "uncertain" {
+			if r.State == DraftStateUncertain {
 				r.Warning = "Delivery may have succeeded. Check Sent before sending again."
 			}
-			r.State = "draft"
+			r.State = DraftStateDraft
 			r.SendAt = time.Time{}
 			r.Updated = time.Now()
 			return nil
@@ -320,7 +345,7 @@ func SendDraftNow(email, id string) (DraftRecord, error) {
 		if err != nil {
 			return err
 		}
-		if record.State != "queued" {
+		if record.State != DraftStateQueued {
 			return ErrDraftNotReady
 		}
 		if now := time.Now(); record.SendAt.After(now) {
@@ -333,19 +358,19 @@ func SendDraftNow(email, id string) (DraftRecord, error) {
 	return record, err
 }
 
-func validDeliveryTransition(expected, next string) bool {
+func validDeliveryTransition(expected, next DraftState) bool {
 	switch expected {
-	case "queued", "waiting":
-		return next == "sending"
-	case "sending":
-		return next == "sent" || next == "failed" || next == "uncertain"
+	case DraftStateQueued, DraftStateWaiting:
+		return next == DraftStateSending
+	case DraftStateSending:
+		return next == DraftStateSent || next == DraftStateFailed || next == DraftStateUncertain
 	}
 	return false
 }
 
 // TransitionDraftRecord changes delivery state only. The caller MUST hold
 // WithDraftLock across the complete send and its transitions.
-func TransitionDraftRecord(email, id, expected, next, errorText string) (DraftRecord, error) {
+func TransitionDraftRecord(email, id string, expected, next DraftState, errorText string) (DraftRecord, error) {
 	if !validDeliveryTransition(expected, next) {
 		return DraftRecord{}, fmt.Errorf("invalid draft delivery transition")
 	}
@@ -353,13 +378,13 @@ func TransitionDraftRecord(email, id, expected, next, errorText string) (DraftRe
 		if r.State != expected {
 			return ErrDraftNotReady
 		}
-		if next == "sending" && r.SendAt.After(time.Now()) {
+		if next == DraftStateSending && r.SendAt.After(time.Now()) {
 			return ErrDraftNotReady
 		}
 		r.State = next
 		r.Error = errorText
 		r.Updated = time.Now()
-		if next == "sent" && r.mayExistRemotely() {
+		if next == DraftStateSent && r.mayExistRemotely() {
 			r.DeleteRemote = true
 		}
 		return nil
@@ -377,10 +402,10 @@ func recoverDraftDelivery(email, id string) (DraftRecord, error) {
 		if err != nil {
 			return err
 		}
-		if record.State != "sending" {
+		if record.State != DraftStateSending {
 			return nil
 		}
-		record.State = "uncertain"
+		record.State = DraftStateUncertain
 		record.Error = draftDeliveryInterrupted
 		record.Updated = time.Now()
 		return saveDraftRecord(record)

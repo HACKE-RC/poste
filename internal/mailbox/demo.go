@@ -151,7 +151,7 @@ func (d *Demo) DropDraft(id string) {
 func (d *Demo) Folders() ([]Folder, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return append([]Folder{{"Inbox", "INBOX", "inbox"}, {"Starred", "Starred", "starred"}, {"Sent", "Sent", "sent"}, {"Drafts", "Drafts", "drafts"}, {"All mail", "All", "all"}, {"Trash", "Trash", "trash"}}, d.extraFolders...), nil
+	return append([]Folder{{"Inbox", "INBOX", FolderInbox}, {"Starred", "Starred", FolderStarred}, {"Sent", "Sent", FolderSent}, {"Drafts", "Drafts", FolderDrafts}, {"All mail", "All", FolderAll}, {"Trash", "Trash", FolderTrash}}, d.extraFolders...), nil
 }
 
 func (d *Demo) List(folder, query string, limit int) (Page, error) {
@@ -199,15 +199,11 @@ func (d *Demo) Read(folder string, msg Message) (Letter, error) {
 	}
 	return l, nil
 }
-func (d *Demo) Flag(folder string, msg Message, flag string, value bool) error {
+func (d *Demo) Flag(folder string, msg Message, flag Flag, value bool) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	l := d.letters[msg.UID]
-	if flag == `\Seen` {
-		l.Unread = !value
-	} else {
-		l.Starred = value
-	}
+	SetMessageFlag(&l.Message, flag, value)
 	d.letters[msg.UID] = l
 	return nil
 }

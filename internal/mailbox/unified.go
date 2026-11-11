@@ -46,7 +46,7 @@ func (s *UnifiedSource) connect() (Service, []Folder, error) {
 	}
 	return s.Service, s.folders, nil
 }
-func sourceFolder(folders []Folder, role string) (string, error) {
+func sourceFolder(folders []Folder, role FolderRole) (string, error) {
 	for _, f := range folders {
 		if f.Role == role {
 			return f.Path, nil
@@ -62,8 +62,9 @@ type unifiedPart struct {
 	started        bool
 }
 type unifiedPage struct {
-	role, query string
-	parts       []unifiedPart
+	role  FolderRole
+	query string
+	parts []unifiedPart
 }
 type Unified struct {
 	sources []*UnifiedSource
@@ -78,7 +79,7 @@ func NewUnified(sources []*UnifiedSource) *Unified {
 	return &Unified{sources: sources, pages: map[uint32]*unifiedPage{}, ids: map[string]uint32{}}
 }
 func (u *Unified) Folders() ([]Folder, error) {
-	return []Folder{{"Inbox", "inbox", "inbox"}, {"Starred", "starred", "starred"}, {"Sent", "sent", "sent"}, {"All mail", "all", "all"}, {"Trash", "trash", "trash"}}, nil
+	return []Folder{{"Inbox", "inbox", FolderInbox}, {"Starred", "starred", FolderStarred}, {"Sent", "sent", FolderSent}, {"All mail", "all", FolderAll}, {"Trash", "trash", FolderTrash}}, nil
 }
 func (u *Unified) source(key string) (*UnifiedSource, error) {
 	for _, s := range u.sources {
@@ -192,13 +193,13 @@ func (u *Unified) ListPage(folder, query string, before, validity uint32, limit 
 func (u *Unified) snapshot(folder, query string, before, validity uint32) (*unifiedPage, uint32, error) {
 	if before != 0 {
 		state := u.pages[validity]
-		if state == nil || state.role != folder || state.query != query {
+		if state == nil || state.role != FolderRole(folder) || state.query != query {
 			return nil, 0, ErrMailboxChanged
 		}
 		return state, validity, nil
 	}
 	u.epoch++
-	state := &unifiedPage{role: folder, query: query, parts: make([]unifiedPart, len(u.sources))}
+	state := &unifiedPage{role: FolderRole(folder), query: query, parts: make([]unifiedPart, len(u.sources))}
 	u.pages[u.epoch] = state
 	// Keep recent pagination snapshots, not an unbounded search archive.
 	for id := range u.pages {
@@ -236,7 +237,7 @@ func (u *Unified) fillParts(state *unifiedPage, continuing bool, need int) []str
 	return warnings
 }
 
-func (u *Unified) fillPart(src *UnifiedSource, part *unifiedPart, role, query string, need int) error {
+func (u *Unified) fillPart(src *UnifiedSource, part *unifiedPart, role FolderRole, query string, need int) error {
 	service, folders, err := src.connect()
 	if err != nil {
 		return err
@@ -278,13 +279,13 @@ func (u *Unified) Read(_ string, msg Message) (Letter, error) {
 	return l, err
 }
 
-func (u *Unified) Flag(folder string, msg Message, flag string, value bool) error {
-	_, err := u.Apply(Mutation{Kind: "flag", Folder: folder, Message: msg, Flag: flag, Value: value})
+func (u *Unified) Flag(folder string, msg Message, flag Flag, value bool) error {
+	_, err := u.Apply(Mutation{Kind: MutationFlag, Folder: folder, Message: msg, Flag: flag, Value: value})
 	return err
 }
 
 func (u *Unified) Move(folder string, msg Message, destination string) error {
-	_, err := u.Apply(Mutation{Kind: "move", Folder: folder, Message: msg, Destination: destination})
+	_, err := u.Apply(Mutation{Kind: MutationMove, Folder: folder, Message: msg, Destination: destination})
 	return err
 }
 
@@ -302,8 +303,8 @@ func (u *Unified) Apply(change Mutation) (Receipt, error) {
 	native := change
 	native.Folder = origin.Folder
 	native.Message = origin.Message
-	if native.Kind == "move" {
-		native.Destination, err = sourceFolder(folders, change.Destination)
+	if native.Kind == MutationMove {
+		native.Destination, err = sourceFolder(folders, FolderRole(change.Destination))
 		if err != nil {
 			return Receipt{}, err
 		}
@@ -326,7 +327,7 @@ func (u *Unified) Apply(change Mutation) (Receipt, error) {
 func (u *Unified) updateSnapshots(change Mutation) {
 	u.listMu.Lock()
 	defer u.listMu.Unlock()
-	if change.Kind != "flag" {
+	if change.Kind != MutationFlag {
 		// Offsets from before a move cannot safely describe the new merged order.
 		// The UI handles ErrMailboxChanged by refreshing the first page.
 		u.pages = make(map[uint32]*unifiedPage)
@@ -337,7 +338,7 @@ func (u *Unified) updateSnapshots(change Mutation) {
 			for j := range page.parts[i].messages {
 				msg := &page.parts[i].messages[j]
 				if msg.UID == change.Message.UID {
-					setFlag(msg, change.Flag, change.Value)
+					SetMessageFlag(msg, change.Flag, change.Value)
 				}
 			}
 		}
@@ -370,7 +371,7 @@ func (u *Unified) Thread(folder, id string, before, validity uint32) (Thread, er
 	}
 	path := identity[1]
 	if folder == "all" {
-		if p, e := sourceFolder(folders, "all"); e == nil {
+		if p, e := sourceFolder(folders, FolderAll); e == nil {
 			path = p
 		}
 	}

@@ -21,7 +21,7 @@ func TestAccountSwitchPreservesViewAndRejectsOldResponses(t *testing.T) {
 		t.Fatal("account did not switch")
 	}
 	a := App{m}
-	for _, msg := range []tea.Msg{loaded{page: mailbox.Page{Total: 999}}, readResult{letter: mailbox.Letter{Body: "wrong account"}}, connected{email: "first@gmail.com"}, actionResult{kind: "move"}} {
+	for _, msg := range []tea.Msg{loaded{page: mailbox.Page{Total: 999}}, readResult{letter: mailbox.Letter{Body: "wrong account"}}, connected{email: "first@gmail.com"}, actionResult{kind: mailbox.MutationMove}} {
 		next, _ := a.Update(scopedMessage{old, msg})
 		a = next.(App)
 		if a.email != "work@gmail.com" || a.total == 999 || (a.letter != nil && a.letter.Body == "wrong account") {

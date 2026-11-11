@@ -14,7 +14,7 @@ type mergedFixture struct {
 }
 
 func (s *mergedFixture) Folders() ([]Folder, error) {
-	return []Folder{{"Inbox", "native-inbox", "inbox"}}, nil
+	return []Folder{{"Inbox", "native-inbox", FolderInbox}}, nil
 }
 func (s *mergedFixture) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
 	if s.fail {
@@ -109,7 +109,7 @@ func TestUnifiedMutationsAndUndoStayWithOwner(t *testing.T) {
 		t.Fatal("missing account b")
 	}
 	original := chosen.Source.Message
-	receipt, err := u.Apply(Mutation{Kind: "move", Folder: "inbox", Destination: "trash", Message: chosen})
+	receipt, err := u.Apply(Mutation{Kind: MutationMove, Folder: "inbox", Destination: "trash", Message: chosen})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestUnifiedMutationsAndUndoStayWithOwner(t *testing.T) {
 	if b.folders[original.UID] != "INBOX" {
 		t.Fatal("undo did not restore original mailbox")
 	}
-	if err := u.Flag("inbox", chosen, `\Seen`, true); err != nil {
+	if err := u.Flag("inbox", chosen, FlagSeen, true); err != nil {
 		t.Fatal(err)
 	}
 	if b.letters[original.UID].Unread {

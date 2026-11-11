@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"poste/internal/mailbox"
 	"slices"
 	"sort"
 	"strings"
@@ -101,7 +102,7 @@ func (m Model) mailCommands() []command {
 		{"next-page", "NAVIGATE", "Next page", "20 messages per page; three pages prefetched", "Ctrl+N", "", func(m *Model) tea.Cmd { return m.turnPage(1) }},
 		{"previous-page", "NAVIGATE", "Previous page", "Return to the previous page", "Ctrl+P", "", func(m *Model) tea.Cmd { return m.turnPage(-1) }},
 		{"refresh", "MAIL", "Refresh", "Keep cached messages visible while loading", "R", "", (*Model).load},
-		{"e", "MAIL", "Archive", "Remove from Inbox", "e", "", func(m *Model) tea.Cmd { return m.move("all") }},
+		{"e", "MAIL", "Archive", "Remove from Inbox", "e", "", func(m *Model) tea.Cmd { return m.move(mailbox.FolderAll) }},
 		{"#", "MAIL", "Move to Trash", "Confirmation before moving", "#", "", (*Model).trashSelected},
 		{"s", "MAIL", starTitle, "Stars a selection; toggles the current message", "s", "", (*Model).starSelection},
 		{"u", "MAIL", readTitle, "Marks a selection read; toggles the current message", "u", "", (*Model).readSelection},
@@ -368,14 +369,14 @@ func (m *Model) openDrafts() tea.Cmd {
 
 func (m *Model) toggleStar() tea.Cmd {
 	if item, ok := m.selected(); ok {
-		return m.flag(`\Flagged`, !item.Starred)
+		return m.flag(mailbox.FlagStarred, !item.Starred)
 	}
 	return nil
 }
 
 func (m *Model) toggleRead() tea.Cmd {
 	if item, ok := m.selected(); ok {
-		return m.flag(`\Seen`, item.Unread)
+		return m.flag(mailbox.FlagSeen, item.Unread)
 	}
 	return nil
 }

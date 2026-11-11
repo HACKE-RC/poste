@@ -27,7 +27,7 @@ func (m *Model) acceptAutosave(v autosaveDue) tea.Cmd {
 	if m.mode != modeCompose || m.confirm != confirmNone || v.token != m.composeToken || v.id != m.draftID {
 		return nil
 	}
-	if err := m.persistDraft("draft"); err != nil {
+	if err := m.persistDraft(account.DraftStateDraft); err != nil {
 		m.setStatus("Autosave failed: "+err.Error(), true)
 		return nil
 	}
@@ -35,7 +35,7 @@ func (m *Model) acceptAutosave(v autosaveDue) tea.Cmd {
 	return m.syncDraftCmd(m.draftID)
 }
 
-func (m *Model) persistDraft(state string) error {
+func (m *Model) persistDraft(state account.DraftState) error {
 	if m.draftID == "" {
 		m.draftID = account.NewDraftID()
 	}
@@ -111,24 +111,24 @@ func deleteDraftMenu() menuSpec {
 func (m Model) draftItems(outbox bool) []menuItem {
 	var items []menuItem
 	for _, r := range m.draftRecords {
-		if r.State == "deleted" {
+		if r.State == account.DraftStateDeleted {
 			continue
 		}
-		if outbox && r.State == "draft" {
+		if outbox && r.State == account.DraftStateDraft {
 			continue
 		}
 		title := r.Draft.Subject
 		if title == "" {
 			title = "Untitled draft"
 		}
-		state := r.State
-		if r.State == "draft" {
+		state := string(r.State)
+		if r.State == account.DraftStateDraft {
 			state += " · " + account.DraftSyncNotice(r)
 		}
-		if r.State == "queued" || r.State == "sending" {
+		if r.State == account.DraftStateQueued || r.State == account.DraftStateSending {
 			if _, ok := m.outbox[r.ID]; !ok {
 				state = "Needs review · not sending"
-				if r.State == "sending" {
+				if r.State == account.DraftStateSending {
 					state = "Delivery uncertain · check Sent"
 				}
 			}
@@ -138,20 +138,20 @@ func (m Model) draftItems(outbox bool) []menuItem {
 	return items
 }
 func (m *Model) resumeDraft(id string) tea.Cmd {
-	if pending, ok := m.outbox[id]; ok && pending.State == "sending" {
+	if pending, ok := m.outbox[id]; ok && pending.State == account.DraftStateSending {
 		m.setStatus("Transmission has started; wait for the result", true)
 		return nil
 	}
 	for _, r := range m.draftRecords {
 		if r.ID == id {
-			if r.State == "deleted" {
+			if r.State == account.DraftStateDeleted {
 				return nil
 			}
-			if r.State == "sent" {
+			if r.State == account.DraftStateSent {
 				m.setStatus("Already sent; remove this local receipt with x", false)
 				return nil
 			}
-			wasUncertain := r.State == "sending" || r.State == "uncertain"
+			wasUncertain := r.State == account.DraftStateSending || r.State == account.DraftStateUncertain
 			current, err := m.draftStoreFor(m.email).resume(r)
 			if err != nil {
 				m.setStatus(err.Error(), true)
@@ -169,7 +169,7 @@ func (m *Model) resumeDraft(id string) tea.Cmd {
 			switch {
 			case wasUncertain:
 				m.setStatus("Delivery may have succeeded. Check Sent before sending again.", true)
-			case r.SyncState == "conflict":
+			case r.SyncState == account.DraftSyncConflict:
 				m.setStatus("Local version preserved · remote draft changed; keep a separate copy before syncing", true)
 			case r.Warning != "":
 				m.setStatus(r.Warning, false)
@@ -227,7 +227,7 @@ func (m Model) signature() string {
 }
 
 func (m *Model) deleteSavedDraft(id string, fromMailbox bool) tea.Cmd {
-	if r, ok := m.outbox[id]; ok && r.State == "sending" {
+	if r, ok := m.outbox[id]; ok && r.State == account.DraftStateSending {
 		m.setStatus("Transmission has started; wait for the result", true)
 		return nil
 	}

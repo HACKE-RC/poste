@@ -19,7 +19,7 @@ func TestSyncInboxWarmsPagesAndBodiesOnce(t *testing.T) {
 	}
 	inbox := ""
 	for _, folder := range folders {
-		if folder.Role == "inbox" {
+		if folder.Role == mailbox.FolderInbox {
 			inbox = folder.Path
 		}
 	}

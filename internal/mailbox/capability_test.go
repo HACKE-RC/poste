@@ -55,7 +55,7 @@ func TestMissingCapabilityKeepsItsFallbackBeneathWrappers(t *testing.T) {
 	bare := struct{ Service }{Offline{}}
 	wrapped := NewCache(WithStore(bare, store))
 
-	if _, err := Apply(wrapped, Mutation{Kind: "flag"}); !errors.Is(err, ErrOffline) {
+	if _, err := Apply(wrapped, Mutation{Kind: MutationFlag}); !errors.Is(err, ErrOffline) {
 		t.Fatalf("Apply did not fall back to Flag: %v", err)
 	}
 	if err := Undo(wrapped, Receipt{Undoable: true}); !errors.Is(err, ErrUndoUnavailable) {
@@ -71,7 +71,7 @@ func TestMissingCapabilityKeepsItsFallbackBeneathWrappers(t *testing.T) {
 	if _, err := unreadCounts(NewCache(bare)); !errors.Is(err, ErrUnreadUnsupported) {
 		t.Fatalf("unread counts: %v", err)
 	}
-	if _, err := ReconcileMutation(wrapped, Mutation{Kind: "move"}); !errors.Is(err, ErrReconcileUnavailable) {
+	if _, err := ReconcileMutation(wrapped, Mutation{Kind: MutationMove}); !errors.Is(err, ErrReconcileUnavailable) {
 		t.Fatalf("ReconcileMutation: %v", err)
 	}
 }

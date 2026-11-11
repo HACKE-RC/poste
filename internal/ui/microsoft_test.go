@@ -52,7 +52,7 @@ func TestMicrosoftAccountMenuAndSearch(t *testing.T) {
 			t.Fatal("Gmail-only completion shown for Outlook")
 		}
 	}
-	m.folders = []mailbox.Folder{{Name: "Inbox", Path: "inbox", Role: "inbox"}, {Name: "Archive", Path: "archive", Role: "all"}, {Name: "All folders", Path: "graph:all", Role: "aggregate"}}
+	m.folders = []mailbox.Folder{{Name: "Inbox", Path: "inbox", Role: mailbox.FolderInbox}, {Name: "Archive", Path: "archive", Role: mailbox.FolderAll}, {Name: "All folders", Path: "graph:all", Role: mailbox.FolderAggregate}}
 	m.folder = 0
 	m.openMenu(menuMove)
 	items := m.menuItems()
@@ -75,7 +75,7 @@ func TestSameAddressProvidersKeepSeparateCachedViews(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		store.SaveFolders([]mailbox.Folder{{Name: "Inbox", Path: "INBOX", Role: "inbox"}})
+		store.SaveFolders([]mailbox.Folder{{Name: "Inbox", Path: "INBOX", Role: mailbox.FolderInbox}})
 		store.SavePage("INBOX", "", 0, mailbox.Page{Messages: []mailbox.Message{{UID: 1, Validity: 1, Subject: identity.ProviderLabel()}}, Total: 1, Validity: 1})
 	}
 	m := New(false)

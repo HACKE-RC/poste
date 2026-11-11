@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"poste/internal/account"
 )
 
 func testRemotePNG(t *testing.T, width, height int) []byte {
@@ -116,7 +118,7 @@ func TestRemoteImageShortcutsLoadOnceAndTrustSender(t *testing.T) {
 	m.letter.HTML = `<img src="https://cdn.example.com/logo.png" alt="Logo">`
 	m.updateBody()
 	m, cmd = key(m, "I")
-	if cmd == nil || m.prefs.RemoteImages != "trusted" || !m.trustedImageSender(m.letter) {
+	if cmd == nil || m.prefs.RemoteImages != account.RemoteImagesTrusted || !m.trustedImageSender(m.letter) {
 		t.Fatalf("sender trust shortcut did not save and start loading: cmd=%v mode=%q trusted=%v status=%q refs=%d", cmd != nil, m.prefs.RemoteImages, m.trustedImageSender(m.letter), m.status, len(m.remoteImages.refs))
 	}
 	m, _ = key(m, "I")
@@ -124,7 +126,7 @@ func TestRemoteImageShortcutsLoadOnceAndTrustSender(t *testing.T) {
 		t.Fatal("sender could not be removed from trust list")
 	}
 
-	m.prefs.RemoteImages = "never"
+	m.prefs.RemoteImages = account.RemoteImagesNever
 	m.remoteImages.loading = false
 	m, cmd = key(m, "i")
 	if cmd != nil || !strings.Contains(m.status, "disabled") {

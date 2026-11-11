@@ -176,6 +176,6 @@ func (Offline) Folders() ([]Folder, error)                                 { ret
 func (Offline) List(string, string, int) (Page, error)                     { return Page{}, ErrOffline }
 func (Offline) ListPage(string, string, uint32, uint32, int) (Page, error) { return Page{}, ErrOffline }
 func (Offline) Read(string, Message) (Letter, error)                       { return Letter{}, ErrOffline }
-func (Offline) Flag(string, Message, string, bool) error                   { return ErrOffline }
+func (Offline) Flag(string, Message, Flag, bool) error                     { return ErrOffline }
 func (Offline) Move(string, Message, string) error                         { return ErrOffline }
 func (Offline) Send(Draft) error                                           { return ErrOffline }

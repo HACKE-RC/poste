@@ -102,7 +102,7 @@ func TestDictationSettingsCycleNumbersAndModel(t *testing.T) {
 	}
 	m.menu.cursor = 0
 	m, _ = key(m, "right")
-	if m.prefs.DictationMode != "toggle" || m.menuItems()[0].key != "Alt+D toggle" {
+	if m.prefs.DictationMode != account.DictationToggle || m.menuItems()[0].key != "Alt+D toggle" {
 		t.Fatalf("dictation mode did not advance to toggle: %+v", m.prefs)
 	}
 	m.menu.cursor = 1

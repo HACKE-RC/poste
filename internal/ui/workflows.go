@@ -14,7 +14,7 @@ type localWorkTick struct{}
 type localWorkResult struct {
 	sent, failed int
 	err          error
-	queueStates  map[string]map[string]string
+	queueStates  map[string]map[string]account.DraftState
 	rearm        bool
 }
 
@@ -28,7 +28,7 @@ func (m Model) runLocalWork(rearm bool) tea.Cmd {
 	}
 	targets := m.operationTargets()
 	return func() tea.Msg {
-		result := localWorkResult{queueStates: make(map[string]map[string]string), rearm: rearm}
+		result := localWorkResult{queueStates: make(map[string]map[string]account.DraftState), rearm: rearm}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if _, err := account.DeliverDueReminders(ctx, time.Now()); err != nil {
@@ -52,7 +52,7 @@ func (m Model) runLocalWork(rearm bool) tea.Cmd {
 				result.err = loadErr
 				continue
 			}
-			states := make(map[string]string, len(records))
+			states := make(map[string]account.DraftState, len(records))
 			for _, record := range records {
 				states[record.ID] = record.State
 			}
@@ -74,7 +74,7 @@ func (m *Model) acceptLocalWork(v localWorkResult) tea.Cmd {
 			continue
 		}
 		for id, record := range view.outbox {
-			if record.State == "waiting" && states[id] != "waiting" {
+			if record.State == account.DraftStateWaiting && states[id] != account.DraftStateWaiting {
 				delete(view.outbox, id)
 			}
 		}

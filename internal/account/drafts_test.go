@@ -10,7 +10,7 @@ import (
 func TestMultipleDraftsAreIndependentAndAccountScoped(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a, b := NewDraftID(), NewDraftID()
-	for _, r := range []DraftRecord{{ID: a, Email: "one@gmail.com", State: "draft", Draft: mailbox.Draft{Subject: "First"}}, {ID: b, Email: "one@gmail.com", State: "draft", Draft: mailbox.Draft{Subject: "Second"}}, {ID: a, Email: "two@gmail.com", State: "draft", Draft: mailbox.Draft{Subject: "Other account"}}} {
+	for _, r := range []DraftRecord{{ID: a, Email: "one@gmail.com", State: DraftStateDraft, Draft: mailbox.Draft{Subject: "First"}}, {ID: b, Email: "one@gmail.com", State: DraftStateDraft, Draft: mailbox.Draft{Subject: "Second"}}, {ID: a, Email: "two@gmail.com", State: DraftStateDraft, Draft: mailbox.Draft{Subject: "Other account"}}} {
 		if err := SaveDraftRecord(r); err != nil {
 			t.Fatal(err)
 		}
@@ -35,7 +35,7 @@ func TestSendDraftNowOnlyShortensQueuedSends(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	const email = "one@gmail.com"
 	queued, draft := NewDraftID(), NewDraftID()
-	for _, r := range []DraftRecord{{ID: queued, Email: email, State: "queued", SendAt: time.Now().Add(time.Hour)}, {ID: draft, Email: email, State: "draft"}} {
+	for _, r := range []DraftRecord{{ID: queued, Email: email, State: DraftStateQueued, SendAt: time.Now().Add(time.Hour)}, {ID: draft, Email: email, State: DraftStateDraft}} {
 		if err := SaveDraftRecord(r); err != nil {
 			t.Fatal(err)
 		}
@@ -44,7 +44,7 @@ func TestSendDraftNowOnlyShortensQueuedSends(t *testing.T) {
 		t.Fatal(err)
 	}
 	due, err := LoadDraftRecord(email, queued)
-	if err != nil || due.State != "queued" || due.SendAt.After(time.Now()) {
+	if err != nil || due.State != DraftStateQueued || due.SendAt.After(time.Now()) {
 		t.Fatalf("queued send not made due: %#v %v", due, err)
 	}
 	if _, err := SendDraftNow(email, queued); err != nil {

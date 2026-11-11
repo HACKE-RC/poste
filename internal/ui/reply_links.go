@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"poste/internal/mailbox"
 	"strings"
 )
 
@@ -61,19 +62,19 @@ func (m Model) replyLabel(i int) string {
 	if link.Parent >= 0 {
 		return fmt.Sprintf("↳ Reply to #%d · %s", link.Parent+1, oneLine(m.thread.entries[link.Parent].From))
 	}
-	if (link.State == "self" || link.State == "none") && i == 0 && m.thread.before == 0 && len(m.thread.entries) >= m.thread.total {
+	if (link.State == mailbox.ReplySelf || link.State == mailbox.ReplyNone) && i == 0 && m.thread.before == 0 && len(m.thread.entries) >= m.thread.total {
 		return "Conversation start"
 	}
 	switch link.State {
-	case "none":
+	case mailbox.ReplyNone:
 		return "No reply linked"
-	case "unknown":
+	case mailbox.ReplyUnknown:
 		return "Reply link not loaded"
-	case "multiple":
+	case mailbox.ReplyMultiple:
 		return "Replies to multiple messages"
-	case "self":
+	case mailbox.ReplySelf:
 		return "No earlier reply linked"
-	case "missing":
+	case mailbox.ReplyMissing:
 		if m.thread.before != 0 {
 			return "Reply target not loaded · o load older"
 		}

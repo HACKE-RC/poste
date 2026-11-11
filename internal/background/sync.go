@@ -125,6 +125,7 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 	if err != nil {
 		return err
 	}
+
 	bodyBudget := int64(defaultBodyBudget)
 	if prefs.CacheMB > 0 {
 		bodyBudget = min(bodyBudget, int64(prefs.CacheMB)<<19)
@@ -157,7 +158,7 @@ func inboxPath(service mailbox.Service) (string, error) {
 		return "", err
 	}
 	for _, folder := range folders {
-		if folder.Role != "inbox" {
+		if folder.Role != mailbox.FolderInbox {
 			continue
 		}
 		if folder.Path == "" {

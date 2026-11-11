@@ -27,7 +27,7 @@ func TestCreatingLabelAppliesItToSelectionAndClosesPicker(t *testing.T) {
 		t.Fatal("new label did not apply to every selected message")
 	}
 	for _, item := range result.results {
-		if item.kind != "label" || !item.value {
+		if item.kind != mailbox.MutationLabel || !item.value {
 			t.Fatal("new label used the wrong mutation")
 		}
 	}
@@ -41,7 +41,7 @@ func TestLabelManagementReturnsToMail(t *testing.T) {
 	for _, operation := range []string{"rename", "delete"} {
 		m := fixture(t)
 		m.openMenu(menuLabels)
-		next, cmd := m.Update(labelsResult{folders: []mailbox.Folder{{Name: "Inbox", Path: "INBOX", Role: "inbox"}}, op: operation, name: "Walkthrough"})
+		next, cmd := m.Update(labelsResult{folders: []mailbox.Folder{{Name: "Inbox", Path: "INBOX", Role: mailbox.FolderInbox}}, op: operation, name: "Walkthrough"})
 		m = next.(Model)
 		if cmd != nil || m.menu.kind != menuNone || m.status != "Label "+map[string]string{"rename": "renamed", "delete": "deleted"}[operation] {
 			t.Fatalf("%s left the label picker open or reported the wrong result: menu=%q status=%q", operation, m.menu.kind, m.status)

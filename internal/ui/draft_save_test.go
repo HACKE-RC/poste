@@ -62,7 +62,7 @@ func TestManualDraftSaveCatchesUpWithInFlightEmptyAutosave(t *testing.T) {
 	provider := &draftSaveProvider{started: make(chan struct{}), release: make(chan struct{})}
 	m.service = provider
 	m.openDraft(mailbox.Draft{})
-	if err := m.persistDraft("draft"); err != nil {
+	if err := m.persistDraft(account.DraftStateDraft); err != nil {
 		t.Fatal(err)
 	}
 	upload := m.syncDraftCmd(m.draftID)
@@ -115,7 +115,7 @@ func TestManualDraftSaveCatchesUpWithInFlightEmptyAutosave(t *testing.T) {
 		t.Fatalf("provider draft after Ctrl+S: subject=%q body=%q error=%v", letter.Subject, letter.Body, err)
 	}
 	stored, err := account.LoadDraftRecord(m.email, m.draftID)
-	if err != nil || stored.SyncState != "synced" {
+	if err != nil || stored.SyncState != account.DraftSyncSynced {
 		t.Fatalf("manual draft left pending: %s %v", stored.SyncState, err)
 	}
 }

@@ -103,7 +103,7 @@ func newModel(demo bool, accountOverride string, runtime *dictationRuntime) Mode
 		m.startDemo(accountOverride)
 	} else if saved, err := account.Load(); err == nil && saved.Email != "" {
 		key := saved.AccountKey
-		if m.prefs.Startup == "default" && registry.Default != "" {
+		if m.prefs.Startup == account.StartupDefault && registry.Default != "" {
 			key = registry.Default
 		}
 		if accountOverride != "" {

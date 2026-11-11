@@ -93,7 +93,7 @@ func (m Model) offlineMutationCmd(change mailbox.Mutation, selected []mailbox.Me
 			change.Message = item
 			op, err := account.QueueOperation(key, change)
 			if err != nil {
-				result.failures = append(result.failures, actionResult{uid: item.UID, kind: change.Kind, flag: change.Flag, value: change.Value, before: messageFlagValue(item, change.Flag), err: err})
+				result.failures = append(result.failures, actionResult{uid: item.UID, kind: change.Kind, flag: change.Flag, value: change.Value, before: mailbox.MessageFlagValue(item, change.Flag), err: err})
 				continue
 			}
 			result.actions = append(result.actions, offlineAction{op, item})
@@ -116,7 +116,7 @@ func (m *Model) acceptOfflineMutation(result offlineMutationResult) tea.Cmd {
 		if action.err == nil {
 			delete(m.batchSelection, action.uid)
 		}
-		if action.kind == "flag" {
+		if action.kind == mailbox.MutationFlag {
 			// A journal acknowledgement must not clear a newer unsaved intent.
 			value, pending := m.pendingFlagValues[pendingFlag{uid: action.uid, flag: action.flag}]
 			if !pending || value != action.value {
@@ -305,7 +305,7 @@ func journalItemID(op account.Operation) string {
 func (m Model) queuedHistoryItems() []menuItem {
 	var items []menuItem
 	for _, op := range m.journalHistory() {
-		state := op.State
+		state := string(op.State)
 		if op.State == account.OperationQueued && op.Attempts == 0 {
 			state += " · Enter cancels before sending"
 		}

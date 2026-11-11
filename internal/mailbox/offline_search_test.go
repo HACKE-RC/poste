@@ -67,7 +67,7 @@ func TestOfflineFallbackKeepsPendingIntentWithoutMutatingSnapshot(t *testing.T) 
 	store.SaveLetter("INBOX", Letter{Message: message, Body: "buried phrase"})
 	service := WithStore(Offline{}, store).(*Persistent)
 	service.SetPendingChanges(func(time.Time) ([]Mutation, error) {
-		return []Mutation{{Kind: "flag", Folder: "INBOX", Message: message, Flag: `\Seen`, Value: true}}, nil
+		return []Mutation{{Kind: MutationFlag, Folder: "INBOX", Message: message, Flag: FlagSeen, Value: true}}, nil
 	})
 	page, err := service.List("INBOX", "is:read buried", 20)
 	if err != nil || len(page.Messages) != 1 || page.Messages[0].Unread {

@@ -86,7 +86,7 @@ func TestUnifiedTrashIsOptimisticAndUndoable(t *testing.T) {
 	m.syncing = false
 	before := len(m.messages)
 	uid := m.messages[0].UID
-	cmd := m.move("trash")
+	cmd := m.move(mailbox.FolderTrash)
 	if len(m.messages) != before-1 || m.messages[0].UID == uid {
 		t.Fatal("trash waited for provider")
 	}

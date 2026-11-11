@@ -18,13 +18,15 @@ import (
 
 type ReminderKind string
 
+type ReminderState string
+
 const (
-	ReminderSnooze    ReminderKind = "snooze"
-	ReminderFollowUp  ReminderKind = "follow-up"
-	ReminderScheduled              = "scheduled"
-	ReminderDue                    = "due"
-	ReminderNotified               = "notified"
-	ReminderCanceled               = "canceled"
+	ReminderSnooze    ReminderKind  = "snooze"
+	ReminderFollowUp  ReminderKind  = "follow-up"
+	ReminderScheduled ReminderState = "scheduled"
+	ReminderDue       ReminderState = "due"
+	ReminderNotified  ReminderState = "notified"
+	ReminderCanceled  ReminderState = "canceled"
 )
 
 // Reminder never changes the provider mailbox. Message is the provider identity,
@@ -36,7 +38,7 @@ type Reminder struct {
 	Message                  mailbox.Message
 	Kind                     ReminderKind
 	Due, Created, Updated    time.Time
-	State                    string
+	State                    ReminderState
 	NotifiedAt, RetryAt      time.Time
 	Attempts                 int
 	DeliveryDisabled         bool

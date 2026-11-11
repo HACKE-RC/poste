@@ -49,7 +49,7 @@ func (s draftStore) records() ([]account.DraftRecord, error) {
 		return nil, err
 	}
 	if old, err := account.LoadDraft(s.email); err == nil {
-		r := account.DraftRecord{ID: account.NewDraftID(), Email: s.email, Draft: old, State: "draft", Updated: time.Now()}
+		r := account.DraftRecord{ID: account.NewDraftID(), Email: s.email, Draft: old, State: account.DraftStateDraft, Updated: time.Now()}
 		if err := account.SaveDraftRecord(r); err != nil {
 			return nil, err
 		}
@@ -109,7 +109,7 @@ func (s draftStore) forMessage(folder string, message mailbox.Message, service m
 
 func (s draftStore) cancelSend(r account.DraftRecord) error {
 	if s.demo != nil {
-		r.State = "draft"
+		r.State = account.DraftStateDraft
 		r.SendAt = time.Time{}
 		s.saveDemo(r)
 		return nil

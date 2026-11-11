@@ -126,7 +126,7 @@ func (m Model) settings(section menuKind) []setting {
 				toggle: (*Model).cycleRemoteImages,
 				reset:  (*Model).remoteImagePolicyChanged,
 				reload: func(m *Model) tea.Cmd {
-					if m.prefs.RemoteImages == "trusted" {
+					if m.prefs.RemoteImages == account.RemoteImagesTrusted {
 						return m.loadRemoteImages(false)
 					}
 					return nil
@@ -139,7 +139,7 @@ func (m Model) settings(section menuKind) []setting {
 			refresh = "manual"
 		}
 		startup := "Last used"
-		if p.Startup == "default" {
+		if p.Startup == account.StartupDefault {
 			startup = "Default sender"
 		}
 		serviceDetail, serviceAction := "Fetch recent Inbox mail even while Poste is closed", "Install…"
@@ -193,22 +193,22 @@ func (m Model) settings(section menuKind) []setting {
 	return nil
 }
 
-func remoteImageMode(value string) string {
+func remoteImageMode(value account.RemoteImagePolicy) string {
 	switch value {
-	case "trusted":
+	case account.RemoteImagesTrusted:
 		return "Trusted senders"
-	case "never":
+	case account.RemoteImagesNever:
 		return "Never"
 	default:
 		return "Ask"
 	}
 }
 
-func dictationModeLabel(value string) string {
+func dictationModeLabel(value account.DictationMode) string {
 	switch value {
-	case "toggle":
+	case account.DictationToggle:
 		return "Alt+D toggle"
-	case "off":
+	case account.DictationOff:
 		return "Off"
 	default:
 		return "Hold Space"
@@ -297,36 +297,36 @@ func (m *Model) toggleVimBindings() bool {
 
 func (m *Model) cycleRemoteImages() bool {
 	switch m.prefs.RemoteImages {
-	case "ask":
-		m.prefs.RemoteImages = "trusted"
-	case "trusted":
-		m.prefs.RemoteImages = "never"
+	case account.RemoteImagesAsk:
+		m.prefs.RemoteImages = account.RemoteImagesTrusted
+	case account.RemoteImagesTrusted:
+		m.prefs.RemoteImages = account.RemoteImagesNever
 	default:
-		m.prefs.RemoteImages = "ask"
+		m.prefs.RemoteImages = account.RemoteImagesAsk
 	}
 	return true
 }
 
 func (m *Model) cycleDictationMode() bool {
 	switch m.prefs.DictationMode {
-	case "hold":
-		m.prefs.DictationMode = "toggle"
-	case "toggle":
-		m.prefs.DictationMode = "off"
+	case account.DictationHold:
+		m.prefs.DictationMode = account.DictationToggle
+	case account.DictationToggle:
+		m.prefs.DictationMode = account.DictationOff
 	default:
-		m.prefs.DictationMode = "hold"
+		m.prefs.DictationMode = account.DictationHold
 	}
-	if m.prefs.DictationMode == "hold" {
+	if m.prefs.DictationMode == account.DictationHold {
 		m.enableSpaceHold()
 	}
 	return true
 }
 
 func (m *Model) cycleStartupAccount() bool {
-	if m.prefs.Startup == "last" {
-		m.prefs.Startup = "default"
+	if m.prefs.Startup == account.StartupLast {
+		m.prefs.Startup = account.StartupDefault
 	} else {
-		m.prefs.Startup = "last"
+		m.prefs.Startup = account.StartupLast
 	}
 	return true
 }
@@ -375,7 +375,7 @@ func (m *Model) reloadImages() tea.Cmd {
 // remoteImagePolicyChanged removes loaded remote images once the policy
 // forbids them.
 func (m *Model) remoteImagePolicyChanged() tea.Cmd {
-	if m.prefs.RemoteImages != "never" {
+	if m.prefs.RemoteImages != account.RemoteImagesNever {
 		return nil
 	}
 	m.remoteImages.token++

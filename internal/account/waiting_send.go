@@ -16,9 +16,9 @@ type WaitingSendReport struct{ Sent, Failed int }
 // SendQueuedDraft is the only local queued delivery path. The job lock excludes
 // other provider work. The storage-locked transition to sending arbitrates with
 // discard before any network submission; an active send cannot be discarded.
-func SendQueuedDraft(email, id, expected string, service mailbox.Service) (DraftRecord, error) {
+func SendQueuedDraft(email, id string, expected DraftState, service mailbox.Service) (DraftRecord, error) {
 	var record DraftRecord
-	if expected != "queued" && expected != "waiting" {
+	if expected != DraftStateQueued && expected != DraftStateWaiting {
 		return record, ErrDraftNotReady
 	}
 	err := WithDraftLock(email, id, func() error {
@@ -30,14 +30,14 @@ func SendQueuedDraft(email, id, expected string, service mailbox.Service) (Draft
 		if record.State != expected || record.SendAt.After(time.Now()) {
 			return ErrDraftNotReady
 		}
-		record, err = TransitionDraftRecord(email, id, expected, "sending", "")
+		record, err = TransitionDraftRecord(email, id, expected, DraftStateSending, "")
 		if err != nil {
 			return err
 		}
 		from := strings.TrimPrefix(email, "microsoft:")
 		if err = mailbox.ValidateDraft(service, from, record.Draft); err != nil {
 			problem := err
-			record, err = TransitionDraftRecord(email, id, "sending", "failed", problem.Error())
+			record, err = TransitionDraftRecord(email, id, DraftStateSending, DraftStateFailed, problem.Error())
 			if err != nil {
 				return err
 			}
@@ -45,17 +45,17 @@ func SendQueuedDraft(email, id, expected string, service mailbox.Service) (Draft
 		}
 		sendErr := service.Send(record.Draft)
 		if sendErr != nil {
-			next := "failed"
+			next := DraftStateFailed
 			if errors.Is(sendErr, mailbox.ErrDeliveryUncertain) {
-				next = "uncertain"
+				next = DraftStateUncertain
 			}
-			record, err = TransitionDraftRecord(email, id, "sending", next, sendErr.Error())
+			record, err = TransitionDraftRecord(email, id, DraftStateSending, next, sendErr.Error())
 			if err != nil {
 				return errors.Join(sendErr, fmt.Errorf("could not persist delivery result: %w", err))
 			}
 			return sendErr
 		}
-		record, err = TransitionDraftRecord(email, id, "sending", "sent", "")
+		record, err = TransitionDraftRecord(email, id, DraftStateSending, DraftStateSent, "")
 		if err != nil {
 			return fmt.Errorf("%w: message sent but receipt could not be saved: %v", mailbox.ErrDeliveryUncertain, err)
 		}
@@ -74,16 +74,16 @@ func FlushWaitingSends(email string, service mailbox.Service) (WaitingSendReport
 	}
 	var problems []error
 	for _, record := range records {
-		if record.State != "waiting" || record.SendAt.After(time.Now()) {
+		if record.State != DraftStateWaiting || record.SendAt.After(time.Now()) {
 			continue
 		}
-		result, err := SendQueuedDraft(email, record.ID, "waiting", service)
+		result, err := SendQueuedDraft(email, record.ID, DraftStateWaiting, service)
 		if errors.Is(err, ErrDraftBusy) || errors.Is(err, ErrDraftNotReady) {
 			continue
 		}
-		if result.State == "sent" {
+		if result.State == DraftStateSent {
 			report.Sent++
-		} else if result.State == "failed" || result.State == "uncertain" {
+		} else if result.State == DraftStateFailed || result.State == DraftStateUncertain {
 			report.Failed++
 		}
 		if err != nil {

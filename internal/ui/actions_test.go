@@ -12,7 +12,7 @@ func TestTrashDuringRefreshRemovesImmediatelyAndRejectsStalePage(t *testing.T) {
 	m.loadToken = 42
 	old := mailbox.Page{Messages: append([]mailbox.Message(nil), m.messages...), Total: m.total}
 	uid := m.messages[0].UID
-	cmd := m.move("trash")
+	cmd := m.move(mailbox.FolderTrash)
 	if cmd == nil || len(m.messages) != len(old.Messages)-1 || m.syncing {
 		t.Fatal("trash waited for refresh or left an orphaned refresh indicator")
 	}
@@ -39,7 +39,7 @@ func TestBulkMoveDuringRefreshCanRollBackFailure(t *testing.T) {
 	m.batchSelection = map[uint32]bool{uid: true, m.messages[1].UID: true}
 	m.service = &partialService{Service: m.service, failApply: uid, undoCalls: map[uint32]int{}}
 	original := len(m.messages)
-	cmd := m.applyBatch(mailbox.Mutation{Kind: "move", Destination: "Trash"})
+	cmd := m.applyBatch(mailbox.Mutation{Kind: mailbox.MutationMove, Destination: "Trash"})
 	if cmd == nil || len(m.messages) != original-2 {
 		t.Fatal("bulk move waited for refresh")
 	}
@@ -55,7 +55,7 @@ func TestBulkArchiveAndUndoRestoreMessages(t *testing.T) {
 	m.toggleSelection(false)
 	m.cursor++
 	m.toggleSelection(false)
-	cmd := m.applyBatch(mailbox.Mutation{Kind: "move", Destination: "All"})
+	cmd := m.applyBatch(mailbox.Mutation{Kind: mailbox.MutationMove, Destination: "All"})
 	if cmd == nil {
 		t.Fatal("no batch action")
 	}
@@ -89,7 +89,7 @@ func TestMoveFailureRestoresOptimisticRow(t *testing.T) {
 	m := fixture(t)
 	uid := m.messages[0].UID
 	m.service = &partialService{Service: m.service, failApply: uid, undoCalls: map[uint32]int{}}
-	cmd := m.move("trash")
+	cmd := m.move(mailbox.FolderTrash)
 	if cmd == nil {
 		t.Fatal("move did not start")
 	}
@@ -114,7 +114,7 @@ func TestGoneCachedMessageIsNotRestoredAfterTrash(t *testing.T) {
 	uid := m.messages[0].UID
 	count := len(m.messages)
 	m.beginPendingMove([]mailbox.Message{m.messages[0]}, m.folderPath())
-	cmd := m.acceptBatch(batchResult{kind: "move", failures: []actionResult{{kind: "move", uid: uid, err: mailbox.ErrMessageGone}}})
+	cmd := m.acceptBatch(batchResult{kind: mailbox.MutationMove, failures: []actionResult{{kind: mailbox.MutationMove, uid: uid, err: mailbox.ErrMessageGone}}})
 	if cmd == nil || len(m.messages) != count-1 || len(m.pendingMoves) != 0 || m.failure {
 		t.Fatal("stale row was restored or refresh did not start")
 	}

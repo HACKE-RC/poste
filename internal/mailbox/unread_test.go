@@ -57,7 +57,7 @@ func TestUnreadCountsSuppressRemoteTotalsWhileActionsQueued(t *testing.T) {
 	store.SaveUnreadCounts(map[string]uint32{"INBOX": 3})
 	persistent := WithStore(NewDemo(), store).(*Persistent)
 	persistent.SetPendingChanges(func(time.Time) ([]Mutation, error) {
-		return []Mutation{{Kind: "flag", Folder: "INBOX", Flag: `\Seen`, Value: true}}, nil
+		return []Mutation{{Kind: MutationFlag, Folder: "INBOX", Flag: FlagSeen, Value: true}}, nil
 	})
 	counts, err := persistent.UnreadCounts()
 	if !errors.Is(err, ErrUnreadPending) || counts != nil {
@@ -86,7 +86,7 @@ func TestUnreadRefreshCannotOverwriteConcurrentMutation(t *testing.T) {
 		if !queued {
 			return nil, nil
 		}
-		return []Mutation{{Kind: "move", Folder: "INBOX", Destination: "Trash"}}, nil
+		return []Mutation{{Kind: MutationMove, Folder: "INBOX", Destination: "Trash"}}, nil
 	})
 	counts, err := persistent.UnreadCounts()
 	if !errors.Is(err, ErrUnreadPending) || counts != nil {
@@ -104,7 +104,7 @@ func TestDemoUnreadCountsFollowFlagsAndMoves(t *testing.T) {
 		t.Fatalf("initial: %v %v", counts, err)
 	}
 	message := Message{UID: 9, Validity: 1}
-	if err = demo.Flag("INBOX", message, `\Seen`, true); err != nil {
+	if err = demo.Flag("INBOX", message, FlagSeen, true); err != nil {
 		t.Fatal(err)
 	}
 	counts, err = demo.UnreadCounts()

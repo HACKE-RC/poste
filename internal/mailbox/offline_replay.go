@@ -18,7 +18,7 @@ type MutationReconciler interface {
 }
 
 func ReconcileMutation(service Service, change Mutation) (Receipt, error) {
-	if change.Kind != "move" {
+	if change.Kind != MutationMove {
 		return Receipt{}, ErrReconcileUnavailable
 	}
 	if reconciler, ok := As[MutationReconciler](service); ok {
@@ -28,7 +28,7 @@ func ReconcileMutation(service Service, change Mutation) (Receipt, error) {
 }
 
 func (g *Gmail) ReconcileMutation(change Mutation) (Receipt, error) {
-	if change.Kind != "move" || change.Message.GmailID == "" {
+	if change.Kind != MutationMove || change.Message.GmailID == "" {
 		return Receipt{}, ErrReconcileUnavailable
 	}
 	var after MailState
@@ -52,7 +52,7 @@ func (g *Gmail) ReconcileMutation(change Mutation) (Receipt, error) {
 }
 
 func (g *Microsoft) ReconcileMutation(change Mutation) (Receipt, error) {
-	if change.Kind != "move" {
+	if change.Kind != MutationMove {
 		return Receipt{}, ErrReconcileUnavailable
 	}
 	state, err := g.state(change.Message)

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"poste/internal/mailbox"
 	"slices"
 	"strings"
 
@@ -85,7 +86,7 @@ func (f *footer) reading(m *Model) {
 	if l := m.visibleLetter(); l != nil && l.HTML != "" {
 		f.groups[1].keys = append(f.groups[1].keys, keyHint{"H", "HTML"})
 	}
-	if m.folder < len(m.folders) && m.folders[m.folder].Role != "inbox" && !m.thread.open {
+	if m.folder < len(m.folders) && m.folders[m.folder].Role != mailbox.FolderInbox && !m.thread.open {
 		// Archive only works in Inbox; don't advertise it elsewhere.
 		f.dropHints(func(h keyHint) bool { return h.key == "e" && h.action == "archive" })
 	}

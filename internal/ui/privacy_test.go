@@ -66,7 +66,7 @@ func TestPrivacyAppearancePersistsAndRestoresAddresses(t *testing.T) {
 	m := privacyFixture(t)
 	m.prefs.RenderImages = true
 	m.prefs.OriginalHTML = true
-	m.prefs.RemoteImages = "trusted"
+	m.prefs.RemoteImages = account.RemoteImagesTrusted
 	m.prefs.ListWidth = 40
 	m = togglePrivacy(t, m, tea.KeyMsg{Type: tea.KeyRight})
 	if !m.prefs.HideEmailAddresses {
@@ -76,7 +76,7 @@ func TestPrivacyAppearancePersistsAndRestoresAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !saved.HideEmailAddresses || !saved.RenderImages || !saved.OriginalHTML || saved.RemoteImages != "trusted" {
+	if !saved.HideEmailAddresses || !saved.RenderImages || !saved.OriginalHTML || saved.RemoteImages != account.RemoteImagesTrusted {
 		t.Fatalf("privacy or rendering preferences did not survive saving: %#v", saved)
 	}
 	restarted := New(true)

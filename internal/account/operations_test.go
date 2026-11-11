@@ -33,10 +33,10 @@ func (p *operationProvider) Apply(change mailbox.Mutation) (mailbox.Receipt, err
 		return mailbox.Receipt{}, p.fail
 	}
 	before := mailbox.MailState{Folder: change.Folder, Message: p.current}
-	if change.Kind == "flag" && change.Flag == `\Seen` {
+	if change.Kind == mailbox.MutationFlag && change.Flag == mailbox.FlagSeen {
 		p.current.Unread = !change.Value
 	}
-	if change.Kind == "move" {
+	if change.Kind == mailbox.MutationMove {
 		p.destination = change.Destination
 	}
 	return mailbox.Receipt{Mutation: change, Before: before, After: mailbox.MailState{Folder: change.Destination, Message: p.current}, Undoable: true}, nil
@@ -58,7 +58,7 @@ func operationFixture(t *testing.T) (string, mailbox.Mutation, *operationProvide
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	key := "test@example.test"
 	message := mailbox.Message{UID: 9, Validity: 3, GmailID: "900", Unread: true}
-	return key, mailbox.Mutation{Kind: "flag", Folder: "INBOX", Message: message, Flag: `\Seen`, Value: true}, &operationProvider{key: key, current: message}
+	return key, mailbox.Mutation{Kind: mailbox.MutationFlag, Folder: "INBOX", Message: message, Flag: mailbox.FlagSeen, Value: true}, &operationProvider{key: key, current: message}
 }
 
 func TestOperationRestartDedupAndAccountIsolation(t *testing.T) {
@@ -157,7 +157,7 @@ func TestOperationUIDReuseNeverChangesReplacement(t *testing.T) {
 
 func TestOperationUncertainMoveNeverBlindlyRetries(t *testing.T) {
 	key, change, provider := operationFixture(t)
-	change.Kind, change.Flag, change.Destination = "move", "", "Archive"
+	change.Kind, change.Flag, change.Destination = mailbox.MutationMove, "", "Archive"
 	provider.fail = errors.New("connection closed after request")
 	op, err := QueueOperation(key, change)
 	if err != nil {
@@ -231,7 +231,7 @@ func TestOperationQueuedIdentityUnwrapAndUnsupportedAction(t *testing.T) {
 
 func TestOperationCrashBeforeMoveResponseRequiresReconciliation(t *testing.T) {
 	key, change, provider := operationFixture(t)
-	change.Kind, change.Flag, change.Destination = "move", "", "Archive"
+	change.Kind, change.Flag, change.Destination = mailbox.MutationMove, "", "Archive"
 	if _, err := QueueOperation(key, change); err != nil {
 		t.Fatal(err)
 	}
@@ -339,8 +339,8 @@ func TestOperationRetentionKeepsPendingAndFencesPrunedCache(t *testing.T) {
 			op.Updated = operationTime(journal, &op)
 			journal.Operations = append(journal.Operations, op)
 		}
-		for _, state := range []string{OperationQueued, OperationApplying, OperationReview} {
-			op := Operation{ID: state, Account: key, State: state, Mutation: change}
+		for _, state := range []OperationState{OperationQueued, OperationApplying, OperationReview} {
+			op := Operation{ID: string(state), Account: key, State: state, Mutation: change}
 			op.Updated = operationTime(journal, &op)
 			journal.Operations = append(journal.Operations, op)
 		}
@@ -352,14 +352,14 @@ func TestOperationRetentionKeepsPendingAndFencesPrunedCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	states := map[string]int{}
+	states := map[OperationState]int{}
 	for _, op := range operations {
 		states[op.State]++
 	}
 	if states[OperationApplied] != retainedOperationHistory || states[OperationQueued] != 1 || states[OperationApplying] != 1 || states[OperationReview] != 1 {
 		t.Fatalf("retention lost active work or retained lifetime history: %#v", states)
 	}
-	change.Flag = `\Flagged`
+	change.Flag = mailbox.FlagStarred
 	if _, err := QueueOperation(key, change); err != nil {
 		t.Fatalf("terminal history exhausted queue lifetime: %v", err)
 	}

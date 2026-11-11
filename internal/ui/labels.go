@@ -35,7 +35,7 @@ func (m *Model) acceptLabels(v labelsResult) tea.Cmd {
 	m.folder = min(m.folder, max(0, len(m.folders)-1))
 	m.menu = overlay{}
 	if v.op == "create" && len(m.batchSelection) > 0 {
-		return m.applyBatch(mailbox.Mutation{Kind: "label", Label: v.name, Value: true})
+		return m.applyBatch(mailbox.Mutation{Kind: mailbox.MutationLabel, Label: v.name, Value: true})
 	}
 	m.setStatus(v.notice(), false)
 	return nil
@@ -66,11 +66,11 @@ func labelsMenu() menuSpec {
 			keyHint{"x", "delete"}, keyHint{"/", "filter"}, keyHint{"Esc", "back"},
 		),
 		items: func(m Model) []menuItem {
-			return m.folderItems(func(f mailbox.Folder) bool { return f.Role == "label" })
+			return m.folderItems(func(f mailbox.Folder) bool { return f.Role == mailbox.FolderLabel })
 		},
 		choose: func(m *Model, item menuItem) tea.Cmd {
 			m.menu = overlay{}
-			return m.applyBatch(mailbox.Mutation{Kind: "label", Label: item.id, Value: true})
+			return m.applyBatch(mailbox.Mutation{Kind: mailbox.MutationLabel, Label: item.id, Value: true})
 		},
 		key: (*Model).labelKey,
 	}
@@ -82,12 +82,12 @@ func moveMenu() menuSpec {
 		items: func(m Model) []menuItem {
 			current := m.folderPath()
 			return m.folderItems(func(f mailbox.Folder) bool {
-				return moveDestination(f, current) || m.isMicrosoft() && f.Role == "all" && f.Path != current
+				return moveDestination(f, current) || m.isMicrosoft() && f.Role == mailbox.FolderAll && f.Path != current
 			})
 		},
 		choose: func(m *Model, item menuItem) tea.Cmd {
 			m.menu = overlay{}
-			return m.applyBatch(mailbox.Mutation{Kind: "move", Destination: item.id})
+			return m.applyBatch(mailbox.Mutation{Kind: mailbox.MutationMove, Destination: item.id})
 		},
 	}
 }
@@ -108,7 +108,7 @@ func moveDestination(f mailbox.Folder, current string) bool {
 		return false
 	}
 	switch f.Role {
-	case "inbox", "label", "folder", "archive", "trash", "spam":
+	case mailbox.FolderInbox, mailbox.FolderLabel, mailbox.FolderRegular, mailbox.FolderArchive, mailbox.FolderTrash, mailbox.FolderSpam:
 		return true
 	}
 	return false
@@ -127,7 +127,7 @@ func (m *Model) labelKey(key string) tea.Cmd {
 	switch key {
 	case "-":
 		m.menu = overlay{}
-		return m.applyBatch(mailbox.Mutation{Kind: "label", Label: name, Value: false})
+		return m.applyBatch(mailbox.Mutation{Kind: mailbox.MutationLabel, Label: name, Value: false})
 	case "r":
 		m.openPrompt(menuEditLabel, name, name)
 	case "x":

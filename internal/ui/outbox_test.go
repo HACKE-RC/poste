@@ -44,7 +44,7 @@ func TestSendCountdownUpdatesWithoutOtherInput(t *testing.T) {
 		if current >= previous || current <= 0 {
 			t.Fatalf("countdown did not decrease: %d -> %d", previous, current)
 		}
-		if a.outbox[a.draftID].State != "queued" {
+		if a.outbox[a.draftID].State != account.DraftStateQueued {
 			t.Fatal("countdown sent mail before the deadline")
 		}
 		previous = current
@@ -123,7 +123,7 @@ func TestCancelSendPreventsDeliveryAndKeepsDraft(t *testing.T) {
 	if p.Total != 0 {
 		t.Fatal("cancel sent mail")
 	}
-	if m.demoDrafts[id].State != "draft" {
+	if m.demoDrafts[id].State != account.DraftStateDraft {
 		t.Fatal("cancellation lost draft")
 	}
 }
@@ -139,7 +139,7 @@ func TestRequeuedDraftKeepsItsNewUndoWindow(t *testing.T) {
 	m.prefs.SendDelay = 30
 	m.queueSend()
 	cmd := m.beginDelivery(stale)
-	if cmd == nil || m.outbox[m.draftID].State != "queued" {
+	if cmd == nil || m.outbox[m.draftID].State != account.DraftStateQueued {
 		t.Fatal("old timer shortened new undo window")
 	}
 	p, _ := m.service.List("Sent", "", 20)
@@ -178,7 +178,7 @@ func TestPendingSendStaysWithOriginatingAccount(t *testing.T) {
 }
 func TestRestartRequiresOutboxReview(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	r := account.DraftRecord{ID: account.NewDraftID(), Email: "first@gmail.com", State: "queued", SendAt: time.Now().Add(-time.Minute), Draft: mailbox.Draft{To: "test@example.com", Body: "Do not automatically send"}}
+	r := account.DraftRecord{ID: account.NewDraftID(), Email: "first@gmail.com", State: account.DraftStateQueued, SendAt: time.Now().Add(-time.Minute), Draft: mailbox.Draft{To: "test@example.com", Body: "Do not automatically send"}}
 	if err := account.SaveDraftRecord(r); err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestAutosaveAndSwitchPreserveComposeFields(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
 	m.openDraft(mailbox.Draft{To: "first@example.com", CC: "cc@example.com", BCC: "bcc@example.com", Subject: "Keep me", Body: "Content", Attachments: []mailbox.Attachment{{Name: "notes.txt", Data: []byte("notes")}}})
-	m.persistDraft("draft")
+	m.persistDraft(account.DraftStateDraft)
 	m.openMenu(menuAccounts)
 	m.switchAccount("work@gmail.com")
 	m.busy = false
@@ -219,7 +219,7 @@ func TestConflictedDraftAsksBeforeSendingLocalVersion(t *testing.T) {
 	m.prefs.SendDelay = 20
 	d := mailbox.Draft{To: "test@example.com", Subject: "Changed elsewhere", Body: "Local body"}
 	m.openDraft(d)
-	r := account.DraftRecord{ID: m.draftID, Email: m.email, Draft: d, State: "draft", SyncState: "conflict", Remote: mailbox.DraftRef{Key: m.draftID, ID: "remote"}}
+	r := account.DraftRecord{ID: m.draftID, Email: m.email, Draft: d, State: account.DraftStateDraft, SyncState: account.DraftSyncConflict, Remote: mailbox.DraftRef{Key: m.draftID, ID: "remote"}}
 	if err := account.SaveDraftRecord(r); err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestConflictedDraftAsksBeforeSendingLocalVersion(t *testing.T) {
 	askToSend()
 	m, _ = key(m, "esc")
 	saved, err := account.LoadDraftRecord(m.email, m.draftID)
-	if err != nil || m.confirm != confirmNone || saved.State != "draft" || saved.Remote.ID != "remote" {
+	if err != nil || m.confirm != confirmNone || saved.State != account.DraftStateDraft || saved.Remote.ID != "remote" {
 		t.Fatalf("Esc changed the conflicted draft: %#v %v", saved, err)
 	}
 	askToSend()
@@ -243,7 +243,7 @@ func TestConflictedDraftAsksBeforeSendingLocalVersion(t *testing.T) {
 		t.Fatalf("second confirmation did not send: confirm=%q status=%q", m.confirm, m.status)
 	}
 	saved, err = account.LoadDraftRecord(m.email, m.draftID)
-	if err != nil || saved.State != "queued" || saved.Remote.ID != "" {
+	if err != nil || saved.State != account.DraftStateQueued || saved.Remote.ID != "" {
 		t.Fatalf("local version not queued independently: %#v %v", saved, err)
 	}
 }
@@ -253,7 +253,7 @@ func TestQueueErrorReplacesSendPrompt(t *testing.T) {
 	m.demo = false
 	d := mailbox.Draft{To: "test@example.com", Subject: "Gone", Body: "Body"}
 	m.openDraft(d)
-	if err := account.SaveDraftRecord(account.DraftRecord{ID: m.draftID, Email: m.email, Draft: d, State: "sent"}); err != nil {
+	if err := account.SaveDraftRecord(account.DraftRecord{ID: m.draftID, Email: m.email, Draft: d, State: account.DraftStateSent}); err != nil {
 		t.Fatal(err)
 	}
 	m, _ = key(m, "ctrl+x")
@@ -285,7 +285,7 @@ func TestCtrlXSendsQueuedMessageBeforeDelayEnds(t *testing.T) {
 			t.Fatalf("demo=%v: message not delivered: %#v %v", demo, page, err)
 		}
 		if !demo {
-			if r, err := account.LoadDraftRecord(m.email, m.draftID); err != nil || r.State != "sent" {
+			if r, err := account.LoadDraftRecord(m.email, m.draftID); err != nil || r.State != account.DraftStateSent {
 				t.Fatalf("record not sent: %#v %v", r, err)
 			}
 		}
@@ -310,11 +310,11 @@ func TestSendNowAndCancelActOnTheMessageShown(t *testing.T) {
 		t.Fatal("z did not cancel the countdown the notice showed")
 	}
 	m, send := key(m, "ctrl+x")
-	if send == nil || m.outbox[ids[1]].State != "sending" {
+	if send == nil || m.outbox[ids[1]].State != account.DraftStateSending {
 		t.Fatal("Ctrl+X did not send the countdown the notice showed")
 	}
 	m, again := key(m, "ctrl+x")
-	if again != nil || m.outbox[ids[2]].State != "queued" {
+	if again != nil || m.outbox[ids[2]].State != account.DraftStateQueued {
 		t.Fatal("second Ctrl+X skipped the undo window of a message not shown")
 	}
 	m, _ = key(m, "z")

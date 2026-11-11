@@ -13,16 +13,16 @@ func graphMessagePath(m Message) (string, error) {
 	}
 	return "/me/messages/" + url.PathEscape(m.RemoteID), nil
 }
-func (g *Microsoft) Flag(_ string, m Message, flag string, value bool) error {
+func (g *Microsoft) Flag(_ string, m Message, flag Flag, value bool) error {
 	path, err := graphMessagePath(m)
 	if err != nil {
 		return err
 	}
 	var patch any
 	switch flag {
-	case `\Seen`:
+	case FlagSeen:
 		patch = map[string]any{"isRead": value}
-	case `\Flagged`:
+	case FlagStarred:
 		status := "notFlagged"
 		if value {
 			status = "flagged"
@@ -78,12 +78,12 @@ func (g *Microsoft) Apply(change Mutation) (Receipt, error) {
 	}
 	r := Receipt{Mutation: change, Before: before, After: before, Undoable: true}
 	switch change.Kind {
-	case "flag":
+	case MutationFlag:
 		if err = g.Flag(before.Folder, before.Message, change.Flag, change.Value); err != nil {
 			return Receipt{}, err
 		}
-		setFlag(&r.After.Message, change.Flag, change.Value)
-	case "move":
+		SetMessageFlag(&r.After.Message, change.Flag, change.Value)
+	case MutationMove:
 		raw, err := g.moveMessage(before.Message, change.Destination)
 		if err != nil {
 			return Receipt{}, err
@@ -109,12 +109,12 @@ func (g *Microsoft) Undo(r Receipt) error {
 		return err
 	}
 	switch r.Mutation.Kind {
-	case "flag":
-		if flagValue(current.Message, r.Mutation.Flag) != flagValue(r.After.Message, r.Mutation.Flag) {
+	case MutationFlag:
+		if MessageFlagValue(current.Message, r.Mutation.Flag) != MessageFlagValue(r.After.Message, r.Mutation.Flag) {
 			return ErrUndoConflict
 		}
-		return g.Flag(current.Folder, current.Message, r.Mutation.Flag, flagValue(r.Before.Message, r.Mutation.Flag))
-	case "move":
+		return g.Flag(current.Folder, current.Message, r.Mutation.Flag, MessageFlagValue(r.Before.Message, r.Mutation.Flag))
+	case MutationMove:
 		if current.Folder != r.After.Folder {
 			return ErrUndoConflict
 		}

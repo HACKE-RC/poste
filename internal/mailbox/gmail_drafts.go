@@ -19,7 +19,7 @@ func (g *Gmail) draftFolder() (string, error) {
 		return "", err
 	}
 	for _, f := range folders {
-		if f.Role == "drafts" {
+		if f.Role == FolderDrafts {
 			return f.Path, nil
 		}
 	}
