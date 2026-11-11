@@ -345,8 +345,10 @@ the reader waits for.
 
 An unfiltered Gmail page no longer asks for every UID in the mailbox; `UID SEARCH
 ALL` returned 19,000 to 25,000 numbers per page here. `internal/mailbox/gmail_list.go`
-searches a window of UIDs just below the page's cursor, sized from how densely the
-mailbox fills its UIDs and widened when it holds too few, then fetches the rows. It
+searches a window of UIDs just below the page's cursor, sized to hold four times the
+rows it needs at the mailbox's average density and widened when it holds too few,
+then fetches the rows. A mailbox with few messages is asked for all of them at once:
+an empty Trash here had handed out ten thousand UIDs. It
 remembers the UID where the page and ten spare rows ended, so listing the same page
 again, on a refresh or in the background worker's next pass, is one `UID FETCH`
 from that floor up; new mail and up to ten removed rows still come back with it. A

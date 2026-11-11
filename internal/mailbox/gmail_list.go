@@ -23,8 +23,11 @@ const (
 	// A remembered first page is open-ended above: everything that arrived
 	// since comes back with it. Past this age the window search is used.
 	firstPageMemoLife = 10 * time.Minute
-	// maxUIDWindow bounds one window search; a sparser mailbox takes more.
-	maxUIDWindow = 1 << 16
+	// windowMargin is how many times the wanted rows the first window is
+	// sized to hold at the mailbox's average density. Recent mail is often
+	// sparser than the average, and a second search costs a whole command
+	// where a wider first one costs a few hundred more numbers.
+	windowMargin = 4
 )
 
 type pageMemoKey struct {
@@ -213,16 +216,21 @@ func newestUIDsBelow(c *client.Client, box *imap.MailboxStatus, top uint32, want
 		// The server did not say where its UIDs end: ask for all of them.
 		edge = 1
 	}
-	span := uint32(2 * want)
-	if box.Messages > 0 && box.UidNext > box.Messages {
-		// Messages are spread over the UIDs handed out so far; aim the first
-		// window at twice the density the whole mailbox has.
-		span = uint32(min(uint64(maxUIDWindow), uint64(2*want)*uint64(box.UidNext)/uint64(box.Messages)))
+	// The first window is sized to hold windowMargin times the wanted rows if
+	// messages are spread evenly over the UIDs handed out so far. A mailbox
+	// with no more messages than that is asked for all of them at once: its
+	// UIDs can run into the tens of thousands with nothing left in it.
+	span := uint64(windowMargin * want)
+	switch {
+	case uint64(box.Messages) <= span:
+		span = uint64(edge)
+	case box.UidNext > box.Messages:
+		span = span * uint64(box.UidNext) / uint64(box.Messages)
 	}
 	for {
 		low := uint32(1)
-		if edge > span {
-			low = edge - span
+		if uint64(edge) > span {
+			low = edge - uint32(span)
 		}
 		window := new(imap.SeqSet)
 		window.AddRange(low, high)
@@ -241,7 +249,7 @@ func newestUIDsBelow(c *client.Client, box *imap.MailboxStatus, top uint32, want
 			break
 		}
 		edge, high = low, low-1
-		span = min(maxUIDWindow, span*8)
+		span *= 8
 	}
 	sort.Slice(uids, func(i, j int) bool { return uids[i] > uids[j] })
 	if len(uids) > want {

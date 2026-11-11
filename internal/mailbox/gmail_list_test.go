@@ -176,6 +176,46 @@ func TestPlainPagesNeverSearchTheWholeMailbox(t *testing.T) {
 	}
 }
 
+func searchCommands(commands []string) int {
+	searches := 0
+	for _, command := range commands {
+		if strings.HasPrefix(command, "UID SEARCH") {
+			searches++
+		}
+	}
+	return searches
+}
+
+// Trash and Spam keep handing out UIDs while holding few messages or none: an
+// empty Trash here had given out ten thousand. Walking down such a mailbox a
+// window at a time took four commands to find nothing.
+func TestSmallAndSparseMailboxesAreFoundWithFewSearches(t *testing.T) {
+	for name, test := range map[string]struct {
+		uids     []uint32
+		searches int
+	}{
+		"a few messages far apart":   {[]uint32{10, 500000, 900000}, 1},
+		"old mail under a long gap":  {append(uidRun(1, 200, 1), 2000000), 2},
+		"no messages":                {nil, 1},
+		"fewer messages than a page": {uidRun(100000, 100011, 1), 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g, _, sent := listingFixture(t, test.uids)
+			page, err := g.ListPage(context.Background(), "INBOX", "", 0, 0, 20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := min(len(test.uids), 20); len(page.Messages) != want || page.Total != len(test.uids) {
+				t.Fatalf("listed %d of %d, total %d", len(page.Messages), len(test.uids), page.Total)
+			}
+			if searches := searchCommands(sent.since()); searches > test.searches {
+				t.Fatalf("first page took %d searches", searches)
+			}
+			requirePages(t, g, test.uids, 20, name)
+		})
+	}
+}
+
 func TestListingAPageAgainTakesOneCommand(t *testing.T) {
 	uids := uidRun(1, 900, 3)
 	g, inbox, sent := listingFixture(t, uids)
