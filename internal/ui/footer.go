@@ -16,17 +16,52 @@ type hintGroup struct {
 	keys []keyHint
 }
 
-// Groups are shown in priority order. The first group that does not fit keeps
-// its leading hints that do, so each group's most important keys (such as
-// delete) stay visible; keys are never cut in half. The status, current
-// context, and action row keep their own positions.
-func (m Model) footerView() string {
-	if m.selectionToolbarVisible() {
-		return m.selectionFooter()
+// footer is what the bottom rows of the mail screen say: a badge naming the
+// current context, a status line, and the shortcuts worth advertising.
+type footer struct {
+	badge  string
+	status string
+	color  lipgloss.Color // the badge's color, and the status's when it is an alert
+	groups []hintGroup
+}
+
+func (f *footer) prepend(group hintGroup) {
+	f.groups = append([]hintGroup{group}, f.groups...)
+}
+
+func (f *footer) dropHints(drop func(keyHint) bool) {
+	for i := range f.groups {
+		f.groups[i].keys = slices.DeleteFunc(f.groups[i].keys, drop)
 	}
-	p := themeStyles()
-	mode, status := "", m.status
-	color := p.sage
+}
+
+// footerState starts from the focused pane's shortcuts and lets each context
+// adjust them in turn. A later context is more specific and overrides an
+// earlier one, so the order of the calls is the order of precedence.
+func (m Model) footerState() footer {
+	f := footer{status: m.status, color: themeStyles().sage, groups: m.paneHints()}
+	f.reading(&m)
+	f.selecting(&m)
+	f.working(&m)
+	f.browsingFiles(&m)
+	if m.selection.active && m.selection.dragged {
+		f.status = "Release to copy selected text"
+	}
+	f.sizingReader(&m)
+	f.onDraftRow(&m)
+	f.searching(&m)
+	f.confirmingTrash(&m)
+	if pending := m.pendingNotice(); pending != "" && m.confirm == confirmNone {
+		f.status = pending
+	}
+	f.dictating(&m)
+	if f.status == "" && !m.savingMail() {
+		f.status = "Ready"
+	}
+	return f
+}
+
+func (m Model) paneHints() []hintGroup {
 	groups := []hintGroup{
 		{"MOVE", []keyHint{{"j/k", "move"}, {"V", "select"}, {"^N/^P", "page"}}},
 		{"MAIL", []keyHint{{"#", "trash"}, {"e", "archive"}, {"r", "reply"}, {"a", "files"}, {"t", "thread"}}},
@@ -36,138 +71,204 @@ func (m Model) footerView() string {
 		groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {"[/]", "message"}}}
 		groups[2] = hintGroup{"TEXT", []keyHint{{"/", "find"}, {"drag", "copy"}, {"click", "link"}}}
 	}
+	return groups
+}
+
+// reading fits the hints to what is open in the reader.
+func (f *footer) reading(m *Model) {
 	if m.thread.open {
-		mode = "THREAD"
-		groups[0] = hintGroup{"READ", []keyHint{{"{/}", "reply"}, {"P", "parent"}}}
-		groups[1] = hintGroup{"MAIL", []keyHint{{"r", "reply"}, {"a", "files"}, {"t", "close"}}}
-		groups[2] = hintGroup{"HISTORY", []keyHint{{"v", "quotes"}, {"o", "older"}}}
+		f.badge = "THREAD"
+		f.groups[0] = hintGroup{"READ", []keyHint{{"{/}", "reply"}, {"P", "parent"}}}
+		f.groups[1] = hintGroup{"MAIL", []keyHint{{"r", "reply"}, {"a", "files"}, {"t", "close"}}}
+		f.groups[2] = hintGroup{"HISTORY", []keyHint{{"v", "quotes"}, {"o", "older"}}}
 	}
 	if l := m.visibleLetter(); l != nil && l.HTML != "" {
-		groups[1].keys = append(groups[1].keys, keyHint{"H", "HTML"})
+		f.groups[1].keys = append(f.groups[1].keys, keyHint{"H", "HTML"})
 	}
 	if m.folder < len(m.folders) && m.folders[m.folder].Role != "inbox" && !m.thread.open {
 		// Archive only works in Inbox; don't advertise it elsewhere.
-		for i := range groups {
-			groups[i].keys = slices.DeleteFunc(groups[i].keys, func(h keyHint) bool { return h.key == "e" && h.action == "archive" })
-		}
+		f.dropHints(func(h keyHint) bool { return h.key == "e" && h.action == "archive" })
 	}
 	if m.html.original {
-		mode = "HTML"
-		groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {"H", "text"}}}
+		f.badge = "HTML"
+		f.groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {"H", "text"}}}
 	}
-	if n := len(m.batchSelection); n > 0 {
-		mode, status = "SELECT", fmt.Sprintf("%d messages selected", n)
-		groups = []hintGroup{
-			{"SELECT", []keyHint{{"Space", "toggle"}, {"*", "page"}, {"Esc", "clear"}}},
-			{"MAIL", []keyHint{{"e", "archive"}, {"u", "read"}, {"#", "trash"}}},
-			{"ORGANIZE", []keyHint{{"m", "move"}, {"l", "label"}, {"z", "undo"}}},
-		}
-		if m.failure {
-			status = m.status
-		}
-		if m.mailRange.active {
-			mode = "RANGE"
-			groups[0] = hintGroup{"RANGE", []keyHint{{"j/k", "extend"}, {"V", "keep"}, {"Esc", "clear"}}}
-		}
+}
+
+func (f *footer) selecting(m *Model) {
+	n := len(m.batchSelection)
+	if n == 0 {
+		return
 	}
+	f.badge, f.status = "SELECT", fmt.Sprintf("%d messages selected", n)
+	if m.failure {
+		f.status = m.status
+	}
+	f.groups = []hintGroup{
+		{"SELECT", []keyHint{{"Space", "toggle"}, {"*", "page"}, {"Esc", "clear"}}},
+		{"MAIL", []keyHint{{"e", "archive"}, {"u", "read"}, {"#", "trash"}}},
+		{"ORGANIZE", []keyHint{{"m", "move"}, {"l", "label"}, {"z", "undo"}}},
+	}
+	if m.mailRange.active {
+		f.badge = "RANGE"
+		f.groups[0] = hintGroup{"RANGE", []keyHint{{"j/k", "extend"}, {"V", "keep"}, {"Esc", "clear"}}}
+	}
+}
+
+// quietSync is a refresh behind mail that is already on screen: it shows a
+// small mark instead of taking over the status line.
+func (m Model) quietSync() bool {
+	return m.syncing && !m.restoring && len(m.messages) > 0
+}
+
+// working reports work in progress and failures in the status line.
+func (f *footer) working(m *Model) {
+	spinner := m.spin.View()
 	if m.busy {
-		status = m.spin.View() + " " + status
+		f.status = spinner + " " + f.status
 	}
-	quietSync := m.syncing && !m.restoring && len(m.messages) > 0
-	if m.syncing {
-		if m.restoring {
-			status = m.spin.View() + " Connecting to Gmail"
-			if m.isMicrosoft() {
-				status = m.spin.View() + " Connecting to Outlook"
-			}
-		} else if !quietSync {
-			status = fmt.Sprintf("Loading page %d…", m.pageIndex+1)
-		}
+	switch {
+	case m.syncing && m.restoring && m.isMicrosoft():
+		f.status = spinner + " Connecting to Outlook"
+	case m.syncing && m.restoring:
+		f.status = spinner + " Connecting to Gmail"
+	case m.syncing && !m.quietSync():
+		f.status = fmt.Sprintf("Loading page %d…", m.pageIndex+1)
 	}
 	if m.thread.loading {
-		status = m.spin.View() + " Loading conversation…"
+		f.status = spinner + " Loading conversation…"
 	}
 	if m.html.loading && !m.attachments.open {
-		status = m.spin.View() + " Rendering HTML"
+		f.status = spinner + " Rendering HTML"
 	}
 	if m.failure {
-		color = lipgloss.Color(p.theme.Colors[8])
+		f.color = lipgloss.Color(themeStyles().theme.Colors[8])
 	}
-	if m.attachments.open && (m.attachmentSidebarWidth() == 0 || m.attachments.focused) {
-		mode = "FILES"
-		groups = []hintGroup{
-			{"FILE", []keyHint{{"j/k", "select"}, {"[/]", "file"}}},
-			{"VIEW", []keyHint{{"Tab", "scroll"}, {"n/p", "PDF page"}}},
-			{"SAVE", []keyHint{{"D", "save"}, {"Esc", "back"}}},
-		}
-		if m.attachments.previewFocus {
-			groups[0].keys[0].action = "scroll"
-			groups[1].keys[0].action = "select"
-		}
+}
+
+func (f *footer) browsingFiles(m *Model) {
+	if !m.attachments.open || m.attachmentSidebarWidth() > 0 && !m.attachments.focused {
+		return
 	}
-	if m.selection.active && m.selection.dragged {
-		status = "Release to copy selected text"
+	f.badge = "FILES"
+	list, preview := "select", "scroll"
+	if m.attachments.previewFocus {
+		list, preview = preview, list
 	}
-	if m.readerFullscreen {
-		mode = "FULL"
-		viewKeys := []keyHint{{"F", "split"}, {"Esc", "back"}}
+	f.groups = []hintGroup{
+		{"FILE", []keyHint{{"j/k", list}, {"[/]", "file"}}},
+		{"VIEW", []keyHint{{"Tab", preview}, {"n/p", "PDF page"}}},
+		{"SAVE", []keyHint{{"D", "save"}, {"Esc", "back"}}},
+	}
+}
+
+// sizingReader advertises the fullscreen toggle and, where a list is behind
+// the reader, refresh.
+func (f *footer) sizingReader(m *Model) {
+	switch {
+	case m.readerFullscreen:
+		f.badge = "FULL"
+		keys := []keyHint{{"F", "split"}, {"Esc", "back"}}
 		if !m.attachments.open {
-			viewKeys = append(viewKeys, keyHint{"R", "refresh"})
+			keys = append(keys, keyHint{"R", "refresh"})
 		}
-		groups = append([]hintGroup{{"VIEW", viewKeys}}, groups...)
-	} else if !m.attachments.open {
-		groups[0].keys = append(groups[0].keys, keyHint{"R", "refresh"}, keyHint{"F", "expand"})
+		f.prepend(hintGroup{"VIEW", keys})
+	case !m.attachments.open:
+		f.groups[0].keys = append(f.groups[0].keys, keyHint{"R", "refresh"}, keyHint{"F", "expand"})
 	}
-	if m.canEditDraft() && !m.attachments.open {
-		mode = "DRAFT"
-		// Draft rows are deleted as drafts; the DRAFT group owns that key.
-		for i := range groups {
-			groups[i].keys = slices.DeleteFunc(groups[i].keys, func(h keyHint) bool { return h.key == "#" })
-		}
-		groups = append([]hintGroup{{"DRAFT", []keyHint{{"Enter", "edit draft"}, {"x", "delete"}, {"d", "all drafts"}}}}, groups...)
+}
+
+func (f *footer) onDraftRow(m *Model) {
+	if !m.canEditDraft() || m.attachments.open {
+		return
 	}
+	f.badge = "DRAFT"
+	// Draft rows are deleted as drafts; the DRAFT group owns that key.
+	f.dropHints(func(h keyHint) bool { return h.key == "#" })
+	f.prepend(hintGroup{"DRAFT", []keyHint{{"Enter", "edit draft"}, {"x", "delete"}, {"d", "all drafts"}}})
+}
+
+// searching covers the mailbox search and find-in-message.
+func (f *footer) searching(m *Model) {
 	if m.query != "" && m.visibleLetter() != nil && !m.attachments.open && !m.searching {
-		groups = append([]hintGroup{{"MATCH", []keyHint{{"n/N", "matches"}, {"^N/^P", "page"}}}}, groups...)
+		f.prepend(hintGroup{"MATCH", []keyHint{{"n/N", "matches"}, {"^N/^P", "page"}}})
 	}
 	if m.searching {
-		groups = []hintGroup{{"SEARCH", []keyHint{{"↑/↓", "choose"}, {"Tab", "complete"}, {"Enter", "search"}, {"Esc", "cancel"}}}}
+		f.groups = []hintGroup{{"SEARCH", []keyHint{{"↑/↓", "choose"}, {"Tab", "complete"}, {"Enter", "search"}, {"Esc", "cancel"}}}}
 	}
-	if m.readerFind.editing {
-		mode, status = "FIND", m.readerFindNotice()
-		groups = []hintGroup{{"FIND", []keyHint{{"Enter", "done"}, {"Esc", "clear"}}}}
-	} else if m.readerFind.query != "" {
-		mode, status = "FIND", m.readerFindNotice()
-		groups = []hintGroup{{"FIND", []keyHint{{"n/N", "matches"}, {"/", "edit"}, {"Esc", "clear"}, {"^N/^P", "page"}}}}
+	switch {
+	case m.readerFind.editing:
+		f.badge, f.status = "FIND", m.readerFindNotice()
+		f.groups = []hintGroup{{"FIND", []keyHint{{"Enter", "done"}, {"Esc", "clear"}}}}
+	case m.readerFind.query != "":
+		f.badge, f.status = "FIND", m.readerFindNotice()
+		f.groups = []hintGroup{{"FIND", []keyHint{{"n/N", "matches"}, {"/", "edit"}, {"Esc", "clear"}, {"^N/^P", "page"}}}}
 	}
-	if m.confirm == confirmTrash {
-		mode, status, color = "TRASH", "Move this message to Trash?", lipgloss.Color(p.theme.Colors[8])
-		if len(m.batchSelection) > 0 {
-			status = fmt.Sprintf("Move %d selected messages to Trash?", len(m.batchSelection))
-		}
-		groups = []hintGroup{{"CONFIRM", []keyHint{{"y/Enter", "move"}, {"Esc", "cancel"}}}}
+}
+
+func (f *footer) confirmingTrash(m *Model) {
+	if m.confirm != confirmTrash {
+		return
 	}
-	if pending := m.pendingNotice(); pending != "" && m.confirm == confirmNone {
-		status = pending
+	f.badge, f.status = "TRASH", "Move this message to Trash?"
+	if n := len(m.batchSelection); n > 0 {
+		f.status = fmt.Sprintf("Move %d selected messages to Trash?", n)
 	}
-	if indicator := m.dictationIndicator(); indicator != "" {
-		status, color = indicator, p.sage
-		if m.dictation != nil {
-			mode = "DICTATION"
-			keys := []keyHint{{"Esc", "cancel"}}
-			if m.dictationPhase == dictationRecording {
-				keys = append([]keyHint{{"Alt+D", "transcribe"}}, keys...)
-			}
-			groups = []hintGroup{{"DICTATION", keys}}
-		}
+	f.color = lipgloss.Color(themeStyles().theme.Colors[8])
+	f.groups = []hintGroup{{"CONFIRM", []keyHint{{"y/Enter", "move"}, {"Esc", "cancel"}}}}
+}
+
+func (f *footer) dictating(m *Model) {
+	indicator := m.dictationIndicator()
+	if indicator == "" {
+		return
 	}
-	if status == "" && !m.savingMail() {
-		status = "Ready"
+	f.status, f.color = indicator, themeStyles().sage
+	if m.dictation == nil {
+		return
 	}
+	f.badge = "DICTATION"
+	keys := []keyHint{{"Esc", "cancel"}}
+	if m.dictationPhase == dictationRecording {
+		keys = append([]keyHint{{"Alt+D", "transcribe"}}, keys...)
+	}
+	f.groups = []hintGroup{{"DICTATION", keys}}
+}
+
+// footerView draws the footer. Groups are shown in priority order. The first
+// group that does not fit keeps its leading hints that do, so each group's
+// most important keys (such as delete) stay visible; keys are never cut in
+// half. The status, current context, and action row keep their own positions.
+func (m Model) footerView() string {
+	if m.selectionToolbarVisible() {
+		return m.selectionFooter()
+	}
+	p := themeStyles()
+	f := m.footerState()
 	bar := lipgloss.NewStyle().Background(p.barBG).Foreground(p.secondary)
 	badge := ""
-	if mode != "" {
-		badge = lipgloss.NewStyle().Background(color).Foreground(p.ink).Bold(true).Render(" " + mode + " ")
+	if f.badge != "" {
+		badge = lipgloss.NewStyle().Background(f.color).Foreground(p.ink).Bold(true).Render(" " + f.badge + " ")
 	}
+	right := m.footerContext(bar)
+	room := max(0, m.width-lipgloss.Width(badge)-lipgloss.Width(right)-2)
+	statusStyle := bar
+	if m.failure || m.confirm == confirmTrash {
+		statusStyle = bar.Foreground(f.color)
+	}
+	left := badge + statusStyle.Render(" "+m.clip(f.status, room))
+	statusRow := left + strings.Repeat(" ", max(0, m.width-lipgloss.Width(left)-lipgloss.Width(right))) + right
+
+	settings := m.footerSettingsHints()
+	actions := m.fitHints(f.groups, m.width-lipgloss.Width(settings)-5)
+	shortcuts := " " + actions + strings.Repeat(" ", max(1, m.width-lipgloss.Width(actions)-lipgloss.Width(settings)-2)) + settings + " "
+	return readerDivider(m.width) + "\n" + fillSurface(statusRow, p.barBG, m.width) + "\n" + shortcuts
+}
+
+// footerContext is the right end of the status row: where the user is, and
+// marks for work that is saving or syncing in the background.
+func (m Model) footerContext(bar lipgloss.Style) string {
+	p := themeStyles()
 	context := fmt.Sprintf("%d/%d", m.pageIndex+1, max(1, (m.total+pageSize-1)/pageSize))
 	if m.width >= 100 {
 		context = p.theme.Name + "  │  Page " + context
@@ -179,62 +280,59 @@ func (m Model) footerView() string {
 		context = summary + " · " + context
 	}
 	right := bar.Foreground(p.labelColor).Render(" " + context + " ")
-	if quietSync {
+	if m.quietSync() {
 		right = bar.Foreground(p.sage).Render(" ↻ ") + right
 	}
 	if m.savingMail() {
 		right = bar.Foreground(p.sage).Render(" "+m.saveProgressBar()+" ") + right
 	}
-	room := max(0, m.width-lipgloss.Width(badge)-lipgloss.Width(right)-2)
-	statusStyle := bar
-	if m.failure || m.confirm == confirmTrash {
-		statusStyle = bar.Foreground(color)
+	return right
+}
+
+// footerSettingsHints are the always-available keys at the right of the
+// shortcut row, as many as the width allows.
+func (m Model) footerSettingsHints() string {
+	if m.searching || m.confirm != confirmNone || m.attachments.open {
+		return ""
 	}
-	left := badge + statusStyle.Render(" "+m.clip(status, room))
-	statusRow := left + strings.Repeat(" ", max(0, m.width-lipgloss.Width(left)-lipgloss.Width(right))) + right
-	settings := m.renderHints(hintGroup{"", []keyHint{{"^K", "commands"}}})
+	keys := []keyHint{{"^K", "commands"}}
 	if m.width >= 80 {
-		settings = m.renderHints(hintGroup{"", []keyHint{{",", "settings"}, {"^K", "commands"}}})
+		keys = append([]keyHint{{",", "settings"}}, keys...)
 	}
 	if m.width >= 100 {
-		settings = m.renderHints(hintGroup{"", []keyHint{{",", "settings"}, {"^K", "commands"}, {"q", "quit"}}})
+		keys = append(keys, keyHint{"q", "quit"})
 	}
-	if m.searching || m.confirm != confirmNone || m.attachments.open {
-		settings = ""
-	}
-	var actions string
-	fits := func(piece string) bool {
-		sep := ""
+	return m.renderHints(hintGroup{"", keys})
+}
+
+// fitHints renders as many groups as fit in room, trimming the first group
+// that does not: it gives up its label before its first keys.
+func (m Model) fitHints(groups []hintGroup, room int) string {
+	separator := themeStyles().quiet.Render("  │  ")
+	actions := ""
+	add := func(piece string) bool {
+		joined := piece
 		if actions != "" {
-			sep = p.quiet.Render("  │  ")
+			joined = actions + separator + piece
 		}
-		return lipgloss.Width(actions+sep+piece)+lipgloss.Width(settings)+5 <= m.width
-	}
-	add := func(piece string) {
-		if actions != "" {
-			actions += p.quiet.Render("  │  ")
+		if lipgloss.Width(joined) > room {
+			return false
 		}
-		actions += piece
+		actions = joined
+		return true
 	}
 	for _, group := range groups {
-		if piece := m.renderHints(group); fits(piece) {
-			add(piece)
+		if add(m.renderHints(group)) {
 			continue
 		}
-	trim:
 		for n := len(group.keys) - 1; n > 0; n-- {
-			// A trimmed group gives up its label before its first keys.
-			for _, name := range []string{group.name, ""} {
-				if piece := m.renderHints(hintGroup{name, group.keys[:n]}); fits(piece) {
-					add(piece)
-					break trim
-				}
+			if add(m.renderHints(hintGroup{group.name, group.keys[:n]})) || add(m.renderHints(hintGroup{"", group.keys[:n]})) {
+				break
 			}
 		}
 		break
 	}
-	shortcuts := " " + actions + strings.Repeat(" ", max(1, m.width-lipgloss.Width(actions)-lipgloss.Width(settings)-2)) + settings + " "
-	return readerDivider(m.width) + "\n" + fillSurface(statusRow, p.barBG, m.width) + "\n" + shortcuts
+	return actions
 }
 
 func (m Model) savingMail() bool {

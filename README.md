@@ -272,6 +272,15 @@ The attachment renderer previews up to three images per message, while the style
 - A tiny accent on the active pane's divider marks keyboard focus. In the reader it grows from the left as you scroll, filling the divider at the end. A small focus cue remains at the beginning; a message that fits on one screen is already complete. Background activity stays in the footer and does not change reading progress.
 - Messages over 25 MB are left for Gmail. Email control sequences are stripped before terminal rendering.
 
+## UI implementation
+
+`internal/ui/model.go` dispatches messages; feature files own their state transitions.
+Keyboard shortcuts and the command palette share `commands.go`. Popup behavior lives
+with each feature behind `menuSpec`; settings rows share one catalog for display and
+editing. The mail footer builds its badge, status, and hint groups before fitting them
+to the terminal width. `footerState` records the precedence of overlapping contexts;
+`footerView` owns rendering, not feature decisions.
+
 ## Verification
 
 ```sh
