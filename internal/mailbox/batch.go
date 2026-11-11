@@ -12,9 +12,13 @@ type ReadResult struct {
 }
 
 // BatchReader reads several messages of one folder in fewer provider exchanges
-// than one per message. The result at index i answers msgs[i].
+// than one per message.
 type BatchReader interface {
-	ReadMany(ctx context.Context, folder string, msgs []Message) []ReadResult
+	// ReadEach hands the answer for msgs[n] to each as each(n, answer), as
+	// soon as it has it: every message once, one call at a time. A reader
+	// waiting for one message of a batch is then not kept waiting for the
+	// rest of it, which can include a large attachment.
+	ReadEach(ctx context.Context, folder string, msgs []Message, each func(n int, result ReadResult))
 }
 
 // sideBySideReads is how many single reads run at once for a provider that
@@ -22,26 +26,38 @@ type BatchReader interface {
 // requests per mailbox; one is left for whatever the reader opens meanwhile.
 const sideBySideReads = 3
 
-// ReadMany reads several messages of one folder. A service that can fetch them
-// together does; any other reads them a few at a time, side by side.
-func ReadMany(ctx context.Context, service Service, folder string, msgs []Message) []ReadResult {
+// ReadEach reads several messages of one folder and answers as BatchReader
+// describes. A service that can fetch them together does; any other reads
+// them a few at a time, side by side.
+func ReadEach(ctx context.Context, service Service, folder string, msgs []Message, each func(n int, result ReadResult)) {
 	if len(msgs) == 0 {
-		return nil
+		return
 	}
 	if batch, ok := As[BatchReader](service); ok {
-		return batch.ReadMany(ctx, folder, msgs)
+		batch.ReadEach(ctx, folder, msgs, each)
+		return
 	}
-	results := make([]ReadResult, len(msgs))
 	turns := make(chan struct{}, sideBySideReads)
 	var reads sync.WaitGroup
+	var answering sync.Mutex
 	for i, msg := range msgs {
 		turns <- struct{}{}
 		reads.Go(func() {
 			defer func() { <-turns }()
-			results[i].Letter, results[i].Err = service.Read(ctx, folder, msg)
+			letter, err := service.Read(ctx, folder, msg)
+			answering.Lock()
+			defer answering.Unlock()
+			each(i, ReadResult{letter, err})
 		})
 	}
 	reads.Wait()
+}
+
+// ReadMany is ReadEach for a caller that wants all the answers together. The
+// result at index i answers msgs[i].
+func ReadMany(ctx context.Context, service Service, folder string, msgs []Message) []ReadResult {
+	results := make([]ReadResult, len(msgs))
+	ReadEach(ctx, service, folder, msgs, func(n int, result ReadResult) { results[n] = result })
 	return results
 }
 

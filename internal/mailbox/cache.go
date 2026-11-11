@@ -3,6 +3,7 @@ package mailbox
 import (
 	"container/list"
 	"context"
+	"errors"
 	"sync"
 )
 
@@ -144,11 +145,11 @@ func (c *Cached) leave(p *pendingRead) {
 	}
 }
 
-// ReadMany reads the messages that are neither in memory nor already being
+// ReadEach reads the messages that are neither in memory nor already being
 // read with one batch, and joins the reads already running. A caller that
-// asks for one of the batch's messages meanwhile shares its answer.
-func (c *Cached) ReadMany(ctx context.Context, folder string, msgs []Message) []ReadResult {
-	results := make([]ReadResult, len(msgs))
+// asks for one of the batch's messages meanwhile gets it when the batch has
+// it, without waiting for the batch's other messages.
+func (c *Cached) ReadEach(ctx context.Context, folder string, msgs []Message, each func(n int, result ReadResult)) {
 	var batch []Message
 	var at []int
 	var reads []*pendingRead
@@ -169,28 +170,36 @@ func (c *Cached) ReadMany(ctx context.Context, folder string, msgs []Message) []
 		batch, at, reads = append(batch, msg), append(at, i), append(reads, p)
 	}
 	c.mu.Unlock()
-	if len(batch) > 0 {
-		fetched := ReadMany(ctx, c.Service, folder, batch)
+	answered := make([]bool, len(batch))
+	answer := func(n int, read ReadResult) {
+		p, msg := reads[n], batch[n]
+		key := messageKey{folder, msg.Validity, msg.UID}
 		c.mu.Lock()
-		for n, read := range fetched {
-			p, msg := reads[n], batch[n]
-			key := messageKey{folder, msg.Validity, msg.UID}
-			p.letter, p.err = read.Letter, read.Err
-			p.unanswered = read.Err != nil && ctx.Err() != nil
-			delete(c.pending, key)
-			if read.Err == nil && read.Letter.HTMLKnown && !msg.IsDraft {
-				c.rememberLocked(key, read.Letter)
-			}
-			close(p.done)
-			results[at[n]] = read
+		p.letter, p.err = read.Letter, read.Err
+		p.unanswered = read.Err != nil && ctx.Err() != nil
+		delete(c.pending, key)
+		if read.Err == nil && read.Letter.HTMLKnown && !msg.IsDraft {
+			c.rememberLocked(key, read.Letter)
 		}
+		close(p.done)
 		c.mu.Unlock()
+		answered[n] = true
+		each(at[n], read)
+	}
+	ReadEach(ctx, c.Service, folder, batch, answer)
+	for n := range batch {
+		if !answered[n] {
+			// Nobody may be left waiting for a message its provider forgot.
+			answer(n, ReadResult{Err: errUnanswered})
+		}
 	}
 	for _, i := range elsewhere {
-		results[i].Letter, results[i].Err = c.Read(ctx, folder, msgs[i])
+		letter, err := c.Read(ctx, folder, msgs[i])
+		each(i, ReadResult{letter, err})
 	}
-	return results
 }
+
+var errUnanswered = errors.New("the mail provider did not answer for this message")
 
 func (c *Cached) rememberLocked(key messageKey, letter Letter) {
 	size := len(letter.Body) + len(letter.HTML)

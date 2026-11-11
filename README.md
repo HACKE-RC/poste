@@ -393,13 +393,15 @@ page came 1.2 s later whenever the drafts reached that session first.
 `mailbox.ReadMany` reads several messages of one folder together. Gmail fetches up
 to ten bodies, 4 MiB in all, with one command (ten small messages in 0.7 to 1.3 s
 measured, against 0.4 s each); a message over 1 MiB travels alone so it cannot hold
-up the small ones, and every message gets its own result. The caches accept a
-batch: the disk cache answers what it holds, and a message opened while its batch
-is on the way shares the batch's answer, or is read by itself if the batch was
-abandoned. A provider without batches reads three messages side by side, which
-leaves one of the four concurrent requests Microsoft Graph allows per mailbox. The
-reader's lookahead and the background worker's Inbox download use it;
-`mailbox.BatchesReads` tells the worker whether to gather ten or read one at a time.
+up the small ones, and every message gets its own result. Providers and caches
+hand each answer on as soon as they have it (`BatchReader.ReadEach`): the disk
+cache answers what it holds, and a message opened while its batch is on the way
+gets it when that message has arrived, not when the batch's last attachment
+has, or is read by itself if the batch was abandoned. A provider without batches
+reads three messages side by side, which leaves one of the four concurrent
+requests Microsoft Graph allows per mailbox. The reader's lookahead and the
+background worker's Inbox download use it; `mailbox.BatchesReads` tells the worker
+whether to gather ten or read one at a time.
 
 A Gmail draft operation takes the Drafts mailbox's path from the account's last
 folder listing instead of listing the folders again, which cost one more command

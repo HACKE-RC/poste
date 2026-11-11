@@ -178,10 +178,9 @@ func (p *Persistent) Read(ctx context.Context, folder string, m Message) (Letter
 	return read.Letter, read.Err
 }
 
-// ReadMany answers what it can from the disk cache and reads the rest from
-// the provider together.
-func (p *Persistent) ReadMany(ctx context.Context, folder string, msgs []Message) []ReadResult {
-	results := make([]ReadResult, len(msgs))
+// ReadEach answers what it can from the disk cache and reads the rest from
+// the provider together, saving each message as it arrives.
+func (p *Persistent) ReadEach(ctx context.Context, folder string, msgs []Message, each func(n int, result ReadResult)) {
 	type diskCopy struct {
 		letter Letter
 		have   bool
@@ -192,15 +191,14 @@ func (p *Persistent) ReadMany(ctx context.Context, folder string, msgs []Message
 	for i, m := range msgs {
 		cached, have, complete := p.cachedCopy(folder, m)
 		if complete {
-			results[i].Letter = cached
+			each(i, ReadResult{Letter: cached})
 			continue
 		}
 		missing, at, copies = append(missing, m), append(at, i), append(copies, diskCopy{cached, have})
 	}
-	for n, read := range ReadMany(ctx, p.Service, folder, missing) {
-		results[at[n]] = p.settle(ctx, folder, read, copies[n].letter, copies[n].have)
-	}
-	return results
+	ReadEach(ctx, p.Service, folder, missing, func(n int, read ReadResult) {
+		each(at[n], p.settle(ctx, folder, read, copies[n].letter, copies[n].have))
+	})
 }
 
 // cachedCopy returns the disk copy of m, whether there is one, and whether it

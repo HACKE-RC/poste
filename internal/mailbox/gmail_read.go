@@ -25,20 +25,29 @@ var (
 // Read fetches one message. A read abandoned through ctx is cut off as
 // withSession describes, which frees the session for the next request.
 func (g *Gmail) Read(ctx context.Context, folder string, msg Message) (Letter, error) {
-	result := g.ReadMany(ctx, folder, []Message{msg})[0]
-	return result.Letter, result.Err
+	var read ReadResult
+	g.ReadEach(ctx, folder, []Message{msg}, func(_ int, result ReadResult) { read = result })
+	return read.Letter, read.Err
 }
 
-// ReadMany fetches the messages of one folder with one command per batch
+// ReadEach fetches the messages of one folder with one command per batch
 // instead of one per message: Gmail answers each command about a third of a
-// second after it is sent, however little it asks for.
-func (g *Gmail) ReadMany(ctx context.Context, folder string, msgs []Message) []ReadResult {
+// second after it is sent, however little it asks for. Each command's
+// messages are answered when it is.
+func (g *Gmail) ReadEach(ctx context.Context, folder string, msgs []Message, each func(n int, result ReadResult)) {
 	results := make([]ReadResult, len(msgs))
 	answered := make([]bool, len(msgs))
+	deliver := func(i int) {
+		if results[i].Err != nil {
+			results[i].Letter = Letter{}
+		}
+		each(i, results[i])
+	}
 	var waiting []int
 	for i, msg := range msgs {
 		if msg.Size > maxMessage {
 			results[i].Err, answered[i] = errMessageTooLarge, true
+			deliver(i)
 			continue
 		}
 		waiting = append(waiting, i)
@@ -53,14 +62,9 @@ func (g *Gmail) ReadMany(ctx context.Context, folder string, msgs []Message) []R
 			if !answered[i] {
 				results[i].Err, answered[i] = err, true
 			}
+			deliver(i)
 		}
 	}
-	for i := range results {
-		if results[i].Err != nil {
-			results[i].Letter = Letter{}
-		}
-	}
-	return results
 }
 
 // bodyBatch returns how many of the waiting messages the next command fetches.

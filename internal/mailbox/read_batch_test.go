@@ -28,7 +28,7 @@ func TestGmailReadsABatchWithOneCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent.since()
-	results := g.ReadMany(context.Background(), "INBOX", page.Messages[:8])
+	results := ReadMany(context.Background(), g, "INBOX", page.Messages[:8])
 	for i, result := range results {
 		if result.Err != nil || !strings.Contains(result.Letter.Body, "Body") || result.Letter.UID != page.Messages[i].UID {
 			t.Fatalf("message %d of the batch: uid=%d %q %v", i, result.Letter.UID, result.Letter.Body, result.Err)
@@ -55,7 +55,7 @@ func TestGmailBatchAnswersEachMessageOnItsOwn(t *testing.T) {
 	large := page.Messages[3]
 	large.Size = batchBodyLimit + 1
 	sent.since()
-	results := g.ReadMany(context.Background(), "INBOX", []Message{present, gone, stale, oversized, large, twice, page.Messages[4]})
+	results := ReadMany(context.Background(), g, "INBOX", []Message{present, gone, stale, oversized, large, twice, page.Messages[4]})
 	if results[0].Err != nil || results[4].Err != nil || results[5].Err != nil || results[6].Err != nil {
 		t.Fatalf("readable messages failed: %v %v %v %v", results[0].Err, results[4].Err, results[5].Err, results[6].Err)
 	}
@@ -79,7 +79,7 @@ func TestGmailBatchAnswersEachMessageOnItsOwn(t *testing.T) {
 		t.Fatalf("large message did not travel by itself: %q", fetches)
 	}
 	// The session survives the messages that could not be read.
-	if result := g.ReadMany(context.Background(), "INBOX", page.Messages[5:6]); result[0].Err != nil {
+	if result := ReadMany(context.Background(), g, "INBOX", page.Messages[5:6]); result[0].Err != nil {
 		t.Fatal(result[0].Err)
 	}
 }
@@ -144,13 +144,14 @@ type batchProvider struct {
 	started  chan struct{}
 	release  chan struct{}
 	failures map[uint32]error
+	early    map[uint32]bool // answered at once; the others wait for release
 }
 
 func newBatchProvider() *batchProvider {
 	return &batchProvider{started: make(chan struct{}, 8), release: make(chan struct{})}
 }
 
-func (p *batchProvider) ReadMany(ctx context.Context, _ string, msgs []Message) []ReadResult {
+func (p *batchProvider) ReadEach(ctx context.Context, _ string, msgs []Message, each func(int, ReadResult)) {
 	var uids []uint32
 	for _, msg := range msgs {
 		uids = append(uids, msg.UID)
@@ -159,23 +160,32 @@ func (p *batchProvider) ReadMany(ctx context.Context, _ string, msgs []Message) 
 	p.batches = append(p.batches, uids)
 	p.mu.Unlock()
 	p.started <- struct{}{}
-	results := make([]ReadResult, len(msgs))
+	answer := func(i int) {
+		if err := p.failures[msgs[i].UID]; err != nil {
+			each(i, ReadResult{Err: err})
+			return
+		}
+		each(i, ReadResult{Letter: Letter{Message: msgs[i], Body: "body", HTMLKnown: true}})
+	}
+	var held []int
+	for i, msg := range msgs {
+		if p.early[msg.UID] {
+			answer(i)
+		} else {
+			held = append(held, i)
+		}
+	}
 	select {
 	case <-p.release:
 	case <-ctx.Done():
-		for i := range results {
-			results[i].Err = ctx.Err()
+		for _, i := range held {
+			each(i, ReadResult{Err: ctx.Err()})
 		}
-		return results
+		return
 	}
-	for i, msg := range msgs {
-		if err := p.failures[msg.UID]; err != nil {
-			results[i].Err = err
-			continue
-		}
-		results[i].Letter = Letter{Message: msg, Body: "body", HTMLKnown: true}
+	for _, i := range held {
+		answer(i)
 	}
-	return results
 }
 
 func (p *batchProvider) Read(_ context.Context, _ string, msg Message) (Letter, error) {
@@ -204,7 +214,7 @@ func TestMessageOpenedDuringABatchSharesItsAnswer(t *testing.T) {
 	provider := newBatchProvider()
 	cache := NewCache(provider)
 	batch := make(chan []ReadResult, 1)
-	go func() { batch <- cache.ReadMany(context.Background(), "INBOX", batchOf(1, 2, 3)) }()
+	go func() { batch <- ReadMany(context.Background(), cache, "INBOX", batchOf(1, 2, 3)) }()
 	<-provider.started
 	opened := readAsync(cache, context.Background(), Message{UID: 2, Validity: 1})
 	select {
@@ -225,9 +235,38 @@ func TestMessageOpenedDuringABatchSharesItsAnswer(t *testing.T) {
 		t.Fatalf("provider was asked %v and %v", batches, singles)
 	}
 	// What the batch read is now in memory.
-	results := cache.ReadMany(context.Background(), "INBOX", batchOf(1, 2, 3))
+	results := ReadMany(context.Background(), cache, "INBOX", batchOf(1, 2, 3))
 	if batches, _ := provider.asked(); len(batches) != 1 || results[2].Letter.Body != "body" {
 		t.Fatal("cached batch was read again")
+	}
+}
+
+// One of a batch's messages may be a large attachment, a command of its own
+// that takes seconds. A message that has arrived is the reader's at once.
+func TestMessageOpenedDuringABatchDoesNotWaitForTheOthers(t *testing.T) {
+	provider := newBatchProvider()
+	provider.early = map[uint32]bool{1: true}
+	cache := NewCache(provider)
+	batch := make(chan []ReadResult, 1)
+	go func() { batch <- ReadMany(context.Background(), cache, "INBOX", batchOf(1, 2, 3)) }()
+	<-provider.started
+	opened := readAsync(cache, context.Background(), Message{UID: 1, Validity: 1})
+	if a := requireAnswer(t, opened, "message that has arrived"); a.err != nil || a.letter.Body != "body" {
+		t.Fatalf("opened message got %q, %v", a.letter.Body, a.err)
+	}
+	select {
+	case <-batch:
+		t.Fatal("the batch was over before its other messages arrived")
+	default:
+	}
+	close(provider.release)
+	for i, result := range <-batch {
+		if result.Err != nil || result.Letter.UID != uint32(i+1) {
+			t.Fatalf("batch message %d: %v", i, result.Err)
+		}
+	}
+	if batches, singles := provider.asked(); len(batches) != 1 || len(singles) != 0 {
+		t.Fatalf("provider was asked %v and %v", batches, singles)
 	}
 }
 
@@ -238,7 +277,7 @@ func TestMessageOpenedDuringAnAbandonedBatchIsReadAnyway(t *testing.T) {
 	cache := NewCache(provider)
 	speculative, abandon := context.WithCancel(context.Background())
 	batch := make(chan []ReadResult, 1)
-	go func() { batch <- cache.ReadMany(speculative, "INBOX", batchOf(1, 2, 3)) }()
+	go func() { batch <- ReadMany(speculative, cache, "INBOX", batchOf(1, 2, 3)) }()
 	<-provider.started
 	opened := readAsync(cache, context.Background(), Message{UID: 2, Validity: 1})
 	time.Sleep(20 * time.Millisecond) // let the read join the batch
@@ -308,5 +347,56 @@ func TestProvidersWithoutBatchesReadAFewSideBySide(t *testing.T) {
 		if result.Err != nil || result.Letter.UID != uint32(i+1) {
 			t.Fatalf("message %d: %v", i, result.Err)
 		}
+	}
+}
+
+// unevenReader reads message 1 at once and the others only when released.
+type unevenReader struct {
+	Service
+	mu      sync.Mutex
+	asked   map[uint32]int
+	started chan uint32
+	release chan struct{}
+}
+
+func (u *unevenReader) Read(ctx context.Context, _ string, m Message) (Letter, error) {
+	u.mu.Lock()
+	u.asked[m.UID]++
+	u.mu.Unlock()
+	u.started <- m.UID
+	if m.UID != 1 {
+		select {
+		case <-u.release:
+		case <-ctx.Done():
+			return Letter{}, ctx.Err()
+		}
+	}
+	return Letter{Message: m, Body: "body", HTMLKnown: true}, nil
+}
+
+// The same holds for a provider that reads side by side: the message that has
+// come in is not held back for its neighbours.
+func TestMessageReadSideBySideDoesNotWaitForTheOthers(t *testing.T) {
+	provider := &unevenReader{asked: map[uint32]int{}, started: make(chan uint32, 8), release: make(chan struct{})}
+	cache := NewCache(provider)
+	batch := make(chan []ReadResult, 1)
+	go func() { batch <- ReadMany(context.Background(), cache, "INBOX", batchOf(1, 2, 3)) }()
+	for range 3 {
+		select {
+		case <-provider.started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("side-by-side reads never started")
+		}
+	}
+	opened := readAsync(cache, context.Background(), Message{UID: 1, Validity: 1})
+	if a := requireAnswer(t, opened, "message that has arrived"); a.err != nil || a.letter.Body != "body" {
+		t.Fatalf("opened message got %q, %v", a.letter.Body, a.err)
+	}
+	close(provider.release)
+	<-batch
+	provider.mu.Lock()
+	defer provider.mu.Unlock()
+	if provider.asked[1] != 1 {
+		t.Fatalf("the message was read %d times", provider.asked[1])
 	}
 }

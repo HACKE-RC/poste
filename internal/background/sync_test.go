@@ -181,15 +181,14 @@ type batchingProvider struct {
 	singles int
 }
 
-func (p *batchingProvider) ReadMany(ctx context.Context, folder string, msgs []mailbox.Message) []mailbox.ReadResult {
+func (p *batchingProvider) ReadEach(ctx context.Context, folder string, msgs []mailbox.Message, each func(int, mailbox.ReadResult)) {
 	p.mu.Lock()
 	p.batches = append(p.batches, len(msgs))
 	p.mu.Unlock()
-	results := make([]mailbox.ReadResult, len(msgs))
 	for i, msg := range msgs {
-		results[i].Letter, results[i].Err = p.Service.Read(ctx, folder, msg)
+		letter, err := p.Service.Read(ctx, folder, msg)
+		each(i, mailbox.ReadResult{Letter: letter, Err: err})
 	}
-	return results
 }
 
 func (p *batchingProvider) Read(ctx context.Context, folder string, msg mailbox.Message) (mailbox.Letter, error) {
