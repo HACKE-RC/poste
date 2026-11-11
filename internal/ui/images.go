@@ -63,14 +63,20 @@ func (m Model) imagesEnabled() bool {
 	return !m.prefs.HideEmailAddresses && m.prefs.RenderImages && kittyEnabled()
 }
 
+// resetImages invalidates inline renders and clears their terminal graphics.
+// Callers that retain an HTML/attachment preview must keep their partial reset.
+func (m *Model) resetImages() {
+	m.imageToken++
+	m.imageContent = ""
+	m.imageProtocol = ClearImages()
+}
+
 // resetPrivacyPreviews invalidates display-only content when the privacy setting
 // changes. The caller rebuilds the message body after restoring its preferences.
 func (m *Model) resetPrivacyPreviews() tea.Cmd {
 	m.resetHTML()
 	m.resetRemoteImages()
-	m.imageToken++
-	m.imageContent = ""
-	m.imageProtocol = ClearImages()
+	m.resetImages()
 	if m.attachments.cancel != nil {
 		m.attachments.cancel()
 	}
@@ -90,9 +96,7 @@ func (m *Model) renderImages() tea.Cmd {
 	if m.html.original {
 		return m.renderHTML()
 	}
-	m.imageToken++
-	m.imageContent = ""
-	m.imageProtocol = ClearImages()
+	m.resetImages()
 	if !m.imagesEnabled() {
 		return nil
 	}

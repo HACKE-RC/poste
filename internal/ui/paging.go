@@ -147,42 +147,22 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 	}
 	token := m.loadToken
 	m.pendingKey = targetKey
+
 	fresh, prefetched := m.preloaded[m.pendingKey]
-	m.restoreUID = 0
-	same := m.pendingKey == m.displayedKey
-	if same {
-		if item, ok := m.selected(); ok {
-			m.restoreUID = item.UID
-		}
-	} else {
-		m.resetThread()
-		m.messages = nil
-		m.total = 0
-		m.letter = nil
-		m.imageToken++
-		m.imageContent = ""
-		m.imageProtocol = ClearImages()
-		m.offset = 0
-		if prefetched && !refresh {
-			m.applyPage(fresh)
-			m.displayedKey = m.pendingKey
-		} else if m.store != nil {
-			a := m.anchor()
-			p, at, err := m.store.Page(m.folderPath(), m.effectiveQuery(), a.before)
-			if err == nil && (a.before == 0 || p.Validity == a.validity) {
-				m.applyPage(p)
-				m.displayedKey = m.pendingKey
-				m.setStatus("Cached page · "+at.Local().Format("Jan 2, 15:04"), false)
-			}
-		}
+	var cached *mailbox.Page
+	if prefetched && !refresh {
+		cached = &fresh
 	}
+	changed := m.showPendingPage(cached)
+
 	m.reading = false
 	m.previewToken++
 	var preview tea.Cmd
-	if !same && len(m.messages) > 0 {
+	if changed && len(m.messages) > 0 {
 		preview = m.preview()
 	}
-	if prefetched && !refresh && m.online {
+
+	if cached != nil && m.online {
 		m.syncing = false
 		m.setStatus("Ready", false)
 		return tea.Batch(preview, m.prefetchAfter(fresh, token, pagesToPrefetch))
@@ -206,6 +186,39 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 	request := pageRequest{token: token, folder: f, query: q, key: m.pendingKey, anchor: a, background: len(m.messages) > 0}
 	return tea.Batch(preview, fetchPage(m.service, request, false))
 }
+
+// showPendingPage preserves the selection on refresh and replaces rows only
+// when navigating to a different page. A nil prefetched page falls back to disk.
+func (m *Model) showPendingPage(prefetched *mailbox.Page) bool {
+	m.restoreUID = 0
+	if m.pendingKey == m.displayedKey {
+		if item, ok := m.selected(); ok {
+			m.restoreUID = item.UID
+		}
+		return false
+	}
+
+	m.resetThread()
+	m.messages = nil
+	m.total = 0
+	m.letter = nil
+	m.resetImages()
+	m.offset = 0
+	if prefetched != nil {
+		m.applyPage(*prefetched)
+		m.displayedKey = m.pendingKey
+	} else if m.store != nil {
+		a := m.anchor()
+		p, at, err := m.store.Page(m.folderPath(), m.effectiveQuery(), a.before)
+		if err == nil && (a.before == 0 || p.Validity == a.validity) {
+			m.applyPage(p)
+			m.displayedKey = m.pendingKey
+			m.setStatus("Cached page · "+at.Local().Format("Jan 2, 15:04"), false)
+		}
+	}
+	return true
+}
+
 func (m *Model) acceptPage(v loaded) tea.Cmd {
 	if v.token != 0 && v.token != m.loadToken {
 		return nil

@@ -148,3 +148,147 @@ func netParseIP(t *testing.T, raw string) net.IP {
 	}
 	return ip
 }
+
+func TestRemoteImageLoadGatePreservesFeedbackAndCancellation(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("TERM", "xterm-kitty")
+	t.Setenv("TMUX", "")
+	t.Setenv("POSTE_NO_IMAGES", "")
+	for _, tc := range []struct {
+		name      string
+		prepare   func(*Model)
+		notice    bool
+		failure   bool
+		automatic bool
+		manual    bool
+		forced    bool
+		noKitty   bool
+	}{
+		{name: "ask", manual: true, forced: true},
+		{
+			name: "trusted sender", automatic: true, manual: true, forced: true,
+			prepare: func(m *Model) {
+				m.prefs.RemoteImages = "trusted"
+				m.prefs.TrustedImageSenders = map[string][]string{strings.ToLower(m.email): {m.letter.Address}}
+			},
+		},
+		{
+			name: "untrusted sender", manual: true, forced: true,
+			prepare: func(m *Model) { m.prefs.RemoteImages = "trusted" },
+		},
+		{
+			name: "privacy",
+			prepare: func(m *Model) {
+				m.prefs.HideEmailAddresses = true
+				m.prefs.RenderImages = false
+			},
+			notice: true,
+		},
+		{
+			name:    "rendering disabled",
+			prepare: func(m *Model) { m.prefs.RenderImages = false },
+			notice:  true,
+		},
+		{
+			name:    "no letter",
+			prepare: func(m *Model) { m.letter = nil },
+			notice:  true,
+		},
+		{
+			name:    "no references",
+			prepare: func(m *Model) { m.remoteImages.refs = nil },
+			notice:  true,
+		},
+		{
+			name:    "original HTML",
+			prepare: func(m *Model) { m.html.original = true },
+			notice:  true,
+		},
+		{
+			name:    "no Kitty",
+			noKitty: true,
+			prepare: func(m *Model) { m.prefs.RemoteImages = "never" },
+			notice:  true,
+			failure: true,
+		},
+		{
+			name:    "never",
+			prepare: func(m *Model) { m.prefs.RemoteImages = "never" },
+			notice:  true,
+		},
+		{
+			name:    "loading",
+			prepare: func(m *Model) { m.remoteImages.loading = true },
+		},
+		{
+			name: "already rendered",
+			prepare: func(m *Model) {
+				m.remoteImages.rendered = map[string]string{"https://cdn.example.com/logo.png": "pixels"}
+			},
+		},
+	} {
+		for _, mode := range []struct {
+			name          string
+			manual, force bool
+			allowed       bool
+		}{
+			{"automatic", false, false, tc.automatic},
+			{"manual", true, false, tc.manual},
+			{"resize", false, true, tc.forced},
+		} {
+			t.Run(tc.name+"/"+mode.name, func(t *testing.T) {
+				if tc.noKitty {
+					t.Setenv("POSTE_NO_IMAGES", "1")
+				}
+				m := fixture(t)
+				m.prefs.RenderImages = true
+				m.prefs.RemoteImages = "ask"
+				m.prefs.TrustedImageSenders = nil
+				m.remoteImages = remoteImageView{
+					token: 73,
+					width: 80,
+					refs:  []remoteImageRef{{URL: "https://cdn.example.com/logo.png"}},
+				}
+				if tc.prepare != nil {
+					tc.prepare(&m)
+				}
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				m.remoteImages.cancel = cancel
+				m.setStatus("existing status", true)
+				sequence, token, loading := m.statusSeq, m.remoteImages.token, m.remoteImages.loading
+				cmd := m.startRemoteImageLoad(mode.manual, mode.force)
+				if (cmd != nil) != mode.allowed {
+					t.Fatalf("load command = %v, want %v", cmd != nil, mode.allowed)
+				}
+				if ctx.Err() != nil {
+					t.Fatal("eligibility check cancelled existing work")
+				}
+				wantFailure, wantSequence := true, sequence
+				if mode.allowed {
+					if m.remoteImages.token != token+1 || !m.remoteImages.loading || m.remoteImages.cancel == nil {
+						t.Fatal("accepted load did not begin a new generation")
+					}
+					m.remoteImages.cancel()
+					if ctx.Err() != nil {
+						t.Fatal("accepted load reused the previous cancellation context")
+					}
+					if mode.manual {
+						wantFailure, wantSequence = false, sequence+1
+					}
+				} else if m.remoteImages.token != token || m.remoteImages.loading != loading {
+					t.Fatal("blocked load changed pending image state")
+				}
+				if !mode.allowed && mode.manual && tc.notice {
+					wantFailure, wantSequence = tc.failure, sequence+1
+				}
+				if m.failure != wantFailure || m.statusSeq != wantSequence {
+					t.Fatalf("feedback failure/sequence = %v/%d, want %v/%d", m.failure, m.statusSeq, wantFailure, wantSequence)
+				}
+				if wantSequence == sequence && m.status != "existing status" {
+					t.Fatal("silent image loading replaced existing feedback")
+				}
+			})
+		}
+	}
+}

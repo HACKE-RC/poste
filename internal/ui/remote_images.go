@@ -127,42 +127,40 @@ func (m *Model) reloadRemoteImages(loadedBeforeResize bool) tea.Cmd {
 	return m.startRemoteImageLoad(false, loadedBeforeResize)
 }
 
-func (m *Model) startRemoteImageLoad(manual, force bool) tea.Cmd {
+// remoteImageLoadTarget keeps eligibility checks separate from starting work.
+// An empty notice is a silent denial, including already-loaded/loading images.
+func (m *Model) remoteImageLoadTarget(manual, force bool) (letter *mailbox.Letter, notice string, failure bool) {
 	if m.prefs.HideEmailAddresses {
-		if manual {
-			m.setStatus("Images are hidden while Hide email addresses is enabled in Settings → Appearance", false)
-		}
-		return nil
+		return nil, "Images are hidden while Hide email addresses is enabled in Settings → Appearance", false
 	}
 	if !m.prefs.RenderImages {
-		if manual {
-			m.setStatus("Enable Image rendering in Settings → Reading first", false)
-		}
-		return nil
+		return nil, "Enable Image rendering in Settings → Reading first", false
 	}
 	l := m.visibleLetter()
 	if l == nil || len(m.remoteImages.refs) == 0 || m.html.original {
-		if manual {
-			m.setStatus("This email has no remote images", false)
-		}
-		return nil
+		return nil, "This email has no remote images", false
 	}
 	if !kittyEnabled() {
-		if manual {
-			m.setStatus("Remote image preview needs a direct Kitty terminal", true)
-		}
-		return nil
+		return nil, "Remote image preview needs a direct Kitty terminal", true
 	}
 	if m.prefs.RemoteImages == "never" {
-		if manual {
-			m.setStatus("Remote images are disabled in Settings → Reading", false)
-		}
-		return nil
+		return nil, "Remote images are disabled in Settings → Reading", false
 	}
 	if !manual && !force && (m.prefs.RemoteImages != "trusted" || !m.trustedImageSender(l)) {
-		return nil
+		return nil, "", false
 	}
 	if m.remoteImages.loading || len(m.remoteImages.rendered) > 0 {
+		return nil, "", false
+	}
+	return l, "", false
+}
+
+func (m *Model) startRemoteImageLoad(manual, force bool) tea.Cmd {
+	l, notice, failure := m.remoteImageLoadTarget(manual, force)
+	if l == nil {
+		if manual && notice != "" {
+			m.setStatus(notice, failure)
+		}
 		return nil
 	}
 	m.remoteImages.token++

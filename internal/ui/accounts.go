@@ -86,10 +86,8 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 		m.attachments.reading = false
 		m.html.loading = false
 		m.thread.loading, m.thread.reading = false, false
-		m.imageContent = ""
-		m.imageProtocol = ClearImages()
+		m.resetImages()
 		m.previewToken++
-		m.imageToken++
 		m.loadToken++
 		if m.online {
 			cmd = m.load()

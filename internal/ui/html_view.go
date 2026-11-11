@@ -107,9 +107,7 @@ func (m *Model) renderHTML() tea.Cmd {
 	m.html.token++
 	m.html.loading = true
 	m.html.content = ""
-	m.imageToken++
-	m.imageContent = ""
-	m.imageProtocol = ClearImages()
+	m.resetImages()
 	m.updateBody() // Keep styled text on screen while Chromium renders.
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	m.html.cancel = cancel

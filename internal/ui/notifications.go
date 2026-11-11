@@ -182,9 +182,7 @@ func (m *Model) resumeNotificationTarget() tea.Cmd {
 	m.messages = nil
 	m.total = 0
 	m.reading = true
-	m.imageToken++
-	m.imageContent = ""
-	m.imageProtocol = ClearImages()
+	m.resetImages()
 	service, token := m.service, m.previewToken
 	copy := *target
 	return func() tea.Msg {

@@ -28,6 +28,12 @@ var searchOperators = []searchCompletion{
 	{"deliveredto:", "Delivery address"},
 }
 
+// Only separators are shared with highlighting; completion also tracks escaped
+// quotes and rune offsets so it can replace the token under the cursor.
+func searchTokenSeparator(r rune) bool {
+	return unicode.IsSpace(r) || strings.ContainsRune("(){}", r)
+}
+
 // Work in rune offsets, matching textinput's cursor. Quoted label names and
 // surrounding boolean groups remain intact when replacing a single token.
 func searchToken(value string, cursor int) (start, end int, prefix string) {
@@ -36,7 +42,7 @@ func searchToken(value string, cursor int) (start, end int, prefix string) {
 	start = 0
 	quoted, escaped := false, false
 	for i, r := range runes {
-		boundary := !quoted && (unicode.IsSpace(r) || strings.ContainsRune("(){}", r))
+		boundary := !quoted && searchTokenSeparator(r)
 		if boundary {
 			if i >= cursor {
 				return start, i, string(runes[start:cursor])

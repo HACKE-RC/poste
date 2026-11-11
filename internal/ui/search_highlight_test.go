@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 	"poste/internal/mailbox"
+	"poste/internal/terminaltext"
 )
 
 func TestSearchHighlightsRouteTermsByField(t *testing.T) {
@@ -57,5 +58,31 @@ func TestSearchHighlightMarksResultsWithoutChangingText(t *testing.T) {
 	}
 	if row(list) == "" || row(list) != row(plain) || strings.Contains(plain, hit.Render("Weekly")) {
 		t.Fatal("highlighting changed the row text or outlived the search")
+	}
+}
+
+func TestSearchHighlightsKeepLiteralBackslashGrammar(t *testing.T) {
+	h := searchHighlightsFor(`subject:"one \"two" budget`)
+	text := `one \"two" budget`
+	if h.subject == nil || h.subject.FindString(text) != text || h.body != nil || h.sender != nil {
+		t.Fatalf("highlighting changed its literal-backslash query grammar: %#v", h)
+	}
+}
+
+func TestSearchHighlightPreservesLinkedCombiningText(t *testing.T) {
+	previous := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
+	row := terminalLink("https://example.com", "\x1b[31ma\u0301\u0323X\x1b[0m") + " a\u0301\u0323X"
+	// The base letter and its accent are separate regex hits but occupy one cell.
+	highlighted := highlightSearch(row, regexp.MustCompile("a|\u0301|X"))
+	if got, want := terminaltext.Plain(highlighted), terminaltext.Plain(row); got != want {
+		t.Fatalf("highlighted text = %q, want %q", got, want)
+	}
+	if terminaltext.Width(highlighted) != terminaltext.Width(row) || highlighted == row {
+		t.Fatal("highlighting lost its style or changed the row width")
+	}
+	if got := linkAt(highlighted, screenPoint{0, 0}); got != "https://example.com" {
+		t.Fatalf("highlighted link target = %q", got)
 	}
 }

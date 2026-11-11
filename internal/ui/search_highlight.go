@@ -5,7 +5,6 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
-	"unicode"
 
 	"github.com/charmbracelet/lipgloss"
 	"poste/internal/terminaltext"
@@ -67,6 +66,7 @@ func searchHighlightsFor(query string) *searchHighlights {
 
 // Split like the provider syntax: whitespace and grouping separate tokens,
 // while quoted phrases (including field:"two words") stay whole.
+// Unlike completion, this parser treats backslashes as ordinary text.
 func searchHighlightTokens(query string) []string {
 	var tokens []string
 	var word strings.Builder
@@ -82,7 +82,7 @@ func searchHighlightTokens(query string) []string {
 		case r == '"':
 			quoted = !quoted
 			word.WriteRune(r)
-		case !quoted && (unicode.IsSpace(r) || strings.ContainsRune("(){}", r)):
+		case !quoted && searchTokenSeparator(r):
 			flush()
 		default:
 			word.WriteRune(r)
@@ -122,19 +122,15 @@ func highlightSearch(row string, pattern *regexp.Regexp) string {
 		return row
 	}
 	hit := searchHitStyle()
-	var out strings.Builder
-	cursor := 0
+	highlighted := cellHighlighter{row: row}
 	for _, loc := range locs {
 		start, end := readerFindCells(row, loc[0], loc[1])
-		if end <= start || start < cursor {
+		if end <= start || start < highlighted.cursor {
 			continue
 		}
-		out.WriteString(cutCells(row, cursor, start))
-		out.WriteString(hit.Render(readerFindText(cutCells(row, start, end))))
-		cursor = end
+		highlighted.write(start, end, hit)
 	}
-	out.WriteString(cutCells(row, cursor, terminaltext.Width(row)))
-	return out.String()
+	return highlighted.finish()
 }
 
 // highlightSearchLines applies highlightSearch to each line of a block.

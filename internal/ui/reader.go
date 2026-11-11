@@ -40,9 +40,7 @@ func (m *Model) preview() tea.Cmd {
 	m.previewToken++
 	m.letter = nil
 	m.resetRemoteImages()
-	m.imageToken++
-	m.imageContent = ""
-	m.imageProtocol = ClearImages()
+	m.resetImages()
 	m.reading = false
 	if !ok {
 		return nil

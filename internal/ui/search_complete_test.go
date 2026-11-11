@@ -97,3 +97,19 @@ func TestSearchDropdownGeometryAndMouse(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchCompletionPreservesEscapedQuoteAndRuneSpans(t *testing.T) {
+	m := fixture(t)
+	m.startSearch()
+	m.search.SetValue(`नमस्ते {subject:"one \"two" budget}`)
+	m.search.SetCursor(len([]rune(`नमस्ते {subject:"one \"two`)))
+	m.searchChoices = []searchCompletion{{value: `subject:"replacement words"`}}
+	m.completeSearch()
+	want := `नमस्ते {subject:"replacement words" budget}`
+	if m.search.Value() != want {
+		t.Fatalf("completion = %q, want %q", m.search.Value(), want)
+	}
+	if wantCursor := len([]rune(`नमस्ते {subject:"replacement words"`)); m.search.Position() != wantCursor {
+		t.Fatalf("completion cursor = %d, want %d", m.search.Position(), wantCursor)
+	}
+}

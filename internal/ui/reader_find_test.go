@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 	"poste/internal/terminaltext"
 )
 
@@ -175,5 +177,24 @@ func TestReaderFindHighlightPreservesCombiningText(t *testing.T) {
 				t.Fatalf("highlight changed source: got %q, want %q", got, text)
 			}
 		})
+	}
+}
+
+func TestReaderFindStylesOnlyCurrentMatchAsActive(t *testing.T) {
+	previous := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
+	m := fixture(t)
+	m.readerFind.source = "Alpha alpha"
+	m.updateReaderFind("alpha", false)
+	p := themeStyles()
+	active := lipgloss.NewStyle().Background(p.sage).Foreground(p.ink).Bold(true)
+	regular := lipgloss.NewStyle().Background(p.selectedBG).Foreground(p.paper)
+	if view := m.viewport.View(); !strings.Contains(view, active.Render("Alpha")) || !strings.Contains(view, regular.Render("alpha")) {
+		t.Fatalf("initial match styling = %q", view)
+	}
+	m.moveReaderFind(1)
+	if view := m.viewport.View(); !strings.Contains(view, regular.Render("Alpha")) || !strings.Contains(view, active.Render("alpha")) {
+		t.Fatalf("next match styling = %q", view)
 	}
 }

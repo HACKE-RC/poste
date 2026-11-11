@@ -12,47 +12,79 @@ const allAccountsKey = "all-accounts"
 
 func (m *Model) openAllAccounts() tea.Cmd {
 	m.rememberView()
+	if saved := m.accountViews[allAccountsKey]; saved != nil && sameAccountKeys(saved.identities, m.identities) {
+		return m.restoreAllAccounts(saved)
+	}
 	views, identities, width, height, prefs := m.accountViews, m.identities, m.width, m.height, m.prefs
 	unread := m.unreadRegistry()
-	if saved := views[allAccountsKey]; saved != nil && sameAccountKeys(saved.identities, identities) {
-		privacyChanged := saved.prefs.HideEmailAddresses != prefs.HideEmailAddresses
-		*m = *saved
-		m.accountViews = views
-		m.identities = identities
-		m.width = width
-		m.height = height
-		m.prefs = prefs
-		m.unread = unread
-		m.generation = generation.Add(1)
-		m.notificationOpening = false
-		m.menu = overlay{}
-		m.busy = false
-		m.reading = false
-		m.thread.loading, m.thread.reading = false, false
-		m.html.loading, m.attachments.reading = false, false
-		m.previewToken++
-		m.imageContent = ""
-		m.imageProtocol = ClearImages()
-		var previewCmd tea.Cmd
-		if privacyChanged || prefs.HideEmailAddresses {
-			previewCmd = m.resetPrivacyPreviews()
-		}
-		m.refreshTheme()
-		return tea.Batch(m.load(), previewCmd, m.spin.Tick, m.refreshTimer())
+	sources, snapshots := m.unifiedAccountSources()
+	service := mailbox.NewUnified(sources)
+	fresh := blankModel(m.demo, m.dictationRuntime)
+	fresh.email = allAccountsKey
+	fresh.mode = modeMail
+	fresh.online = true
+	fresh.service = service
+	fresh.folders, _ = service.Folders()
+	fresh.accountViews = views
+	fresh.identities = identities
+	fresh.width = width
+	fresh.height = height
+	fresh.prefs = prefs
+	fresh.unread = unread
+	fresh.seedUnifiedInbox(service, snapshots)
+	fresh.displayedKey = fresh.pageKey()
+	fresh.pendingKey = fresh.displayedKey
+	if !fresh.demo {
+		fresh.history, _ = account.LoadHistory(allAccountsKey)
 	}
+	*m = fresh
+	return tea.Batch(m.preview(), m.load(), m.spin.Tick, m.refreshTimer())
+}
+
+func (m *Model) restoreAllAccounts(saved *Model) tea.Cmd {
+	views, identities, width, height, prefs := m.accountViews, m.identities, m.width, m.height, m.prefs
+	unread := m.unreadRegistry()
+	privacyChanged := saved.prefs.HideEmailAddresses != prefs.HideEmailAddresses
+	*m = *saved
+	m.accountViews = views
+	m.identities = identities
+	m.width = width
+	m.height = height
+	m.prefs = prefs
+	m.unread = unread
+	m.generation = generation.Add(1)
+	m.notificationOpening = false
+	m.menu = overlay{}
+	m.busy = false
+	m.reading = false
+	m.thread.loading, m.thread.reading = false, false
+	m.html.loading, m.attachments.reading = false, false
+	m.previewToken++
+	m.imageContent = ""
+	m.imageProtocol = ClearImages()
+	var previewCmd tea.Cmd
+	if privacyChanged || prefs.HideEmailAddresses {
+		previewCmd = m.resetPrivacyPreviews()
+	}
+	m.refreshTheme()
+	return tea.Batch(m.load(), previewCmd, m.spin.Tick, m.refreshTimer())
+}
+
+type unifiedInboxSnapshot struct {
+	key, folder string
+	page        mailbox.Page
+}
+
+func (m *Model) unifiedAccountSources() ([]*mailbox.UnifiedSource, []unifiedInboxSnapshot) {
 	var sources []*mailbox.UnifiedSource
-	type cached struct {
-		key, folder string
-		page        mailbox.Page
-	}
-	var snapshots []cached
-	for _, identity := range identities {
+	var snapshots []unifiedInboxSnapshot
+	for _, identity := range m.identities {
 		key := identity.Key()
-		view := views[strings.ToLower(key)]
+		view := m.accountViews[strings.ToLower(key)]
 		if view == nil {
 			fresh := newModel(m.demo, key, m.dictationRuntime)
 			view = &fresh
-			views[strings.ToLower(key)] = view
+			m.accountViews[strings.ToLower(key)] = view
 		}
 		src := &mailbox.UnifiedSource{Key: key, Store: view.store}
 		if view.online {
@@ -80,45 +112,29 @@ func (m *Model) openAllAccounts() tea.Cmd {
 				continue
 			}
 			if view.folderPath() == f.Path && view.query == "" && view.pageIndex == 0 && !view.unreadFilter {
-				snapshots = append(snapshots, cached{key, f.Path, mailbox.Page{Messages: view.messages, Total: view.total}})
+				snapshots = append(snapshots, unifiedInboxSnapshot{key, f.Path, mailbox.Page{Messages: view.messages, Total: view.total}})
 			} else if store != nil {
 				if p, _, e := store.Page(f.Path, "", 0); e == nil {
-					snapshots = append(snapshots, cached{key, f.Path, p})
+					snapshots = append(snapshots, unifiedInboxSnapshot{key, f.Path, p})
 				}
 			}
 			break
 		}
 	}
-	service := mailbox.NewUnified(sources)
-	fresh := blankModel(m.demo, m.dictationRuntime)
-	fresh.email = allAccountsKey
-	fresh.mode = modeMail
-	fresh.online = true
-	fresh.service = service
-	fresh.folders, _ = service.Folders()
-	fresh.accountViews = views
-	fresh.identities = identities
-	fresh.width = width
-	fresh.height = height
-	fresh.prefs = prefs
-	fresh.unread = unread
+	return sources, snapshots
+}
+
+func (m *Model) seedUnifiedInbox(service *mailbox.Unified, snapshots []unifiedInboxSnapshot) {
 	for _, snapshot := range snapshots {
-		fresh.total += snapshot.page.Total
+		m.total += snapshot.page.Total
 		for _, msg := range snapshot.page.Messages {
-			fresh.messages = append(fresh.messages, service.Wrap(snapshot.key, snapshot.folder, msg))
+			m.messages = append(m.messages, service.Wrap(snapshot.key, snapshot.folder, msg))
 		}
 	}
-	sort.SliceStable(fresh.messages, func(i, j int) bool { return fresh.messages[i].Date.After(fresh.messages[j].Date) })
-	if len(fresh.messages) > pageSize {
-		fresh.messages = fresh.messages[:pageSize]
+	sort.SliceStable(m.messages, func(i, j int) bool { return m.messages[i].Date.After(m.messages[j].Date) })
+	if len(m.messages) > pageSize {
+		m.messages = m.messages[:pageSize]
 	}
-	fresh.displayedKey = fresh.pageKey()
-	fresh.pendingKey = fresh.displayedKey
-	if !fresh.demo {
-		fresh.history, _ = account.LoadHistory(allAccountsKey)
-	}
-	*m = fresh
-	return tea.Batch(m.preview(), m.load(), m.spin.Tick, m.refreshTimer())
 }
 
 // Composing moves to a real sending identity before drafts or outbox entries

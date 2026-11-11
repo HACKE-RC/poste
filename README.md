@@ -283,6 +283,10 @@ to the terminal width. `footerState` records the precedence of overlapping conte
 Optimistic mail actions share pending-state settlement, while durable journal
 acceptance remains distinct from provider confirmation. `App` routes global work
 by account address and admits only specific in-flight results to hidden generations.
+Page loads separate cached-row presentation from request scheduling; unified views
+separate account-source construction from restoration and inbox seeding. Reader
+rendering shares cell-highlight assembly and full image resets without conflating
+the distinct search grammars, partial resets, or remote-image eligibility rules.
 
 ## Mailbox implementation
 

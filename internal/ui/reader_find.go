@@ -243,23 +243,37 @@ func (m *Model) renderReaderFind() {
 	regular := lipgloss.NewStyle().Background(p.selectedBG).Foreground(p.paper)
 	active := lipgloss.NewStyle().Background(p.sage).Foreground(p.ink).Bold(true)
 	for line, indexes := range byLine {
-		row := rows[line]
-		width, cursor := terminaltext.Width(row), 0
-		var highlighted strings.Builder
+		highlighted := cellHighlighter{row: rows[line]}
 		for _, index := range indexes {
 			match := m.readerFind.matches[index]
-			highlighted.WriteString(cutCells(row, cursor, match.start))
 			style := regular
 			if index == m.readerFind.current {
 				style = active
 			}
-			highlighted.WriteString(style.Render(readerFindText(cutCells(row, match.start, match.end))))
-			cursor = match.end
+			highlighted.write(match.start, match.end, style)
 		}
-		highlighted.WriteString(cutCells(row, cursor, width))
-		rows[line] = highlighted.String()
+		rows[line] = highlighted.finish()
 	}
 	m.viewport.SetContent(strings.Join(rows, "\n"))
+}
+
+// cellHighlighter assembles styled rows directly from cell ranges. Callers own
+// match selection and overlap handling; no intermediate span slice is needed.
+type cellHighlighter struct {
+	row    string
+	cursor int
+	out    strings.Builder
+}
+
+func (h *cellHighlighter) write(start, end int, style lipgloss.Style) {
+	h.out.WriteString(cutCells(h.row, h.cursor, start))
+	h.out.WriteString(style.Render(readerFindText(cutCells(h.row, start, end))))
+	h.cursor = end
+}
+
+func (h *cellHighlighter) finish() string {
+	h.out.WriteString(cutCells(h.row, h.cursor, terminaltext.Width(h.row)))
+	return h.out.String()
 }
 
 // Drop color escapes inside a hit while retaining OSC 8 hyperlinks and the

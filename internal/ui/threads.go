@@ -205,9 +205,7 @@ func (m *Model) threadMessage(index int) tea.Cmd {
 	t.reading = true
 	t.letter = nil
 	m.resetRemoteImages()
-	m.imageToken++
-	m.imageContent = ""
-	m.imageProtocol = ClearImages()
+	m.resetImages()
 	e, token, s := t.entries[index], t.readToken, m.service
 	return func() tea.Msg { l, err := s.Read(e.Folder, e.Message); return threadReadResult{token, l, err} }
 }

@@ -123,22 +123,7 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 		return ""
 	}
 	if n.Type == html.TextNode {
-		text := mailbox.Clean(n.Data)
-		fields := strings.Fields(text)
-		if len(fields) == 0 {
-			if text != "" {
-				return " "
-			}
-			return ""
-		}
-		prefix, suffix := "", ""
-		if strings.ContainsRune(" \n\t\r", rune(text[0])) {
-			prefix = " "
-		}
-		if strings.ContainsRune(" \n\t\r", rune(text[len(text)-1])) {
-			suffix = " "
-		}
-		return prefix + strings.Join(fields, " ") + suffix
+		return htmlNodeText(n.Data)
 	}
 	if n.Type != html.ElementNode && n.Type != html.DocumentNode {
 		return ""
@@ -156,14 +141,40 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 			return ""
 		}
 	}
-	block := func(text string) string { return "\n\n" + r.wrap(compactHTML(text), width) + "\n\n" }
+	return r.element(n, width, depth)
+}
+
+func htmlNodeText(data string) string {
+	text := mailbox.Clean(data)
+	fields := strings.Fields(text)
+	if len(fields) == 0 {
+		if text != "" {
+			return " "
+		}
+		return ""
+	}
+	prefix, suffix := "", ""
+	if strings.ContainsRune(" \n\t\r", rune(text[0])) {
+		prefix = " "
+	}
+	if strings.ContainsRune(" \n\t\r", rune(text[len(text)-1])) {
+		suffix = " "
+	}
+	return prefix + strings.Join(fields, " ") + suffix
+}
+
+func (r *htmlTextRenderer) block(text string, width int) string {
+	return "\n\n" + r.wrap(compactHTML(text), width) + "\n\n"
+}
+
+func (r *htmlTextRenderer) element(n *html.Node, width, depth int) string {
 	switch n.Data {
 	case "br":
 		return "\n"
 	case "hr":
 		return "\n" + readerDivider(width) + "\n"
 	case "h1", "h2", "h3", "h4", "h5", "h6":
-		return block(themeStyles().accent.Bold(true).Render(strings.TrimSpace(r.children(n, width, depth))))
+		return r.block(themeStyles().accent.Bold(true).Render(strings.TrimSpace(r.children(n, width, depth))), width)
 	case "strong", "b":
 		return themeStyles().strong.Render(r.children(n, width, depth))
 	case "em", "i":
@@ -177,107 +188,22 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 	case "code":
 		return themeStyles().accent.Render(r.children(n, width, depth))
 	case "pre":
-		var b strings.Builder
-		var plain func(*html.Node)
-		plain = func(n *html.Node) {
-			if n.Type == html.TextNode {
-				b.WriteString(mailbox.Clean(n.Data))
-			}
-			for c := n.FirstChild; c != nil; c = c.NextSibling {
-				plain(c)
-			}
-		}
-		plain(n)
-		return block(themeStyles().normal.Render(strings.ReplaceAll(strings.Trim(b.String(), "\n"), "\t", "    ")))
+		return r.preformatted(n, width)
 	case "blockquote":
-		text := compactHTML(r.children(n, max(1, width-2), depth))
-		var lines []string
-		for _, line := range strings.Split(r.wrap(text, max(1, width-2)), "\n") {
-			lines = append(lines, themeStyles().quiet.Render("│ ")+line)
-		}
-		return "\n\n" + strings.Join(lines, "\n") + "\n\n"
+		return r.blockquote(n, width, depth)
 	case "ul", "ol":
-		var rows []string
-		index := 1
-		if start, err := strconv.Atoi(htmlmail.Attr(n, "start")); err == nil && start > 0 {
-			index = start
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type != html.ElementNode || c.Data != "li" {
-				continue
-			}
-			prefix := "• "
-			if n.Data == "ol" {
-				prefix = fmt.Sprintf("%d. ", index)
-				index++
-			}
-			indent := ansi.StringWidth(prefix)
-			text := r.wrap(compactHTML(r.children(c, max(1, width-indent), depth+1)), max(1, width-indent))
-			rows = append(rows, themeStyles().accent.Render(prefix)+strings.ReplaceAll(text, "\n", "\n"+strings.Repeat(" ", indent)))
-		}
-		return "\n\n" + strings.Join(rows, "\n") + "\n\n"
+		return r.list(n, width, depth)
 	case "table":
 		if text, ok := r.table(n, width, depth); ok {
 			return "\n\n" + text + "\n\n"
 		}
-		return block(r.children(n, width, depth))
+		return r.block(r.children(n, width, depth), width)
 	case "a":
-		label := strings.TrimSpace(r.children(n, width, depth))
-		href := mailbox.Clean(strings.TrimSpace(htmlmail.Attr(n, "href")))
-		u, err := url.Parse(href)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "mailto") || len(href) > 2048 {
-			return label
-		}
-		if label == "" {
-			label = u.Host
-			if label == "" {
-				label = u.Opaque
-			}
-		}
-		if strings.HasPrefix(label, "http://") || strings.HasPrefix(label, "https://") {
-			label = shortLink(href)
-		}
-		idx := -1
-		for i, link := range r.links {
-			if link == href {
-				idx = i
-				break
-			}
-		}
-		if idx < 0 && len(r.links) < readerLinkLimit {
-			r.links = append(r.links, href)
-			idx = len(r.links) - 1
-		}
-		if idx < 0 {
-			return r.link(href, decorateHTML(themeStyles().link.Render(label), 4, 24))
-		}
-		return r.link(href, decorateHTML(themeStyles().link.Render(label), 4, 24)) + themeStyles().quiet.Render(fmt.Sprintf(" [%s]", readerLinkKey(idx)))
+		return r.anchor(n, width, depth)
 	case "img":
-		alt := oneLine(htmlmail.Attr(n, "alt"))
-		src := mailbox.Clean(strings.TrimSpace(htmlmail.Attr(n, "src")))
-		if remoteImageURL(src) {
-			idx := -1
-			for i, image := range r.images {
-				if image.URL == src {
-					idx = i
-					break
-				}
-			}
-			if idx < 0 && len(r.images) < maxRemoteImages {
-				u, _ := url.Parse(src)
-				if alt == "" {
-					alt = "image from " + u.Hostname()
-				}
-				r.images = append(r.images, remoteImageRef{URL: src, Alt: alt})
-				idx = len(r.images) - 1
-			}
-			if idx >= 0 {
-				return "\n\n" + remoteImageToken(idx) + "\n\n"
-			}
-		}
-		return ""
+		return r.image(n)
 	case "p", "div", "section", "article", "header", "footer", "main", "center", "tr", "dl", "dt", "dd":
-		return block(r.children(n, width, depth))
+		return r.block(r.children(n, width, depth), width)
 	case "td", "th":
 		return r.children(n, width, depth) + " "
 	}
@@ -287,6 +213,112 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
 		text = themeStyles().strong.Render(text)
 	}
 	return text
+}
+
+func (r *htmlTextRenderer) preformatted(n *html.Node, width int) string {
+	var b strings.Builder
+	var plain func(*html.Node)
+	plain = func(n *html.Node) {
+		if n.Type == html.TextNode {
+			b.WriteString(mailbox.Clean(n.Data))
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			plain(c)
+		}
+	}
+	plain(n)
+	return r.block(themeStyles().normal.Render(strings.ReplaceAll(strings.Trim(b.String(), "\n"), "\t", "    ")), width)
+}
+
+func (r *htmlTextRenderer) blockquote(n *html.Node, width, depth int) string {
+	text := compactHTML(r.children(n, max(1, width-2), depth))
+	var lines []string
+	for _, line := range strings.Split(r.wrap(text, max(1, width-2)), "\n") {
+		lines = append(lines, themeStyles().quiet.Render("│ ")+line)
+	}
+	return "\n\n" + strings.Join(lines, "\n") + "\n\n"
+}
+
+func (r *htmlTextRenderer) list(n *html.Node, width, depth int) string {
+	var rows []string
+	index := 1
+	if start, err := strconv.Atoi(htmlmail.Attr(n, "start")); err == nil && start > 0 {
+		index = start
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != html.ElementNode || c.Data != "li" {
+			continue
+		}
+		prefix := "• "
+		if n.Data == "ol" {
+			prefix = fmt.Sprintf("%d. ", index)
+			index++
+		}
+		indent := ansi.StringWidth(prefix)
+		text := r.wrap(compactHTML(r.children(c, max(1, width-indent), depth+1)), max(1, width-indent))
+		rows = append(rows, themeStyles().accent.Render(prefix)+strings.ReplaceAll(text, "\n", "\n"+strings.Repeat(" ", indent)))
+	}
+	return "\n\n" + strings.Join(rows, "\n") + "\n\n"
+}
+
+func (r *htmlTextRenderer) anchor(n *html.Node, width, depth int) string {
+	label := strings.TrimSpace(r.children(n, width, depth))
+	href := mailbox.Clean(strings.TrimSpace(htmlmail.Attr(n, "href")))
+	u, err := url.Parse(href)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "mailto") || len(href) > 2048 {
+		return label
+	}
+	if label == "" {
+		label = u.Host
+		if label == "" {
+			label = u.Opaque
+		}
+	}
+	if strings.HasPrefix(label, "http://") || strings.HasPrefix(label, "https://") {
+		label = shortLink(href)
+	}
+	idx := -1
+	for i, link := range r.links {
+		if link == href {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 && len(r.links) < readerLinkLimit {
+		r.links = append(r.links, href)
+		idx = len(r.links) - 1
+	}
+	if idx < 0 {
+		return r.link(href, decorateHTML(themeStyles().link.Render(label), 4, 24))
+	}
+	return r.link(href, decorateHTML(themeStyles().link.Render(label), 4, 24)) + themeStyles().quiet.Render(fmt.Sprintf(" [%s]", readerLinkKey(idx)))
+}
+
+func (r *htmlTextRenderer) image(n *html.Node) string {
+	alt := oneLine(htmlmail.Attr(n, "alt"))
+	src := mailbox.Clean(strings.TrimSpace(htmlmail.Attr(n, "src")))
+	if !remoteImageURL(src) {
+		return ""
+	}
+	idx := -1
+	for i, image := range r.images {
+		if image.URL == src {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 && len(r.images) < maxRemoteImages {
+		u, _ := url.Parse(src)
+		if alt == "" {
+			alt = "image from " + u.Hostname()
+		}
+		r.images = append(r.images, remoteImageRef{URL: src, Alt: alt})
+		idx = len(r.images) - 1
+	}
+	if idx >= 0 {
+		return "\n\n" + remoteImageToken(idx) + "\n\n"
+	}
+	return ""
 }
 
 // OSC 8 keeps the full destination available without printing tracking tokens.
