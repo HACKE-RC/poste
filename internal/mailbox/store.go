@@ -15,6 +15,16 @@ import (
 
 const (
 	diskBudget = 128 << 20
+	// diskFiles bounds the number of cached files. At an ordinary message's
+	// size the byte budget is reached first; the count keeps a cache of tiny
+	// files from growing without limit. It was 512, which evicted messages
+	// with an eighth of the byte budget used.
+	diskFiles = 4096
+	// The cache is measured again after this many writes or bytes, not after
+	// each write: measuring means a stat of every file. It can therefore run
+	// past its budget by this much between measurements.
+	pruneWrites = 32
+	pruneBytes  = 8 << 20
 	// writeTemp prefixes the temporary file of a cache write in progress.
 	writeTemp = ".write-"
 	// A cache write takes milliseconds. A temporary file this old belongs to a
@@ -29,6 +39,11 @@ type Store struct {
 	dir     string
 	mu      sync.Mutex
 	lastErr error
+
+	// What was written since the cache was last measured against its budget.
+	measured     bool
+	writes       int
+	writtenBytes int64
 }
 type pageSnapshot struct {
 	Page  Page
@@ -82,6 +97,12 @@ func (s *Store) writeLocked(name string, value any) error {
 	if err = localfs.AtomicWrite(filepath.Join(s.dir, name), writeTemp, data, 0); err != nil {
 		return err
 	}
+	s.writes++
+	s.writtenBytes += int64(len(data))
+	if s.measured && s.writes < pruneWrites && s.writtenBytes < pruneBytes {
+		return nil
+	}
+	s.measured, s.writes, s.writtenBytes = true, 0, 0
 	return s.pruneLocked()
 }
 
@@ -119,7 +140,7 @@ func (s *Store) pruneLocked() error {
 	}
 	count := len(files)
 	for _, f := range files {
-		if size <= budget && count <= 512 {
+		if size <= budget && count <= diskFiles {
 			break
 		}
 		if f.Name() == "folders.json" || f.Name() == pageFile("INBOX", "", 0) {
@@ -190,8 +211,9 @@ func (s *Store) Clear() error {
 func (s *Store) SetBudget(megabytes int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if megabytes >= 32 && megabytes <= 1024 {
+	if megabytes >= 32 && megabytes <= 1024 && s.budget != int64(megabytes)<<20 {
 		s.budget = int64(megabytes) << 20
+		s.measured = false // the next write applies the new budget
 	}
 }
 

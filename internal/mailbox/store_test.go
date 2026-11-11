@@ -1,9 +1,11 @@
 package mailbox
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -164,6 +166,8 @@ func TestPruneRemovesOnlyAbandonedTemporaryFiles(t *testing.T) {
 	if err := os.Chtimes(abandoned, old, old); err != nil {
 		t.Fatal(err)
 	}
+	// The process that crashed is gone; the next one finds what it left.
+	store, _ = OpenStore("you@example.com")
 	store.SaveFolders(folders)
 	if err := store.Warning(); err != nil {
 		t.Fatal(err)
@@ -176,5 +180,90 @@ func TestPruneRemovesOnlyAbandonedTemporaryFiles(t *testing.T) {
 	}
 	if cached, err := store.Folders(); err != nil || len(cached) != 1 {
 		t.Fatalf("cache unreadable beside leftovers: %#v %v", cached, err)
+	}
+}
+
+func cacheUsage(t *testing.T, s *Store) (files int, bytes int64) {
+	t.Helper()
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if info, err := entry.Info(); err == nil {
+			files++
+			bytes += info.Size()
+		}
+	}
+	return files, bytes
+}
+
+// The file cap used to be 512, which evicted messages with an eighth of the
+// byte budget used: every evicted message costs a provider read to reopen.
+func TestCacheKeepsOrdinaryMailUntilItsByteBudget(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	store, _ := OpenStore("you@example.com")
+	body := strings.Repeat("ordinary message text ", 400) // about 9 KB
+	for uid := uint32(1); uid <= 1500; uid++ {
+		store.SaveLetter("INBOX", Letter{Message: Message{UID: uid, Validity: 1}, Body: body, HTMLKnown: true})
+	}
+	if err := store.Warning(); err != nil {
+		t.Fatal(err)
+	}
+	for _, uid := range []uint32{1, 750, 1500} {
+		if _, err := store.Letter("INBOX", Message{UID: uid, Validity: 1}); err != nil {
+			t.Fatalf("message %d was evicted with %d MiB of the budget unused: %v", uid, (diskBudget>>20)-14, err)
+		}
+	}
+}
+
+func TestCacheStaysWithinItsBudgetAndKeepsTheInbox(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	store, _ := OpenStore("you@example.com")
+	store.SetBudget(32)
+	store.SaveFolders([]Folder{{Name: "Inbox", Path: "INBOX", Role: FolderInbox}})
+	store.SavePage("INBOX", "", 0, Page{Messages: []Message{{UID: 1, Validity: 1}}, Total: 1, Validity: 1})
+	attachment := bytes.Repeat([]byte{0x5a}, 1<<20) // about 1.4 MB on disk
+	for uid := uint32(1); uid <= 60; uid++ {
+		store.SaveLetter("INBOX", Letter{Message: Message{UID: uid, Validity: 1}, Body: "see attachment", HTMLKnown: true, Attachments: []Attachment{{Name: "file.bin", Data: attachment}}})
+	}
+	if err := store.Warning(); err != nil {
+		t.Fatal(err)
+	}
+	// Between measurements the cache may run past its budget by pruneBytes
+	// and the write that reached it.
+	if _, bytes := cacheUsage(t, store); bytes > 32<<20+pruneBytes+2<<20 {
+		t.Fatalf("cache holds %d MiB with a 32 MiB budget", bytes>>20)
+	}
+	if _, err := store.Letter("INBOX", Message{UID: 1, Validity: 1}); err == nil {
+		t.Fatal("oldest message survived a cache three times over its budget")
+	}
+	if _, err := store.Letter("INBOX", Message{UID: 60, Validity: 1}); err != nil {
+		t.Fatalf("newest message was evicted: %v", err)
+	}
+	if _, err := store.Folders(); err != nil {
+		t.Fatalf("folder list was evicted: %v", err)
+	}
+	if _, _, err := store.Page("INBOX", "", 0); err != nil {
+		t.Fatalf("first Inbox page was evicted: %v", err)
+	}
+
+	// A smaller budget applies with the next write.
+	store.SetBudget(64)
+	store.SetBudget(32)
+	store.SaveLetter("INBOX", Letter{Message: Message{UID: 61, Validity: 1}, Body: "small", HTMLKnown: true})
+	if _, bytes := cacheUsage(t, store); bytes > 32<<20 {
+		t.Fatalf("cache holds %d MiB right after its budget was set to 32 MiB", bytes>>20)
+	}
+}
+
+func TestCacheFileCountIsBounded(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	store, _ := OpenStore("you@example.com")
+	for uid := uint32(1); uid <= diskFiles+3*pruneWrites; uid++ {
+		store.SaveLetter("INBOX", Letter{Message: Message{UID: uid, Validity: 1}, Body: "tiny", HTMLKnown: true})
+	}
+	if files, _ := cacheUsage(t, store); files > diskFiles+pruneWrites {
+		t.Fatalf("cache holds %d files", files)
 	}
 }
