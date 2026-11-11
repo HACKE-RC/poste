@@ -24,6 +24,22 @@ func (r labelsResult) notice() string {
 	return "Labels updated"
 }
 
+func (m *Model) acceptLabels(v labelsResult) tea.Cmd {
+	m.busy = false
+	if v.err != nil {
+		m.setStatus(v.err.Error(), true)
+		return nil
+	}
+	m.folders = v.folders
+	m.folder = min(m.folder, max(0, len(m.folders)-1))
+	m.menu = overlay{}
+	if v.op == "create" && len(m.batchSelection) > 0 {
+		return m.applyBatch(mailbox.Mutation{Kind: "label", Label: v.name, Value: true})
+	}
+	m.setStatus(v.notice(), false)
+	return nil
+}
+
 func (m *Model) manageLabel(op, name, destination string) tea.Cmd {
 	if m.busy || !m.online || m.syncing {
 		m.setStatus("Wait for Gmail before changing labels", true)

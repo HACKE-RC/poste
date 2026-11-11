@@ -1,0 +1,183 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/mailbox"
+)
+
+type previewTick int
+
+const previewDelay = 60 * time.Millisecond
+
+type readResult struct {
+	token  int
+	letter mailbox.Letter
+	err    error
+}
+
+func readLetter(service mailbox.Service, folder string, message mailbox.Message, token int) tea.Cmd {
+	return func() tea.Msg {
+		letter, err := service.Read(folder, message)
+		return readResult{token: token, letter: letter, err: err}
+	}
+}
+
+// preview shows the selected message in the reader. A cached copy appears at
+// once; otherwise the read starts after previewDelay so holding j or k does
+// not fetch every message the cursor passes.
+func (m *Model) preview() tea.Cmd {
+	m.clearReaderFind()
+	m.resetThread()
+	selected, ok := m.selected()
+	same := ok && m.letter != nil && m.letter.UID == selected.UID && m.letter.Validity == selected.Validity
+	if !same {
+		m.viewport.GotoTop()
+	}
+	m.previewToken++
+	m.letter = nil
+	m.resetRemoteImages()
+	m.imageToken++
+	m.imageContent = ""
+	m.imageProtocol = ClearImages()
+	m.reading = false
+	if !ok {
+		return nil
+	}
+	if cached, ok := m.cachedLetter(selected); ok {
+		return tea.Batch(m.showLetter(cached), m.prefetchMessages())
+	}
+	m.reading = true
+	t := m.previewToken
+	return tea.Tick(previewDelay, func(time.Time) tea.Msg { return previewTick(t) })
+}
+
+// cachedLetter returns a complete copy of the message that needs no network.
+func (m Model) cachedLetter(selected mailbox.Message) (mailbox.Letter, bool) {
+	if service, ok := m.service.(*mailbox.Unified); ok && !selected.IsDraft {
+		if cached, err := service.CachedLetter(selected); err == nil && cached.HTMLKnown {
+			return cached, true
+		}
+	}
+	if m.store != nil && (!m.online || !selected.IsDraft && !m.draftsMailbox()) {
+		if cached, err := m.store.Letter(m.folderPath(), selected); err == nil && cached.HTMLKnown {
+			return cached, true
+		}
+	}
+	if m.demo {
+		if letter, err := m.service.Read(m.folderPath(), selected); err == nil {
+			return letter, true
+		}
+	}
+	return mailbox.Letter{}, false
+}
+
+func (m *Model) acceptPreviewTick(v previewTick) tea.Cmd {
+	if int(v) != m.previewToken {
+		return nil
+	}
+	selected, ok := m.selected()
+	if !ok {
+		return nil
+	}
+	return tea.Batch(readLetter(m.service, m.folderPath(), selected, m.previewToken), m.prefetchMessages())
+}
+
+func (m *Model) acceptRead(v readResult) tea.Cmd {
+	if v.token != m.previewToken {
+		return nil
+	}
+	m.reading = false
+	if v.err != nil {
+		m.setStatus(v.err.Error(), true)
+		return nil
+	}
+	return m.showLetter(v.letter)
+}
+
+func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
+	m.letter = &letter
+	// A flag mutation may still be syncing while navigation reads the same
+	// message. Keep the already-visible optimistic state authoritative until
+	// that mutation either succeeds or rolls back.
+	m.applyPendingFlags(m.letter)
+	m.updateBody()
+	render := m.renderImages()
+	remote := m.loadRemoteImages(false)
+	if m.prefs.OriginalHTML && m.letter.HTML != "" && kittyEnabled() {
+		render = m.toggleHTML()
+		remote = nil
+	}
+	if m.prefs.MarkRead && !m.mailRange.active && len(m.batchSelection) == 0 && m.letter.Unread && m.online {
+		return tea.Batch(render, remote, m.flag(`\Seen`, true))
+	}
+	return tea.Batch(render, remote)
+}
+
+// updateBody rebuilds the reader's scrollable content for the visible letter:
+// conversation rows, the styled body, the attachment list and inline images.
+func (m *Model) updateBody() {
+	m.selection = readerSelection{}
+	l := m.visibleLetter()
+	if l == nil {
+		return
+	}
+	m.viewport.Width = m.readerWidth() - 6
+	m.viewport.Height = m.readerBodyHeight()
+	body := m.styledBody(l)
+	if !m.prefs.HideEmailAddresses && m.html.original && m.html.content != "" {
+		body = m.html.content
+	}
+	text := ""
+	if m.thread.open {
+		rows := m.threadRows(m.viewport.Width, false)
+		text = threadRowsText(rows) + "\n\n"
+		m.thread.hitRows = make(map[int]int)
+		for i, row := range rows {
+			if row.target >= 0 {
+				m.thread.hitRows[i] = row.target
+			}
+			if row.active {
+				m.thread.activeRow = i
+			}
+		}
+	}
+	// Browser image placeholders have exact cell positions; wrapping them would
+	// corrupt the image. Styled text and thread rows are already width-limited.
+	text += body
+	if len(l.Attachments) > 0 && m.attachmentSidebarWidth() == 0 {
+		text += m.attachmentSummary(l.Attachments)
+	}
+	offset := m.viewport.YOffset
+	if !m.prefs.HideEmailAddresses {
+		text += m.imageContent
+	}
+	if m.thread.open {
+		start := strings.Count(text, "\n") + 2
+		rows := m.threadRows(m.viewport.Width, true)
+		for i, row := range rows {
+			if row.target >= 0 {
+				m.thread.hitRows[start+i] = row.target
+			}
+		}
+		text += "\n\n" + threadRowsText(rows)
+	}
+	m.readerFind.source = text
+	m.rebuildReaderFind()
+	m.viewport.SetYOffset(offset)
+}
+
+// attachmentSummary lists a letter's files beneath its body.
+func (m Model) attachmentSummary(attachments []mailbox.Attachment) string {
+	styles := themeStyles()
+	text := "\n\n" + readerDivider(m.viewport.Width) + "\n" + styles.strong.Render("Attachments") + "\n"
+	for _, a := range attachments {
+		name := styles.strong.Render(m.privateText(oneLine(a.Name)))
+		size := styles.quiet.Render(fmt.Sprintf("  ·  %d KB", max(1, len(a.Data)/1024)))
+		text += m.wrap("  ↳ "+name+size, m.viewport.Width) + "\n"
+	}
+	return text + "\n" + wrap("a preview attachments · D save all to Downloads/poste.", m.viewport.Width)
+}

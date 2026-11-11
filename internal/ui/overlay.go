@@ -129,12 +129,10 @@ func (m Model) menuItems() []menuItem {
 		items = m.reminderMenuItems()
 	case "remove":
 		items = []menuItem{{"cancel", "ACCOUNT", "Keep account", "Return without changes", "Esc"}, {"remove", "ACCOUNT", "Remove this account", "Credentials removed; local mail and drafts remain", ""}}
-	case "help", "commands":
+	case "help":
+		items = m.helpItems()
+	case "commands":
 		items = m.commandItems()
-		if m.menu.kind == "help" {
-			items = append(items, helpOnlyItems()...)
-			sortCommands(items)
-		}
 	}
 	query := strings.ToLower(strings.TrimSpace(m.menu.filter.Value()))
 	if query == "" {

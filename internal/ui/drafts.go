@@ -22,6 +22,19 @@ func (m *Model) autosaveTimer() tea.Cmd {
 	token, id := m.composeToken, m.draftID
 	return tea.Tick(time.Second, func(time.Time) tea.Msg { return autosaveDue{token, id} })
 }
+
+func (m *Model) acceptAutosave(v autosaveDue) tea.Cmd {
+	if m.mode != modeCompose || m.confirm != confirmNone || v.token != m.composeToken || v.id != m.draftID {
+		return nil
+	}
+	if err := m.persistDraft("draft"); err != nil {
+		m.setStatus("Autosave failed: "+err.Error(), true)
+		return nil
+	}
+	m.setStatus("Draft saved locally", false)
+	return m.syncDraftCmd(m.draftID)
+}
+
 func (m *Model) persistDraft(state string) error {
 	if m.draftID == "" {
 		m.draftID = account.NewDraftID()

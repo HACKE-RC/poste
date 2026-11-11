@@ -123,11 +123,7 @@ func (m *Model) attachmentKey(k tea.KeyMsg) tea.Cmd {
 		m.resetHTML()
 		return tea.Quit
 	case "esc", "q", "a", "A":
-		m.resetAttachments()
-		if m.viewport.Width != m.readerWidth()-6 {
-			m.updateBody()
-		}
-		return m.renderImages()
+		return m.closeAttachments()
 	case "tab", "shift+tab", "enter":
 		a.previewFocus = !a.previewFocus
 	case "[", "]":
@@ -171,8 +167,7 @@ func (m *Model) attachmentKey(k tea.KeyMsg) tea.Cmd {
 			return m.loadAttachment()
 		}
 	case "D":
-		part := a.parts[a.selected]
-		return func() tea.Msg { return saveAttachments([]mailbox.Attachment{part}) }
+		return saveAttachmentsCmd([]mailbox.Attachment{a.parts[a.selected]})
 	case "v":
 		if attachmentIsPDF(a.parts[a.selected]) && m.prefs.HideEmailAddresses {
 			m.setStatus("Image previews are hidden while Hide email addresses is enabled", false)
@@ -184,6 +179,14 @@ func (m *Model) attachmentKey(k tea.KeyMsg) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+func (m *Model) closeAttachments() tea.Cmd {
+	m.resetAttachments()
+	if m.viewport.Width != m.readerWidth()-6 {
+		m.updateBody()
+	}
+	return m.renderImages()
 }
 
 func (m *Model) selectAttachment(index int) tea.Cmd {

@@ -12,9 +12,8 @@ import (
 )
 
 func TestMicrosoftSetupAndCancellation(t *testing.T) {
-	m := blankModel(false)
-	next, _ := m.setupKey(tea.KeyMsg{Type: tea.KeyCtrlP})
-	m = next.(Model)
+	m := blankModel(false, nil)
+	m.setupKey(tea.KeyMsg{Type: tea.KeyCtrlP})
 	if !m.microsoftSetup || !strings.Contains(m.setupView(), "Sign in with Microsoft") {
 		t.Fatal("Microsoft setup missing")
 	}
@@ -22,8 +21,7 @@ func TestMicrosoftSetupAndCancellation(t *testing.T) {
 	m.cancelMicrosoft = cancel
 	m.microsoftAttempt = 1
 	m.busy = true
-	next, _ = m.setupKey(tea.KeyMsg{Type: tea.KeyEsc})
-	m = next.(Model)
+	m.setupKey(tea.KeyMsg{Type: tea.KeyEsc})
 	if ctx.Err() == nil || m.busy || m.microsoftAttempt != 2 {
 		t.Fatal("cancellation did not stop sign-in")
 	}
@@ -80,7 +78,7 @@ func TestSameAddressProvidersKeepSeparateCachedViews(t *testing.T) {
 		store.SaveFolders([]mailbox.Folder{{Name: "Inbox", Path: "INBOX", Role: "inbox"}})
 		store.SavePage("INBOX", "", 0, mailbox.Page{Messages: []mailbox.Message{{UID: 1, Validity: 1, Subject: identity.ProviderLabel()}}, Total: 1, Validity: 1})
 	}
-	m := newModel(false, "")
+	m := New(false)
 	if m.email != outlook.Key() || !m.isMicrosoft() || len(m.messages) != 1 || m.messages[0].Subject != "Outlook" {
 		t.Fatal("Microsoft startup reused Gmail identity or cache")
 	}

@@ -28,6 +28,15 @@ type readingActionResult struct {
 	err    error
 }
 
+func (m *Model) acceptReadingAction(v readingActionResult) tea.Cmd {
+	if v.err != nil {
+		m.setStatus("Could not complete action: "+v.err.Error(), true)
+	} else {
+		m.setStatus(v.action, false)
+	}
+	return nil
+}
+
 var plainURL = regexp.MustCompile(`https?://[^\s<>"\x00-\x20\x7f]+`)
 
 func linkifyPlain(text string) string {

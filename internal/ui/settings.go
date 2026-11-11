@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -52,8 +51,10 @@ func settingsDictationModeLabel(value string) string {
 	}
 }
 
-func (m Model) settingCommands() []menuItem {
-	var items []menuItem
+// settingCommands offers every setting row as a palette command. IDs are
+// namespaced so they cannot collide with mail commands.
+func (m Model) settingCommands() []command {
+	var list []command
 	for _, section := range settingsSections {
 		m.menu.kind = section.id
 		for _, item := range m.settingItems() {
@@ -63,34 +64,33 @@ func (m Model) settingCommands() []menuItem {
 			if m.mode == modeCompose && !numeric && !isCycleSetting(item.id) && !isDictationModelSetting(item.id) {
 				continue
 			}
-			item.id = "setting:" + section.id + ":" + item.id
-			item.group = "PERSONALIZE"
-			item.detail = section.title + " · " + item.detail
-			items = append(items, item)
+			sectionID, setting := section.id, item.id
+			list = append(list, command{
+				id:     "setting:" + sectionID + ":" + setting,
+				group:  "PERSONALIZE",
+				title:  item.title,
+				detail: section.title + " · " + item.detail,
+				key:    item.key,
+				run:    func(m *Model) tea.Cmd { return m.runSettingCommand(sectionID, setting) },
+			})
 		}
 	}
-	return items
+	return list
 }
 
-func (m *Model) executeSettingCommand(id string) tea.Cmd {
-	for _, item := range m.settingCommands() {
-		if item.id != id {
-			continue
-		}
-		parts := strings.SplitN(strings.TrimPrefix(id, "setting:"), ":", 2)
-		setting := parts[1]
-		if _, numeric := m.numberSetting(setting); numeric {
-			m.openMenu(parts[0])
-			for i, option := range m.settingItems() {
-				if option.id == setting {
-					m.menu.cursor = i
-					break
-				}
+// runSettingCommand changes a setting from the palette. A number needs its
+// settings section on screen to be edited in place.
+func (m *Model) runSettingCommand(section, setting string) tea.Cmd {
+	if _, numeric := m.numberSetting(setting); numeric {
+		m.openMenu(section)
+		for i, option := range m.settingItems() {
+			if option.id == setting {
+				m.menu.cursor = i
+				break
 			}
 		}
-		return m.changeSetting(setting)
 	}
-	return nil
+	return m.changeSetting(setting)
 }
 
 func (m Model) settingItems() []menuItem {
@@ -539,12 +539,20 @@ func (m *Model) saveIdentityEdit() tea.Cmd {
 	return nil
 }
 
-type refreshDue int
+type backgroundServiceResult struct {
+	installed bool
+	err       error
+}
 
-func (m Model) refreshTimer() tea.Cmd {
-	if m.prefs.RefreshSeconds <= 0 {
-		return nil
+func (m *Model) acceptBackgroundService(v backgroundServiceResult) tea.Cmd {
+	m.busy = false
+	switch {
+	case v.err != nil:
+		m.setStatus("Background sync: "+v.err.Error(), true)
+	case v.installed:
+		m.setStatus("Background mail sync installed and running", false)
+	default:
+		m.setStatus("Background mail sync removed", false)
 	}
-	epoch := m.refreshEpoch
-	return tea.Tick(time.Duration(m.prefs.RefreshSeconds)*time.Second, func(time.Time) tea.Msg { return refreshDue(epoch) })
+	return nil
 }

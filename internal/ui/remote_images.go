@@ -181,6 +181,23 @@ func (m *Model) startRemoteImageLoad(manual, force bool) tea.Cmd {
 	}
 }
 
+func (m *Model) acceptRemoteImages(v remoteImageResult) tea.Cmd {
+	if m.prefs.HideEmailAddresses || !m.prefs.RenderImages || v.token != m.remoteImages.token {
+		return nil
+	}
+	m.remoteImages.loading = false
+	m.remoteImages.loadedOnce = v.loaded > 0
+	m.remoteImages.rendered = v.rendered
+	m.remoteImages.protocol = v.protocol
+	m.updateBody()
+	if v.err != nil {
+		m.setStatus(v.notice+" · "+v.err.Error(), true)
+	} else {
+		m.setStatus(v.notice, false)
+	}
+	return nil
+}
+
 func plural(n int) string {
 	if n == 1 {
 		return ""

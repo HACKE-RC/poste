@@ -108,6 +108,20 @@ func (m *Model) renderImages() tea.Cmd {
 	w := max(10, m.readerWidth()-6)
 	return func() tea.Msg { return renderImageParts(attachments, token, w) }
 }
+
+func (m *Model) acceptImage(v imageResult) tea.Cmd {
+	if m.prefs.HideEmailAddresses || !m.prefs.RenderImages || v.token != m.imageToken {
+		return nil
+	}
+	m.imageContent = v.content
+	m.imageProtocol = v.protocol
+	m.updateBody()
+	if v.err != nil {
+		m.setStatus(v.err.Error(), true)
+	}
+	return nil
+}
+
 func renderImageParts(parts []mailbox.Attachment, token, width int) imageResult {
 	return renderImagePartsSized(context.Background(), parts, token, width, 12)
 }

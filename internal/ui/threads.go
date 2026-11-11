@@ -267,16 +267,13 @@ func (m *Model) threadKey(k tea.KeyMsg) tea.Cmd {
 	case "r":
 		return m.startCompose(true)
 	case "D":
-		if l := m.visibleLetter(); l != nil && len(l.Attachments) > 0 {
-			a := append([]mailbox.Attachment(nil), l.Attachments...)
-			return func() tea.Msg { return saveAttachments(a) }
-		}
+		return m.saveLetterAttachments()
 	case "/":
 		return m.startReaderFind()
 	case "R", "ctrl+n", "ctrl+p", "[", "]", "b", "left", "right":
 		clear := m.closeThread()
 		return tea.Batch(clear, m.mailKey(k))
-	case "q", "ctrl+c", "?", "j", "k", "up", "down", "pgup", "pgdown", "ctrl+f", "ctrl+b":
+	case "q", "ctrl+c", "j", "k", "up", "down", "pgup", "pgdown", "ctrl+f", "ctrl+b":
 		m.focus = paneReader
 		return m.mailKey(k)
 	}

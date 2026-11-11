@@ -85,6 +85,34 @@ func (m *Model) closeComposerDuringDictation() {
 	m.dictation.cancel()
 }
 
+// dictationKeyPressed gives a pending Space hold or an active dictation first
+// claim on a key, and starts either one while a text input has focus.
+func (m *Model) dictationKeyPressed(v tea.KeyMsg) (tea.Cmd, bool) {
+	key := v.String()
+	if m.spaceHold != nil {
+		if key == "esc" || key == "ctrl+c" {
+			return m.cancelSpaceHold(), true
+		}
+		return nil, true
+	}
+	if m.dictation != nil && !m.dictationClosing {
+		return m.dictationKey(v), true
+	}
+	if key != " " && key != "alt+d" {
+		return nil, false
+	}
+	if m.confirm != confirmNone || m.busy || !m.textInputActive() {
+		return nil, false
+	}
+	if key == "alt+d" {
+		return m.startDictation(), true
+	}
+	if m.dictation == nil && m.prefs.DictationMode == "hold" && m.spaceHoldAvailable() {
+		return m.beginSpaceHold(), true
+	}
+	return nil, false
+}
+
 func (m *Model) dictationKey(k tea.KeyMsg) tea.Cmd {
 	switch k.String() {
 	case "alt+d":

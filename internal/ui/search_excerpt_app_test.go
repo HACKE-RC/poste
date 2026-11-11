@@ -68,7 +68,7 @@ func TestSearchExcerptsFinishThroughAppRuntime(t *testing.T) {
 			}
 			service := &excerptMailbox{Service: m.service, failUID: tc.failUID}
 			m.service = service
-			_, cmd := m.with(nil)
+			cmd := m.requestSearchExcerpts()
 			runtime := excerptRuntime{App: App{m}, start: scopeCommand(m.generation, cmd)}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
@@ -138,7 +138,7 @@ func TestInactiveAccountExcerptFinishesWithoutStartingMoreReads(t *testing.T) {
 	}
 	// Returning to the saved view resumes with the next missing row.
 	app = App{saved}
-	_, read = app.Model.with(nil)
+	read = app.Model.requestSearchExcerpts()
 	next, _ = app.Update(scopeCommand(saved.generation, read)())
 	app = next.(App)
 	if len(service.reads) != 2 || !app.searchExcerpts.rows[app.searchExcerptKey(app.messages[1])].done {

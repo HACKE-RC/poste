@@ -61,6 +61,19 @@ func (m *Model) acceptMicrosoftCode(v microsoftCode) tea.Cmd {
 		return microsoftConnected{attempt: v.attempt, connected: connected{identity: result.Identity, email: result.Identity.Key(), service: result.Service, folders: result.Folders, notice: result.Notice, err: err}}
 	})
 }
+
+func (m *Model) acceptMicrosoftConnected(v microsoftConnected) tea.Cmd {
+	if v.attempt != m.microsoftAttempt {
+		return nil
+	}
+	if m.cancelMicrosoft != nil {
+		m.cancelMicrosoft()
+		m.cancelMicrosoft = nil
+	}
+	m.microsoftLogin = nil
+	return m.afterConnection(v.connected)
+}
+
 func (m Model) microsoftSetupView() string {
 	s := themeStyles()
 	w := max(24, min(66, m.width-8))

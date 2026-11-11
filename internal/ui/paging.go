@@ -24,6 +24,19 @@ type pageRequest struct {
 	background            bool
 }
 
+type loaded struct {
+	token    int
+	page     mailbox.Page
+	err      error
+	prefetch bool
+	request  pageRequest
+}
+
+type pageRetry struct {
+	prefetch bool
+	request  pageRequest
+}
+
 func (m *Model) resetPages() {
 	if m.readerFind.mailboxQuery != "" {
 		m.clearReaderFind()
@@ -296,8 +309,7 @@ func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
 		m.letter.Message = item
 		if (!m.letter.HTMLKnown || item.IsDraft || m.draftsMailbox()) && !m.thread.open && !m.attachments.open {
 			m.previewToken++
-			s, folder, token := m.service, m.folderPath(), m.previewToken
-			content = func() tea.Msg { l, e := s.Read(folder, item); return readResult{token: token, letter: l, err: e} }
+			content = readLetter(m.service, m.folderPath(), item, m.previewToken)
 		}
 	} else {
 		content = m.preview()

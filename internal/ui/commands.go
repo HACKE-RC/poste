@@ -1,28 +1,54 @@
 package ui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
-	"poste/internal/account"
-	"poste/internal/mailbox"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
 )
 
-func (m Model) commandItems() []menuItem {
-	if m.mode == modeCompose {
-		items := []menuItem{
-			{"compose-send", "COMPOSER", "Review and send", "Validate the message, then ask for confirmation", "Ctrl+X"},
-			{"compose-save", "COMPOSER", "Save and close", "Save this account's local draft and return to mail", "Ctrl+S"},
-			{"compose-attach", "COMPOSER", "Attach a file", "Open the local file picker", "Ctrl+O"},
-			{"compose-dictate", "COMPOSER", "Voice dictation", "Hold Space to record in the focused field; release to transcribe; Alt+D toggles, Esc cancels", "Hold Space / Alt+D"},
-			{"compose-remove", "COMPOSER", "Remove an attachment", "Choose a file already attached to this draft", "Ctrl+D"},
-			{"compose-recipients", "COMPOSER", "Suggest recipients", "Search contacts learned from this account's cached mail", "Ctrl+N"},
-			{"compose-account", "COMPOSER", "Switch sending account", "Save this draft before changing accounts", "Ctrl+A"},
-			{"compose-close", "COMPOSER", "Close composer", "Choose whether to save, discard, or keep writing", "Esc"},
-		}
-		return append(items, m.settingCommands()...)
+// command is one palette action: what the palette lists and what running it
+// does. A command with a bind is also a mail-screen shortcut, so the key and
+// the palette entry cannot drift apart.
+type command struct {
+	id, group, title, detail string
+	key                      string // shortcut as shown to the user
+	bind                     string // Bubble Tea key that runs it on the mail screen, whichever pane has focus
+	run                      func(*Model) tea.Cmd
+}
+
+func (c command) item() menuItem {
+	return menuItem{c.id, c.group, c.title, c.detail, c.key}
+}
+
+// do adapts an action that starts no command.
+func do(action func(*Model)) func(*Model) tea.Cmd {
+	return func(m *Model) tea.Cmd {
+		action(m)
+		return nil
 	}
+}
+
+func opens(kind string) func(*Model) tea.Cmd {
+	return do(func(m *Model) { m.openMenu(kind) })
+}
+
+// press runs a command as its keystroke. The composer's palette entries are
+// its shortcuts by another name, so they stay subject to the composer's own
+// rules about when a key applies.
+func press(key tea.KeyMsg) func(*Model) tea.Cmd {
+	return func(m *Model) tea.Cmd { return m.keyPressed(key) }
+}
+
+func runes(s string) tea.KeyMsg {
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+}
+
+// mailCommands is every action of the mail screen, in palette order.
+func (m Model) mailCommands() []command {
 	sidebarTitle := "Hide mailbox panel"
 	if m.mailboxRailHidden {
 		sidebarTitle = "Show mailbox panel"
@@ -52,112 +78,159 @@ func (m Model) commandItems() []menuItem {
 	if m.attachments.open {
 		attachmentsTitle = "Close attachment viewer"
 	}
-	items := []menuItem{
-		{"all-accounts", "NAVIGATE", "All accounts", "Combined inboxes, newest first", ""},
-		{"accounts", "NAVIGATE", "Switch account", "Independent mailbox and reading position", "Ctrl+A"},
-		{"sidebar", "NAVIGATE", sidebarTitle, "Hide or show the left mailbox list", "Ctrl+B"},
-		{"b", "NAVIGATE", "Choose mailbox", "Inbox, sent, drafts and Gmail labels", "b"},
-		{"focus", "NAVIGATE", "Switch pane", "Folders, list, reading pane", "Tab"},
-		{"U", "NAVIGATE", unreadTitle, "Toggle the unread filter in the current mailbox", "U"},
-		{"S", "NAVIGATE", "Save current search", "Keep a reusable search for this account", "S"},
-		{"B", "NAVIGATE", "Saved searches", "Open a saved Gmail query", "B"},
-		{"help", "NAVIGATE", "Shortcut reference", "Browse every key without running an action", "?"},
-		{"O", "WRITE", "Outbox", "Review queued or failed messages", "O"},
-		{"alt+R", "WRITE", "Reply all", "Reply to sender and other recipients", "Alt+Shift+R"},
-		{"f", "WRITE", "Forward", "Forward body and attachments", "f"},
-		{"z", "MAIL", "Undo last action", "Restore the prior state of the last change", "z"},
-		{"Z", "MAIL", "Recent actions", "Review actions and undo a batch", "Z"},
-		{"m", "MAIL", "Move to mailbox", "Apply to the selection or current message", "m"},
-		{"l", "MAIL", "Apply label", "Apply a Gmail label", "l"},
-		{"*", "MAIL", "Select page", "Space selects one message; * selects the page", "*"},
-		{"V", "MAIL", "Select email range", "j/k extends; V keeps; Enter opens actions; Esc clears", "Shift+V"},
-		{"search-mail", "NAVIGATE", "Search mail", "Gmail operators: from:, subject:, has:attachment", "/"},
-		{"next-page", "NAVIGATE", "Next page", "20 messages per page; three pages prefetched", "Ctrl+N"},
-		{"previous-page", "NAVIGATE", "Previous page", "Return to the previous page", "Ctrl+P"},
-		{"refresh", "MAIL", "Refresh", "Keep cached messages visible while loading", "R"},
-		{"e", "MAIL", "Archive", "Remove from Inbox", "e"},
-		{"#", "MAIL", "Move to Trash", "Confirmation before moving", "#"},
-		{"s", "MAIL", starTitle, "Stars a selection; toggles the current message", "s"},
-		{"u", "MAIL", readTitle, "Marks a selection read; toggles the current message", "u"},
-		{"enter", "READ", "Open message", "Focus reader and mark read", "Enter"},
-		{"fullscreen", "READ", fullscreenTitle, "Expand the email; F or Esc returns to the split view", "Shift+F"},
-		{"find-message", "READ", "Find in open email", "Search the selected message; n and N move through matches", "/"},
-		{"next-match", "READ", "Next search match", "Jump within the open email using mailbox search or find-in-message", "n"},
-		{"previous-match", "READ", "Previous search match", "Jump backward through matches in the open email", "N"},
-		{"conversation", "READ", conversationTitle, "Full Gmail conversation with reply relationships", "t"},
-		{"P", "READ", "Go to parent reply", "Open the email that this reply answers", "P"},
-		{"v", "READ", "Toggle quoted history", "Expand or fold older quoted text", "v"},
-		{"H", "READ", "Toggle original HTML", "Kitty original design or selectable styled text", "H"},
-		{"load-images", "READ", "Load remote images", "Fetch image assets for this email once", "i"},
-		{"trust-images", "READ", "Trust remote images from sender", "Future messages from this address load automatically", "Shift+I"},
-		{"y", "READ", "Copy entire email", "Drag to copy a selection; click to open links", "y"},
-		{"attachments", "FILES", attachmentsTitle, "Text, PDF and image previews; fullscreen keeps files on the right", "a"},
-		{"D", "FILES", "Save attachments", "Save to Downloads/poste", "D"},
-		{"c", "WRITE", "New message", "Use your default sender, or the current account if unset", "c"},
-		{"r", "WRITE", "Reply", "Reply to the opened message", "r"},
-		{"snooze", "MAIL", "Snooze on this device", "Hide in Poste until a local deadline; provider mailbox stays unchanged", ""},
-		{"follow-up", "MAIL", "Remind me about this email", "Local follow-up reminder; message stays visible", ""},
-		{"reminders", "NAVIGATE", "Reminders", "Review due mail, reschedule or unsnooze on this device", ""},
-		{"d", "WRITE", "Drafts", "Resume local and provider-synchronized drafts", "d"},
-		{"settings", "PERSONALIZE", "Settings", "Accounts, appearance, reading, sync and composing", ","},
-		{"T", "PERSONALIZE", "Choose theme", "Preview colors; Enter saves; Esc cancels", "T"},
+	return []command{
+		{"all-accounts", "NAVIGATE", "All accounts", "Combined inboxes, newest first", "", "", (*Model).openAllAccounts},
+		{"accounts", "NAVIGATE", "Switch account", "Independent mailbox and reading position", "Ctrl+A", "ctrl+a", opens("accounts")},
+		{"sidebar", "NAVIGATE", sidebarTitle, "Hide or show the left mailbox list", "Ctrl+B", "", (*Model).toggleMailboxRail},
+		{"b", "NAVIGATE", "Choose mailbox", "Inbox, sent, drafts and Gmail labels", "b", "", do((*Model).openFolderPicker)},
+		{"focus", "NAVIGATE", "Switch pane", "Folders, list, reading pane", "Tab", "", press(tea.KeyMsg{Type: tea.KeyTab})},
+		{"U", "NAVIGATE", unreadTitle, "Toggle the unread filter in the current mailbox", "U", "U", (*Model).toggleUnreadFilter},
+		{"S", "NAVIGATE", "Save current search", "Keep a reusable search for this account", "S", "S", do((*Model).saveSearchPrompt)},
+		{"B", "NAVIGATE", "Saved searches", "Open a saved Gmail query", "B", "B", opens("searches")},
+		{"help", "NAVIGATE", "Shortcut reference", "Browse every key without running an action", "?", "?", opens("help")},
+		{"O", "WRITE", "Outbox", "Review queued or failed messages", "O", "O", do(func(m *Model) { m.openDraftList(true) })},
+		{"alt+R", "WRITE", "Reply all", "Reply to sender and other recipients", "Alt+Shift+R", "alt+R", (*Model).replyAll},
+		{"f", "WRITE", "Forward", "Forward body and attachments", "f", "f", (*Model).startForward},
+		{"z", "MAIL", "Undo last action", "Restore the prior state of the last change", "z", "z", (*Model).undoLast},
+		{"Z", "MAIL", "Recent actions", "Review actions and undo a batch", "Z", "Z", opens("history")},
+		{"m", "MAIL", "Move to mailbox", "Apply to the selection or current message", "m", "m", opens("move")},
+		{"l", "MAIL", "Apply label", "Apply a Gmail label", "l", "l", opens("labels")},
+		{"*", "MAIL", "Select page", "Space selects one message; * selects the page", "*", "*", do(func(m *Model) { m.toggleSelection(true) })},
+		{"V", "MAIL", "Select email range", "j/k extends; V keeps; Enter opens actions; Esc clears", "Shift+V", "", (*Model).toggleMailRange},
+		{"search-mail", "NAVIGATE", "Search mail", "Gmail operators: from:, subject:, has:attachment", "/", "", (*Model).startSearch},
+		{"next-page", "NAVIGATE", "Next page", "20 messages per page; three pages prefetched", "Ctrl+N", "", func(m *Model) tea.Cmd { return m.turnPage(1) }},
+		{"previous-page", "NAVIGATE", "Previous page", "Return to the previous page", "Ctrl+P", "", func(m *Model) tea.Cmd { return m.turnPage(-1) }},
+		{"refresh", "MAIL", "Refresh", "Keep cached messages visible while loading", "R", "", (*Model).load},
+		{"e", "MAIL", "Archive", "Remove from Inbox", "e", "", func(m *Model) tea.Cmd { return m.move("all") }},
+		{"#", "MAIL", "Move to Trash", "Confirmation before moving", "#", "", (*Model).trashSelected},
+		{"s", "MAIL", starTitle, "Stars a selection; toggles the current message", "s", "", (*Model).starSelection},
+		{"u", "MAIL", readTitle, "Marks a selection read; toggles the current message", "u", "", (*Model).readSelection},
+		{"enter", "READ", "Open message", "Focus reader and mark read", "Enter", "", func(m *Model) tea.Cmd { return m.mailKey(tea.KeyMsg{Type: tea.KeyEnter}) }},
+		{"fullscreen", "READ", fullscreenTitle, "Expand the email; F or Esc returns to the split view", "Shift+F", "", (*Model).toggleReaderFullscreen},
+		{"find-message", "READ", "Find in open email", "Search the selected message; n and N move through matches", "/", "", (*Model).startReaderFind},
+		{"next-match", "READ", "Next search match", "Jump within the open email using mailbox search or find-in-message", "n", "", func(m *Model) tea.Cmd { return m.navigateReaderMatch(1) }},
+		{"previous-match", "READ", "Previous search match", "Jump backward through matches in the open email", "N", "", func(m *Model) tea.Cmd { return m.navigateReaderMatch(-1) }},
+		{"conversation", "READ", conversationTitle, "Full Gmail conversation with reply relationships", "t", "", (*Model).toggleThread},
+		{"P", "READ", "Go to parent reply", "Open the email that this reply answers", "P", "", inConversation("P")},
+		{"v", "READ", "Toggle quoted history", "Expand or fold older quoted text", "v", "", inConversation("v")},
+		{"H", "READ", "Toggle original HTML", "Kitty original design or selectable styled text", "H", "H", (*Model).toggleHTML},
+		{"load-images", "READ", "Load remote images", "Fetch image assets for this email once", "i", "", func(m *Model) tea.Cmd { return m.loadRemoteImages(true) }},
+		{"trust-images", "READ", "Trust remote images from sender", "Future messages from this address load automatically", "Shift+I", "", (*Model).toggleTrustedImageSender},
+		{"y", "READ", "Copy entire email", "Drag to copy a selection; click to open links", "y", "y", (*Model).copyMessage},
+		{"attachments", "FILES", attachmentsTitle, "Text, PDF and image previews; fullscreen keeps files on the right", "a", "", (*Model).toggleAttachments},
+		{"D", "FILES", "Save attachments", "Save to Downloads/poste", "D", "", (*Model).saveLetterAttachments},
+		{"c", "WRITE", "New message", "Use your default sender, or the current account if unset", "c", "", func(m *Model) tea.Cmd { return m.startCompose(false) }},
+		{"r", "WRITE", "Reply", "Reply to the opened message", "r", "", func(m *Model) tea.Cmd { return m.startCompose(true) }},
+		{"snooze", "MAIL", "Snooze on this device", "Hide in Poste until a local deadline; provider mailbox stays unchanged", "", "", do(func(m *Model) { m.openReminderPicker(account.ReminderSnooze) })},
+		{"follow-up", "MAIL", "Remind me about this email", "Local follow-up reminder; message stays visible", "", "", do(func(m *Model) { m.openReminderPicker(account.ReminderFollowUp) })},
+		{"reminders", "NAVIGATE", "Reminders", "Review due mail, reschedule or unsnooze on this device", "", "", do((*Model).openReminderList)},
+		{"d", "WRITE", "Drafts", "Resume local and provider-synchronized drafts", "d", "d", (*Model).openDrafts},
+		{"settings", "PERSONALIZE", "Settings", "Accounts, appearance, reading, sync and composing", ",", ",", opens("settings")},
+		{"T", "PERSONALIZE", "Choose theme", "Preview colors; Enter saves; Esc cancels", "T", "T", do((*Model).openThemes)},
 	}
+}
+
+// inConversation runs a conversation key for the palette, which can be opened
+// when no conversation is.
+func inConversation(key string) func(*Model) tea.Cmd {
+	return func(m *Model) tea.Cmd {
+		if !m.thread.open {
+			m.setStatus("Open the conversation first", false)
+			return nil
+		}
+		return m.threadKey(runes(key))
+	}
+}
+
+func composeCommands() []command {
+	return []command{
+		{"compose-send", "COMPOSER", "Review and send", "Validate the message, then ask for confirmation", "Ctrl+X", "", press(tea.KeyMsg{Type: tea.KeyCtrlX})},
+		{"compose-save", "COMPOSER", "Save and close", "Save this account's local draft and return to mail", "Ctrl+S", "", press(tea.KeyMsg{Type: tea.KeyCtrlS})},
+		{"compose-attach", "COMPOSER", "Attach a file", "Open the local file picker", "Ctrl+O", "", press(tea.KeyMsg{Type: tea.KeyCtrlO})},
+		{"compose-dictate", "COMPOSER", "Voice dictation", "Hold Space to record in the focused field; release to transcribe; Alt+D toggles, Esc cancels", "Hold Space / Alt+D", "", press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}, Alt: true})},
+		{"compose-remove", "COMPOSER", "Remove an attachment", "Choose a file already attached to this draft", "Ctrl+D", "", press(tea.KeyMsg{Type: tea.KeyCtrlD})},
+		{"compose-recipients", "COMPOSER", "Suggest recipients", "Search contacts learned from this account's cached mail", "Ctrl+N", "", press(tea.KeyMsg{Type: tea.KeyCtrlN})},
+		{"compose-account", "COMPOSER", "Switch sending account", "Save this draft before changing accounts", "Ctrl+A", "", press(tea.KeyMsg{Type: tea.KeyCtrlA})},
+		// Ctrl+C, not Esc: Vim bindings give Esc to the editor.
+		{"compose-close", "COMPOSER", "Close composer", "Choose whether to save, discard, or keep writing", "Esc", "", press(tea.KeyMsg{Type: tea.KeyCtrlC})},
+	}
+}
+
+// commands is what the palette offers right now, most relevant group first.
+func (m Model) commands() []command {
+	if m.mode == modeCompose {
+		return append(composeCommands(), m.settingCommands()...)
+	}
+	list := m.mailCommands()
 	if m.canEditDraft() {
-		for i := range items {
-			if items[i].id == "enter" {
-				items[i] = menuItem{"edit-draft", "WRITE", "Edit selected draft", "Resume the saved draft with its subject, recipients, body and attachments", "Enter"}
-			}
-			if items[i].id == "#" {
-				items[i] = menuItem{"#", "WRITE", "Delete selected draft", "Removes it from Poste and from your mail provider, after confirmation", "x"}
+		for i := range list {
+			switch list[i].id {
+			case "enter":
+				list[i] = command{"edit-draft", "WRITE", "Edit selected draft", "Resume the saved draft with its subject, recipients, body and attachments", "Enter", "", (*Model).editSelectedDraft}
+			case "#":
+				list[i].group, list[i].title, list[i].key = "WRITE", "Delete selected draft", "x"
+				list[i].detail = "Removes it from Poste and from your mail provider, after confirmation"
 			}
 		}
 	}
 	if m.isMicrosoft() {
-		items = slices.DeleteFunc(items, func(item menuItem) bool { return item.id == "l" })
-		for i := range items {
-			items[i].detail = strings.ReplaceAll(items[i].detail, "Gmail", "Outlook")
-			if items[i].id == "b" {
-				items[i].detail = "Inbox, sent, drafts and Outlook folders"
+		list = slices.DeleteFunc(list, func(c command) bool { return c.id == "l" })
+		for i := range list {
+			list[i].detail = strings.ReplaceAll(list[i].detail, "Gmail", "Outlook")
+			if list[i].id == "b" {
+				list[i].detail = "Inbox, sent, drafts and Outlook folders"
 			}
 		}
 	}
-	items = append(items, m.settingCommands()...)
-	m.sortCommands(items)
+	list = append(list, m.settingCommands()...)
+	preferred := m.preferredCommandGroup()
+	sort.SliceStable(list, func(i, j int) bool {
+		return commandGroupRank(list[i].group, preferred) < commandGroupRank(list[j].group, preferred)
+	})
+	return list
+}
+
+func (m Model) commandItems() []menuItem {
+	list := m.commands()
+	items := make([]menuItem, len(list))
+	for i, c := range list {
+		items[i] = c.item()
+	}
 	return items
 }
 
-func commandGroupOrder() map[string]int {
-	return map[string]int{"NAVIGATE": 0, "MAIL": 1, "READ": 2, "FILES": 3, "WRITE": 4, "COMPOSER": 5, "PERSONALIZE": 6}
+func (m *Model) executeCommand(id string) tea.Cmd {
+	for _, c := range m.commands() {
+		if c.id == id {
+			return c.run(m)
+		}
+	}
+	return nil
 }
 
-func sortCommands(items []menuItem) {
-	groups := commandGroupOrder()
-	sort.SliceStable(items, func(i, j int) bool { return groups[items[i].group] < groups[items[j].group] })
+var commandGroups = []string{"NAVIGATE", "MAIL", "READ", "FILES", "WRITE", "COMPOSER", "PERSONALIZE"}
+
+// commandGroupRank orders palette groups; the preferred group sorts first.
+func commandGroupRank(group, preferred string) int {
+	if group == preferred && preferred != "" {
+		return -1
+	}
+	return slices.Index(commandGroups, group)
 }
 
-func (m Model) sortCommands(items []menuItem) {
-	groups := commandGroupOrder()
-	preferred := "MAIL"
+// preferredCommandGroup is the group that matches what the user is doing.
+func (m Model) preferredCommandGroup() string {
 	switch {
 	case m.mode == modeCompose:
-		preferred = "COMPOSER"
+		return "COMPOSER"
 	case m.attachments.open:
-		preferred = "FILES"
+		return "FILES"
 	case m.readerFullscreen || m.thread.open || m.focus == paneReader:
-		preferred = "READ"
+		return "READ"
 	case m.focus == paneFolders:
-		preferred = "NAVIGATE"
+		return "NAVIGATE"
 	}
-	sort.SliceStable(items, func(i, j int) bool {
-		left, right := groups[items[i].group], groups[items[j].group]
-		if items[i].group == preferred {
-			left = -1
-		}
-		if items[j].group == preferred {
-			right = -1
-		}
-		return left < right
-	})
+	return "MAIL"
 }
 
 func (m Model) commandContextLabel() string {
@@ -196,8 +269,10 @@ func commandMatchScore(item menuItem, query string) int {
 	}
 }
 
-func helpOnlyItems() []menuItem {
-	return []menuItem{
+// helpItems is the keyboard guide: every command plus the keys that are not
+// commands, grouped in the fixed reference order.
+func (m Model) helpItems() []menuItem {
+	items := append(m.commandItems(), []menuItem{
 		{"", "NAVIGATE", "Move within a pane", "Use arrows or j/k in folders, messages, and the reader", "↑/↓ · j/k"},
 		{"", "NAVIGATE", "Command palette", "Type an action or shortcut, then Enter runs it", "Ctrl+K"},
 		{"", "NAVIGATE", "First / last message", "Jump within the loaded list or conversation", "g / G"},
@@ -221,184 +296,101 @@ func helpOnlyItems() []menuItem {
 		{"", "COMPOSER", "Suggest recipients", "Contacts come only from mail cached for this account", "Ctrl+N"},
 		{"", "COMPOSER", "Switch sending account", "Saves this account's draft before switching; return to resume it", "Ctrl+A"},
 		{"", "COMPOSER", "Close composer", "Choose save, discard, or continue editing", "Esc"},
-	}
+	}...)
+	sort.SliceStable(items, func(i, j int) bool {
+		return commandGroupRank(items[i].group, "") < commandGroupRank(items[j].group, "")
+	})
+	return items
 }
-func (m *Model) executeCommand(id string) tea.Cmd {
-	if strings.HasPrefix(id, "setting:") {
-		return m.executeSettingCommand(id)
+
+// The named actions below are shared by the palette and the keyboard.
+
+func (m *Model) toggleCommandPalette() tea.Cmd {
+	if m.menu.kind == "commands" {
+		m.menu = overlay{}
+		return m.renderImages()
 	}
-	switch id {
-	case "edit-draft":
-		return m.editSelectedDraft()
-	case "snooze":
-		m.openReminderPicker(account.ReminderSnooze)
-		return nil
-	case "follow-up":
-		m.openReminderPicker(account.ReminderFollowUp)
-		return nil
-	case "reminders":
-		m.openReminderList()
-		return nil
-	case "all-accounts":
-		return m.openAllAccounts()
-	case "settings", "accounts":
-		m.openMenu(id)
-		return nil
-	case "help":
-		m.openMenu("help")
-		return nil
-	case "b":
-		m.folderPicker = true
-		m.folderChoice = m.folder
-		return nil
-	case "focus":
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyTab})
-		*m = next.(Model)
-		return cmd
-	case "sidebar":
-		return m.toggleMailboxRail()
-	case "U":
-		m.unreadFilter = !m.unreadFilter
-		m.resetPages()
-		return m.load()
-	case "S":
-		m.saveSearchPrompt()
-		return nil
-	case "B":
-		m.openMenu("searches")
-		return nil
-	case "O":
-		m.openDraftList(true)
-		return nil
-	case "alt+R":
-		return m.replyAll()
-	case "f":
-		return m.startForward()
-	case "z":
-		if m.cancelPendingSend() {
-			return nil
-		}
-		return m.undoAction(-1)
-	case "Z":
-		m.openMenu("history")
-		return nil
-	case "m", "l":
-		kind := "move"
-		if id == "l" {
-			kind = "labels"
-		}
-		m.openMenu(kind)
-		return nil
-	case "*":
-		m.toggleSelection(true)
-		return nil
-	case "V":
-		return m.toggleMailRange()
-	case "search-mail":
-		return m.startSearch()
-	case "next-page":
-		return m.turnPage(1)
-	case "previous-page":
-		return m.turnPage(-1)
-	case "refresh":
-		return m.load()
-	case "e":
-		return m.move("all")
-	case "#":
-		if m.canEditDraft() {
-			return m.deleteSelectedDraft()
-		}
-		if _, ok := m.selected(); ok {
-			m.confirm = confirmTrash
-		}
-		return nil
-	case "s":
-		if len(m.batchSelection) > 0 {
-			return m.selectionAction("star")
-		}
-		if item, ok := m.selected(); ok {
-			return m.flag(`\Flagged`, !item.Starred)
-		}
-		return nil
-	case "u":
-		if len(m.batchSelection) > 0 {
-			return m.selectionAction("read")
-		}
-		if item, ok := m.selected(); ok {
-			return m.flag(`\Seen`, item.Unread)
-		}
-		return nil
-	case "enter":
-		return m.mailKey(tea.KeyMsg{Type: tea.KeyEnter})
-	case "fullscreen":
-		return m.toggleReaderFullscreen()
-	case "find-message":
-		return m.startReaderFind()
-	case "next-match":
-		return m.navigateReaderMatch(1)
-	case "previous-match":
-		return m.navigateReaderMatch(-1)
-	case "conversation":
-		if m.thread.open {
-			return m.closeThread()
-		}
-		return m.openThread()
-	case "P", "v":
-		if !m.thread.open {
-			m.setStatus("Open the conversation first", false)
-			return nil
-		}
-		return m.threadKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(id)})
-	case "H":
-		return m.toggleHTML()
-	case "load-images":
-		return m.loadRemoteImages(true)
-	case "trust-images":
-		return m.toggleTrustedImageSender()
-	case "y":
-		return m.copyMessage()
-	case "attachments":
-		if m.attachments.open {
-			return m.attachmentKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-		}
-		return m.openAttachments()
-	case "D":
-		if letter := m.visibleLetter(); letter != nil && len(letter.Attachments) > 0 {
-			attachments := append([]mailbox.Attachment(nil), letter.Attachments...)
-			return func() tea.Msg { return saveAttachments(attachments) }
-		}
-		return nil
-	case "c":
-		return m.startCompose(false)
-	case "r":
-		return m.startCompose(true)
-	case "d":
-		m.openDraftList(false)
-		return m.refreshDraftsCmd()
-	case "T":
-		m.openThemes()
+	m.openMenu("commands")
+	return textinput.Blink
+}
+
+func (m *Model) openFolderPicker() {
+	m.folderPicker = true
+	m.folderChoice = m.folder
+}
+
+func (m *Model) toggleUnreadFilter() tea.Cmd {
+	m.unreadFilter = !m.unreadFilter
+	m.resetPages()
+	return m.load()
+}
+
+// undoLast is z: it cancels a send still in its undo window, otherwise it
+// undoes the most recent mail change.
+func (m *Model) undoLast() tea.Cmd {
+	if m.cancelPendingSend() {
 		return nil
 	}
-	key := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(id)}
-	switch id {
-	case "compose-send":
-		key = tea.KeyMsg{Type: tea.KeyCtrlX}
-	case "compose-save":
-		key = tea.KeyMsg{Type: tea.KeyCtrlS}
-	case "compose-attach":
-		key = tea.KeyMsg{Type: tea.KeyCtrlO}
-	case "compose-dictate":
-		key = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}, Alt: true}
-	case "compose-remove":
-		key = tea.KeyMsg{Type: tea.KeyCtrlD}
-	case "compose-recipients":
-		key = tea.KeyMsg{Type: tea.KeyCtrlN}
-	case "compose-account":
-		key = tea.KeyMsg{Type: tea.KeyCtrlA}
-	case "compose-close":
-		key = tea.KeyMsg{Type: tea.KeyCtrlC}
+	return m.undoAction(-1)
+}
+
+func (m *Model) openDrafts() tea.Cmd {
+	m.openDraftList(false)
+	return m.refreshDraftsCmd()
+}
+
+func (m *Model) toggleStar() tea.Cmd {
+	if item, ok := m.selected(); ok {
+		return m.flag(`\Flagged`, !item.Starred)
 	}
-	next, cmd := m.Update(key)
-	*m = next.(Model)
-	return cmd
+	return nil
+}
+
+func (m *Model) toggleRead() tea.Cmd {
+	if item, ok := m.selected(); ok {
+		return m.flag(`\Seen`, item.Unread)
+	}
+	return nil
+}
+
+// starSelection and readSelection act on a multi-selection when there is one
+// and otherwise toggle the message under the cursor.
+func (m *Model) starSelection() tea.Cmd {
+	if len(m.batchSelection) > 0 {
+		return m.selectionAction("star")
+	}
+	return m.toggleStar()
+}
+
+func (m *Model) readSelection() tea.Cmd {
+	if len(m.batchSelection) > 0 {
+		return m.selectionAction("read")
+	}
+	return m.toggleRead()
+}
+
+// trashSelected asks before moving mail to Trash. A draft row is deleted as
+// a draft instead, with its own confirmation.
+func (m *Model) trashSelected() tea.Cmd {
+	if m.canEditDraft() {
+		return m.deleteSelectedDraft()
+	}
+	if _, ok := m.selected(); ok {
+		m.confirm = confirmTrash
+	}
+	return nil
+}
+
+func (m *Model) toggleThread() tea.Cmd {
+	if m.thread.open {
+		return m.closeThread()
+	}
+	return m.openThread()
+}
+
+func (m *Model) toggleAttachments() tea.Cmd {
+	if m.attachments.open {
+		return m.closeAttachments()
+	}
+	return m.openAttachments()
 }

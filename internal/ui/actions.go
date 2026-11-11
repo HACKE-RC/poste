@@ -11,24 +11,67 @@ import (
 	"time"
 )
 
+type actionResult struct {
+	receipt    *mailbox.Receipt
+	uid        uint32
+	kind, flag string
+	value      bool
+	before     bool
+	err        error
+}
+
 type batchResult struct {
 	title    string
 	kind     string
 	results  []actionResult
 	failures []actionResult
 }
+
 type undoResult struct {
 	index     int
 	remaining []mailbox.Receipt
 	failures  []string
 }
 
-func actionNotice(title string, r *mailbox.Receipt) string {
-	if r != nil && r.Undoable {
-		return title + " · z undo"
-	}
-	return title + " · undo unavailable"
+type pendingFlag struct {
+	uid  uint32
+	flag string
 }
+
+type pendingMove struct {
+	message mailbox.Message
+	folder  string
+	index   int
+}
+
+func (m *Model) flag(flag string, value bool) tea.Cmd {
+	return m.applyBatch(mailbox.Mutation{Kind: "flag", Flag: flag, Value: value})
+}
+
+// move sends the selection, or the message under the cursor, to the mailbox
+// that plays a role such as "all" (archive) or "trash".
+func (m *Model) move(role string) tea.Cmd {
+	if _, ok := m.selected(); !ok {
+		return nil
+	}
+	dest := ""
+	for _, f := range m.folders {
+		if f.Role == role {
+			dest = f.Path
+			break
+		}
+	}
+	if dest == "" {
+		m.setStatus("Gmail did not expose that mailbox through IMAP", true)
+		return nil
+	}
+	if dest == m.folderPath() {
+		m.setStatus("Already in that mailbox", false)
+		return nil
+	}
+	return m.applyBatch(mailbox.Mutation{Kind: "move", Destination: dest})
+}
+
 func canUndo(r account.ActionRecord) bool {
 	for _, receipt := range r.Receipts {
 		if receipt.Undoable {

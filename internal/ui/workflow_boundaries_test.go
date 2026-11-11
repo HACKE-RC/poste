@@ -10,18 +10,15 @@ import (
 
 func TestWorkflowOneShotDoesNotRearmPeriodicWork(t *testing.T) {
 	m := privacyFixture(t)
-	cmd, handled := m.workflowMessage(localWorkResult{})
-	if !handled || cmd != nil {
+	if cmd := m.update(localWorkResult{}); cmd != nil {
 		t.Fatal("one-shot connection work forked periodic chain")
 	}
-	cmd, handled = m.workflowMessage(localWorkResult{rearm: true})
-	if !handled || cmd == nil {
+	if cmd := m.update(localWorkResult{rearm: true}); cmd == nil {
 		t.Fatal("periodic work did not retain its one timer")
 	}
 	m.unreadRegistry()
 	m.unread.accounts[strings.ToLower(m.email)] = &accountUnread{counts: map[string]uint32{"INBOX": 3}, folders: m.folders}
-	cmd, _ = m.workflowMessage(offlineReplayResult{generation: m.generation})
-	if cmd != nil || m.folderUnreadBadge("INBOX") != "3" {
+	if cmd := m.update(offlineReplayResult{generation: m.generation}); cmd != nil || m.folderUnreadBadge("INBOX") != "3" {
 		t.Fatal("empty replay invalidated unread totals")
 	}
 }

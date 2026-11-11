@@ -317,49 +317,6 @@ func (m Model) readerMetaLine(address string, date time.Time, width int) string 
 	gap := strings.Repeat(" ", max(1, width-terminaltext.Width(address)-stampWidth))
 	return themeStyles().quiet.Render(address + gap + stamp)
 }
-func (m Model) setupView() string {
-	if m.microsoftSetup {
-		return m.microsoftSetupView()
-	}
-	w := min(66, m.width-8)
-	check := "[ ]"
-	if m.remember {
-		check = "[✓]"
-	}
-	status := themeStyles().quiet.Render("Your password goes directly to Google.")
-	if m.status != "" {
-		s := themeStyles().quiet
-		if m.failure {
-			s = themeStyles().warning
-		}
-		status = s.Render(m.wrap(m.status, w-4))
-	}
-	if indicator := m.dictationIndicator(); indicator != "" {
-		status = themeStyles().accent.Render(m.wrap(indicator, w-4))
-	} else if m.busy {
-		status = m.spin.View() + " " + status
-	}
-	content := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  make room for your mail") + "\n\n" + themeStyles().strong.Render("Your inbox. A little quieter.") + "\n\n" + themeStyles().normal.Render("Connect Gmail in one small step.") + "\n" + themeStyles().quiet.Render("Use your email and a Google app password.") + "\n\n" + themeStyles().quiet.Render("EMAIL ADDRESS") + "\n" + m.inputView(m.inputs[0], true) + "\n\n" + themeStyles().quiet.Render("APP PASSWORD") + "\n" + m.inputs[1].View() + "\n\n" + themeStyles().accent.Render(check+" Remember in system keyring") + themeStyles().quiet.Render("  ctrl+r") + "\n\n" + themeStyles().normal.Render("1. Open myaccount.google.com/apppasswords") + "\n" + themeStyles().normal.Render("2. Name it “poste”, then paste the generated code") + "\n" + themeStyles().quiet.Render("Requires 2-Step Verification. Managed accounts may restrict it.") + "\n\n" + status + "\n\n" + themeStyles().accent.Render("enter connect") + themeStyles().quiet.Render("   tab next   ctrl+o open Google   esc quit")
-	content += "\n\n" + themeStyles().accent.Render("ctrl+p  Sign in with Microsoft")
-	card := lipgloss.NewStyle().Padding(1, 2).Width(w).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(content)
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
-}
-func (m Model) composeView() string {
-	w := min(88, m.width-12)
-	title := "New message"
-	if m.replyID != "" {
-		title = "Reply"
-	}
-	bottom := m.composeBottom(w - 4)
-	m.body.SetHeight(m.composeBodyHeight(bottom))
-	bodyGap := "\n\n"
-	if m.height < 22 {
-		bodyGap = "\n"
-	}
-	text := themeStyles().accent.Bold(true).Render("poste") + themeStyles().quiet.Render("  /  "+title) + "\n\n" + themeStyles().quiet.Render("From    ") + themeStyles().normal.Render(m.privateText(m.mailAddress())) + "\n" + themeStyles().quiet.Render("To      ") + m.composeInputView(0, true) + "\n" + themeStyles().quiet.Render("Cc      ") + m.composeInputView(2, true) + "\n" + themeStyles().quiet.Render("Bcc     ") + m.composeInputView(3, true) + "\n" + themeStyles().quiet.Render("Subject ") + m.composeInputView(1, false) + bodyGap + themeStyles().quiet.Render(strings.Repeat("─", w-4)) + "\n" + m.bodyView() + "\n" + bottom
-	card := lipgloss.NewStyle().Width(w).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(text)
-	return lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, card) + "\n" + themeStyles().quiet.Render(m.composeMode())
-}
 func (m Model) contentHeight() int         { return m.height - 3 - mailTopPadding }
 func (m Model) sidebarFolderCapacity() int { return max(1, m.contentHeight()-8) }
 func (m Model) listHeaderHeight() int {

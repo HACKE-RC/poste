@@ -27,16 +27,6 @@ func (m Model) sharedAddress(identity account.Identity) bool {
 	}
 	return false
 }
-func (m Model) accountLabel() string {
-	if m.email == allAccountsKey {
-		return "All accounts"
-	}
-	a := m.currentIdentity()
-	if m.sharedAddress(a) {
-		return a.Label() + " · " + a.ProviderLabel()
-	}
-	return a.Label()
-}
 func (m Model) accountAddressLabel() string {
 	if m.email == allAccountsKey {
 		return "All accounts"
@@ -107,7 +97,7 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 			cmd = restoreAccount(m.email)
 		}
 	} else {
-		*m = newModelWithRuntime(demo, email, m.dictationRuntime)
+		*m = newModel(demo, email, m.dictationRuntime)
 		cmd = m.initialCommands()
 	}
 	privacyChanged := m.prefs.HideEmailAddresses != prefs.HideEmailAddresses
@@ -186,11 +176,8 @@ func (m *Model) startAccountSetup(provider string) tea.Cmd {
 		return nil
 	}
 	m.rememberView()
-	fresh := blankModelWithRuntime(false, m.dictationRuntime)
+	fresh := m.freshView(false)
 	fresh.returnAccount = m.email
-	fresh.accountViews, fresh.identities = m.accountViews, m.identities
-	fresh.width, fresh.height, fresh.prefs = m.width, m.height, m.prefs
-	fresh.unread = m.unread
 	fresh.microsoftSetup = provider == account.MicrosoftProvider
 	*m = fresh
 	if !m.microsoftSetup {
