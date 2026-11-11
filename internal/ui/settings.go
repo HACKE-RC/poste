@@ -70,7 +70,7 @@ func onOff(v bool) string {
 	return "Off"
 }
 
-func (m Model) onOffSetting(id, title, detail string, field func(*account.Preferences) *bool) setting {
+func (m *Model) onOffSetting(id, title, detail string, field func(*account.Preferences) *bool) setting {
 	return setting{
 		id: id, title: title, detail: detail,
 		value: onOff(*field(&m.prefs)),
@@ -82,7 +82,7 @@ func (m Model) onOffSetting(id, title, detail string, field func(*account.Prefer
 	}
 }
 
-func (m Model) numberSetting(id, title, detail, value string, field numberField) setting {
+func (m *Model) numberSetting(id, title, detail, value string, field numberField) setting {
 	return setting{id: id, title: title, detail: detail, value: value, number: &field}
 }
 

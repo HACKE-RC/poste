@@ -290,6 +290,7 @@ the distinct search grammars, partial resets, or remote-image eligibility rules.
 Composer persistence is account-bound through `draft_store.go`; demo records stay
 in memory and mirror the demo mailbox. Dictation stop/cancel transitions are shared,
 while Vim's linewise operators retain their line-start undo snapshots.
+Settings row factories borrow the current model rather than copying it for every row.
 
 ## Mailbox implementation
 
