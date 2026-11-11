@@ -65,12 +65,12 @@ func TestPersistentReadWorksOffline(t *testing.T) {
 	m := Message{UID: 1, Validity: 1}
 	s.SaveLetter("INBOX", Letter{Message: m, Body: "offline"})
 	service := WithStore(Offline{}, s)
-	l, e := service.Read("INBOX", m)
+	l, e := service.Read(context.Background(), "INBOX", m)
 	if e != nil || l.Body != "offline" {
 		t.Fatal("offline cache not usable")
 	}
 	m.UID++
-	if _, e = service.Read("INBOX", m); e != ErrOffline {
+	if _, e = service.Read(context.Background(), "INBOX", m); e != ErrOffline {
 		t.Fatal("uncached body should report offline")
 	}
 }

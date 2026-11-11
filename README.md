@@ -302,18 +302,29 @@ their cache behavior without forwarding stubs for every provider feature.
 Mutation kinds, flags, folder roles, and reply relationships use named string types.
 `MessageFlagValue` and `SetMessageFlag` own their shared local flag projection.
 
-`Service.ListPage` and `ListPageBackground` take a context. Ending it abandons the
-listing. A request still waiting for Gmail's serialized IMAP session never starts.
-One already in flight gets three seconds to finish: go-imap v1 can only cancel a
-command by closing its connection, and reconnecting costs Gmail 1.2 to 2.6 seconds,
-longer than an ordinary search needs. A command still running after that is cut
-off and the next request reconnects. A Graph request is cancelled at once, and the
-merged view stops every account. An abandoned listing is never answered from the
-cache. The UI
-abandons a search, including its speculative pages, as soon as another listing
-replaces it, and a notification's mailbox scan as soon as the reader moves on. Plain
-mailbox pages are always completed because they refresh the disk cache; reads and
-mail actions are never interrupted.
+`Service.ListPage`, `ListPageBackground` and `Service.Read` take a context. Ending it
+abandons the request. One still waiting for Gmail's serialized IMAP session never
+starts. One already in flight gets three seconds to finish: go-imap v1 can only
+cancel a command by closing its connection, and reconnecting costs Gmail 1.2 to 2.6
+seconds, longer than an ordinary search or read needs. A command still running after
+that is cut off and the next request reconnects. A Graph request is cancelled at
+once, and the merged view stops every account. An abandoned request is never
+answered from the cache.
+
+Callers asking the memory cache for the same message share one provider read. It
+runs while any of them still wants the answer and is abandoned when the last one
+leaves, so a speculative read that is dropped never takes the message from the
+reader waiting for it.
+
+The UI abandons a search, including its speculative pages, as soon as another
+listing replaces it; a notification's mailbox scan as soon as the reader moves on;
+the read of a message once another message is selected; a conversation message when
+the conversation closes; and the speculative reads and search-excerpt reads of a
+listing when that listing leaves the screen. A refresh that asks again for the
+message already loading joins its read. Plain mailbox pages are always completed
+because they refresh the disk cache. Mail actions are never interrupted, since a
+change cut off mid-exchange has an unknown outcome; they no longer wait behind a
+read nobody wants.
 
 ## Account persistence
 

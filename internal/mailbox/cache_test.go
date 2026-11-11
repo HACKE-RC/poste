@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -18,7 +19,7 @@ type countedReader struct {
 	delay time.Duration
 }
 
-func (c *countedReader) Read(folder string, m Message) (Letter, error) {
+func (c *countedReader) Read(_ context.Context, folder string, m Message) (Letter, error) {
 	c.mu.Lock()
 	c.calls++
 	fail := c.fail
@@ -37,7 +38,7 @@ func TestCacheCoalescesAndUsesFreshMetadata(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := cache.Read("INBOX", Message{UID: 1, Validity: 1}); err != nil {
+			if _, err := cache.Read(context.Background(), "INBOX", Message{UID: 1, Validity: 1}); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -47,14 +48,14 @@ func TestCacheCoalescesAndUsesFreshMetadata(t *testing.T) {
 		t.Fatalf("%d reads; expected one", raw.calls)
 	}
 	fresh := Message{UID: 1, Validity: 1, Unread: true, Starred: true, Subject: "Fresh"}
-	l, err := cache.Read("INBOX", fresh)
+	l, err := cache.Read(context.Background(), "INBOX", fresh)
 	if err != nil || l.Message != fresh {
 		t.Fatalf("cached envelope stale: %#v", l)
 	}
 	for _, m := range []Message{{UID: 1, Validity: 2}, {UID: 2, Validity: 1}} {
-		_, _ = cache.Read("INBOX", m)
+		_, _ = cache.Read(context.Background(), "INBOX", m)
 	}
-	_, _ = cache.Read("Sent", fresh)
+	_, _ = cache.Read(context.Background(), "Sent", fresh)
 	if raw.calls != 4 {
 		t.Fatal("cache crossed folder/UID validity boundary")
 	}
@@ -62,19 +63,19 @@ func TestCacheCoalescesAndUsesFreshMetadata(t *testing.T) {
 func TestCacheEvictsAndDoesNotRememberErrors(t *testing.T) {
 	raw := &countedReader{fail: true}
 	cache := NewCache(raw)
-	_, _ = cache.Read("INBOX", Message{UID: 1})
+	_, _ = cache.Read(context.Background(), "INBOX", Message{UID: 1})
 	raw.fail = false
-	if _, err := cache.Read("INBOX", Message{UID: 1}); err != nil {
+	if _, err := cache.Read(context.Background(), "INBOX", Message{UID: 1}); err != nil {
 		t.Fatal("failed read cached")
 	}
 	for uid := uint32(2); uid <= 34; uid++ {
-		_, _ = cache.Read("INBOX", Message{UID: uid})
+		_, _ = cache.Read(context.Background(), "INBOX", Message{UID: uid})
 	}
 	if cache.lru.Len() != 32 {
 		t.Fatal("unbounded cache")
 	}
 	before := raw.calls
-	_, _ = cache.Read("INBOX", Message{UID: 1})
+	_, _ = cache.Read(context.Background(), "INBOX", Message{UID: 1})
 	if raw.calls != before+1 {
 		t.Fatal("old entry not evicted")
 	}

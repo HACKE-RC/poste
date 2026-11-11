@@ -7,8 +7,9 @@ import (
 
 // Reads run through the account's normal cache: overlapping foreground reads
 // coalesce, successful bodies persist, and speculative failures remain silent.
-// No result enters the reader or marks a message seen.
-func (m Model) prefetchMessages() tea.Cmd {
+// No result enters the reader or marks a message seen. Leaving the listing
+// abandons them, so they do not sit ahead of the next mailbox's requests.
+func (m *Model) prefetchMessages() tea.Cmd {
 	if !m.online || m.service == nil || m.cursor < 0 || m.cursor >= len(m.messages) {
 		return nil
 	}
@@ -27,10 +28,11 @@ func (m Model) prefetchMessages() tea.Cmd {
 		anchor = pageAnchor{before: page.NextBefore, validity: page.Validity}
 	}
 	service, folder := m.service, m.folderPath()
+	ctx := m.lookahead.during(m.mailView())
 	commands := make([]tea.Cmd, 0, count)
 	for _, message := range next[:count] {
 		commands = append(commands, func() tea.Msg {
-			_, _ = service.Read(folder, message)
+			_, _ = service.Read(ctx, folder, message)
 			return nil
 		})
 	}

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"reflect"
 	"strings"
 	"testing"
@@ -255,7 +256,7 @@ func TestPrivacyComposerKeepsRealRecipientsAndSendsOriginalBody(t *testing.T) {
 	if err != nil || len(sent.Messages) != 1 {
 		t.Fatalf("sent message missing: %#v, %v", sent, err)
 	}
-	message, err := m.service.Read("Sent", sent.Messages[0])
+	message, err := m.service.Read(context.Background(), "Sent", sent.Messages[0])
 	if err != nil {
 		t.Fatal(err)
 	}

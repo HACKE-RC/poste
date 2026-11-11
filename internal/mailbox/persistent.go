@@ -163,14 +163,21 @@ func (p *Persistent) isLocalPage(folder, query string, validity uint32) bool {
 	defer p.mu.RUnlock()
 	return p.localPages[localPageKey(folder, query, validity)]
 }
-func (p *Persistent) Read(folder string, m Message) (Letter, error) {
+
+// Read answers from the disk cache when it holds the complete message. An
+// abandoned provider read reports ctx.Err() rather than an older cached copy:
+// nobody is waiting for it, and a caller sharing the read must not take a
+// stale draft for the provider's answer.
+func (p *Persistent) Read(ctx context.Context, folder string, m Message) (Letter, error) {
 	cached, cacheErr := p.Store.Letter(folder, m)
 	if !m.IsDraft && cacheErr == nil && cached.HTMLKnown {
 		return cached, nil
 	}
-	l, e := p.Service.Read(folder, m)
+	l, e := p.Service.Read(ctx, folder, m)
 	if e == nil {
 		p.Store.SaveLetter(folder, l)
+	} else if ctx.Err() != nil {
+		return Letter{}, ctx.Err()
 	} else if cacheErr == nil {
 		// Keep draft snapshots and older cached bodies readable offline; refresh
 		// them on the next successful provider read.
@@ -187,7 +194,9 @@ func (Offline) List(string, string, int) (Page, error) { return Page{}, ErrOffli
 func (Offline) ListPage(context.Context, string, string, uint32, uint32, int) (Page, error) {
 	return Page{}, ErrOffline
 }
-func (Offline) Read(string, Message) (Letter, error)   { return Letter{}, ErrOffline }
+func (Offline) Read(context.Context, string, Message) (Letter, error) {
+	return Letter{}, ErrOffline
+}
 func (Offline) Flag(string, Message, Flag, bool) error { return ErrOffline }
 func (Offline) Move(string, Message, string) error     { return ErrOffline }
 func (Offline) Send(Draft) error                       { return ErrOffline }

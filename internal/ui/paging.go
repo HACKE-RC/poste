@@ -196,10 +196,7 @@ func (m *Model) listingContext(query string) context.Context {
 	if query == "" {
 		return context.Background()
 	}
-	if m.searchListing.cancel == nil || m.searchListing.token != m.loadToken {
-		return m.searchListing.begin(m.loadToken)
-	}
-	return m.searchListing.ctx
+	return m.searchListing.during(m.loadToken)
 }
 
 // showPendingPage preserves the selection on refresh and replaces rows only
@@ -337,7 +334,7 @@ func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
 		m.letter.Message = item
 		if (!m.letter.HTMLKnown || item.IsDraft || m.draftsMailbox()) && !m.thread.open && !m.attachments.open {
 			m.previewToken++
-			content = readLetter(m.service, m.folderPath(), item, m.previewToken)
+			content = readLetter(m.previewContext(item), m.service, m.folderPath(), item, m.previewToken)
 		}
 	} else {
 		content = m.preview()

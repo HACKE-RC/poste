@@ -275,7 +275,7 @@ func (u *Unified) fillPart(ctx context.Context, src *UnifiedSource, part *unifie
 	return nil
 }
 
-func (u *Unified) Read(_ string, msg Message) (Letter, error) {
+func (u *Unified) Read(ctx context.Context, _ string, msg Message) (Letter, error) {
 	if msg.Source == nil {
 		return Letter{}, errors.New("message account missing")
 	}
@@ -283,7 +283,7 @@ func (u *Unified) Read(_ string, msg Message) (Letter, error) {
 	if err != nil {
 		return Letter{}, err
 	}
-	l, err := service.Read(msg.Source.Folder, msg.Source.Message)
+	l, err := service.Read(ctx, msg.Source.Folder, msg.Source.Message)
 	l.Message = msg
 	return l, err
 }

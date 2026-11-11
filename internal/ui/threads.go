@@ -207,7 +207,11 @@ func (m *Model) threadMessage(index int) tea.Cmd {
 	m.resetRemoteImages()
 	m.resetImages()
 	e, token, s := t.entries[index], t.readToken, m.service
-	return func() tea.Msg { l, err := s.Read(e.Folder, e.Message); return threadReadResult{token, l, err} }
+	ctx := m.threadRead.begin(token)
+	return func() tea.Msg {
+		l, err := s.Read(ctx, e.Folder, e.Message)
+		return threadReadResult{token, l, err}
+	}
 }
 func (m *Model) acceptThreadRead(v threadReadResult) tea.Cmd {
 	if !m.thread.open || v.token != m.thread.readToken {

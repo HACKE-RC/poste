@@ -17,7 +17,7 @@ func cachedStartup(t *testing.T) Model {
 	service := mailbox.NewDemo()
 	f, _ := service.Folders()
 	p, _ := service.ListPage(context.Background(), "INBOX", "", 0, 0, 20)
-	l, _ := service.Read("INBOX", p.Messages[0])
+	l, _ := service.Read(context.Background(), "INBOX", p.Messages[0])
 	store.SaveFolders(f)
 	store.SavePage("INBOX", "", 0, p)
 	store.SaveLetter("INBOX", l)

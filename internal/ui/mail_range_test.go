@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestVisualEmailRangeExtendsShrinksAndKeepsSelection(t *testing.T) {
 	m := fixture(t)
@@ -43,7 +46,7 @@ func TestRangeMovementDoesNotMarkReadAndBatchUsesRange(t *testing.T) {
 	m.prefs.MarkRead = true
 	m, _ = key(m, "V")
 	m, _ = key(m, "j")
-	l, err := m.service.Read(m.folderPath(), m.messages[m.cursor])
+	l, err := m.service.Read(context.Background(), m.folderPath(), m.messages[m.cursor])
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -209,7 +209,7 @@ func readNotificationMessage(ctx context.Context, service mailbox.Service, targe
 		}
 		for _, message := range page.Messages {
 			if sameNotificationMessage(target.Message, message) {
-				return service.Read(target.Folder, message)
+				return service.Read(ctx, target.Folder, message)
 			}
 		}
 		if page.NextBefore == 0 {

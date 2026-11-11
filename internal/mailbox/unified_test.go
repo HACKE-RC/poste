@@ -45,7 +45,7 @@ func (s *mergedFixture) ListPage(ctx context.Context, folder, query string, befo
 	}
 	return p, nil
 }
-func (s *mergedFixture) Read(folder string, msg Message) (Letter, error) {
+func (s *mergedFixture) Read(_ context.Context, folder string, msg Message) (Letter, error) {
 	if msg.Source != nil || msg.UID > 65 || msg.Validity != 9 || folder != "native-inbox" {
 		return Letter{}, errors.New("synthetic identity reached provider")
 	}
@@ -77,7 +77,7 @@ func TestUnifiedPaginationIdentityAndSearch(t *testing.T) {
 			if msg.Subject != "subject:test" {
 				t.Fatal("query not forwarded")
 			}
-			if _, err := u.Read("inbox", msg); err != nil {
+			if _, err := u.Read(context.Background(), "inbox", msg); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -57,7 +57,7 @@ func TestIMAPOverTLS(t *testing.T) {
 	if item.UID != 6 || item.Unread {
 		t.Fatalf("envelope %#v", item)
 	}
-	letter, err := g.Read("INBOX", item)
+	letter, err := g.Read(context.Background(), "INBOX", item)
 	if err != nil || !strings.Contains(letter.Body, "Hi there") {
 		t.Fatalf("read: %#v %v", letter, err)
 	}
@@ -69,7 +69,7 @@ func TestIMAPOverTLS(t *testing.T) {
 		t.Fatalf("flag not persisted %v", err)
 	}
 	// PEEK must leave the unread flag alone.
-	if _, err = g.Read("INBOX", page.Messages[0]); err != nil {
+	if _, err = g.Read(context.Background(), "INBOX", page.Messages[0]); err != nil {
 		t.Fatal(err)
 	}
 	page, err = g.List("INBOX", "", 50)
@@ -99,7 +99,7 @@ func TestIMAPOverTLS(t *testing.T) {
 	if dials != 2 || g.backgroundClient == nil || g.backgroundClient == g.client {
 		t.Fatal("background paging did not get an independent IMAP session")
 	}
-	if _, err = g.Read("INBOX", page.Messages[0]); err != nil || dials != 2 {
+	if _, err = g.Read(context.Background(), "INBOX", page.Messages[0]); err != nil || dials != 2 {
 		t.Fatal("interactive read did not retain its original IMAP session")
 	}
 	stale := item

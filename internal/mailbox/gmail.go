@@ -472,12 +472,14 @@ func uidSet(uid uint32) *imap.SeqSet {
 	return s
 }
 
-func (g *Gmail) Read(folder string, msg Message) (Letter, error) {
+// Read fetches one message. A read abandoned through ctx is cut off as
+// withSession describes, which frees the session for the next request.
+func (g *Gmail) Read(ctx context.Context, folder string, msg Message) (Letter, error) {
 	if msg.Size > maxMessage {
 		return Letter{}, fmt.Errorf("message exceeds 25 MB; open it in Gmail")
 	}
 	var letter Letter
-	err := g.withClient(func(c *client.Client) error {
+	err := g.withSession(ctx, &g.mu, &g.client, &g.conn, func(c *client.Client) error {
 		if err := selectMessage(c, folder, msg, true); err != nil {
 			return err
 		}

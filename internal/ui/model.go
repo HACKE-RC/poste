@@ -79,7 +79,8 @@ type Model struct {
 	restoreUID               uint32
 	preloaded                map[string]mailbox.Page
 	prefetchingKey           string
-	searchListing            abandonable // the page requests of the search for loadToken
+	searchListing            abandonable[int]      // the page requests of the search for loadToken
+	lookahead                abandonable[mailView] // speculative reads of the messages after the cursor
 
 	// Mailbox search.
 	query             string
@@ -90,6 +91,7 @@ type Model struct {
 	searchChoice      int
 	searchChoiceMoved bool // ↑/↓ picked searchChoice since the last edit
 	searchExcerpts    searchExcerptState
+	excerptRead       abandonable[mailView] // the message reads behind the visible search excerpts
 	searchAddresses   []string
 	recentSearches    []string
 
@@ -97,6 +99,8 @@ type Model struct {
 	letter                      *mailbox.Letter
 	reading                     bool
 	previewToken                int
+	previewRead                 abandonable[readTarget] // the read filling the reader with the selected message
+	threadRead                  abandonable[int]        // the read of the conversation message for thread.readToken
 	viewport                    viewport.Model
 	readerFullscreen            bool
 	readerPreviousFocus         pane
@@ -113,7 +117,7 @@ type Model struct {
 	imageContent, imageProtocol string
 	notificationTarget          *notify.Target
 	notificationOpening         bool
-	notificationLookup          abandonable // the mailbox scan locating a clicked notification's message
+	notificationLookup          abandonable[int] // the mailbox scan locating a clicked notification's message
 
 	// Account setup form.
 	inputs           []textinput.Model

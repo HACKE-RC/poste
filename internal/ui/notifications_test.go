@@ -19,7 +19,7 @@ func (f notificationReaderFixture) ListPage(context.Context, string, string, uin
 	return mailbox.Page{Messages: []mailbox.Message{f.letter.Message}, Total: 1, Validity: f.letter.Validity}, nil
 }
 
-func (f notificationReaderFixture) Read(string, mailbox.Message) (mailbox.Letter, error) {
+func (f notificationReaderFixture) Read(context.Context, string, mailbox.Message) (mailbox.Letter, error) {
 	return f.letter, nil
 }
 

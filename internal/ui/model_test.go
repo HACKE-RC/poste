@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"strings"
@@ -27,7 +28,7 @@ func fixture(t *testing.T) Model {
 	m.total = p.Total
 	m.busy = false
 	m.focus = paneList
-	l, e := m.service.Read("INBOX", m.messages[0])
+	l, e := m.service.Read(context.Background(), "INBOX", m.messages[0])
 	if e != nil {
 		t.Fatal(e)
 	}

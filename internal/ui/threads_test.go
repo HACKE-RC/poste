@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/mailbox"
 	"strings"
@@ -94,7 +95,7 @@ func TestCachedConversationAndOlderRepliesWorkOffline(t *testing.T) {
 	all, _ := mailbox.NewDemo().Thread("All", "900", 0, 0)
 	m.store.SaveThread("All", "900", 0, mailbox.Thread{Entries: all.Entries[2:], Total: 3, NextBefore: 1003, Validity: 1})
 	m.store.SaveThread("All", "900", 1003, mailbox.Thread{Entries: all.Entries[:2], Total: 3, Validity: 1})
-	first, _ := mailbox.NewDemo().Read("All", all.Entries[0].Message)
+	first, _ := mailbox.NewDemo().Read(context.Background(), "All", all.Entries[0].Message)
 	m.store.SaveLetter("All", first)
 	_ = m.openThread()
 	if !m.thread.open || len(m.thread.entries) != 1 {

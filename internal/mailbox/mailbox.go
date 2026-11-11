@@ -81,7 +81,7 @@ type Service interface {
 	// ListPage stops its provider work and returns ctx.Err() once ctx ends, so
 	// a caller can abandon a listing whose answer it no longer wants.
 	ListPage(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error)
-	Read(folder string, msg Message) (Letter, error)
+	Read(ctx context.Context, folder string, msg Message) (Letter, error)
 	Flag(folder string, msg Message, flag Flag, value bool) error
 	Move(folder string, msg Message, destination string) error
 	Send(Draft) error

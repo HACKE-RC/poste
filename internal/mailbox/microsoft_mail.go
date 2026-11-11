@@ -316,13 +316,16 @@ func (g *Microsoft) ListPage(ctx context.Context, folder, query string, before, 
 	return page, err
 }
 
-func (g *Microsoft) Read(_ string, msg Message) (Letter, error) {
+func (g *Microsoft) Read(ctx context.Context, _ string, msg Message) (Letter, error) {
 	path, err := graphMessagePath(msg)
 	if err != nil {
 		return Letter{}, err
 	}
-	data, err := g.call("GET", path+"/$value", "", nil)
+	data, err := g.callContext(ctx, "GET", path+"/$value", "", nil)
 	if err != nil {
+		if ctx.Err() != nil {
+			return Letter{}, ctx.Err()
+		}
 		return Letter{}, err
 	}
 	return Parse(bytes.NewReader(data), msg)

@@ -86,7 +86,7 @@ func TestMicrosoftReadUsesMIMEAndDoesNotMarkRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	letter, err := g.Read("inbox", m)
+	letter, err := g.Read(context.Background(), "inbox", m)
 	if err != nil {
 		t.Fatal(err)
 	}

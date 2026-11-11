@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
@@ -15,7 +16,7 @@ type prefetchReader struct {
 	release chan struct{}
 }
 
-func (r *prefetchReader) Read(_ string, msg mailbox.Message) (mailbox.Letter, error) {
+func (r *prefetchReader) Read(_ context.Context, _ string, msg mailbox.Message) (mailbox.Letter, error) {
 	r.started <- msg.UID
 	<-r.release
 	return mailbox.Letter{Message: msg, Body: "Cached body", HTMLKnown: true}, nil
@@ -59,7 +60,7 @@ func TestMessageLookaheadRunsThreeReadsConcurrentlyAndCaches(t *testing.T) {
 		if !seen[msg.UID] {
 			t.Fatalf("missing next message %d", msg.UID)
 		}
-		letter, err := cache.Read(m.folderPath(), msg)
+		letter, err := cache.Read(context.Background(), m.folderPath(), msg)
 		if err != nil || letter.Body != "Cached body" {
 			t.Fatalf("prefetched message not readable: %v", err)
 		}

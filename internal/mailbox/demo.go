@@ -183,7 +183,7 @@ func (d *Demo) List(folder, query string, limit int) (Page, error) {
 	}
 	return p, nil
 }
-func (d *Demo) Read(folder string, msg Message) (Letter, error) {
+func (d *Demo) Read(_ context.Context, folder string, msg Message) (Letter, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if msg.ThreadID != "" && msg.GmailID != "" {

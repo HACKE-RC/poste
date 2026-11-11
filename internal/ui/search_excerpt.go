@@ -28,6 +28,9 @@ type searchExcerpt struct {
 type searchExcerptResult struct {
 	query, key string
 	excerpt    searchExcerpt
+	// abandoned marks a read given up because its results left the screen. It
+	// says nothing about the message, which is asked for again when needed.
+	abandoned bool
 }
 
 type searchExcerptState struct {
@@ -76,14 +79,18 @@ func (m *Model) requestSearchExcerpts() tea.Cmd {
 		}
 		m.searchExcerpts.rows[key] = searchExcerpt{}
 		m.searchExcerpts.pending = key
+		ctx := m.excerptRead.during(m.mailView())
 		return func() tea.Msg {
-			letter, err := service.Read(folder, msg)
+			letter, err := service.Read(ctx, folder, msg)
+			if ctx.Err() != nil {
+				return searchExcerptResult{query: query, key: key, abandoned: true}
+			}
 			if err != nil {
-				return searchExcerptResult{query, key, searchExcerpt{done: true}}
+				return searchExcerptResult{query: query, key: key, excerpt: searchExcerpt{done: true}}
 			}
 			excerpt := findSearchExcerpt(letter, pattern)
 			excerpt.done, excerpt.downloadOK = true, true
-			return searchExcerptResult{query, key, excerpt}
+			return searchExcerptResult{query: query, key: key, excerpt: excerpt}
 		}
 	}
 	return nil
@@ -96,6 +103,10 @@ func (m *Model) acceptSearchExcerpt(v searchExcerptResult) {
 	// Release a completed read even if the user cleared the search meanwhile.
 	// Only the current results can schedule more work or display this excerpt.
 	m.searchExcerpts.pending = ""
+	if v.abandoned {
+		delete(m.searchExcerpts.rows, v.key)
+		return
+	}
 	m.searchExcerpts.rows[v.key] = v.excerpt
 }
 

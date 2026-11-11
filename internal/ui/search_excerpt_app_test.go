@@ -38,7 +38,7 @@ type excerptMailbox struct {
 	failUID uint32
 }
 
-func (s *excerptMailbox) Read(_ string, message mailbox.Message) (mailbox.Letter, error) {
+func (s *excerptMailbox) Read(_ context.Context, _ string, message mailbox.Message) (mailbox.Letter, error) {
 	s.reads = append(s.reads, message.UID)
 	if message.UID == s.failUID {
 		return mailbox.Letter{}, mailbox.ErrOffline

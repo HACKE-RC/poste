@@ -256,7 +256,7 @@ func syncInbox(service mailbox.Service, store *mailbox.Store, inbox string, body
 			stats.Skipped++
 			continue
 		}
-		letter, err := service.Read(inbox, message)
+		letter, err := service.Read(context.Background(), inbox, message)
 		if err != nil {
 			stats.Failed++
 			consecutiveFailures++

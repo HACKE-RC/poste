@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -19,9 +21,9 @@ type readResult struct {
 	err    error
 }
 
-func readLetter(service mailbox.Service, folder string, message mailbox.Message, token int) tea.Cmd {
+func readLetter(ctx context.Context, service mailbox.Service, folder string, message mailbox.Message, token int) tea.Cmd {
 	return func() tea.Msg {
-		letter, err := service.Read(folder, message)
+		letter, err := service.Read(ctx, folder, message)
 		return readResult{token: token, letter: letter, err: err}
 	}
 }
@@ -66,7 +68,7 @@ func (m Model) cachedLetter(selected mailbox.Message) (mailbox.Letter, bool) {
 		}
 	}
 	if m.demo {
-		if letter, err := m.service.Read(m.folderPath(), selected); err == nil {
+		if letter, err := m.service.Read(context.Background(), m.folderPath(), selected); err == nil {
 			return letter, true
 		}
 	}
@@ -81,11 +83,20 @@ func (m *Model) acceptPreviewTick(v previewTick) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	return tea.Batch(readLetter(m.service, m.folderPath(), selected, m.previewToken), m.prefetchMessages())
+	return tea.Batch(readLetter(m.previewContext(selected), m.service, m.folderPath(), selected, m.previewToken), m.prefetchMessages())
 }
 
 func (m *Model) acceptRead(v readResult) tea.Cmd {
 	if v.token != m.previewToken {
+		return nil
+	}
+	if errors.Is(v.err, context.Canceled) {
+		// The listing changed under the selection and took this read with it,
+		// yet the reader still waits for the message: read it as it is now.
+		if selected, ok := m.selected(); ok {
+			return readLetter(m.previewContext(selected), m.service, m.folderPath(), selected, m.previewToken)
+		}
+		m.reading = false
 		return nil
 	}
 	m.reading = false
