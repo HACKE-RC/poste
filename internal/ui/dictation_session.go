@@ -80,9 +80,7 @@ func (m *Model) closeComposerDuringDictation() {
 		return
 	}
 	m.dictationClosing = true
-	m.dictationPhase = dictationCancelling
-	m.setStatus("Cancelling dictation…", false)
-	m.dictation.cancel()
+	m.cancelDictation()
 }
 
 // dictationKeyPressed gives a pending Space hold or an active dictation first
@@ -116,22 +114,30 @@ func (m *Model) dictationKeyPressed(v tea.KeyMsg) (tea.Cmd, bool) {
 func (m *Model) dictationKey(k tea.KeyMsg) tea.Cmd {
 	switch k.String() {
 	case "alt+d":
-		switch m.dictationPhase {
-		case dictationRecording:
-			m.dictationPhase = dictationTranscribing
-			m.setStatus("Voxtype is transcribing…", false)
-			close(m.dictation.stop)
-		case dictationStarting:
-			m.dictationPhase = dictationCancelling
-			m.setStatus("Cancelling dictation…", false)
-			m.dictation.cancel()
-		}
+		m.stopDictation()
 	case "esc", "ctrl+c":
-		m.dictationPhase = dictationCancelling
-		m.setStatus("Cancelling dictation…", false)
-		m.dictation.cancel()
+		m.cancelDictation()
 	}
 	return nil
+}
+
+// Only recording owns an open stop channel. Repeated releases or shortcuts
+// leave transcribing/cancelling alone, so stop is closed at most once.
+func (m *Model) stopDictation() {
+	switch m.dictationPhase {
+	case dictationRecording:
+		m.dictationPhase = dictationTranscribing
+		m.setStatus("Voxtype is transcribing…", false)
+		close(m.dictation.stop)
+	case dictationStarting:
+		m.cancelDictation()
+	}
+}
+
+func (m *Model) cancelDictation() {
+	m.dictationPhase = dictationCancelling
+	m.setStatus("Cancelling dictation…", false)
+	m.dictation.cancel()
 }
 
 func (m *Model) acceptDictation(v dictationEvent) tea.Cmd {

@@ -58,7 +58,7 @@ func (m *Model) finishDraftSync(v draftSyncResult) tea.Cmd {
 		if items := m.menuItems(); len(items) > 0 {
 			selectedID = items[min(m.menu.cursor, len(items)-1)].id
 		}
-		if records, err := m.savedDrafts(); err == nil {
+		if records, err := m.draftStoreFor(m.email).records(); err == nil {
 			m.draftRecords = records
 			items := m.menuItems()
 			m.menu.cursor = min(m.menu.cursor, max(0, len(items)-1))

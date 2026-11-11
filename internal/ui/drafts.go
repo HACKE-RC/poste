@@ -40,39 +40,11 @@ func (m *Model) persistDraft(state string) error {
 		m.draftID = account.NewDraftID()
 	}
 	r := account.DraftRecord{ID: m.draftID, Email: m.email, Draft: m.draft(), State: state, Updated: time.Now()}
-	if m.demo {
-		m.demoSave(r)
-		return nil
-	}
-	return account.SaveComposedDraftRecord(r, m.draftBaseGeneration)
-}
-func (m *Model) savedDrafts() ([]account.DraftRecord, error) {
-	if m.demo {
-		var out []account.DraftRecord
-		for _, r := range m.demoDrafts {
-			out = append(out, r)
-		}
-		return out, nil
-	}
-	records, err := account.DraftRecords(m.email)
-	if err != nil {
-		return nil, err
-	}
-	if old, err := account.LoadDraft(m.email); err == nil {
-		r := account.DraftRecord{ID: account.NewDraftID(), Email: m.email, Draft: old, State: "draft", Updated: time.Now()}
-		if err := account.SaveDraftRecord(r); err != nil {
-			return nil, err
-		}
-		if err := account.ClearDraft(m.email); err != nil {
-			return nil, err
-		}
-		records = append(records, r)
-	}
-	return records, nil
+	return m.draftStoreFor(m.email).save(r, m.draftBaseGeneration)
 }
 
 func (m *Model) openDraftList(outbox bool) {
-	records, err := m.savedDrafts()
+	records, err := m.draftStoreFor(m.email).records()
 	if err != nil {
 		m.setStatus("Could not load drafts: "+err.Error(), true)
 		return
@@ -180,15 +152,13 @@ func (m *Model) resumeDraft(id string) tea.Cmd {
 				return nil
 			}
 			wasUncertain := r.State == "sending" || r.State == "uncertain"
-			if !m.demo {
-				current, err := account.EditDraftRecord(m.email, id)
-				if err != nil {
-					m.setStatus(err.Error(), true)
-					return nil
-				}
-				wasUncertain = wasUncertain || strings.Contains(current.Warning, "Delivery may have succeeded")
-				r = current
+			current, err := m.draftStoreFor(m.email).resume(r)
+			if err != nil {
+				m.setStatus(err.Error(), true)
+				return nil
 			}
+			wasUncertain = wasUncertain || (!m.demo && strings.Contains(current.Warning, "Delivery may have succeeded"))
+			r = current
 			delete(m.outbox, id)
 			m.menu = overlay{}
 			m.openDraft(r.Draft)
@@ -196,15 +166,15 @@ func (m *Model) resumeDraft(id string) tea.Cmd {
 			m.draftBaseGeneration = r.RemoteGeneration
 			original := r.Draft
 			m.draftOriginal = &original
-			m.setStatus("Draft restored · autosaves as you write", false)
-			if r.Warning != "" {
-				m.setStatus(r.Warning, false)
-			}
-			if r.SyncState == "conflict" {
-				m.setStatus("Local version preserved · remote draft changed; keep a separate copy before syncing", true)
-			}
-			if wasUncertain {
+			switch {
+			case wasUncertain:
 				m.setStatus("Delivery may have succeeded. Check Sent before sending again.", true)
+			case r.SyncState == "conflict":
+				m.setStatus("Local version preserved · remote draft changed; keep a separate copy before syncing", true)
+			case r.Warning != "":
+				m.setStatus(r.Warning, false)
+			default:
+				m.setStatus("Draft restored · autosaves as you write", false)
 			}
 			return m.autosaveTimer()
 		}
@@ -217,36 +187,14 @@ func (m *Model) resumeDraft(id string) tea.Cmd {
 // deleting a draft is the separate x action in the draft list.
 func (m *Model) discardDraft() error {
 	if m.draftOriginal != nil {
-		return m.restoreOriginalDraft()
+		return m.draftStoreFor(m.email).restore(m.draftID, *m.draftOriginal, m.draftBaseGeneration)
 	}
-	if m.demo {
-		m.demoRemove(m.draftID)
-		return nil
-	}
-	if m.draftID != "" {
-		return account.DeleteDraftRecord(m.email, m.draftID)
+	if m.draftID != "" || m.demo {
+		return m.draftStoreFor(m.email).delete(m.draftID)
 	}
 	return nil
 }
 
-func (m *Model) restoreOriginalDraft() error {
-	original := *m.draftOriginal
-	if m.demo {
-		r := m.demoDrafts[m.draftID]
-		r.Draft = original
-		m.demoSave(r)
-		return nil
-	}
-	current, err := account.LoadDraftRecord(m.email, m.draftID)
-	if err != nil {
-		return err
-	}
-	if mailbox.DraftFingerprint(current.Draft) == mailbox.DraftFingerprint(original) {
-		return nil // autosave never changed it; leave the record untouched
-	}
-	current.Draft = original
-	return account.SaveComposedDraftRecord(current, m.draftBaseGeneration)
-}
 func (m *Model) startForward() tea.Cmd {
 	if m.visibleLetter() == nil {
 		return nil
@@ -283,13 +231,9 @@ func (m *Model) deleteSavedDraft(id string, fromMailbox bool) tea.Cmd {
 		m.setStatus("Transmission has started; wait for the result", true)
 		return nil
 	}
-	if !m.demo {
-		if err := account.DeleteDraftRecord(m.email, id); err != nil {
-			m.setStatus(err.Error(), true)
-			return nil
-		}
-	} else {
-		m.demoRemove(id)
+	if err := m.draftStoreFor(m.email).delete(id); err != nil {
+		m.setStatus(err.Error(), true)
+		return nil
 	}
 	delete(m.outbox, id)
 	if fromMailbox {

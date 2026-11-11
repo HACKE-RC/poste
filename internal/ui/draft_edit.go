@@ -38,7 +38,7 @@ func (m *Model) resolveSelectedDraft(deleting bool) tea.Cmd {
 	}
 	message, _ := m.selected()
 	if m.demo {
-		record, err := m.demoDraftForMessage(message)
+		record, err := m.draftStoreFor(m.email).forMessage(m.folderPath(), message, m.service)
 		return m.acceptEditDraft(editDraftResult{email: m.email, record: record, delete: deleting, err: err})
 	}
 	if message.Source != nil {
@@ -61,8 +61,9 @@ func (m *Model) loadSelectedDraft(folder string, message mailbox.Message, deleti
 		m.setStatus("Opening draft for editing…", false)
 	}
 	email, service := m.email, m.service
+	store := m.draftStoreFor(email)
 	return func() tea.Msg {
-		record, err := account.DraftForMessage(email, folder, message, service)
+		record, err := store.forMessage(folder, message, service)
 		return editDraftResult{email: email, record: record, delete: deleting, err: err}
 	}
 }

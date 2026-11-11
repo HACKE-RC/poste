@@ -287,6 +287,9 @@ Page loads separate cached-row presentation from request scheduling; unified vie
 separate account-source construction from restoration and inbox seeding. Reader
 rendering shares cell-highlight assembly and full image resets without conflating
 the distinct search grammars, partial resets, or remote-image eligibility rules.
+Composer persistence is account-bound through `draft_store.go`; demo records stay
+in memory and mirror the demo mailbox. Dictation stop/cancel transitions are shared,
+while Vim's linewise operators retain their line-start undo snapshots.
 
 ## Mailbox implementation
 

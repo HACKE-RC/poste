@@ -28,8 +28,8 @@ func (m *Model) seedDemoDrafts() {
 
 // demoDraftForMessage matches a Drafts-mailbox row only by its own identity,
 // like account.DraftForMessage.
-func (m Model) demoDraftForMessage(message mailbox.Message) (account.DraftRecord, error) {
-	for _, r := range m.demoDrafts {
+func (s draftStore) demoDraftForMessage(message mailbox.Message) (account.DraftRecord, error) {
+	for _, r := range s.demo {
 		if r.State == "draft" && r.Remote.ID != "" && r.Remote.ID == message.GmailID {
 			return r, nil
 		}
@@ -37,27 +37,14 @@ func (m Model) demoDraftForMessage(message mailbox.Message) (account.DraftRecord
 	return account.DraftRecord{}, account.ErrDraftRowStale
 }
 
-// demoSave stores a draft record and publishes it to the sample Drafts mailbox.
-func (m *Model) demoSave(r account.DraftRecord) {
-	if m.demoDrafts == nil {
-		m.demoDrafts = map[string]account.DraftRecord{}
-	}
-	if old, ok := m.demoDrafts[r.ID]; ok && r.Remote.ID == "" {
+// saveDemo stores a draft record and publishes it to the sample Drafts mailbox.
+func (s draftStore) saveDemo(r account.DraftRecord) {
+	if old, ok := s.demo[r.ID]; ok && r.Remote.ID == "" {
 		r.Remote = old.Remote
 	}
-	if d := m.demoMail(); d != nil && r.State == "draft" {
-		r.Remote = mailbox.DraftRef{Provider: "demo", ID: d.PutDraft(r.Remote.ID, r.Draft), Folder: "Drafts"}
+	if s.mail != nil && r.State == "draft" {
+		r.Remote = mailbox.DraftRef{Provider: "demo", ID: s.mail.PutDraft(r.Remote.ID, r.Draft), Folder: "Drafts"}
 		r.SyncState = "synced"
 	}
-	m.demoDrafts[r.ID] = r
-}
-
-// demoRemove deletes a draft record and its sample Drafts-mailbox copy.
-func (m *Model) demoRemove(id string) {
-	if r, ok := m.demoDrafts[id]; ok {
-		if d := m.demoMail(); d != nil {
-			d.DropDraft(r.Remote.ID)
-		}
-	}
-	delete(m.demoDrafts, id)
+	s.demo[r.ID] = r
 }

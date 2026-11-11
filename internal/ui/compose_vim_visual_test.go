@@ -229,3 +229,46 @@ func TestVimReplaysBatchedKeysOneAtATime(t *testing.T) {
 		t.Fatalf("batched insert was not one undo step: %q", m.body.Value())
 	}
 }
+
+func TestVimEmptyAndLinewiseOperatorBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		body     string
+		keys     []string
+		want     string
+		register string
+		linewise bool
+		mode     string
+	}{
+		{"empty normal delete", "", []string{"d", "d"}, "", "previous", false, "NORMAL"},
+		{"empty visual delete", "", []string{"V", "d"}, "", "\n", true, "NORMAL"},
+		{"empty normal change", "", []string{"c", "c"}, "", "previous", false, "INSERT"},
+		{"empty visual change", "", []string{"V", "c"}, "", "\n", true, "INSERT"},
+		{"trailing normal delete", "a\n", []string{"j", "d", "d"}, "a\n", "previous", false, "NORMAL"},
+		{"trailing visual delete", "a\n", []string{"j", "V", "d"}, "a", "\n", true, "NORMAL"},
+		{"normal change removes line", "a\nb", []string{"c", "c"}, "b", "a\n", true, "INSERT"},
+		{"visual change keeps line", "a\nb", []string{"V", "c"}, "\nb", "a\n", true, "INSERT"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := vimComposer(t, tc.body)
+			m.vim.register = "previous"
+			m = pressAll(m, tc.keys...)
+			if m.body.Value() != tc.want || m.vim.register != tc.register || m.vim.linewise != tc.linewise || m.composeMode() != tc.mode {
+				t.Fatalf("body=%q register=%q linewise=%v mode=%s", m.body.Value(), m.vim.register, m.vim.linewise, m.composeMode())
+			}
+		})
+	}
+}
+
+func TestVimLinewiseUndoRestoresLineStart(t *testing.T) {
+	for _, operator := range []string{"d", "c"} {
+		t.Run(operator, func(t *testing.T) {
+			m := vimComposer(t, "abc\ndef")
+			m = pressAll(m, "l", "l", operator, operator, "esc", "u")
+			text, cursor := m.vimText()
+			if text != "abc\ndef" || cursor != 0 {
+				t.Fatalf("linewise undo restored %q at %d", text, cursor)
+			}
+		})
+	}
+}

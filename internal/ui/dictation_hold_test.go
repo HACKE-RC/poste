@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -138,5 +139,65 @@ func TestHoldSpaceFallsBackToNormalSpaceWithoutPhysicalKeyboard(t *testing.T) {
 	m, _ = key(m, " ")
 	if m.body.Value() != "x  " {
 		t.Fatalf("subsequent Space did not bypass unavailable hold mode: %q", m.body.Value())
+	}
+}
+
+func TestHeldDictationReleasePreservesStopAndCancelPrecedence(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		phase      dictationPhase
+		wantPhase  dictationPhase
+		wantStatus string
+		stopped    bool
+		cancelled  bool
+	}{
+		{"starting", dictationStarting, dictationCancelling, "Cancelling dictation…", false, true},
+		{"recording", dictationRecording, dictationTranscribing, "Voxtype is transcribing…", true, false},
+		{"transcribing", dictationTranscribing, dictationTranscribing, "Keep the existing notice", true, false},
+		{"cancelled", dictationCancelling, dictationCancelling, "Keep the existing notice", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := privacyFixture(t)
+			m.openDraft(mailbox.Draft{Body: "Original"})
+			m.focusCompose(2)
+			s := dictationFixture(t, &m)
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+			s.cancel = cancel
+			m.dictationPhase = tc.phase
+			m.setStatus("Keep the existing notice", false)
+			if tc.phase == dictationTranscribing {
+				close(s.stop)
+			}
+			if tc.phase == dictationCancelling {
+				cancel()
+			}
+			hold := &spaceHoldState{session: s}
+			m.spaceHold = hold
+			m.acceptSpaceHold(spaceHoldPoll{hold: hold})
+			// Stale release, repeated shortcut, and late readiness must not
+			// close stop twice or turn cancellation back into transcription.
+			m.acceptSpaceHold(spaceHoldPoll{hold: hold})
+			m.dictationKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}, Alt: true})
+			m.acceptDictation(dictationEvent{session: s, ready: true})
+			if m.spaceHold != nil || m.dictationPhase != tc.wantPhase || m.status != tc.wantStatus {
+				t.Fatalf("release: hold=%p phase=%v status=%q", m.spaceHold, m.dictationPhase, m.status)
+			}
+			stopped := false
+			select {
+			case <-s.stop:
+				stopped = true
+			default:
+			}
+			if stopped != tc.stopped || (ctx.Err() != nil) != tc.cancelled {
+				t.Fatalf("release: stopped=%v cancellation=%v", stopped, ctx.Err())
+			}
+			if tc.cancelled {
+				m.acceptDictation(dictationEvent{session: s, text: "late speech"})
+				if m.body.Value() != "Original" {
+					t.Fatal("released cancellation inserted a late transcript")
+				}
+			}
+		})
 	}
 }

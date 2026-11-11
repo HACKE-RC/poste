@@ -277,7 +277,6 @@ func (m *Model) vimCommand(k tea.KeyMsg) (tea.Cmd, bool) {
 		return nil, true
 	}
 	count := max(1, m.vim.count)
-	start, end := vimLine(r, pos)
 	apply := func(begin, finish int, replacement string) {
 		begin = max(0, min(begin, len(r)))
 		finish = max(begin, min(finish, len(r)))
@@ -307,59 +306,67 @@ func (m *Model) vimCommand(k tea.KeyMsg) (tea.Cmd, bool) {
 		m.vim.count = 0
 		return nil, true
 	}
-	if pending := m.vim.pending; pending != "" {
-		m.vim.pending = ""
-		m.vim.count = 0
-		if pending == "g" {
-			if key == "g" {
-				m.vimSet(text, 0)
-			}
-			return nil, true
+	if m.vim.pending == "" {
+		m.vimNormalKey(key, text, r, pos, count, apply)
+		return nil, true
+	}
+	// Linewise operators move pos before apply records the undo snapshot.
+	pending := m.vim.pending
+	m.vim.pending = ""
+	m.vim.count = 0
+	start, end := vimLine(r, pos)
+	switch pending {
+	case "g":
+		if key == "g" {
+			m.vimSet(text, 0)
 		}
-		if pending == "r" {
-			if len(k.Runes) == 1 && pos < end {
-				apply(pos, min(end, pos+count), strings.Repeat(string(k.Runes[0]), min(count, end-pos)))
-			}
-			return nil, true
-		}
-		target := pos
-		linewise := key == pending
-		if linewise {
-			pos = start
-			target = end
-			for n := 1; n < count && target < len(r); n++ {
-				_, target = vimLine(r, target+1)
-			}
-			if target < len(r) {
-				target++
-			}
-		} else if key == "$" {
-			target = end
-		} else {
-			for range count {
-				target = vimMotion(r, target, key)
-			}
-			if key == "e" && target < len(r) {
-				target++
-			}
-		}
-		begin, finish := min(pos, target), max(pos, target)
-		if finish > begin {
-			m.vim.register = string(r[begin:finish])
-			m.vim.linewise = linewise
-			if pending != "y" {
-				apply(begin, finish, "")
-			}
-		}
-		if pending == "c" {
-			m.vimBeginInsert()
+		return nil, true
+	case "r":
+		if len(k.Runes) == 1 && pos < end {
+			apply(pos, min(end, pos+count), strings.Repeat(string(k.Runes[0]), min(count, end-pos)))
 		}
 		return nil, true
 	}
+	target := pos
+	linewise := key == pending
+	if linewise {
+		pos = start
+		target = end
+		for n := 1; n < count && target < len(r); n++ {
+			_, target = vimLine(r, target+1)
+		}
+		if target < len(r) {
+			target++
+		}
+	} else if key == "$" {
+		target = end
+	} else {
+		for range count {
+			target = vimMotion(r, target, key)
+		}
+		if key == "e" && target < len(r) {
+			target++
+		}
+	}
+	begin, finish := min(pos, target), max(pos, target)
+	if finish > begin {
+		m.vimYank(r[begin:finish], linewise)
+		if pending != "y" {
+			apply(begin, finish, "")
+		}
+	}
+	if pending == "c" {
+		m.vimBeginInsert()
+	}
+	return nil, true
+}
+
+func (m *Model) vimNormalKey(key, text string, r []rune, pos, count int, apply func(int, int, string)) {
+	start, end := vimLine(r, pos)
 	switch key {
 	case "d", "c", "y", "g", "r":
 		m.vim.pending = key
-		return nil, true
+		return
 	case "v", "V":
 		m.vim.visual = key
 		m.vim.anchor = pos
@@ -389,23 +396,16 @@ func (m *Model) vimCommand(k tea.KeyMsg) (tea.Cmd, bool) {
 			m.vimSet(m.body.Value(), at+1)
 		}
 		m.vimBeginInsert()
-	case "x", "s":
+	case "x", "s", "D", "C":
 		if pos < end {
-			finish := min(end, pos+count)
-			m.vim.register = string(r[pos:finish])
-			m.vim.linewise = false
+			finish := end
+			if key == "x" || key == "s" {
+				finish = min(end, pos+count)
+			}
+			m.vimYank(r[pos:finish], false)
 			apply(pos, finish, "")
 		}
-		if key == "s" {
-			m.vimBeginInsert()
-		}
-	case "D", "C":
-		if pos < end {
-			m.vim.register = string(r[pos:end])
-			m.vim.linewise = false
-			apply(pos, end, "")
-		}
-		if key == "C" {
+		if key == "s" || key == "C" {
 			m.vimBeginInsert()
 		}
 	case "p", "P":
@@ -435,7 +435,11 @@ func (m *Model) vimCommand(k tea.KeyMsg) (tea.Cmd, bool) {
 		m.vimSet(text, pos)
 	}
 	m.vim.count = 0
-	return nil, true
+}
+
+func (m *Model) vimYank(r []rune, linewise bool) {
+	m.vim.register = string(r)
+	m.vim.linewise = linewise
 }
 
 // vimSelection returns the selected rune range. Charwise includes the cursor
@@ -496,8 +500,7 @@ func (m *Model) vimVisualKey(k tea.KeyMsg, text string, r []rune, pos, count int
 		linewise = true
 	}
 	yank := func() {
-		m.vim.register = string(r[begin:finish])
-		m.vim.linewise = linewise
+		m.vimYank(r[begin:finish], linewise)
 		if linewise {
 			m.vim.register += "\n"
 		}
@@ -531,9 +534,10 @@ func (m *Model) vimVisualKey(k tea.KeyMsg, text string, r []rune, pos, count int
 		apply(begin, finish, "")
 		if linewise {
 			// Like Vim, land on the first column of the line now at the cut.
-			after := []rune(m.draftFieldText())
+			afterText, _ := m.vimText()
+			after := []rune(afterText)
 			lineStart, _ := vimLine(after, min(begin, len(after)))
-			m.vimSet(string(after), lineStart)
+			m.vimSet(afterText, lineStart)
 		}
 		done()
 	case "c", "s", "C", "S":
@@ -571,9 +575,4 @@ func (m *Model) vimVisualKey(k tea.KeyMsg, text string, r []rune, pos, count int
 		m.vimSet(text, pos)
 		m.vim.count = 0
 	}
-}
-
-func (m Model) draftFieldText() string {
-	text, _ := m.vimText()
-	return text
 }

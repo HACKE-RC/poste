@@ -28,12 +28,8 @@ func (m *Model) queueSend() (tea.Cmd, error) {
 	if !m.online {
 		r.State = "waiting"
 	}
-	if !m.demo {
-		if err := account.SaveComposedDraftRecord(r, m.draftBaseGeneration); err != nil {
-			return nil, err
-		}
-	} else {
-		m.demoSave(r)
+	if err := m.draftStoreFor(m.email).save(r, m.draftBaseGeneration); err != nil {
+		return nil, err
 	}
 	if m.outbox == nil {
 		m.outbox = map[string]account.DraftRecord{}
@@ -80,42 +76,38 @@ func (m *Model) finishDelivery(v deliveryResult) tea.Cmd {
 		return nil
 	}
 	delete(m.outbox, v.id)
-	if !m.demo {
-		if errors.Is(v.err, account.ErrDraftBusy) || errors.Is(v.err, account.ErrDraftNotReady) {
-			current, err := account.LoadDraftRecord(v.email, v.id)
-			if err == nil && current.State == "queued" {
-				m.outbox[v.id] = current
-				return tea.Tick(time.Second, func(time.Time) tea.Msg { return sendDue{v.email, v.id} })
-			}
-			m.setStatus("Send canceled or handled by another process · O outbox", false)
-			return nil
+	if !m.demo && (errors.Is(v.err, account.ErrDraftBusy) || errors.Is(v.err, account.ErrDraftNotReady)) {
+		current, err := account.LoadDraftRecord(v.email, v.id)
+		if err == nil && current.State == "queued" {
+			m.outbox[v.id] = current
+			return tea.Tick(time.Second, func(time.Time) tea.Msg { return sendDue{v.email, v.id} })
 		}
-		if v.record.State == "sent" {
-			m.setStatus("Message sent", false)
-			if v.err != nil {
-				m.setStatus(v.err.Error(), true)
-			}
-			return nil
-		}
+		m.setStatus("Send canceled or handled by another process · O outbox", false)
+		return nil
+	}
+	// Real delivery commits its outcome under the job lock in the command.
+	// Demo records stay on the UI thread; the sender never mutates their map.
+	if m.demo {
+		store := m.draftStoreFor(v.email)
 		if v.err != nil {
-			m.setStatus("Send needs attention · O outbox · "+v.err.Error(), true)
-			return nil
+			r.State = "failed"
+			if errors.Is(v.err, mailbox.ErrDeliveryUncertain) {
+				r.State = "uncertain"
+			}
+			r.Error = v.err.Error()
+			store.saveDemo(r)
+		} else {
+			_ = store.delete(v.id) // memory-only; a sent draft leaves the sample mailbox
 		}
+	}
+	switch {
+	case v.err == nil:
 		m.setStatus("Message sent", false)
-		return nil
-	}
-	if v.err != nil {
-		r.State = "failed"
-		if errors.Is(v.err, mailbox.ErrDeliveryUncertain) {
-			r.State = "uncertain"
-		}
-		r.Error = v.err.Error()
-		m.demoSave(r)
+	case !m.demo && v.record.State == "sent":
+		m.setStatus(v.err.Error(), true)
+	default:
 		m.setStatus("Send needs attention · O outbox · "+v.err.Error(), true)
-		return nil
 	}
-	m.demoRemove(v.id) // a sent draft leaves the Drafts mailbox, as at a provider
-	m.setStatus("Message sent", false)
 	return nil
 }
 
@@ -143,15 +135,9 @@ func (m *Model) cancelPendingSend() bool {
 		m.setStatus("Transmission has started; wait for the result", true)
 		return true
 	}
-	if !m.demo {
-		if _, err := account.EditDraftRecord(r.Email, r.ID); err != nil {
-			m.setStatus("Could not cancel send: "+err.Error(), true)
-			return true
-		}
-	} else {
-		r.State = "draft"
-		r.SendAt = time.Time{}
-		m.demoSave(r)
+	if err := m.draftStoreFor(r.Email).cancelSend(r); err != nil {
+		m.setStatus("Could not cancel send: "+err.Error(), true)
+		return true
 	}
 	delete(m.outbox, r.ID)
 	m.setStatus("Send canceled · d resumes the saved draft", false)
@@ -167,22 +153,17 @@ func (m *Model) sendPendingNow() tea.Cmd {
 	if !ok || r.State != "queued" {
 		return nil
 	}
-	if !m.demo {
-		saved, err := account.SendDraftNow(r.Email, r.ID)
-		if errors.Is(err, account.ErrDraftNotReady) {
-			delete(m.outbox, r.ID)
-			m.setStatus("Send canceled or handled by another process · O outbox", false)
-			return nil
-		}
-		if err != nil {
-			m.setStatus("Could not send now: "+err.Error(), true)
-			return nil
-		}
-		r = saved
-	} else {
-		r.SendAt = time.Now()
-		m.demoSave(r)
+	saved, err := m.draftStoreFor(r.Email).sendNow(r)
+	if errors.Is(err, account.ErrDraftNotReady) {
+		delete(m.outbox, r.ID)
+		m.setStatus("Send canceled or handled by another process · O outbox", false)
+		return nil
 	}
+	if err != nil {
+		m.setStatus("Could not send now: "+err.Error(), true)
+		return nil
+	}
+	r = saved
 	m.outbox[r.ID] = r
 	return m.beginDelivery(sendDue{r.Email, r.ID})
 }
