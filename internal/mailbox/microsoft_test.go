@@ -243,3 +243,112 @@ func TestMicrosoftFoldersUseArchiveAndKeepNestedFolders(t *testing.T) {
 		t.Fatal("refresh minted duplicate cursors")
 	}
 }
+
+// graphFolderServer answers the well-known folder lookups and the folder walk.
+// batch decides what a $batch request gets; nil serves every lookup in it.
+func graphFolderServer(t *testing.T, batch func(w http.ResponseWriter) bool) (g *Microsoft, requests *atomic.Int32, lookups *atomic.Int32) {
+	t.Helper()
+	requests, lookups = new(atomic.Int32), new(atomic.Int32)
+	folder := func(key string) (graphFolder, bool) {
+		if key == "archive" {
+			return graphFolder{}, false // this mailbox has no archive
+		}
+		return graphFolder{ID: "id-" + key, DisplayName: "Localized " + key}, true
+	}
+	g, _ = graphFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		tail := strings.TrimPrefix(r.URL.Path, "/v1.0")
+		switch {
+		case r.Method == "POST" && tail == "/$batch":
+			if batch != nil && batch(w) {
+				return
+			}
+			var body struct {
+				Requests []struct {
+					ID, Method, URL string
+					Headers         map[string]string
+				}
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			var responses []map[string]any
+			for _, request := range body.Requests {
+				if request.Method != "GET" || request.Headers["Prefer"] != `IdType="ImmutableId"` {
+					t.Errorf("batched lookup %s %s lacks immutable IDs: %v", request.Method, request.URL, request.Headers)
+				}
+				key := strings.TrimPrefix(strings.SplitN(request.URL, "?", 2)[0], "/me/mailFolders/")
+				if f, exists := folder(key); exists {
+					responses = append(responses, map[string]any{"id": request.ID, "status": 200, "body": f})
+				} else {
+					responses = append(responses, map[string]any{"id": request.ID, "status": 404, "body": map[string]any{"error": map[string]string{"code": "ErrorItemNotFound"}}})
+				}
+			}
+			json.NewEncoder(w).Encode(map[string]any{"responses": responses})
+		case r.Method == "GET" && tail == "/me/mailFolders":
+			json.NewEncoder(w).Encode(map[string]any{"value": []graphFolder{{ID: "id-inbox", DisplayName: "Posteingang"}, {ID: "id-sentitems", DisplayName: "Gesendet"}, {ID: "id-projects", DisplayName: "Projects"}}})
+		case r.Method == "GET" && strings.HasPrefix(tail, "/me/mailFolders/"):
+			lookups.Add(1)
+			if f, exists := folder(strings.TrimPrefix(tail, "/me/mailFolders/")); exists {
+				json.NewEncoder(w).Encode(f)
+			} else {
+				w.WriteHeader(http.StatusNotFound)
+				io.WriteString(w, `{"error":{"code":"ErrorItemNotFound"}}`)
+			}
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	})
+	return g, requests, lookups
+}
+
+func requireGraphFolderRoles(t *testing.T, g *Microsoft) {
+	t.Helper()
+	folders, err := g.Folders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	roles := map[string]FolderRole{}
+	for _, f := range folders {
+		roles[f.Path] = f.Role
+	}
+	if roles["id-inbox"] != FolderInbox || roles["id-sentitems"] != FolderSent || roles["id-projects"] != FolderRegular || len(folders) != 5 {
+		t.Fatalf("folder roles: %v", roles)
+	}
+}
+
+// Graph answers each request about a quarter of a second after it is sent; six
+// folder lookups one after another were most of a two-second folder listing.
+func TestMicrosoftFolderListingTakesTwoRequests(t *testing.T) {
+	g, requests, lookups := graphFolderServer(t, nil)
+	requireGraphFolderRoles(t, g)
+	if requests.Load() != 2 || lookups.Load() != 0 {
+		t.Fatalf("folder listing took %d requests, %d of them single lookups", requests.Load(), lookups.Load())
+	}
+}
+
+func TestMicrosoftFolderListingSurvivesARefusedBatch(t *testing.T) {
+	for name, refuse := range map[string]func(http.ResponseWriter) bool{
+		"batch rejected": func(w http.ResponseWriter) bool {
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, `{"error":{"code":"BadRequest"}}`)
+			return true
+		},
+		"one lookup throttled": func(w http.ResponseWriter) bool {
+			json.NewEncoder(w).Encode(map[string]any{"responses": []map[string]any{
+				{"id": "inbox", "status": 200, "body": graphFolder{ID: "id-inbox"}},
+				{"id": "sentitems", "status": 429, "body": map[string]any{}},
+			}})
+			return true
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g, _, lookups := graphFolderServer(t, refuse)
+			requireGraphFolderRoles(t, g)
+			if lookups.Load() != int32(len(graphWellKnownFolders)) {
+				t.Fatalf("fallback made %d single lookups", lookups.Load())
+			}
+		})
+	}
+}

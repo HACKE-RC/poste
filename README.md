@@ -378,7 +378,15 @@ reader's lookahead and the background worker's Inbox download use it;
 
 A Gmail draft operation takes the Drafts mailbox's path from the account's last
 folder listing instead of listing the folders again, which cost one more command
-per listing, save and sync.
+for every draft listing and every new draft.
+
+Microsoft Graph answers a request about a quarter of a second after it is sent.
+Outlook's folder list asks for the six well-known folders in one JSON batch and
+walks the folder tree beside it: 0.6 to 0.7 s measured, against 2.2 to 2.4 s for
+the seven requests one after another. Each lookup in the batch carries the
+`Prefer: IdType="ImmutableId"` header, which a batch does not pass on, so its ID
+matches the walk's. If Graph refuses the batch or any lookup in it fails, each
+folder is asked for by itself as before.
 
 ## Account persistence
 

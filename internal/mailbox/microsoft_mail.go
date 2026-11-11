@@ -106,7 +106,14 @@ func graphWellKnownFolder(name string) bool {
 }
 
 // wellKnownFolders maps each well-known folder's ID to its fixed name and role.
+// Graph answers a request about a quarter of a second after it is sent, so
+// the lookups travel in one JSON batch. If Graph refuses the batch, or any
+// lookup in it fails, each folder is asked for by itself as before, which
+// reports the failure the usual way.
 func (g *Microsoft) wellKnownFolders() (map[string]Folder, error) {
+	if known, ok := g.wellKnownFoldersBatch(); ok {
+		return known, nil
+	}
 	known := map[string]Folder{}
 	for _, spec := range graphWellKnownFolders {
 		var f graphFolder
@@ -120,6 +127,55 @@ func (g *Microsoft) wellKnownFolders() (map[string]Folder, error) {
 		known[f.ID] = Folder{Name: spec.name, Role: spec.role}
 	}
 	return known, nil
+}
+
+// wellKnownFoldersBatch reports false unless every lookup was answered: found,
+// or, for the archive a mailbox may lack, not found.
+func (g *Microsoft) wellKnownFoldersBatch() (map[string]Folder, bool) {
+	type lookup struct {
+		ID      string            `json:"id"`
+		Method  string            `json:"method"`
+		URL     string            `json:"url"`
+		Headers map[string]string `json:"headers"`
+	}
+	lookups := make([]lookup, 0, len(graphWellKnownFolders))
+	for _, spec := range graphWellKnownFolders {
+		// A batched request does not inherit the batch's headers; without this
+		// one its folder ID would not match the IDs the folder walk returns.
+		lookups = append(lookups, lookup{spec.key, "GET", "/me/mailFolders/" + spec.key + "?$select=id,displayName", map[string]string{"Prefer": `IdType="ImmutableId"`}})
+	}
+	var reply struct {
+		Responses []struct {
+			ID     string      `json:"id"`
+			Status int         `json:"status"`
+			Body   graphFolder `json:"body"`
+		} `json:"responses"`
+	}
+	if err := g.json("POST", "/$batch", map[string]any{"requests": lookups}, &reply); err != nil {
+		return nil, false
+	}
+	answers := map[string]graphFolder{}
+	for _, response := range reply.Responses {
+		switch {
+		case response.Status == 200 && response.Body.ID != "":
+			answers[response.ID] = response.Body
+		case response.Status == 404 && response.ID == "archive":
+			answers[response.ID] = graphFolder{}
+		default:
+			return nil, false
+		}
+	}
+	known := map[string]Folder{}
+	for _, spec := range graphWellKnownFolders {
+		f, answered := answers[spec.key]
+		if !answered {
+			return nil, false
+		}
+		if f.ID != "" {
+			known[f.ID] = Folder{Name: spec.name, Role: spec.role}
+		}
+	}
+	return known, true
 }
 
 // walkFolders reads the mail-folder tree breadth first. visit sees every row
@@ -170,25 +226,39 @@ func (g *Microsoft) walkFolders(fields string, checkContinuations bool, visit fu
 }
 
 func (g *Microsoft) Folders() ([]Folder, error) {
-	known, err := g.wellKnownFolders()
-	if err != nil {
-		return nil, err
+	// The well-known lookups and the folder walk need nothing from each
+	// other, so they run side by side.
+	type lookedUp struct {
+		known map[string]Folder
+		err   error
 	}
-	var folders []Folder
-	err = g.walkFolders("id,displayName,childFolderCount", false, func(f graphFolder, repeated bool) error {
-		if repeated {
-			return nil
+	lookup := make(chan lookedUp, 1)
+	go func() {
+		known, err := g.wellKnownFolders()
+		lookup <- lookedUp{known, err}
+	}()
+	var walked []graphFolder
+	walkErr := g.walkFolders("id,displayName,childFolderCount", false, func(f graphFolder, repeated bool) error {
+		if !repeated {
+			walked = append(walked, f)
 		}
-		folder, ok := known[f.ID]
+		return nil
+	})
+	wellKnown := <-lookup
+	if wellKnown.err != nil {
+		return nil, wellKnown.err
+	}
+	if walkErr != nil {
+		return nil, walkErr
+	}
+	folders := make([]Folder, 0, len(walked)+2)
+	for _, f := range walked {
+		folder, ok := wellKnown.known[f.ID]
 		if !ok {
 			folder = Folder{Name: Clean(f.DisplayName), Role: FolderRegular}
 		}
 		folder.Path = f.ID
 		folders = append(folders, folder)
-		return nil
-	})
-	if err != nil {
-		return nil, err
 	}
 	folders = append(folders, Folder{"Starred", "graph:starred", FolderStarred}, Folder{"All folders", "graph:all", FolderAggregate})
 	rank := map[FolderRole]int{FolderInbox: 0, FolderStarred: 1, FolderSent: 2, FolderDrafts: 3, FolderAll: 4, FolderAggregate: 5, FolderRegular: 6, FolderSpam: 7, FolderTrash: 8}
