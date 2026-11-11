@@ -412,6 +412,11 @@ func (g *Gmail) Folders() ([]Folder, error) {
 	if err != nil {
 		return nil, err
 	}
+	g.rememberFolders(folders)
+	return folders, nil
+}
+
+func (g *Gmail) rememberFolders(folders []Folder) {
 	drafts := ""
 	for _, folder := range folders {
 		if folder.Role == FolderDrafts {
@@ -421,7 +426,13 @@ func (g *Gmail) Folders() ([]Folder, error) {
 	g.folderMu.Lock()
 	g.drafts = drafts
 	g.folderMu.Unlock()
-	return folders, nil
+}
+
+// Resume signs in without listing the folders: that command takes Gmail a
+// third of a second, and a saved account has mail to refresh first.
+func (g *Gmail) Resume(folders []Folder) error {
+	g.rememberFolders(folders)
+	return g.withClient(func(*client.Client) error { return nil })
 }
 
 // listFolders returns the selectable mailboxes in display order.

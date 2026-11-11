@@ -1,12 +1,15 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/mailbox"
 )
 
@@ -65,5 +68,138 @@ func TestFirstRunStillShowsSetup(t *testing.T) {
 	m := New(false)
 	if m.mode != modeSetup || !strings.Contains(m.View(), "APP PASSWORD") {
 		t.Fatal("first-run setup missing")
+	}
+}
+
+// resumable is a provider that can go online from remembered folders.
+type resumable struct {
+	mailbox.Service
+	listed  []mailbox.Folder // what the provider has now
+	resumed int
+	lists   int
+	err     error
+}
+
+func (r *resumable) Resume([]mailbox.Folder) error {
+	r.resumed++
+	return r.err
+}
+
+func (r *resumable) Folders() ([]mailbox.Folder, error) {
+	r.lists++
+	return r.listed, nil
+}
+
+// messageFrom runs cmd and what it batches until one of them answers with a T.
+func messageFrom[T any](cmd tea.Cmd) (T, bool) {
+	var none T
+	if cmd == nil {
+		return none, false
+	}
+	switch msg := cmd().(type) {
+	case T:
+		return msg, true
+	case tea.BatchMsg:
+		for _, nested := range msg {
+			if found, ok := messageFrom[T](nested); ok {
+				return found, true
+			}
+		}
+	}
+	return none, false
+}
+
+// Listing the folders is a command of its own, a third of a second on Gmail.
+// A saved account that remembers them signs in and nothing more.
+func TestSavedAccountGoesOnlineFromRememberedFolders(t *testing.T) {
+	demo := mailbox.NewDemo()
+	now, _ := demo.Folders()
+	remembered := now[:3]
+
+	provider := &resumable{Service: demo, listed: now}
+	v := goOnline("you@gmail.com", provider, remembered)
+	if v.err != nil || !v.remembered || !slices.Equal(v.folders, remembered) || provider.resumed != 1 || provider.lists != 0 {
+		t.Fatalf("went online with %d folders, remembered=%v, %d listings, %v", len(v.folders), v.remembered, provider.lists, v.err)
+	}
+
+	// Nothing remembered: the folders have to be listed.
+	provider = &resumable{Service: demo, listed: now}
+	v = goOnline("you@gmail.com", provider, nil)
+	if v.err != nil || v.remembered || !slices.Equal(v.folders, now) || provider.resumed != 0 {
+		t.Fatalf("first connection: %d folders, remembered=%v, %v", len(v.folders), v.remembered, v.err)
+	}
+
+	// A provider that cannot resume lists them whatever is remembered.
+	v = goOnline("you@gmail.com", demo, remembered)
+	if v.err != nil || v.remembered || !slices.Equal(v.folders, now) {
+		t.Fatalf("provider without resume: %d folders, remembered=%v, %v", len(v.folders), v.remembered, v.err)
+	}
+
+	// A sign-in that needs attention still asks for it.
+	provider = &resumable{Service: demo, listed: now, err: mailbox.ErrAuthentication}
+	if v = goOnline("you@gmail.com", provider, remembered); v.err == nil || !v.signInRequired {
+		t.Fatalf("rejected sign-in: %#v", v.err)
+	}
+}
+
+func TestRememberedFoldersAreListedAfterTheFirstPage(t *testing.T) {
+	m := cachedStartup(t)
+	demo := mailbox.NewDemo()
+	remembered := slices.Clone(m.folders)
+	now := append(slices.Clone(remembered), mailbox.Folder{Name: "Receipts", Path: "Receipts", Role: mailbox.FolderLabel})
+	provider := &resumable{Service: demo, listed: now}
+
+	next, _ := m.Update(connected{email: m.email, service: provider, folders: remembered, remembered: true})
+	m = next.(Model)
+	if !m.online || provider.lists != 0 {
+		t.Fatalf("online=%v after %d folder listings", m.online, provider.lists)
+	}
+	shown := m.folderPath()
+
+	page, _ := demo.ListPage(context.Background(), "INBOX", "", 0, 0, 20)
+	next, cmd := m.Update(loaded{token: m.loadToken, page: page})
+	m = next.(Model)
+	listed, ok := messageFrom[foldersListed](cmd)
+	if !ok || provider.lists != 1 {
+		t.Fatalf("the first page was followed by %d folder listings", provider.lists)
+	}
+	next, _ = m.Update(listed)
+	m = next.(Model)
+	if !slices.Equal(m.folders, now) || m.folderPath() != shown {
+		t.Fatalf("folders %v, showing %q", m.folders, m.folderPath())
+	}
+
+	// Once is enough.
+	next, cmd = m.Update(loaded{token: m.loadToken, page: page})
+	m = next.(Model)
+	if _, again := messageFrom[foldersListed](cmd); again || provider.lists != 1 {
+		t.Fatalf("folders were listed %d times", provider.lists)
+	}
+}
+
+// A mailbox removed elsewhere since the last session cannot stay on screen.
+func TestMailboxMissingFromListedFoldersGivesWayToInbox(t *testing.T) {
+	m := cachedStartup(t)
+	demo := mailbox.NewDemo()
+	now := slices.Clone(m.folders)
+	remembered := append(slices.Clone(now), mailbox.Folder{Name: "Old project", Path: "Old project", Role: mailbox.FolderLabel})
+	provider := &resumable{Service: demo, listed: now}
+	next, _ := m.Update(connected{email: m.email, service: provider, folders: remembered, remembered: true})
+	m = next.(Model)
+	m.folder = len(m.folders) - 1
+	m.pageIndex, m.anchors = 1, []pageAnchor{{}, {before: 40, validity: 1}}
+
+	next, cmd := m.Update(foldersListed{folders: now})
+	m = next.(Model)
+	if got := m.folders[m.folder]; got.Role != mailbox.FolderInbox || m.pageIndex != 0 || cmd == nil {
+		t.Fatalf("showing %q at page %d, reload=%v", got.Path, m.pageIndex, cmd != nil)
+	}
+
+	// A listing that failed leaves the remembered folders alone.
+	before := slices.Clone(m.folders)
+	next, cmd = m.Update(foldersListed{err: fmt.Errorf("connection reset")})
+	m = next.(Model)
+	if !slices.Equal(m.folders, before) || cmd != nil {
+		t.Fatal("a failed folder listing changed the folders")
 	}
 }

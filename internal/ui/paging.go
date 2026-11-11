@@ -132,7 +132,7 @@ func (m *Model) applyPage(page mailbox.Page) {
 func (m *Model) load() tea.Cmd {
 	if !m.online && !m.demo && !m.restoring {
 		m.restoring = true
-		return tea.Batch(m.loadPage(true), restoreAccount(m.email), m.refreshUnread())
+		return tea.Batch(m.loadPage(true), restoreAccount(m.email, m.folders), m.refreshUnread())
 	}
 	return tea.Batch(m.loadPage(true), m.refreshUnread())
 }

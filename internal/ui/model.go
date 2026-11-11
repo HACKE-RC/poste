@@ -58,6 +58,7 @@ type Model struct {
 
 	// Mailbox list.
 	folders           []mailbox.Folder
+	foldersRemembered bool // folders are those of an earlier session; list them after the next page
 	folder            int
 	messages          []mailbox.Message
 	total             int
@@ -213,6 +214,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case labelsResult:
 		return m.acceptLabels(v)
+	case foldersListed:
+		return m.acceptFolders(v)
 
 	// Reading.
 	case previewTick:

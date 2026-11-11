@@ -606,3 +606,51 @@ func TestGmailDraftOperationsFindTheDraftsMailboxOnce(t *testing.T) {
 		t.Fatalf("three draft listings looked the Drafts mailbox up %d times", lists)
 	}
 }
+
+// A saved account goes online from the folders it remembers: neither signing
+// in nor its first draft operation may spend a command on listing them. Once
+// they are listed, the listing is what counts.
+func TestGmailResumesFromRememberedFolders(t *testing.T) {
+	script, g := serveScriptedIMAP(t, "IMAP4rev1 UIDPLUS", func(conn net.Conn, command string) bool {
+		switch {
+		case strings.HasPrefix(command, "LIST "):
+			fmt.Fprint(conn, "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n* LIST (\\Drafts) \"/\" \"[Gmail]/Brouillons\"\r\n")
+		case strings.HasPrefix(command, "SELECT "):
+			fmt.Fprint(conn, "* FLAGS (\\Seen \\Draft \\Deleted)\r\n* 0 EXISTS\r\n* OK [UIDVALIDITY 1] stable\r\n")
+		case strings.HasPrefix(command, "UID SEARCH"):
+			fmt.Fprint(conn, "* SEARCH\r\n")
+		default:
+			return false
+		}
+		return true
+	})
+	remembered := []Folder{{"Inbox", "INBOX", FolderInbox}, {"Drafts", "[Gmail]/Drafts", FolderDrafts}}
+	if err := g.Resume(remembered); err != nil {
+		t.Fatal(err)
+	}
+	if sent := script.sent(); len(sent) != 0 {
+		t.Fatalf("resuming sent %q", sent)
+	}
+	if _, err := g.ListDrafts(); err != nil {
+		t.Fatal(err)
+	}
+	if sent := script.sent(); len(sent) == 0 || sent[0] != `SELECT "[Gmail]/Drafts"` {
+		t.Fatalf("first draft listing after resuming sent %q", sent)
+	}
+	folders, err := g.Folders()
+	if err != nil || len(folders) != 2 {
+		t.Fatalf("folders: %v %v", folders, err)
+	}
+	if _, err := g.ListDrafts(); err != nil {
+		t.Fatal(err)
+	}
+	selected := ""
+	for _, command := range script.sent() {
+		if strings.HasPrefix(command, "SELECT ") {
+			selected = command
+		}
+	}
+	if selected != `SELECT "[Gmail]/Brouillons"` {
+		t.Fatalf("after listing the folders, drafts were looked for with %q", selected)
+	}
+}

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/spinner"
@@ -20,6 +21,7 @@ type connected struct {
 	service        mailbox.Service
 	email          string
 	folders        []mailbox.Folder
+	remembered     bool // folders are those of an earlier session, not listed yet
 	notice         string
 	err            error
 }
@@ -162,20 +164,38 @@ func (m Model) initialCommands() tea.Cmd {
 		})
 	}
 	if m.restoring {
-		return tea.Batch(m.spin.Tick, restoreAccount(m.email))
+		return tea.Batch(m.spin.Tick, restoreAccount(m.email, m.folders))
 	}
 	return tea.Batch(textinput.Blink, m.spin.Tick)
 }
 
-func restoreAccount(email string) tea.Cmd {
+// restoreAccount connects a saved account. remembered are the folders the
+// view already shows for it, if any.
+func restoreAccount(email string, remembered []mailbox.Folder) tea.Cmd {
+	remembered = append([]mailbox.Folder(nil), remembered...)
 	return func() tea.Msg {
 		g, err := account.OpenService(email)
 		if err != nil {
 			return connected{email: email, signInRequired: true, err: err}
 		}
-		folders, err := g.Folders()
-		return connected{email: email, service: g, folders: folders, err: err, signInRequired: errors.Is(err, mailbox.ErrAuthentication)}
+		return goOnline(email, g, remembered)
 	}
+}
+
+// goOnline makes the first exchange with a saved account's provider. One that
+// can resume from remembered folders only signs in: listing them takes Gmail
+// a third of a second, and the mail on screen is refreshed first. The folders
+// are listed once that page is in.
+func goOnline(email string, service mailbox.Service, remembered []mailbox.Folder) connected {
+	v := connected{email: email, service: service}
+	if resumer, ok := mailbox.As[mailbox.Resumer](service); ok && len(remembered) > 0 {
+		v.folders, v.remembered = remembered, true
+		v.err = resumer.Resume(remembered)
+	} else {
+		v.folders, v.err = service.Folders()
+	}
+	v.signInRequired = errors.Is(v.err, mailbox.ErrAuthentication)
+	return v
 }
 
 func (m *Model) connectingKey(k tea.KeyMsg) tea.Cmd {
@@ -186,7 +206,7 @@ func (m *Model) connectingKey(k tea.KeyMsg) tea.Cmd {
 		if !m.busy {
 			m.busy = true
 			m.setStatus("Opening your inbox…", false)
-			return restoreAccount(m.email)
+			return restoreAccount(m.email, m.folders)
 		}
 	}
 	return nil
@@ -290,23 +310,60 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 	m.online = true
 	m.email = v.email
 	m.folders = v.folders
+	m.foldersRemembered = v.remembered
 	if m.mode != modeCompose {
 		m.mode = modeMail
 	}
-	m.folder = 0
-	found := false
-	for i, f := range m.folders {
-		if f.Path == oldFolder {
-			m.folder = i
-			found = true
-			break
-		}
-	}
-	if !found {
-		m.resetPages()
-	}
+	m.selectFolder(oldFolder)
 	m.inputs[1].Reset()
 	m.connectionNotice = v.notice
+	return m.load()
+}
+
+// selectFolder keeps the mailbox at path selected in a new folder list. One
+// that is no longer there gives way to the first, the Inbox, from its top.
+func (m *Model) selectFolder(path string) (found bool) {
+	m.folder = 0
+	for i, f := range m.folders {
+		if f.Path == path {
+			m.folder = i
+			return true
+		}
+	}
+	m.resetPages()
+	return false
+}
+
+type foldersListed struct {
+	folders []mailbox.Folder
+	err     error
+}
+
+// listFolders asks the provider for the folders of an account that went
+// online with remembered ones. The page on screen has been asked for by then.
+func (m *Model) listFolders() tea.Cmd {
+	if !m.foldersRemembered || !m.online {
+		return nil
+	}
+	m.foldersRemembered = false
+	service := m.service
+	return func() tea.Msg {
+		folders, err := service.Folders()
+		return foldersListed{folders: folders, err: err}
+	}
+}
+
+// acceptFolders replaces remembered folders with the provider's. A failed
+// listing leaves them: the account is online, and they were right last time.
+func (m *Model) acceptFolders(v foldersListed) tea.Cmd {
+	if v.err != nil || len(v.folders) == 0 || slices.Equal(v.folders, m.folders) {
+		return nil
+	}
+	shown := m.folderPath()
+	m.folders = v.folders
+	if m.selectFolder(shown) {
+		return m.invalidateUnread()
+	}
 	return m.load()
 }
 

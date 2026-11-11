@@ -370,9 +370,18 @@ mailbox again. Signing a session in takes Gmail more than a second, so until the
 reader or the housekeeping session is signed in, a request for it starts that
 sign-in and runs on whichever is free first, that session or the listing one: the
 first message and the first refresh after connecting wait for no second sign-in
-while the listing session is idle. Sessions sign in one at a time. Of two sign-ins
-to one account that overlapped, one was often answered only after five to ten
-seconds. Closing an account does not wait for a session that is still signing in.
+while the listing session is idle. Sessions sign in one at a time. A sign-in takes
+about 1.2 s (0.1 s to connect, 0.5 s for the greeting, 0.5 to 1 s for `LOGIN`);
+`LOGIN` has taken five seconds and more, mostly when sign-ins overlapped, and
+connections opened together were each delayed 0.3 s a third of the time. Closing an
+account does not wait for a session that is still signing in.
+
+A saved Gmail account goes online by signing in and nothing more
+(`mailbox.Resumer`). The folders it showed last time stand in until the first page
+of mail is in and are listed after it; a mailbox that has gone since gives way to
+the Inbox. Launch therefore waits for the sign-in, the Inbox being selected and one
+`FETCH`, two commands fewer than listing the folders and searching first. A provider
+without the capability lists its folders first, as before.
 
 `mailbox.ReadMany` reads several messages of one folder together. Gmail fetches up
 to ten bodies, 4 MiB in all, with one command (ten small messages in 0.7 to 1.3 s

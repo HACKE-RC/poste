@@ -117,3 +117,11 @@ func ListPageBackground(ctx context.Context, service Service, folder, query stri
 	}
 	return service.ListPage(ctx, folder, query, before, validity, limit)
 }
+
+// Resumer is a provider that can go online from the folders remembered from
+// an earlier session, without listing them first.
+type Resumer interface {
+	// Resume signs in. Until Folders is next called, folders say where the
+	// account's mailboxes are.
+	Resume(folders []Folder) error
+}

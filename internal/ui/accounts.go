@@ -94,7 +94,7 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 		} else {
 			m.restoring = true
 			m.syncing = true
-			cmd = restoreAccount(m.email)
+			cmd = restoreAccount(m.email, m.folders)
 		}
 	} else {
 		*m = newModel(demo, email, m.dictationRuntime)
@@ -300,7 +300,7 @@ func (m *Model) accountMenuKey(key string) tea.Cmd {
 		m.menu = overlay{}
 		m.restoring = true
 		m.syncing = true
-		return restoreAccount(email)
+		return restoreAccount(email, m.folders)
 	}
 	return nil
 }
