@@ -40,6 +40,11 @@ type Store struct {
 	mu      sync.Mutex
 	lastErr error
 
+	// budgeted is set once the owner has said what the cache may hold. A
+	// store opened only to write something small, such as unread totals, was
+	// never told and prunes nothing: it would cut a cache its owner allowed
+	// more than the default down to the default.
+	budgeted bool
 	// What was written since the cache was last measured against its budget.
 	measured     bool
 	writes       int
@@ -96,6 +101,9 @@ func (s *Store) writeLocked(name string, value any) error {
 	}
 	if err = localfs.AtomicWrite(filepath.Join(s.dir, name), writeTemp, data, 0); err != nil {
 		return err
+	}
+	if !s.budgeted {
+		return nil
 	}
 	s.writes++
 	s.writtenBytes += int64(len(data))
@@ -208,12 +216,17 @@ func (s *Store) Clear() error {
 	return os.RemoveAll(s.dir)
 }
 
+// SetBudget says how much the cache may hold: megabytes from 32 to 1024, or
+// the default for any other value.
 func (s *Store) SetBudget(megabytes int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if megabytes >= 32 && megabytes <= 1024 && s.budget != int64(megabytes)<<20 {
 		s.budget = int64(megabytes) << 20
 		s.measured = false // the next write applies the new budget
+	}
+	if !s.budgeted {
+		s.budgeted, s.measured = true, false
 	}
 }
 

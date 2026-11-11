@@ -3,6 +3,7 @@ package mailbox
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -168,6 +169,7 @@ func TestPruneRemovesOnlyAbandonedTemporaryFiles(t *testing.T) {
 	}
 	// The process that crashed is gone; the next one finds what it left.
 	store, _ = OpenStore("you@example.com")
+	store.SetBudget(0)
 	store.SaveFolders(folders)
 	if err := store.Warning(); err != nil {
 		t.Fatal(err)
@@ -203,6 +205,7 @@ func cacheUsage(t *testing.T, s *Store) (files int, bytes int64) {
 func TestCacheKeepsOrdinaryMailUntilItsByteBudget(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	store, _ := OpenStore("you@example.com")
+	store.SetBudget(0)
 	body := strings.Repeat("ordinary message text ", 400) // about 9 KB
 	for uid := uint32(1); uid <= 1500; uid++ {
 		store.SaveLetter("INBOX", Letter{Message: Message{UID: uid, Validity: 1}, Body: body, HTMLKnown: true})
@@ -260,10 +263,43 @@ func TestCacheStaysWithinItsBudgetAndKeepsTheInbox(t *testing.T) {
 func TestCacheFileCountIsBounded(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	store, _ := OpenStore("you@example.com")
+	store.SetBudget(0)
 	for uid := uint32(1); uid <= diskFiles+3*pruneWrites; uid++ {
 		store.SaveLetter("INBOX", Letter{Message: Message{UID: uid, Validity: 1}, Body: "tiny", HTMLKnown: true})
 	}
 	if files, _ := cacheUsage(t, store); files > diskFiles+pruneWrites {
 		t.Fatalf("cache holds %d files", files)
+	}
+}
+
+// Unread totals and queued operations are written through stores of their
+// own, which nobody told the budget. Such a store must leave alone a cache
+// whose owner allowed more than the default.
+func TestStoreThatWasNotToldTheBudgetPrunesNothing(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	owner, _ := OpenStore("you@example.com")
+	owner.SetBudget(256)
+	folders := []Folder{{Name: "Inbox", Path: "INBOX", Role: FolderInbox}}
+	owner.SaveFolders(folders)
+	// 150 MiB of cached mail, as sparse files: more than the 128 MiB default.
+	for n := range 5 {
+		path := filepath.Join(owner.dir, fmt.Sprintf("letter-large-%d.json", n))
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Truncate(path, 30<<20); err != nil {
+			t.Fatal(err)
+		}
+	}
+	visitor, _ := OpenStore("you@example.com")
+	visitor.SaveFolders(folders)
+	if _, bytes := cacheUsage(t, owner); bytes < 150<<20 {
+		t.Fatalf("a store that was not told the budget cut the cache to %d MiB", bytes>>20)
+	}
+	// The owner still keeps it within what it allowed.
+	owner.SetBudget(64)
+	owner.SaveFolders(folders)
+	if _, bytes := cacheUsage(t, owner); bytes > 64<<20 {
+		t.Fatalf("the owner's store left %d MiB in a 64 MiB cache", bytes>>20)
 	}
 }
