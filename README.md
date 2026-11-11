@@ -323,6 +323,9 @@ and committing the result. The provider lock serializes replay; the journal lock
 released during network calls so new local edits can still be saved.
 Draft, sync, operation, and reminder states and closed preference choices use named
 string types with unchanged JSON values. Theme and model identifiers remain open strings.
+A lock another Poste process still holds when the wait for it runs out is reported
+as busy ("retry shortly"), not as an expired deadline; a caller that cancelled its
+own wait still gets the cancellation.
 
 Every keyring exchange is bounded at 30 seconds. go-keyring waits without limit for
 the unlock prompt of a locked Secret Service keyring, and the background worker

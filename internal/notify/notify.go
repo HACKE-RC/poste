@@ -471,10 +471,12 @@ func privateDirectory(override string) (string, error) {
 	return directory, nil
 }
 
+// withLock waits for the state lock until ctx ends. A deadline that passes
+// while another process keeps the lock is reported as busy.
 func withLock(ctx context.Context, directory, name string, run func() error) error {
 	lock := flock.New(filepath.Join(directory, name+".lock"))
 	locked, err := lock.TryLockContext(ctx, 25*time.Millisecond)
-	if err != nil {
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
 	if !locked {

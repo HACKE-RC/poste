@@ -142,11 +142,16 @@ func lockNow(lock *flock.Flock) (bool, error) { return lock.TryLock() }
 
 func lockWait(lock *flock.Flock) (bool, error) { return true, lock.Lock() }
 
-// lockPolling retries at the given interval until ctx ends. A context that
-// ends first is reported as ctx.Err(), not as a held lock.
+// lockPolling retries at the given interval until ctx ends. A deadline that
+// passes while another holder keeps the lock is a held lock; a caller that
+// cancelled gets ctx.Err().
 func lockPolling(ctx context.Context, interval time.Duration) lockAttempt {
 	return func(lock *flock.Flock) (bool, error) {
-		return lock.TryLockContext(ctx, interval)
+		locked, err := lock.TryLockContext(ctx, interval)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return false, nil
+		}
+		return locked, err
 	}
 }
 
@@ -155,7 +160,7 @@ func lockTimeout(timeout, interval time.Duration) lockAttempt {
 	return func(lock *flock.Flock) (bool, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
-		return lock.TryLockContext(ctx, interval)
+		return lockPolling(ctx, interval)(lock)
 	}
 }
 

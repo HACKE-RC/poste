@@ -247,3 +247,26 @@ func TestExpiredClickDoesNotQueue(t *testing.T) {
 		t.Fatal("expired target accepted")
 	}
 }
+
+func TestClickPollBehindHeldStateLockSaysBusy(t *testing.T) {
+	directory, err := privateDirectory(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := make(chan struct{})
+	release := make(chan struct{})
+	go func() {
+		_ = withLock(context.Background(), directory, "activation", func() error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	defer close(release)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
+	defer cancel()
+	if _, err := pollOpen(ctx, directory, []string{"a@example.test"}); err == nil || !strings.Contains(err.Error(), "busy") {
+		t.Fatalf("poll behind a held lock reported %v", err)
+	}
+}
