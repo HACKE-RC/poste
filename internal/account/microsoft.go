@@ -16,9 +16,11 @@ import (
 	"sync"
 	"time"
 
+	"poste/internal/localfs"
+	"poste/internal/mailbox"
+
 	"github.com/zalando/go-keyring"
 	"golang.org/x/oauth2"
-	"poste/internal/mailbox"
 )
 
 const MicrosoftProvider = "microsoft"
@@ -89,7 +91,7 @@ func microsoftClientID() (string, error) {
 	}
 	// An unusable config directory is reported as is; a file that cannot be
 	// read means Microsoft has not been configured yet.
-	if _, err := dir(); err != nil {
+	if _, err := localfs.ConfigDir(); err != nil {
 		return "", err
 	}
 	data, err := readFile(microsoftClientFile)

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"poste/internal/localfs"
 	"strings"
 	"time"
 
@@ -49,14 +50,9 @@ func microsoftFile(email, extension string) string {
 	return fmt.Sprintf("microsoft-%x.%s", sum[:16], extension)
 }
 
-func dir() (string, error) {
-	d, err := os.UserConfigDir()
-	return filepath.Join(d, "poste"), err
-}
-
 // ensureDir returns the config directory after creating it for this user only.
 func ensureDir() (string, error) {
-	d, err := dir()
+	d, err := localfs.ConfigDir()
 	if err != nil {
 		return "", err
 	}
@@ -66,7 +62,7 @@ func ensureDir() (string, error) {
 // readFile returns the error of os.ReadFile unwrapped, so callers decide what
 // a missing file means with errors.Is(err, os.ErrNotExist).
 func readFile(name string) ([]byte, error) {
-	d, err := dir()
+	d, err := localfs.ConfigDir()
 	if err != nil {
 		return nil, err
 	}
@@ -98,54 +94,26 @@ func write(name string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(d, ".poste-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err = f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	if err = f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err = f.Close(); err != nil {
-		return err
-	}
-	if err = os.Rename(f.Name(), filepath.Join(d, name)); err != nil {
-		return err
-	}
-	return syncDir(d)
+	return localfs.AtomicWrite(filepath.Join(d, name), ".poste-*", data, localfs.SyncData|localfs.SyncDirectory)
 }
 
 // removeDurable deletes a config file and syncs the directory, so the removal
 // survives a crash. A file that is already gone is not an error.
 func removeDurable(name string) error {
-	d, err := dir()
+	d, err := localfs.ConfigDir()
 	if err != nil {
 		return err
 	}
 	if err = os.Remove(filepath.Join(d, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return syncDir(d)
-}
-
-func syncDir(d string) error {
-	directory, err := os.Open(d)
-	if err != nil {
-		return err
-	}
-	defer directory.Close()
-	return directory.Sync()
+	return localfs.Sync(d)
 }
 
 // configFiles lists the files named prefix…suffix in name order. A config
 // directory that does not exist yet has none.
 func configFiles(prefix, suffix string) ([]string, error) {
-	d, err := dir()
+	d, err := localfs.ConfigDir()
 	if err != nil {
 		return nil, err
 	}

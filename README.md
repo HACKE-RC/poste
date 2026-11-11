@@ -310,6 +310,11 @@ released during network calls so new local edits can still be saved.
 Draft, sync, operation, and reminder states and closed preference choices use named
 string types with unchanged JSON values. Theme and model identifiers remain open strings.
 
+`internal/localfs` owns atomic replacement and Poste's config/cache roots. Callers
+retain directory validation, locking, and rollback; explicit flags preserve each
+store's durability, permission, and close-error policy. Systemd units still use
+the OS user-systemd directory, not Poste's config directory.
+
 ## Runtime services
 
 CLI command precedence lives in `main.go`'s `run`; TUI cleanup finishes before the

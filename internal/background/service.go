@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"poste/internal/localfs"
 	"runtime"
 	"strings"
 )
@@ -39,7 +40,7 @@ func Install(executable string) error {
 	if err = os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
-	if err = writeUnit(path, []byte(unit)); err != nil {
+	if err = localfs.AtomicWrite(path, ".poste-sync-", []byte(unit), localfs.PrivateMode); err != nil {
 		return err
 	}
 	if err = systemctl("daemon-reload"); err != nil {
@@ -125,26 +126,6 @@ func systemdQuote(value string) (string, error) {
 	value = strings.ReplaceAll(value, "\\", "\\\\")
 	value = strings.ReplaceAll(value, `"`, `\"`)
 	return `"` + value + `"`, nil
-}
-
-func writeUnit(path string, data []byte) error {
-	file, err := os.CreateTemp(filepath.Dir(path), ".poste-sync-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	if err = file.Chmod(0600); err != nil {
-		file.Close()
-		return err
-	}
-	if _, err = file.Write(data); err != nil {
-		file.Close()
-		return err
-	}
-	if err = file.Close(); err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), path)
 }
 
 func systemctl(args ...string) error {

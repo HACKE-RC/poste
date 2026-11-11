@@ -15,9 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gofrs/flock"
 	"poste/internal/background"
 	"poste/internal/buildinfo"
+	"poste/internal/localfs"
+
+	"github.com/gofrs/flock"
 )
 
 type Options struct {
@@ -35,11 +37,11 @@ type Receipt struct {
 }
 
 func receiptPath() (string, error) {
-	root, err := os.UserConfigDir()
+	root, err := localfs.ConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(root, "poste", "installation.json"), nil
+	return filepath.Join(root, "installation.json"), nil
 }
 
 // sourceDirectory prefers an explicit checkout, then the working directory,
@@ -327,7 +329,7 @@ func install(candidate, target string, restart, record func() error) error {
 			_ = os.Remove(backup)
 		}
 	}()
-	if err := syncFile(candidate); err != nil {
+	if err := localfs.Sync(candidate); err != nil {
 		return err
 	}
 	if err := os.Rename(candidate, target); err != nil {
@@ -347,7 +349,7 @@ func install(candidate, target string, restart, record func() error) error {
 		removeBackup = false
 		return fmt.Errorf("update failed (%v); rollback failed (previous binary at %s): %w", err, backup, rollback)
 	}
-	rollback = syncFile(directory)
+	rollback = localfs.Sync(directory)
 	if backup != "" {
 		rollback = errors.Join(rollback, restart())
 	}
@@ -382,48 +384,13 @@ func preserveInstalled(target string) (string, error) {
 }
 
 func commitInstall(directory string, restart, record func() error) error {
-	if err := syncFile(directory); err != nil {
+	if err := localfs.Sync(directory); err != nil {
 		return err
 	}
 	if err := restart(); err != nil {
 		return err
 	}
 	return record()
-}
-
-func syncFile(path string) error {
-	file, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	return file.Sync()
-}
-
-// replaceFile renames a fully written temporary file over path, so readers see
-// the old or the new content and never a partial one. durable also flushes the
-// content to disk first; syncing the directory is left to the caller.
-func replaceFile(path, pattern string, data []byte, durable bool) error {
-	file, err := os.CreateTemp(filepath.Dir(path), pattern)
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	_, err = file.Write(data)
-	if err == nil && durable {
-		err = file.Sync()
-	}
-	closeErr := file.Close()
-	if !durable {
-		// Receipt rollback has always reported both write and close failures.
-		err = errors.Join(err, closeErr)
-	} else if err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), path)
 }
 
 func saveReceipt(receipt Receipt) error {
@@ -443,10 +410,10 @@ func saveReceipt(receipt Receipt) error {
 	if err != nil {
 		return err
 	}
-	if err = replaceFile(path, ".installation-*", data, true); err != nil {
+	if err = localfs.AtomicWrite(path, ".installation-*", data, localfs.SyncData); err != nil {
 		return err
 	}
-	err = syncFile(directory)
+	err = localfs.Sync(directory)
 	if err == nil {
 		return nil
 	}
@@ -454,5 +421,5 @@ func saveReceipt(receipt Receipt) error {
 	if os.IsNotExist(readErr) {
 		return errors.Join(err, os.Remove(path))
 	}
-	return errors.Join(err, replaceFile(path, ".installation-rollback-*", previous, false))
+	return errors.Join(err, localfs.AtomicWrite(path, ".installation-rollback-*", previous, localfs.JoinCloseErrors))
 }

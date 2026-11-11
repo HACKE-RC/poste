@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"poste/internal/localfs"
 	"sort"
 	"strings"
 	"sync"
@@ -28,11 +29,11 @@ type pageSnapshot struct {
 }
 
 func OpenStore(email string) (*Store, error) {
-	root, err := os.UserCacheDir()
+	root, err := localfs.CacheDir()
 	if err != nil {
 		return nil, err
 	}
-	return &Store{dir: filepath.Join(root, "poste", cacheHash(strings.ToLower(email)))}, nil
+	return &Store{dir: filepath.Join(root, cacheHash(strings.ToLower(email)))}, nil
 }
 func cacheHash(key string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(key))) }
 func pageFile(folder, query string, before uint32) string {
@@ -68,49 +69,13 @@ func (s *Store) writeLocked(name string, value any) error {
 	if len(data) > 40<<20 {
 		return fmt.Errorf("message too large for local cache")
 	}
-	if err = replaceFile(s.dir, ".write-", filepath.Join(s.dir, name), data, false); err != nil {
+	if err = os.MkdirAll(s.dir, 0700); err != nil {
+		return err
+	}
+	if err = localfs.AtomicWrite(filepath.Join(s.dir, name), ".write-", data, 0); err != nil {
 		return err
 	}
 	return s.pruneLocked()
-}
-
-// replaceFile renames a finished temporary file over target, so a reader finds
-// the old content or the new, never a partial write. Cache files can be fetched
-// again; only durable writes pay to sync the file and its directory.
-func replaceFile(directory, pattern, target string, data []byte, durable bool) error {
-	if err := os.MkdirAll(directory, 0700); err != nil {
-		return err
-	}
-	file, err := os.CreateTemp(directory, pattern)
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	if _, err = file.Write(data); err != nil {
-		file.Close()
-		return err
-	}
-	if durable {
-		if err = file.Sync(); err != nil {
-			file.Close()
-			return err
-		}
-	}
-	if err = file.Close(); err != nil {
-		return err
-	}
-	if err = os.Rename(file.Name(), target); err != nil {
-		return err
-	}
-	if !durable {
-		return nil
-	}
-	dir, err := os.Open(directory)
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.Sync()
 }
 
 func (s *Store) pruneLocked() error {
@@ -245,5 +210,8 @@ func (s *Store) AdvanceProjectionFloor(floor time.Time) error {
 	if err != nil {
 		return err
 	}
-	return replaceFile(filepath.Dir(s.dir), ".projection-*", s.projectionFloorFile(), data, true)
+	if err = os.MkdirAll(filepath.Dir(s.dir), 0700); err != nil {
+		return err
+	}
+	return localfs.AtomicWrite(s.projectionFloorFile(), ".projection-*", data, localfs.SyncData|localfs.SyncDirectory)
 }

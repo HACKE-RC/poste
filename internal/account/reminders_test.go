@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"poste/internal/localfs"
 	"poste/internal/mailbox"
 )
 
@@ -44,7 +45,7 @@ func TestReminderPersistsDeadlineAndOverdueReappearance(t *testing.T) {
 	if reloaded[0].Hidden(now) {
 		t.Fatal("clock rollback re-hid an already-released snooze")
 	}
-	d, err := dir()
+	d, err := localfs.ConfigDir()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +244,7 @@ func TestInvalidExactReminderDeadlineDoesNotReplaceSchedule(t *testing.T) {
 func TestReminderRescheduleSurvivesReceiptCleanupFailure(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	r, now := reminderFixture(t, ReminderSnooze)
-	directory, err := dir()
+	directory, err := localfs.ConfigDir()
 	if err != nil {
 		t.Fatal(err)
 	}

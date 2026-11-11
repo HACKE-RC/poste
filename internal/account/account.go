@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/zalando/go-keyring"
+	"poste/internal/localfs"
 	"poste/internal/mailbox"
+
+	"github.com/zalando/go-keyring"
 )
 
 // passwordKeyring stores Gmail app passwords by address.
@@ -117,7 +119,7 @@ func LoadDraft(email string) (mailbox.Draft, error) {
 }
 
 func ClearDraft(email string) error {
-	d, err := dir()
+	d, err := localfs.ConfigDir()
 	if err != nil {
 		return err
 	}

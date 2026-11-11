@@ -17,8 +17,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gofrs/flock"
+	"poste/internal/localfs"
 	"poste/internal/mailbox"
+
+	"github.com/gofrs/flock"
 )
 
 // QuietHours uses local wall-clock time. Start is inclusive, End exclusive;
@@ -444,11 +446,11 @@ func digest(value string) string {
 func privateDirectory(override string) (string, error) {
 	directory := override
 	if directory == "" {
-		root, err := os.UserConfigDir()
+		root, err := localfs.ConfigDir()
 		if err != nil {
 			return "", err
 		}
-		directory = filepath.Join(root, "poste", "notifications")
+		directory = filepath.Join(root, "notifications")
 	}
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		return "", err
@@ -502,29 +504,5 @@ func atomicJSON(path string, value any) error {
 	if err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".notification-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	if _, err = file.Write(data); err != nil {
-		file.Close()
-		return err
-	}
-	if err = file.Sync(); err != nil {
-		file.Close()
-		return err
-	}
-	if err = file.Close(); err != nil {
-		return err
-	}
-	if err = os.Rename(file.Name(), path); err != nil {
-		return err
-	}
-	directory, err := os.Open(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	defer directory.Close()
-	return directory.Sync()
+	return localfs.AtomicWrite(path, ".notification-*", data, localfs.SyncData|localfs.SyncDirectory)
 }
