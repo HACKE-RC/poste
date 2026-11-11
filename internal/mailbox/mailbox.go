@@ -124,4 +124,7 @@ type Resumer interface {
 	// Resume signs in. Until Folders is next called, folders say where the
 	// account's mailboxes are.
 	Resume(folders []Folder) error
+	// Folders lists them. Found with As, this is the provider's own answer,
+	// not that of a cache above it.
+	Folders() ([]Folder, error)
 }

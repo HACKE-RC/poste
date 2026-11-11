@@ -341,30 +341,70 @@ type foldersListed struct {
 
 // listFolders asks the provider for the folders of an account that went
 // online with remembered ones. The page on screen has been asked for by then.
+// It asks the provider itself: the cache above it answers a listing that
+// failed with the folders it remembers, and those are the ones in doubt.
 func (m *Model) listFolders() tea.Cmd {
-	if !m.foldersRemembered || !m.online {
+	if !m.foldersRemembered || m.listingFolders || !m.online {
 		return nil
 	}
-	m.foldersRemembered = false
-	service := m.service
+	provider, ok := mailbox.As[mailbox.Resumer](m.service)
+	if !ok {
+		m.foldersRemembered = false
+		return nil
+	}
+	m.listingFolders = true
 	return func() tea.Msg {
-		folders, err := service.Folders()
+		folders, err := provider.Folders()
 		return foldersListed{folders: folders, err: err}
 	}
 }
 
-// acceptFolders replaces remembered folders with the provider's. A failed
-// listing leaves them: the account is online, and they were right last time.
+// acceptFolders replaces remembered folders with the provider's. After a
+// listing that failed they stay remembered, and the next page asks again.
+// The provider's drafts were waiting for where its Drafts mailbox is.
 func (m *Model) acceptFolders(v foldersListed) tea.Cmd {
-	if v.err != nil || len(v.folders) == 0 || slices.Equal(v.folders, m.folders) {
-		return nil
+	m.listingFolders = false
+	if v.err != nil || len(v.folders) == 0 {
+		return m.syncDraftsAfterConnecting()
 	}
-	shown := m.folderPath()
+	m.foldersRemembered = false
+	if slices.Equal(v.folders, m.folders) {
+		return m.syncDraftsAfterConnecting()
+	}
+	if m.store != nil {
+		m.store.SaveFolders(v.folders)
+	}
+	// Whatever pointed into the old list by position keeps its mailbox.
+	shown, chosen, picked := m.folderPath(), "", ""
+	if m.folderChoice < len(m.folders) {
+		chosen = m.folders[m.folderChoice].Path
+	}
+	if items := m.menuItems(); m.menu.kind != menuNone && len(items) > 0 {
+		picked = items[min(m.menu.cursor, len(items)-1)].id
+	}
 	m.folders = v.folders
-	if m.selectFolder(shown) {
-		return m.invalidateUnread()
+	found := m.selectFolder(shown)
+	m.folderChoice = m.folder
+	for i, f := range m.folders {
+		if f.Path == chosen {
+			m.folderChoice = i
+		}
 	}
-	return m.load()
+	if m.menu.kind != menuNone {
+		items := m.menuItems()
+		m.menu.cursor = min(m.menu.cursor, max(0, len(items)-1))
+		for i, item := range items {
+			if item.id == picked {
+				m.menu.cursor = i
+				break
+			}
+		}
+	}
+	next := m.invalidateUnread()
+	if !found {
+		next = m.load()
+	}
+	return tea.Batch(next, m.syncDraftsAfterConnecting())
 }
 
 // connectionFailed keeps cached mail on screen when there is some; without

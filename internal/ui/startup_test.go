@@ -77,7 +77,8 @@ type resumable struct {
 	listed  []mailbox.Folder // what the provider has now
 	resumed int
 	lists   int
-	err     error
+	failing int   // folder listings that fail before one works
+	err     error // what signing in answers
 }
 
 func (r *resumable) Resume([]mailbox.Folder) error {
@@ -87,26 +88,45 @@ func (r *resumable) Resume([]mailbox.Folder) error {
 
 func (r *resumable) Folders() ([]mailbox.Folder, error) {
 	r.lists++
+	if r.failing > 0 {
+		r.failing--
+		return nil, fmt.Errorf("connection reset")
+	}
 	return r.listed, nil
 }
 
-// messageFrom runs cmd and what it batches until one of them answers with a T.
-func messageFrom[T any](cmd tea.Cmd) (T, bool) {
-	var none T
+// ran is what a command and everything it batches answered, each run once.
+type ran []tea.Msg
+
+func run(cmd tea.Cmd) ran {
 	if cmd == nil {
-		return none, false
+		return nil
 	}
-	switch msg := cmd().(type) {
-	case T:
-		return msg, true
-	case tea.BatchMsg:
-		for _, nested := range msg {
-			if found, ok := messageFrom[T](nested); ok {
-				return found, true
-			}
+	msg := cmd()
+	batch, ok := msg.(tea.BatchMsg)
+	if !ok {
+		return ran{msg}
+	}
+	var all ran
+	for _, nested := range batch {
+		all = append(all, run(nested)...)
+	}
+	return all
+}
+
+func answer[T any](messages ran) (T, bool) {
+	for _, msg := range messages {
+		if found, ok := msg.(T); ok {
+			return found, true
 		}
 	}
+	var none T
 	return none, false
+}
+
+// messageFrom runs cmd and what it batches and returns the T one of them answered.
+func messageFrom[T any](cmd tea.Cmd) (T, bool) {
+	return answer[T](run(cmd))
 }
 
 // Listing the folders is a command of its own, a third of a second on Gmail.
@@ -209,6 +229,37 @@ func TestProviderDraftsAreFetchedAfterTheFirstPage(t *testing.T) {
 	}
 }
 
+// Where the Drafts mailbox is comes with the folder listing. Drafts fetched
+// beside it would look where the last session left them.
+func TestProviderDraftsWaitForRememberedFoldersToBeListed(t *testing.T) {
+	m := cachedStartup(t)
+	m.prefs.SyncDrafts = true
+	demo := mailbox.NewDemo()
+	provider := &resumable{Service: demo, listed: slices.Clone(m.folders), failing: 1}
+	next, _ := m.Update(connected{email: m.email, service: provider, folders: m.folders, remembered: true})
+	m = next.(Model)
+	page, _ := demo.ListPage(context.Background(), "INBOX", "", 0, 0, 20)
+	next, cmd := m.Update(loaded{token: m.loadToken, page: page})
+	m = next.(Model)
+	after := run(cmd)
+	listed, asked := answer[foldersListed](after)
+	if _, early := answer[draftSyncResult](after); !asked || early {
+		t.Fatalf("after the first page: folders asked for=%v, drafts fetched=%v", asked, early)
+	}
+	// That listing failed. The drafts go ahead with what is remembered, and
+	// the folders are asked for again with the next page.
+	next, cmd = m.Update(listed)
+	m = next.(Model)
+	if _, ok := messageFrom[draftSyncResult](cmd); !ok || listed.err == nil {
+		t.Fatal("the drafts were not fetched once the folder listing had answered")
+	}
+	next, cmd = m.Update(loaded{token: m.loadToken, page: page})
+	m = next.(Model)
+	if again, ok := messageFrom[foldersListed](cmd); !ok || again.err != nil || provider.lists != 2 {
+		t.Fatalf("a failed folder listing was asked for %d times in all", provider.lists)
+	}
+}
+
 // A mailbox removed elsewhere since the last session cannot stay on screen.
 func TestMailboxMissingFromListedFoldersGivesWayToInbox(t *testing.T) {
 	m := cachedStartup(t)
@@ -229,9 +280,86 @@ func TestMailboxMissingFromListedFoldersGivesWayToInbox(t *testing.T) {
 
 	// A listing that failed leaves the remembered folders alone.
 	before := slices.Clone(m.folders)
-	next, cmd = m.Update(foldersListed{err: fmt.Errorf("connection reset")})
+	next, _ = m.Update(foldersListed{err: fmt.Errorf("connection reset")})
 	m = next.(Model)
-	if !slices.Equal(m.folders, before) || cmd != nil {
+	if !slices.Equal(m.folders, before) {
 		t.Fatal("a failed folder listing changed the folders")
+	}
+}
+
+// The mailbox picker and the Move menu point into the folder list by
+// position. When the listed folders differ from the remembered ones, each
+// must still point at the mailbox it showed: Enter would otherwise open, or
+// file mail into, whatever slid into that position.
+func TestListedFoldersKeepWhatWasChosenByPosition(t *testing.T) {
+	m := cachedStartup(t)
+	demo := mailbox.NewDemo()
+	remembered := slices.Clone(m.folders)
+	receipts := mailbox.Folder{Name: "Receipts", Path: "Receipts", Role: mailbox.FolderLabel}
+	now := append([]mailbox.Folder{remembered[0], receipts}, remembered[1:]...)
+	next, _ := m.Update(connected{email: m.email, service: &resumable{Service: demo, listed: now}, folders: remembered, remembered: true})
+	m = next.(Model)
+
+	m.openFolderPicker()
+	m.folderChoice = len(m.folders) - 1
+	chosen := m.folders[m.folderChoice].Path
+	next, _ = m.Update(foldersListed{folders: now})
+	m = next.(Model)
+	if m.folderChoice >= len(m.folders) || m.folders[m.folderChoice].Path != chosen {
+		t.Fatalf("the picker pointed at %q; it now points at position %d of %d", chosen, m.folderChoice, len(m.folders))
+	}
+	m.folderPicker = false
+
+	m.openMenu(menuMove)
+	items := m.menuItems()
+	m.menu.cursor = len(items) - 1
+	destination := items[m.menu.cursor].id
+	next, _ = m.Update(foldersListed{folders: remembered})
+	m = next.(Model)
+	if items = m.menuItems(); m.menu.cursor >= len(items) || items[m.menu.cursor].id != destination {
+		t.Fatalf("the Move menu pointed at %q; its cursor is now at %d of %d", destination, m.menu.cursor, len(items))
+	}
+
+	// A choice that is gone falls back to the mailbox on screen.
+	m.menu = overlay{}
+	next, _ = m.Update(foldersListed{folders: now})
+	m = next.(Model)
+	m.openFolderPicker()
+	m.folderChoice = 1 // Receipts, which the next listing no longer has
+	next, _ = m.Update(foldersListed{folders: remembered})
+	m = next.(Model)
+	if m.folderChoice != m.folder {
+		t.Fatalf("a mailbox that is gone left the picker at position %d", m.folderChoice)
+	}
+}
+
+// An account that is not on screen when its folder listing answers takes the
+// answer anyway; one whose view was put away and brought back asks again.
+func TestFolderListingSurvivesAnAccountSwitch(t *testing.T) {
+	m := cachedStartup(t)
+	demo := mailbox.NewDemo()
+	remembered := slices.Clone(m.folders)
+	now := append(slices.Clone(remembered), mailbox.Folder{Name: "Receipts", Path: "Receipts", Role: mailbox.FolderLabel})
+	provider := &resumable{Service: demo, listed: now}
+	next, _ := m.Update(connected{email: m.email, service: provider, folders: remembered, remembered: true})
+	m = next.(Model)
+	page, _ := demo.ListPage(context.Background(), "INBOX", "", 0, 0, 20)
+	next, cmd := m.Update(loaded{token: m.loadToken, page: page})
+	m = next.(Model)
+	listed, _ := messageFrom[foldersListed](cmd)
+
+	hidden := m
+	hidden.acceptHiddenMessage(listed)
+	if !slices.Equal(hidden.folders, now) {
+		t.Fatal("an account that was not on screen dropped its folder listing")
+	}
+
+	// The answer never reaches a view that was put away and brought back:
+	// bringing it back forgets the request, and the next page makes it again.
+	m.listingFolders = false
+	next, cmd = m.Update(loaded{token: m.loadToken, page: page})
+	m = next.(Model)
+	if _, again := messageFrom[foldersListed](cmd); !again {
+		t.Fatal("the folders were not asked for again")
 	}
 }

@@ -382,13 +382,19 @@ account does not wait for a session that is still signing in.
 
 A saved Gmail account goes online by signing in and nothing more
 (`mailbox.Resumer`). The folders it showed last time stand in until the first page
-of mail is in and are listed after it; a mailbox that has gone since gives way to
-the Inbox. Launch therefore waits for the sign-in, the Inbox being selected and one
+of mail is in and are listed after it, by the provider itself, not the cache above
+it that would answer a failed listing with the same remembered folders. A mailbox
+that has gone since gives way to the Inbox; the mailbox picker and an open Move or
+Labels menu keep pointing at the mailbox they showed; a listing that failed is
+asked for again with the next page; and one that answers while another account is
+on screen is still taken.
+Launch therefore waits for the sign-in, the Inbox being selected and one
 `FETCH`, two commands fewer than listing the folders and searching first. A provider
 without the capability lists its folders first, as before. The provider's drafts
-are fetched behind that first page too. On Gmail they travel on the session the
-page uses, four commands; against a local server answering at Gmail's pace, the
-page came 1.2 s later whenever the drafts reached that session first.
+are fetched behind that first page too, and behind the folder listing, which says
+where the Drafts mailbox is now. On Gmail they travel on the session the page
+uses, four commands; against a local server answering at Gmail's pace, the page
+came 1.2 s later whenever the drafts reached that session first.
 
 `mailbox.ReadMany` reads several messages of one folder together. Gmail fetches up
 to ten bodies, 4 MiB in all, with one command (ten small messages in 0.7 to 1.3 s

@@ -74,6 +74,8 @@ func (m *Model) acceptHiddenMessage(msg tea.Msg) tea.Cmd {
 		return m.acceptOfflineUndo(v)
 	case offlineReplayResult:
 		return m.acceptOfflineReplay(v)
+	case foldersListed:
+		return m.acceptFolders(v)
 	case notificationReadResult:
 		m.notificationOpening = false
 		m.reading = false

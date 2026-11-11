@@ -82,7 +82,7 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 		}
 		m.generation = generation.Add(1)
 		m.notificationOpening = false
-		m.busy, m.reading, m.syncing = false, false, false
+		m.busy, m.reading, m.syncing, m.listingFolders = false, false, false, false
 		m.attachments.reading = false
 		m.html.loading = false
 		m.thread.loading, m.thread.reading = false, false
