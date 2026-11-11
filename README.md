@@ -447,6 +447,16 @@ process exits. Notification checking separates arrival history from batch delive
 and dictation separates recording acknowledgement, transcription, and cancellation.
 Updater preparation, installation, and rollback remain distinct stages.
 
+Every `poste` command, `--version` included, starts by asking its terminal for the
+background colour: Bubble Tea v1 does so in a package initializer, before `main`
+runs, and with the question sends a cursor position request that every terminal
+answers, which ends the wait at once (first frame after 0.04 s measured). A
+pseudo-terminal that nothing answers on, as under a script that drives Poste, makes
+the command wait out termenv's five seconds. Setting `TERM=tmux-256color` there
+skips the question. Poste does not shorten the wait: an answer that arrives after
+it is typed into whatever text field has the focus, the sign-in form's address
+included, which a slow link would then see.
+
 ## Verification
 
 ```sh
