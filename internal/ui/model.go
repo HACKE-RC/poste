@@ -59,6 +59,7 @@ type Model struct {
 	// Mailbox list.
 	folders           []mailbox.Folder
 	foldersRemembered bool // folders are those of an earlier session; list them after the next page
+	draftsUnsynced    bool // online since the provider's drafts were last fetched; fetch them after the next page
 	folder            int
 	messages          []mailbox.Message
 	total             int

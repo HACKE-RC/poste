@@ -121,11 +121,12 @@ func (m *Model) afterConnection(v connected) tea.Cmd {
 	if v.err != nil {
 		return cmd
 	}
-	return tea.Batch(cmd, m.replayOfflineOperations(), m.refreshDraftsCmd(), m.runLocalWork(false), m.resumeNotificationTarget())
+	m.draftsUnsynced = true
+	return tea.Batch(cmd, m.replayOfflineOperations(), m.runLocalWork(false), m.resumeNotificationTarget())
 }
 
 func (m *Model) afterPage(v loaded) tea.Cmd {
 	notification := m.checkNotificationPage(v)
 	cmd := m.acceptPage(v)
-	return tea.Batch(cmd, notification, m.resumeNotificationTarget(), m.listFolders())
+	return tea.Batch(cmd, notification, m.resumeNotificationTarget(), m.listFolders(), m.syncDraftsAfterConnecting())
 }

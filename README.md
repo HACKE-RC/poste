@@ -381,7 +381,10 @@ A saved Gmail account goes online by signing in and nothing more
 of mail is in and are listed after it; a mailbox that has gone since gives way to
 the Inbox. Launch therefore waits for the sign-in, the Inbox being selected and one
 `FETCH`, two commands fewer than listing the folders and searching first. A provider
-without the capability lists its folders first, as before.
+without the capability lists its folders first, as before. The provider's drafts
+are fetched behind that first page too. On Gmail they travel on the session the
+page uses, four commands; against a local server answering at Gmail's pace, the
+page came 1.2 s later whenever the drafts reached that session first.
 
 `mailbox.ReadMany` reads several messages of one folder together. Gmail fetches up
 to ten bodies, 4 MiB in all, with one command (ten small messages in 0.7 to 1.3 s

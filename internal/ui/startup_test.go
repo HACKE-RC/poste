@@ -177,6 +177,38 @@ func TestRememberedFoldersAreListedAfterTheFirstPage(t *testing.T) {
 	}
 }
 
+// The provider's drafts are fetched once for every time the account goes
+// online, behind the page on screen instead of ahead of it.
+func TestProviderDraftsAreFetchedAfterTheFirstPage(t *testing.T) {
+	m := cachedStartup(t)
+	m.prefs.SyncDrafts = true
+	demo := mailbox.NewDemo()
+	folders, _ := demo.Folders()
+	next, _ := m.Update(connected{email: m.email, service: demo, folders: folders})
+	m = next.(Model)
+
+	page, _ := demo.ListPage(context.Background(), "INBOX", "", 0, 0, 20)
+	next, cmd := m.Update(loaded{token: m.loadToken, page: page})
+	m = next.(Model)
+	if synced, ok := messageFrom[draftSyncResult](cmd); !ok || !synced.refresh {
+		t.Fatal("the first page after going online was not followed by the provider's drafts")
+	}
+	next, cmd = m.Update(loaded{token: m.loadToken, page: page})
+	m = next.(Model)
+	if _, again := messageFrom[draftSyncResult](cmd); again {
+		t.Fatal("every page fetched the provider's drafts")
+	}
+
+	// Going online again fetches them again.
+	next, _ = m.Update(connected{email: m.email, service: demo, folders: folders})
+	m = next.(Model)
+	next, cmd = m.Update(loaded{token: m.loadToken, page: page})
+	m = next.(Model)
+	if _, ok := messageFrom[draftSyncResult](cmd); !ok {
+		t.Fatal("reconnecting did not fetch the provider's drafts")
+	}
+}
+
 // A mailbox removed elsewhere since the last session cannot stay on screen.
 func TestMailboxMissingFromListedFoldersGivesWayToInbox(t *testing.T) {
 	m := cachedStartup(t)

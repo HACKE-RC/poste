@@ -46,6 +46,18 @@ func (m Model) refreshDraftsCmd() tea.Cmd {
 	return func() tea.Msg { return draftSyncResult{email: email, refresh: true, err: account.SyncDrafts(s, email)} }
 }
 
+// syncDraftsAfterConnecting fetches the provider's drafts once a page has come
+// in since the account went online. On Gmail they travel on the session the
+// page uses, four commands at a third of a second each, which the page on
+// screen would sit behind whenever they got to that session first.
+func (m *Model) syncDraftsAfterConnecting() tea.Cmd {
+	if !m.draftsUnsynced || !m.online {
+		return nil
+	}
+	m.draftsUnsynced = false
+	return m.refreshDraftsCmd()
+}
+
 func (m *Model) finishDraftSync(v draftSyncResult) tea.Cmd {
 	if !strings.EqualFold(v.email, m.email) {
 		return nil
