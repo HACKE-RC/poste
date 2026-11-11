@@ -186,6 +186,16 @@ func searchCommands(commands []string) int {
 	return searches
 }
 
+// selectInbox leaves the Inbox selected without listing a plain page of it,
+// as a search does.
+func selectInbox(t *testing.T, g *Gmail, sent *commandLog) {
+	t.Helper()
+	if _, err := g.ListPage(context.Background(), "INBOX", "nothing matches this", 0, 0, 20); err != nil {
+		t.Fatal(err)
+	}
+	sent.since()
+}
+
 // Trash and Spam keep handing out UIDs while holding few messages or none: an
 // empty Trash here had given out ten thousand. Walking down such a mailbox a
 // window at a time took four commands to find nothing.
@@ -201,6 +211,7 @@ func TestSmallAndSparseMailboxesAreFoundWithFewSearches(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			g, _, sent := listingFixture(t, test.uids)
+			selectInbox(t, g, sent)
 			page, err := g.ListPage(context.Background(), "INBOX", "", 0, 0, 20)
 			if err != nil {
 				t.Fatal(err)
@@ -212,6 +223,58 @@ func TestSmallAndSparseMailboxesAreFoundWithFewSearches(t *testing.T) {
 				t.Fatalf("first page took %d searches", searches)
 			}
 			requirePages(t, g, test.uids, 20, name)
+		})
+	}
+}
+
+// The first listing of a mailbox selects it, and Gmail takes a third of a
+// second per command: the rows must come with the one command after that.
+func TestListingAMailboxItJustSelectedTakesOneCommand(t *testing.T) {
+	random := rand.New(rand.NewPCG(3, 5))
+	mailboxes := map[string][]uint32{
+		"large and sparse":         uidRun(1, 9000, 3),
+		"a few messages far apart": {10, 500000, 900000},
+		"one page and its spares":  uidRun(7, 7+29*4, 4),
+		"one more than that":       uidRun(7, 7+30*4, 4),
+		"one message":              {41},
+		"no messages":              nil,
+	}
+	for i := range 12 {
+		var uids []uint32
+		next := uint32(0)
+		for range random.IntN(90) {
+			next += uint32(1 + random.IntN(50))
+			uids = append(uids, next)
+		}
+		mailboxes[fmt.Sprintf("random %d", i)] = uids
+	}
+	for name, uids := range mailboxes {
+		t.Run(name, func(t *testing.T) {
+			g, _, sent := listingFixture(t, uids)
+			page, err := g.ListPage(context.Background(), "INBOX", "", 0, 0, 20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var afterSelecting []string
+			for _, command := range sent.since() {
+				if strings.Contains(command, "FETCH") || strings.Contains(command, "SEARCH") {
+					afterSelecting = append(afterSelecting, command)
+				}
+			}
+			if want := min(len(uids), 1); len(afterSelecting) != want {
+				t.Fatalf("the first listing sent %q", afterSelecting)
+			}
+			var got []uint32
+			for _, message := range page.Messages {
+				got = append(got, message.UID)
+			}
+			want := descendingUIDs(uids)
+			want = want[:min(len(want), 20)]
+			if fmt.Sprint(got) != fmt.Sprint(want) || page.Total != len(uids) || (page.NextBefore != 0) != (len(uids) > 20) {
+				t.Fatalf("listed %v (total %d, next %d), want %v of %d", got, page.Total, page.NextBefore, want, len(uids))
+			}
+			// The pages below it, and the first page again, follow from it.
+			requirePages(t, g, uids, 20, name)
 		})
 	}
 }

@@ -196,8 +196,8 @@ func (g *Gmail) withLane(ctx context.Context, lane *gmailSession, run func(*clie
 	return g.withSession(ctx, lane, run)
 }
 
-// openSoon signs s in, in the background, with the Inbox selected. If that
-// fails, the request that next needs s signs it in and reports the failure.
+// openSoon signs s in, in the background. If that fails, the request that
+// next needs s signs it in and reports the failure.
 func (g *Gmail) openSoon(s *gmailSession) {
 	if s.open.Load() || !s.opening.CompareAndSwap(false, true) {
 		return
@@ -210,6 +210,12 @@ func (g *Gmail) openSoon(s *gmailSession) {
 			return
 		}
 		_ = g.runSession(context.Background(), s, func(c *client.Client) error {
+			if s != &g.reader {
+				// A listing selects its mailbox itself, and learns from
+				// doing so where the newest rows are.
+				return nil
+			}
+			// The first message is most often opened from the Inbox.
 			_, err := selectMailbox(c, "INBOX", true)
 			return err
 		})
@@ -465,6 +471,8 @@ func (g *Gmail) listPage(run func(func(*client.Client) error) error, folder, que
 	}
 	var page Page
 	err := run(func(c *client.Client) error {
+		current := c.Mailbox()
+		selected := current == nil || current.Name != folder
 		box, err := selectMailbox(c, folder, true)
 		if err != nil {
 			return err
@@ -473,7 +481,7 @@ func (g *Gmail) listPage(run func(func(*client.Client) error) error, folder, que
 			return ErrMailboxChanged
 		}
 		if strings.TrimSpace(query) == "" {
-			page, err = g.listings.listPlain(c, box, folder, before, limit)
+			page, err = g.listings.listPlain(c, box, selected, folder, before, limit)
 			return err
 		}
 		uids, err := searchUIDs(c, query)

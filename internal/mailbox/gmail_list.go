@@ -14,7 +14,9 @@ import (
 // thousands of numbers per page from a large Inbox, and Gmail answers each
 // command about a third of a second after it is sent. listPlain therefore
 // searches only a window of UIDs just below the cursor, and remembers where a
-// page ended: listing the same page again is one UID FETCH from that floor.
+// page ended: listing the same page again is one UID FETCH from that floor. A
+// mailbox the request itself has just selected needs no search either: its
+// newest rows are its last sequence numbers.
 
 const (
 	// pageSlack is how many UIDs below a page are remembered with it, so the
@@ -103,19 +105,25 @@ type listedRow struct {
 	seq uint32
 }
 
-func fetchRows(c *client.Client, set *imap.SeqSet, items []imap.FetchItem, validity uint32) ([]listedRow, error) {
+// fetchRows runs fetch, the client's FETCH or UID FETCH, and gathers its rows.
+func fetchRows(fetch func(*imap.SeqSet, []imap.FetchItem, chan *imap.Message) error, set *imap.SeqSet, items []imap.FetchItem, validity uint32) ([]listedRow, error) {
 	var rows []listedRow
-	err := uidFetch(c, set, items, func(raw *imap.Message) {
+	ch := make(chan *imap.Message, 32)
+	done := make(chan error, 1)
+	go func() { done <- fetch(set, items, ch) }()
+	for raw := range ch {
 		if raw.Envelope != nil {
 			rows = append(rows, listedRow{envelope(raw, validity), raw.SeqNum})
 		}
-	})
-	return rows, err
+	}
+	return rows, <-done
 }
 
 // listPlain lists the limit newest messages below before (zero: the newest of
-// the mailbox) without a search over the whole mailbox.
-func (l *gmailListings) listPlain(c *client.Client, box *imap.MailboxStatus, folder string, before uint32, limit int) (Page, error) {
+// the mailbox) without a search over the whole mailbox. selected says that
+// this request selected the mailbox, so box holds the server's own count of
+// its messages as of now.
+func (l *gmailListings) listPlain(c *client.Client, box *imap.MailboxStatus, selected bool, folder string, before uint32, limit int) (Page, error) {
 	items, err := fetchMetadata(c)
 	if err != nil {
 		return Page{}, err
@@ -129,14 +137,15 @@ func (l *gmailListings) listPlain(c *client.Client, box *imap.MailboxStatus, fol
 	// exist below floor; until something is known, assume they do.
 	floor, spare, beyond := before, 0, true
 	memo, remembered := l.page(key, validity)
-	if remembered {
+	switch {
+	case remembered:
 		set := new(imap.SeqSet)
 		if before == 0 {
 			set.AddRange(memo.floor, 0)
 		} else {
 			set.AddRange(memo.floor, before-1)
 		}
-		fetched, err := fetchRows(c, set, items, validity)
+		fetched, err := fetchRows(c.UidFetch, set, items, validity)
 		if err != nil {
 			return Page{}, err
 		}
@@ -147,6 +156,29 @@ func (l *gmailListings) listPlain(c *client.Client, box *imap.MailboxStatus, fol
 			}
 		}
 		floor, beyond = memo.floor, memo.more
+	case selected && before == 0:
+		// Sequence numbers count the messages in UID order, and the server
+		// reports no removal while it answers a FETCH, so the last ones are
+		// the newest rows. A mailbox that has stayed selected is not listed
+		// this way: go-imap v1 does not lower its count when a message goes.
+		count := box.Messages
+		low := uint32(1)
+		if span := uint32(limit + pageSlack); count > span {
+			low = count - span + 1
+		}
+		beyond = low > 1
+		if count > 0 {
+			set := new(imap.SeqSet)
+			set.AddRange(low, 0)
+			if rows, err = fetchRows(c.Fetch, set, items, validity); err != nil {
+				return Page{}, err
+			}
+		}
+		for _, row := range rows {
+			if floor == 0 || row.UID < floor {
+				floor = row.UID
+			}
+		}
 	}
 	if len(rows) < limit && beyond {
 		// Nothing remembered, or more than pageSlack of the page's messages
@@ -160,7 +192,7 @@ func (l *gmailListings) listPlain(c *client.Client, box *imap.MailboxStatus, fol
 			missing := uids[:min(len(uids), limit-len(rows))]
 			set := new(imap.SeqSet)
 			set.AddNum(missing...)
-			fetched, err := fetchRows(c, set, items, validity)
+			fetched, err := fetchRows(c.UidFetch, set, items, validity)
 			if err != nil {
 				return Page{}, err
 			}

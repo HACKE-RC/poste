@@ -353,10 +353,14 @@ remembers the UID where the page and ten spare rows ended, so listing the same p
 again, on a refresh or in the background worker's next pass, is one `UID FETCH`
 from that floor up; new mail and up to ten removed rows still come back with it. A
 remembered first page is used for ten minutes, since everything that arrived since
-comes back with it. The mailbox total is the newest row's sequence number. In a
-mailbox that is already selected, a first listing takes two commands (0.8 to 1.0 s
-measured) and a repeated one takes one (0.4 to 0.6 s); both took 1.2 to 1.9 s
-before. Searches still ask for all their matches.
+comes back with it. The mailbox total is the newest row's sequence number. A mailbox
+the listing has itself just selected needs no search at all: sequence numbers count
+its messages in UID order, so its newest rows are the last of them and come with one
+`FETCH` (go-imap v1 does not lower the count when a message goes, so a mailbox that
+has stayed selected is not listed this way). Opening a mailbox therefore takes its
+selection and one command; in a mailbox that has stayed selected a first listing
+takes two commands (0.8 to 1.0 s measured) and a repeated one takes one (0.4 to
+0.6 s). Both took 1.2 to 1.9 s before. Searches still ask for all their matches.
 
 Each Gmail account keeps three sessions, opened on first use: one for listings, mail
 actions and drafts, one for message bodies, and one for housekeeping (speculative
