@@ -316,6 +316,15 @@ retain directory validation, locking, and rollback; explicit flags preserve each
 store's durability, permission, and close-error policy. Systemd units still use
 the OS user-systemd directory, not Poste's config directory.
 
+A save that fails before its rename leaves the previous file untouched and no
+temporary file behind; `localfs` tests fail each step (chmod, write, fsync, close,
+rename, directory fsync) in turn. A draft that cannot be saved keeps its last saved
+text, a queued message is not transmitted until its `sending` marker is on disk, a
+sent message whose receipt could not be saved is reported uncertain and never sent
+again, and a mail action reaches the provider only after its journal entry is saved.
+A cache that cannot be written never hides provider mail; cache writes abandoned by
+a crash are removed after an hour.
+
 ## Runtime services
 
 CLI command precedence lives in `main.go`'s `run`; TUI cleanup finishes before the

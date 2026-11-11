@@ -13,7 +13,14 @@ import (
 	"time"
 )
 
-const diskBudget = 128 << 20
+const (
+	diskBudget = 128 << 20
+	// writeTemp prefixes the temporary file of a cache write in progress.
+	writeTemp = ".write-"
+	// A cache write takes milliseconds. A temporary file this old belongs to a
+	// process that died; a younger one may be another process's write in flight.
+	abandonedWriteAge = time.Hour
+)
 
 // Store is an account-scoped, bounded cache. Credentials never enter this store.
 // Files are private to the OS user, but mail content is plaintext on disk.
@@ -72,7 +79,7 @@ func (s *Store) writeLocked(name string, value any) error {
 	if err = os.MkdirAll(s.dir, 0700); err != nil {
 		return err
 	}
-	if err = localfs.AtomicWrite(filepath.Join(s.dir, name), ".write-", data, 0); err != nil {
+	if err = localfs.AtomicWrite(filepath.Join(s.dir, name), writeTemp, data, 0); err != nil {
 		return err
 	}
 	return s.pruneLocked()
@@ -86,11 +93,20 @@ func (s *Store) pruneLocked() error {
 	var files []os.FileInfo
 	var size int64
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+		abandonable := strings.HasPrefix(e.Name(), writeTemp)
+		if e.IsDir() || !abandonable && !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
 		info, err := e.Info()
 		if err != nil {
+			continue
+		}
+		if abandonable {
+			// Outside the budget below, so a crashed write must not linger.
+			// Another process may remove the same leftover first.
+			if time.Since(info.ModTime()) > abandonedWriteAge {
+				_ = os.Remove(filepath.Join(s.dir, e.Name()))
+			}
 			continue
 		}
 		files = append(files, info)

@@ -31,13 +31,46 @@ const (
 	JoinCloseErrors
 )
 
+// tempFile is the part of *os.File a replacement writes through.
+type tempFile interface {
+	Name() string
+	Chmod(os.FileMode) error
+	Write([]byte) (int, error)
+	Sync() error
+	Close() error
+}
+
+// fileSystem holds the operating-system steps of a replacement, so tests can
+// fail each one. Production code only ever uses osFileSystem.
+type fileSystem struct {
+	createTemp func(directory, pattern string) (tempFile, error)
+	rename     func(from, to string) error
+	syncPath   func(path string) error
+}
+
+var osFileSystem = fileSystem{
+	createTemp: func(directory, pattern string) (tempFile, error) {
+		file, err := os.CreateTemp(directory, pattern)
+		if err != nil {
+			return nil, err
+		}
+		return file, nil
+	},
+	rename:   os.Rename,
+	syncPath: Sync,
+}
+
 // AtomicWrite replaces path only after writing and closing a same-directory
 // temporary file. The parent must already exist. New files use 0600 subject to
 // umask unless PrivateMode is set. A directory-sync failure occurs after rename;
 // callers that need rollback must retain the old content themselves.
 func AtomicWrite(path, pattern string, data []byte, flags WriteFlags) error {
+	return osFileSystem.atomicWrite(path, pattern, data, flags)
+}
+
+func (fs fileSystem) atomicWrite(path, pattern string, data []byte, flags WriteFlags) error {
 	directory := filepath.Dir(path)
-	file, err := os.CreateTemp(directory, pattern)
+	file, err := fs.createTemp(directory, pattern)
 	if err != nil {
 		return err
 	}
@@ -61,11 +94,11 @@ func AtomicWrite(path, pattern string, data []byte, flags WriteFlags) error {
 	if err != nil {
 		return err
 	}
-	if err = os.Rename(file.Name(), path); err != nil {
+	if err = fs.rename(file.Name(), path); err != nil {
 		return err
 	}
 	if flags&SyncDirectory != 0 {
-		return Sync(directory)
+		return fs.syncPath(directory)
 	}
 	return nil
 }
