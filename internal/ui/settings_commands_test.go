@@ -25,7 +25,7 @@ func runSettingFromPalette(t *testing.T, m Model, query string) Model {
 func TestPaletteSettingsPersistAndPreserveComposer(t *testing.T) {
 	m := privacyFixture(t)
 	m = runSettingFromPalette(t, m, "hide email addresses")
-	if !m.prefs.HideEmailAddresses || m.menu.kind != "" {
+	if !m.prefs.HideEmailAddresses || m.menu.kind != menuNone {
 		t.Fatal("palette did not toggle privacy directly")
 	}
 	saved, err := account.LoadPreferences()
@@ -49,7 +49,7 @@ func TestPaletteSettingsPersistAndPreserveComposer(t *testing.T) {
 func TestPaletteNumericSettingOpensMatchingEditor(t *testing.T) {
 	m := privacyFixture(t)
 	m = runSettingFromPalette(t, m, "message list width")
-	if !m.menu.editingNumber || m.menu.kind != "appearance" || m.menu.target != "width" {
+	if !m.menu.editingNumber || m.menu.kind != menuAppearance || m.menu.target != "width" {
 		t.Fatal("palette did not open numeric editor")
 	}
 	m.menu.numberInput.SetValue("45")
@@ -81,7 +81,7 @@ func TestUnreadCountsToggleAcrossSettingsAndPalette(t *testing.T) {
 		if !found {
 			t.Fatal("Inbox folder disappeared")
 		}
-		m.openMenu("accounts")
+		m.openMenu(menuAccounts)
 		if strings.Contains(m.menuItems()[0].key, "3") != visible {
 			t.Fatalf("account count visibility=%v: %#v", visible, m.menuItems()[0])
 		}
@@ -99,7 +99,7 @@ func TestUnreadCountsToggleAcrossSettingsAndPalette(t *testing.T) {
 	restarted := fixture(t)
 	runUnreadCommand(t, &restarted, restarted.refreshUnread())
 	assertVisible(restarted, true)
-	m.openMenu("appearance")
+	m.openMenu(menuAppearance)
 	for i, item := range m.menuItems() {
 		if item.id == "unread-counts" {
 			m.menu.cursor = i
@@ -122,7 +122,7 @@ func TestPaletteExposesDictationModelInComposer(t *testing.T) {
 	m := privacyFixture(t)
 	m.mode = modeCompose
 	m = runSettingFromPalette(t, m, "voxtype model")
-	if m.menu.kind != "edit-dictation-model" || !m.menu.filter.Focused() {
+	if m.menu.kind != menuEditDictationModel || !m.menu.filter.Focused() {
 		t.Fatalf("composer palette did not open dictation model editor: menu=%q", m.menu.kind)
 	}
 }

@@ -1,9 +1,10 @@
 package ui
 
 import (
+	"strings"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/mailbox"
-	"strings"
 )
 
 type labelsResult struct {
@@ -56,38 +57,117 @@ func (m *Model) manageLabel(op, name, destination string) tea.Cmd {
 		return labelsResult{folders: folders, op: op, name: name, err: err}
 	}
 }
+
+func labelsMenu() menuSpec {
+	return menuSpec{
+		title: "Labels",
+		hints: hints(
+			keyHint{"Enter", "apply"}, keyHint{"-", "remove"}, keyHint{"+", "create"}, keyHint{"r", "rename"},
+			keyHint{"x", "delete"}, keyHint{"/", "filter"}, keyHint{"Esc", "back"},
+		),
+		items: func(m Model) []menuItem {
+			return m.folderItems(func(f mailbox.Folder) bool { return f.Role == "label" })
+		},
+		choose: func(m *Model, item menuItem) tea.Cmd {
+			m.menu = overlay{}
+			return m.applyBatch(mailbox.Mutation{Kind: "label", Label: item.id, Value: true})
+		},
+		key: (*Model).labelKey,
+	}
+}
+
+func moveMenu() menuSpec {
+	return menuSpec{
+		title: "Move to mailbox",
+		items: func(m Model) []menuItem {
+			current := m.folderPath()
+			return m.folderItems(func(f mailbox.Folder) bool {
+				return moveDestination(f, current) || m.isMicrosoft() && f.Role == "all" && f.Path != current
+			})
+		},
+		choose: func(m *Model, item menuItem) tea.Cmd {
+			m.menu = overlay{}
+			return m.applyBatch(mailbox.Mutation{Kind: "move", Destination: item.id})
+		},
+	}
+}
+
+func (m Model) folderItems(include func(mailbox.Folder) bool) []menuItem {
+	var items []menuItem
+	for _, f := range m.folders {
+		if include(f) {
+			items = append(items, menuItem{f.Path, "MAILBOX", f.Name, "", ""})
+		}
+	}
+	return items
+}
+
+// moveDestination reports a mailbox that mail can be filed into from current.
+func moveDestination(f mailbox.Folder, current string) bool {
+	if f.Path == current {
+		return false
+	}
+	switch f.Role {
+	case "inbox", "label", "folder", "archive", "trash", "spam":
+		return true
+	}
+	return false
+}
+
 func (m *Model) labelKey(key string) tea.Cmd {
 	if key == "+" {
-		m.openMenu("edit-label")
-		m.menu.filter.Focus()
+		m.openPrompt(menuEditLabel, "", "")
 		return nil
 	}
-	items := m.menuItems()
-	if len(items) == 0 {
+	item, ok := m.menuSelection()
+	if !ok {
 		return nil
 	}
-	name := items[min(m.menu.cursor, len(items)-1)].id
+	name := item.id
 	switch key {
 	case "-":
 		m.menu = overlay{}
 		return m.applyBatch(mailbox.Mutation{Kind: "label", Label: name, Value: false})
 	case "r":
-		m.openMenu("edit-label")
-		m.menu.target = name
-		m.menu.filter.SetValue(name)
-		m.menu.filter.Focus()
+		m.openPrompt(menuEditLabel, name, name)
 	case "x":
-		m.openMenu("delete-label")
+		m.openMenu(menuDeleteLabel)
 		m.menu.target = name
 	}
 	return nil
 }
+
+// labelPrompt names a new label, or renames the one in the popup's target.
+func labelPrompt() menuSpec {
+	return menuSpec{title: "Label name", parent: menuLabels, save: (*Model).saveLabel}
+}
+
 func (m *Model) saveLabel() tea.Cmd {
 	name := strings.TrimSpace(m.menu.filter.Value())
 	old := m.menu.target
-	m.openMenu("labels")
+	m.openMenu(menuLabels)
 	if old != "" {
 		return m.manageLabel("rename", old, name)
 	}
 	return m.manageLabel("create", name, "")
+}
+
+func deleteLabelMenu() menuSpec {
+	return menuSpec{
+		title: "Delete label",
+		items: func(m Model) []menuItem {
+			return []menuItem{
+				{"cancel", "LABEL", "Keep label", "Return without changing the label", ""},
+				{"delete", "LABEL", "Delete label", m.menu.target + " · messages remain in Gmail", ""},
+			}
+		},
+		choose: func(m *Model, item menuItem) tea.Cmd {
+			name := m.menu.target
+			m.openMenu(menuLabels)
+			if item.id == "delete" {
+				return m.manageLabel("delete", name, "")
+			}
+			return nil
+		},
+	}
 }

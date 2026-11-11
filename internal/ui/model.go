@@ -290,7 +290,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 // to the text input being typed into.
 func (m *Model) forwardToInput(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
-	if m.menu.kind != "" {
+	if m.menu.kind != menuNone {
 		m.menu.filter, cmd = m.menu.filter.Update(msg)
 		return cmd
 	}

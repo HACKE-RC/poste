@@ -46,7 +46,7 @@ func TestSpaceTapPassesThroughEveryTextInput(t *testing.T) {
 		}, func() string { return m.readerFind.input.Value() }},
 		{"command filter", func() {
 			m.readerFind.editing = false
-			m.openMenu("commands")
+			m.openMenu(menuCommands)
 			m.menu.filter.SetValue("x")
 			m.menu.filter.CursorEnd()
 		}, func() string { return m.menu.filter.Value() }},
@@ -58,7 +58,7 @@ func TestSpaceTapPassesThroughEveryTextInput(t *testing.T) {
 		}, func() string { return m.menu.numberInput.Value() }},
 		{"settings model", func() {
 			m.menu = overlay{}
-			m.openMenu("edit-dictation-model")
+			m.openMenu(menuEditDictationModel)
 			m.menu.filter.SetValue("x")
 			m.menu.filter.CursorEnd()
 		}, func() string { return m.menu.filter.Value() }},

@@ -31,7 +31,7 @@ func TestSelectionActionsStayVisibleAtEveryWidth(t *testing.T) {
 		}
 		button := m.selectionButtons()[0]
 		m.mouse(tea.MouseMsg{X: button.start + 1, Y: m.height - 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-		if m.menu.kind != "selection" || m.mailRange.active {
+		if m.menu.kind != menuSelection || m.mailRange.active {
 			t.Fatal("clicking All actions did not open the selection menu")
 		}
 		for _, want := range []string{"Star", "Remove star", "Mark read", "Mark unread", "Move to mailbox", "Apply label"} {
@@ -92,7 +92,7 @@ func TestSelectionMenuActionsApplyToBatchAndTrashConfirms(t *testing.T) {
 	m, _ = key(m, "j")
 	m, _ = key(m, "enter")
 	m, cmd := key(m, "#")
-	if cmd != nil || m.confirm != confirmTrash || len(m.batchSelection) != 2 || m.menu.kind != "" {
+	if cmd != nil || m.confirm != confirmTrash || len(m.batchSelection) != 2 || m.menu.kind != menuNone {
 		t.Fatal("trash must preserve selection and ask before changing mail")
 	}
 	m, _ = key(m, "esc")
@@ -119,14 +119,14 @@ func TestSelectionMenuCannotActOnCurrentMailAfterBatchClears(t *testing.T) {
 	// An in-flight batch can complete while its action menu is open.
 	m.batchSelection = nil
 	m, cmd := key(m, "u")
-	if cmd != nil || m.busy || m.menu.kind != "" {
+	if cmd != nil || m.busy || m.menu.kind != menuNone {
 		t.Fatal("empty selection fell back to changing the current email")
 	}
 }
 
 func TestMovePickerHidesGmailViews(t *testing.T) {
 	m := fixture(t)
-	m.openMenu("move")
+	m.openMenu(menuMove)
 	for _, item := range m.menuItems() {
 		switch item.title {
 		case "Starred", "All mail", "Sent", "Drafts", "Important":

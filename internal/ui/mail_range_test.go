@@ -24,11 +24,11 @@ func TestVisualEmailRangeExtendsShrinksAndKeepsSelection(t *testing.T) {
 		t.Fatal("reverse range is wrong")
 	}
 	m, _ = key(m, "enter")
-	if m.mailRange.active || len(m.batchSelection) != 3 || m.menu.kind != "selection" {
+	if m.mailRange.active || len(m.batchSelection) != 3 || m.menu.kind != menuSelection {
 		t.Fatal("enter did not open actions for the selection")
 	}
 	m, _ = key(m, "esc")
-	if len(m.batchSelection) != 3 || m.menu.kind != "" {
+	if len(m.batchSelection) != 3 || m.menu.kind != menuNone {
 		t.Fatal("closing actions should preserve selection")
 	}
 	m, _ = key(m, "esc")

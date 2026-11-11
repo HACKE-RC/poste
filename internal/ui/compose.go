@@ -141,16 +141,16 @@ func (m *Model) composeKey(k tea.KeyMsg) tea.Cmd {
 			m.setStatus(err.Error(), true)
 			return nil
 		}
-		m.openMenu("accounts")
+		m.openMenu(menuAccounts)
 		return nil
 	case "ctrl+o":
 		m.openFilePicker()
 		return nil
 	case "ctrl+d":
-		m.openMenu("composefiles")
+		m.openMenu(menuComposeFiles)
 		return nil
 	case "ctrl+n":
-		m.openMenu("recipients")
+		m.openMenu(menuRecipients)
 		return nil
 	case "tab":
 		m.cycleComposeField(1)

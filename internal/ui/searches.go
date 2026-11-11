@@ -34,17 +34,29 @@ func (m *Model) rememberSearch(query string) {
 		}
 	}
 }
+
+func searchesMenu() menuSpec {
+	return menuSpec{
+		title:  "Saved searches",
+		items:  Model.searchItems,
+		choose: func(m *Model, item menuItem) tea.Cmd { return m.chooseSearch(item.id) },
+	}
+}
+
+// searchPrompt names the search held in the popup's target.
+func searchPrompt() menuSpec {
+	return menuSpec{title: "Save search", parent: menuSearches, save: (*Model).saveSearch}
+}
+
 func (m *Model) saveSearchPrompt() {
 	query := m.effectiveQuery()
 	if query == "" {
 		m.setStatus("Search or filter first, then S saves it", false)
 		return
 	}
-	m.openMenu("edit-search")
-	m.menu.target = query
-	m.menu.filter.SetValue(query)
-	m.menu.filter.Focus()
+	m.openPrompt(menuEditSearch, query, query)
 }
+
 func (m *Model) saveSearch() tea.Cmd {
 	name := strings.TrimSpace(m.menu.filter.Value())
 	if name == "" {
@@ -66,7 +78,7 @@ func (m *Model) saveSearch() tea.Cmd {
 		m.setStatus(err.Error(), true)
 		return nil
 	}
-	m.openMenu("searches")
+	m.openMenu(menuSearches)
 	m.setStatus("Search saved", false)
 	return nil
 }

@@ -87,7 +87,7 @@ func TestControlCDiscardAcceptsHeldControl(t *testing.T) {
 	m = next.(Model)
 	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
 	m = next.(Model)
-	if m.mode != modeMail || m.confirm != confirmNone || m.menu.kind != "" {
+	if m.mode != modeMail || m.confirm != confirmNone || m.menu.kind != menuNone {
 		t.Fatalf("Ctrl+C then Ctrl+D did not discard: mode=%q confirm=%q menu=%q", m.mode, m.confirm, m.menu.kind)
 	}
 }

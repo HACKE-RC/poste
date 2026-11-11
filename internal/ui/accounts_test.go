@@ -54,14 +54,14 @@ func TestAddAccountChoosesProviderBeforeLeavingMailbox(t *testing.T) {
 			m := fixture(t)
 			m.cursor = 3
 			email := m.email
-			m.openMenu("accounts")
+			m.openMenu(menuAccounts)
 			items := m.menuItems()
 			if len(items) != len(m.identities)+2 || items[len(items)-1].id != "add" {
 				t.Fatal("account picker must have one add entry", items)
 			}
 			m.menu.cursor = len(items) - 1
 			m, _ = key(m, "enter")
-			if m.menu.kind != "providers" || m.mode != modeMail || m.email != email {
+			if m.menu.kind != menuProviders || m.mode != modeMail || m.email != email {
 				t.Fatal("provider choice changed the current mailbox")
 			}
 			items = m.menuItems()
@@ -82,13 +82,13 @@ func TestAddAccountChoosesProviderBeforeLeavingMailbox(t *testing.T) {
 		})
 	}
 	m := fixture(t)
-	m.openMenu("accounts")
+	m.openMenu(menuAccounts)
 	m, _ = key(m, "+")
-	if m.menu.kind != "providers" {
+	if m.menu.kind != menuProviders {
 		t.Fatal("add shortcut skipped provider choice")
 	}
 	m, _ = key(m, "esc")
-	if m.menu.kind != "accounts" || m.mode != modeMail {
+	if m.menu.kind != menuAccounts || m.mode != modeMail {
 		t.Fatal("provider picker did not return to accounts")
 	}
 }
@@ -97,7 +97,7 @@ func TestAccountPickerIdentifiesCurrentAccount(t *testing.T) {
 	m := fixture(t)
 	m.email = "work@gmail.com"
 	m.identities = []account.Identity{{Email: "you@gmail.com", Name: "Personal"}, {Email: "work@gmail.com", Name: "Work"}}
-	m.openMenu("accounts")
+	m.openMenu(menuAccounts)
 	if m.menu.cursor != 1 {
 		t.Fatalf("account picker cursor=%d, want current account", m.menu.cursor)
 	}
@@ -114,10 +114,10 @@ func TestAccountPickerIdentifiesCurrentAccount(t *testing.T) {
 func TestSettingsAndFilteredHelpFitSmallTerminal(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
-	m.openMenu("appearance")
+	m.openMenu(menuAppearance)
 	m.changeSetting("density")
 	m.changeSetting("width")
-	if m.menu.kind != "appearance" || !m.menu.editingNumber {
+	if m.menu.kind != menuAppearance || !m.menu.editingNumber {
 		t.Fatal("numeric setting did not open inline")
 	}
 	m.menu.numberInput.SetValue("31")
@@ -128,7 +128,7 @@ func TestSettingsAndFilteredHelpFitSmallTerminal(t *testing.T) {
 	}
 	for _, size := range [][2]int{{60, 18}, {100, 30}, {160, 50}} {
 		m.width, m.height = size[0], size[1]
-		for _, kind := range []string{"help", "commands", "settings", "accounts", "providers", "appearance", "reading", "sync", "composing"} {
+		for _, kind := range []menuKind{menuHelp, menuCommands, menuSettings, menuAccounts, menuProviders, menuAppearance, menuReading, menuSync, menuComposing} {
 			m.openMenu(kind)
 			frame := m.View()
 			rows := strings.Split(frame, "\n")
@@ -142,7 +142,7 @@ func TestSettingsAndFilteredHelpFitSmallTerminal(t *testing.T) {
 			}
 		}
 	}
-	m.openMenu("help")
+	m.openMenu(menuHelp)
 	m.menu.filter.SetValue("attachment")
 	items := m.menuItems()
 	if len(items) == 0 || len(items) == len(m.commandItems()) {

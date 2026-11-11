@@ -91,7 +91,7 @@ func TestDemoDraftsEditDiscardDeleteAndSave(t *testing.T) {
 	m = demoDraftsMailbox(t, m)
 	m = selectSubject(t, m, "Ideas for the newsletter")
 	m, _ = key(m, "x")
-	if m.menu.kind != "delete-draft" {
+	if m.menu.kind != menuDeleteDraft {
 		t.Fatalf("x did not ask to delete: %q", m.menu.kind)
 	}
 	m, _ = key(m, "j")

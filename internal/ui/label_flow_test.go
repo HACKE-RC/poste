@@ -12,14 +12,14 @@ func TestCreatingLabelAppliesItToSelectionAndClosesPicker(t *testing.T) {
 		m.messages[0].UID: true,
 		m.messages[1].UID: true,
 	}
-	m.openMenu("labels")
+	m.openMenu(menuLabels)
 	cmd := m.manageLabel("create", "Walkthrough", "")
 	if cmd == nil {
 		t.Fatal("label creation did not start")
 	}
 	next, apply := m.Update(cmd())
 	m = next.(Model)
-	if m.menu.kind != "" || apply == nil || m.busy {
+	if m.menu.kind != menuNone || apply == nil || m.busy {
 		t.Fatal("created label was not immediately applied to the selection")
 	}
 	result := batchResultFrom(t, apply)
@@ -40,10 +40,10 @@ func TestCreatingLabelAppliesItToSelectionAndClosesPicker(t *testing.T) {
 func TestLabelManagementReturnsToMail(t *testing.T) {
 	for _, operation := range []string{"rename", "delete"} {
 		m := fixture(t)
-		m.openMenu("labels")
+		m.openMenu(menuLabels)
 		next, cmd := m.Update(labelsResult{folders: []mailbox.Folder{{Name: "Inbox", Path: "INBOX", Role: "inbox"}}, op: operation, name: "Walkthrough"})
 		m = next.(Model)
-		if cmd != nil || m.menu.kind != "" || m.status != "Label "+map[string]string{"rename": "renamed", "delete": "deleted"}[operation] {
+		if cmd != nil || m.menu.kind != menuNone || m.status != "Label "+map[string]string{"rename": "renamed", "delete": "deleted"}[operation] {
 			t.Fatalf("%s left the label picker open or reported the wrong result: menu=%q status=%q", operation, m.menu.kind, m.status)
 		}
 	}

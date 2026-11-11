@@ -32,7 +32,7 @@ func do(action func(*Model)) func(*Model) tea.Cmd {
 	}
 }
 
-func opens(kind string) func(*Model) tea.Cmd {
+func opens(kind menuKind) func(*Model) tea.Cmd {
 	return do(func(m *Model) { m.openMenu(kind) })
 }
 
@@ -80,21 +80,21 @@ func (m Model) mailCommands() []command {
 	}
 	return []command{
 		{"all-accounts", "NAVIGATE", "All accounts", "Combined inboxes, newest first", "", "", (*Model).openAllAccounts},
-		{"accounts", "NAVIGATE", "Switch account", "Independent mailbox and reading position", "Ctrl+A", "ctrl+a", opens("accounts")},
+		{"accounts", "NAVIGATE", "Switch account", "Independent mailbox and reading position", "Ctrl+A", "ctrl+a", opens(menuAccounts)},
 		{"sidebar", "NAVIGATE", sidebarTitle, "Hide or show the left mailbox list", "Ctrl+B", "", (*Model).toggleMailboxRail},
 		{"b", "NAVIGATE", "Choose mailbox", "Inbox, sent, drafts and Gmail labels", "b", "", do((*Model).openFolderPicker)},
 		{"focus", "NAVIGATE", "Switch pane", "Folders, list, reading pane", "Tab", "", press(tea.KeyMsg{Type: tea.KeyTab})},
 		{"U", "NAVIGATE", unreadTitle, "Toggle the unread filter in the current mailbox", "U", "U", (*Model).toggleUnreadFilter},
 		{"S", "NAVIGATE", "Save current search", "Keep a reusable search for this account", "S", "S", do((*Model).saveSearchPrompt)},
-		{"B", "NAVIGATE", "Saved searches", "Open a saved Gmail query", "B", "B", opens("searches")},
-		{"help", "NAVIGATE", "Shortcut reference", "Browse every key without running an action", "?", "?", opens("help")},
+		{"B", "NAVIGATE", "Saved searches", "Open a saved Gmail query", "B", "B", opens(menuSearches)},
+		{"help", "NAVIGATE", "Shortcut reference", "Browse every key without running an action", "?", "?", opens(menuHelp)},
 		{"O", "WRITE", "Outbox", "Review queued or failed messages", "O", "O", do(func(m *Model) { m.openDraftList(true) })},
 		{"alt+R", "WRITE", "Reply all", "Reply to sender and other recipients", "Alt+Shift+R", "alt+R", (*Model).replyAll},
 		{"f", "WRITE", "Forward", "Forward body and attachments", "f", "f", (*Model).startForward},
 		{"z", "MAIL", "Undo last action", "Restore the prior state of the last change", "z", "z", (*Model).undoLast},
-		{"Z", "MAIL", "Recent actions", "Review actions and undo a batch", "Z", "Z", opens("history")},
-		{"m", "MAIL", "Move to mailbox", "Apply to the selection or current message", "m", "m", opens("move")},
-		{"l", "MAIL", "Apply label", "Apply a Gmail label", "l", "l", opens("labels")},
+		{"Z", "MAIL", "Recent actions", "Review actions and undo a batch", "Z", "Z", opens(menuHistory)},
+		{"m", "MAIL", "Move to mailbox", "Apply to the selection or current message", "m", "m", opens(menuMove)},
+		{"l", "MAIL", "Apply label", "Apply a Gmail label", "l", "l", opens(menuLabels)},
 		{"*", "MAIL", "Select page", "Space selects one message; * selects the page", "*", "*", do(func(m *Model) { m.toggleSelection(true) })},
 		{"V", "MAIL", "Select email range", "j/k extends; V keeps; Enter opens actions; Esc clears", "Shift+V", "", (*Model).toggleMailRange},
 		{"search-mail", "NAVIGATE", "Search mail", "Gmail operators: from:, subject:, has:attachment", "/", "", (*Model).startSearch},
@@ -125,7 +125,7 @@ func (m Model) mailCommands() []command {
 		{"follow-up", "MAIL", "Remind me about this email", "Local follow-up reminder; message stays visible", "", "", do(func(m *Model) { m.openReminderPicker(account.ReminderFollowUp) })},
 		{"reminders", "NAVIGATE", "Reminders", "Review due mail, reschedule or unsnooze on this device", "", "", do((*Model).openReminderList)},
 		{"d", "WRITE", "Drafts", "Resume local and provider-synchronized drafts", "d", "d", (*Model).openDrafts},
-		{"settings", "PERSONALIZE", "Settings", "Accounts, appearance, reading, sync and composing", ",", ",", opens("settings")},
+		{"settings", "PERSONALIZE", "Settings", "Accounts, appearance, reading, sync and composing", ",", ",", opens(menuSettings)},
 		{"T", "PERSONALIZE", "Choose theme", "Preview colors; Enter saves; Esc cancels", "T", "T", do((*Model).openThemes)},
 	}
 }
@@ -303,14 +303,41 @@ func (m Model) helpItems() []menuItem {
 	return items
 }
 
+func commandsMenu() menuSpec {
+	return menuSpec{
+		title: "Command palette",
+		context: func(m Model, _ int) string {
+			return themeStyles().label.Bold(true).Render(m.commandContextLabel())
+		},
+		hints: hints(keyHint{"Enter", "run"}, keyHint{"↑/↓", "choose"}, keyHint{"Esc", "close"}),
+		items: Model.commandItems,
+		choose: func(m *Model, item menuItem) tea.Cmd {
+			m.menu = overlay{}
+			return m.executeCommand(item.id)
+		},
+		catalog: true,
+		palette: true,
+	}
+}
+
+// helpMenu only lists: choosing a row does nothing.
+func helpMenu() menuSpec {
+	return menuSpec{
+		title:   "Keyboard guide",
+		hints:   hints(keyHint{"↑/↓", "browse"}, keyHint{"/", "search"}, keyHint{"Esc", "close"}),
+		items:   Model.helpItems,
+		catalog: true,
+	}
+}
+
 // The named actions below are shared by the palette and the keyboard.
 
 func (m *Model) toggleCommandPalette() tea.Cmd {
-	if m.menu.kind == "commands" {
+	if m.menu.kind == menuCommands {
 		m.menu = overlay{}
 		return m.renderImages()
 	}
-	m.openMenu("commands")
+	m.openMenu(menuCommands)
 	return textinput.Blink
 }
 

@@ -10,6 +10,18 @@ import (
 	"poste/internal/mailbox"
 )
 
+func selectionMenu() menuSpec {
+	return menuSpec{
+		heading: func(m Model) string { return fmt.Sprintf("%d selected · Actions", len(m.batchSelection)) },
+		items:   Model.selectionActions,
+		choose: func(m *Model, item menuItem) tea.Cmd {
+			m.menu = overlay{}
+			return m.selectionAction(item.id)
+		},
+		hotkeys: true,
+	}
+}
+
 func (m Model) selectionActions() []menuItem {
 	detail := fmt.Sprintf("Applies to %d selected messages on this page", len(m.batchSelection))
 	items := []menuItem{
@@ -38,7 +50,7 @@ func (m *Model) selectionAction(id string) tea.Cmd {
 	}
 	switch id {
 	case "actions":
-		m.openMenu("selection")
+		m.openMenu(menuSelection)
 		return nil
 	case "clear":
 		m.batchSelection = nil

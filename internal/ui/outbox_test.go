@@ -198,7 +198,7 @@ func TestAutosaveAndSwitchPreserveComposeFields(t *testing.T) {
 	m := fixture(t)
 	m.openDraft(mailbox.Draft{To: "first@example.com", CC: "cc@example.com", BCC: "bcc@example.com", Subject: "Keep me", Body: "Content", Attachments: []mailbox.Attachment{{Name: "notes.txt", Data: []byte("notes")}}})
 	m.persistDraft("draft")
-	m.openMenu("accounts")
+	m.openMenu(menuAccounts)
 	m.switchAccount("work@gmail.com")
 	m.busy = false
 	m.switchAccount("you@gmail.com")

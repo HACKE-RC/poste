@@ -56,7 +56,7 @@ func TestFullscreenMouseUsesExpandedReaderCoordinates(t *testing.T) {
 		t.Fatal("wheel did not scroll fullscreen reader")
 	}
 	m.mouse(tea.MouseMsg{X: 5, Y: mailTopPadding + m.contentHeight() - 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	if m.menu.kind != "" {
+	if m.menu.kind != menuNone {
 		t.Fatal("invisible account switcher intercepted body click")
 	}
 	m, _ = key(m, "/")

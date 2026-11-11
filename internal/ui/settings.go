@@ -2,14 +2,66 @@ package ui
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
 	"poste/internal/background"
 )
+
+type settingsSection struct {
+	id            menuKind
+	title, detail string
+}
+
+// The Settings popup lists these sections. Accounts opens the account
+// switcher; every other section lists the settings returned by Model.settings.
+var settingsSections = []settingsSection{
+	{menuAccounts, "Accounts", "Switch, add, rename, reconnect, signatures"},
+	{menuAppearance, "Appearance", "Theme, pane width, density, hide email addresses"},
+	{menuReading, "Reading", "Read state, quoted history, HTML, remote images"},
+	{menuSync, "Sync & storage", "Refresh, startup, cache"},
+	{menuNotifications, "Notifications", "Desktop alerts, sound, quiet hours, per-account mute"},
+	{menuComposing, "Composing", "Send delay and sending identity"},
+	{menuDictation, "Dictation", "Voxtype voice input and push-to-talk behavior"},
+}
+
+func settingsSectionFor(kind menuKind) (settingsSection, bool) {
+	for _, section := range settingsSections {
+		if section.id == kind && kind != menuAccounts {
+			return section, true
+		}
+	}
+	return settingsSection{}, false
+}
+
+// setting is one row of a settings section: what it shows and what happens
+// when it is chosen. Exactly one of toggle, number, edit and run is set.
+type setting struct {
+	id, title, detail string
+	value             string
+
+	toggle func(*Model) bool    // change the value in m.prefs; ←/→ do the same. False: nothing to save.
+	number *numberField         // edit the number in place
+	edit   func(*Model)         // edit text in a prompt
+	run    func(*Model) tea.Cmd // open another screen or start a service action
+
+	// A saved change redraws the screen. reset drops what the old value left
+	// on it before that; reload starts what the new value needs after it.
+	reset  func(*Model) tea.Cmd
+	reload func(*Model) tea.Cmd
+}
+
+// inPlace reports a setting that changes without leaving the screen it was
+// chosen from, which makes it safe to offer while composing.
+func (s setting) inPlace() bool { return s.run == nil }
+
+type numberField struct {
+	unit      string
+	min, max  int
+	allowZero bool
+	at        func(*account.Preferences) *int
+}
 
 func onOff(v bool) string {
 	if v {
@@ -17,115 +69,71 @@ func onOff(v bool) string {
 	}
 	return "Off"
 }
-func remoteImageMode(value string) string {
-	switch value {
-	case "trusted":
-		return "Trusted senders"
-	case "never":
-		return "Never"
-	default:
-		return "Ask"
+
+func (m Model) onOffSetting(id, title, detail string, field func(*account.Preferences) *bool) setting {
+	return setting{
+		id: id, title: title, detail: detail,
+		value: onOff(*field(&m.prefs)),
+		toggle: func(m *Model) bool {
+			value := field(&m.prefs)
+			*value = !*value
+			return true
+		},
 	}
 }
 
-// Settings and the command palette enumerate this same catalog. Setting IDs
-// are namespaced in the palette so they cannot collide with mail commands.
-var settingsSections = []struct{ id, title, detail string }{
-	{"accounts", "Accounts", "Switch, add, rename, reconnect, signatures"},
-	{"appearance", "Appearance", "Theme, pane width, density, hide email addresses"},
-	{"reading", "Reading", "Read state, quoted history, HTML, remote images"},
-	{"sync", "Sync & storage", "Refresh, startup, cache"},
-	{"notifications", "Notifications", "Desktop alerts, sound, quiet hours, per-account mute"},
-	{"composing", "Composing", "Send delay and sending identity"},
-	{"dictation", "Dictation", "Voxtype voice input and push-to-talk behavior"},
+func (m Model) numberSetting(id, title, detail, value string, field numberField) setting {
+	return setting{id: id, title: title, detail: detail, value: value, number: &field}
 }
 
-func settingsDictationModeLabel(value string) string {
-	switch value {
-	case "toggle":
-		return "Alt+D toggle"
-	case "off":
-		return "Off"
-	default:
-		return "Hold Space"
-	}
-}
-
-// settingCommands offers every setting row as a palette command. IDs are
-// namespaced so they cannot collide with mail commands.
-func (m Model) settingCommands() []command {
-	var list []command
-	for _, section := range settingsSections {
-		m.menu.kind = section.id
-		for _, item := range m.settingItems() {
-			_, numeric := m.numberSetting(item.id)
-			// While composing, expose only in-place preferences. Navigation and
-			// service actions must not interrupt or switch the active draft.
-			if m.mode == modeCompose && !numeric && !isCycleSetting(item.id) && !isDictationModelSetting(item.id) {
-				continue
-			}
-			sectionID, setting := section.id, item.id
-			list = append(list, command{
-				id:     "setting:" + sectionID + ":" + setting,
-				group:  "PERSONALIZE",
-				title:  item.title,
-				detail: section.title + " · " + item.detail,
-				key:    item.key,
-				run:    func(m *Model) tea.Cmd { return m.runSettingCommand(sectionID, setting) },
-			})
-		}
-	}
-	return list
-}
-
-// runSettingCommand changes a setting from the palette. A number needs its
-// settings section on screen to be edited in place.
-func (m *Model) runSettingCommand(section, setting string) tea.Cmd {
-	if _, numeric := m.numberSetting(setting); numeric {
-		m.openMenu(section)
-		for i, option := range m.settingItems() {
-			if option.id == setting {
-				m.menu.cursor = i
-				break
-			}
-		}
-	}
-	return m.changeSetting(setting)
-}
-
-func (m Model) settingItems() []menuItem {
+// settings lists a section's rows with their current values.
+func (m Model) settings(section menuKind) []setting {
 	p := m.prefs
-	option := func(id, title, detail, value string) menuItem {
-		return menuItem{id, "", title, detail, value}
-	}
-	number := func(id, title, detail, value string) menuItem {
-		return menuItem{id, "", title, detail, value}
-	}
-	action := func(id, title, detail, key string) menuItem {
-		return menuItem{id, "", title, detail, key}
-	}
-	switch m.menu.kind {
-	case "appearance":
+	switch section {
+	case menuAppearance:
 		width := "automatic"
 		if p.ListWidth != 0 {
 			width = fmt.Sprintf("%d%%", p.ListWidth)
 		}
-		return []menuItem{
-			action("theme", "Theme", "Open the theme picker.", themeStyles().theme.Name),
-			number("width", "Message list width", "Share of the window for the message list · 0 = automatic, or 25–50%", width),
-			option("density", "Compact message rows", "Drop the blank line between messages to fit more on screen.", onOff(p.Compact)),
-			{"hide-emails", "", "Hide email addresses", "Mask addresses on screen for streaming; hides image previews too. Mail is unchanged.", onOff(p.HideEmailAddresses)},
-			{"unread-counts", "", "Show unread counts", "Unread totals beside folders and accounts. Per-message unread markers always show.", onOff(p.ShowUnreadCounts)},
+		hideEmails := m.onOffSetting("hide-emails", "Hide email addresses", "Mask addresses on screen for streaming; hides image previews too. Mail is unchanged.", func(p *account.Preferences) *bool { return &p.HideEmailAddresses })
+		hideEmails.reset = (*Model).resetPrivacyPreviews
+		hideEmails.reload = func(m *Model) tea.Cmd { return tea.Batch(m.renderImages(), m.loadRemoteImages(false)) }
+		return []setting{
+			{id: "theme", title: "Theme", detail: "Open the theme picker.", value: themeStyles().theme.Name, run: (*Model).pickTheme},
+			m.numberSetting("width", "Message list width", "Share of the window for the message list · 0 = automatic, or 25–50%", width,
+				numberField{unit: "%", min: 25, max: 50, allowZero: true, at: func(p *account.Preferences) *int { return &p.ListWidth }}),
+			m.onOffSetting("density", "Compact message rows", "Drop the blank line between messages to fit more on screen.", func(p *account.Preferences) *bool { return &p.Compact }),
+			hideEmails,
+			m.onOffSetting("unread-counts", "Show unread counts", "Unread totals beside folders and accounts. Per-message unread markers always show.", func(p *account.Preferences) *bool { return &p.ShowUnreadCounts }),
 		}
-	case "reading":
-		return []menuItem{
-			option("mark", "Mark read when previewed", "Mark a message read as soon as it shows in the reader.", onOff(p.MarkRead)),
-			option("quotes", "Expand quoted history", "Show earlier quoted replies in full instead of collapsed.", onOff(p.ExpandQuotes)),
-			option("render-images", "Image rendering", "Inline images and file previews in a direct Kitty terminal.", onOff(p.RenderImages)),
-			option("html", "Prefer original HTML in Kitty", "Open HTML mail in the sender's design; H switches back to text.", onOff(p.OriginalHTML)),
-			{"images", "", "Remote images", "Requires Image rendering. Ask loads with i; trusted senders load automatically.", remoteImageMode(p.RemoteImages)},
+	case menuReading:
+		quotes := m.onOffSetting("quotes", "Expand quoted history", "Show earlier quoted replies in full instead of collapsed.", func(p *account.Preferences) *bool { return &p.ExpandQuotes })
+		quotes.reset = func(m *Model) tea.Cmd {
+			m.showQuotes = m.prefs.ExpandQuotes
+			return nil
 		}
-	case "sync":
+		renderImages := m.onOffSetting("render-images", "Image rendering", "Inline images and file previews in a direct Kitty terminal.", func(p *account.Preferences) *bool { return &p.RenderImages })
+		renderImages.reset = (*Model).imageRenderingChanged
+		renderImages.reload = (*Model).reloadImages
+		return []setting{
+			m.onOffSetting("mark", "Mark read when previewed", "Mark a message read as soon as it shows in the reader.", func(p *account.Preferences) *bool { return &p.MarkRead }),
+			quotes,
+			renderImages,
+			m.onOffSetting("html", "Prefer original HTML in Kitty", "Open HTML mail in the sender's design; H switches back to text.", func(p *account.Preferences) *bool { return &p.OriginalHTML }),
+			{
+				id: "images", title: "Remote images", detail: "Requires Image rendering. Ask loads with i; trusted senders load automatically.",
+				value:  remoteImageMode(p.RemoteImages),
+				toggle: (*Model).cycleRemoteImages,
+				reset:  (*Model).remoteImagePolicyChanged,
+				reload: func(m *Model) tea.Cmd {
+					if m.prefs.RemoteImages == "trusted" {
+						return m.loadRemoteImages(false)
+					}
+					return nil
+				},
+			},
+		}
+	case menuSync:
 		refresh := fmt.Sprintf("%d sec", p.RefreshSeconds)
 		if p.RefreshSeconds == 0 {
 			refresh = "manual"
@@ -138,272 +146,118 @@ func (m Model) settingItems() []menuItem {
 		if background.Installed() {
 			serviceDetail, serviceAction = "Installed · Keeps recent mail cached for all saved accounts", "Remove…"
 		}
-		return []menuItem{number("refresh", "Background refresh", "How often to check for new mail · 0 = manual, up to 3600 seconds", refresh), action("background", "Background mail sync", serviceDetail, serviceAction), option("startup", "Startup account", "Open on the account you used last, or on the default sender.", startup), number("cache", "Cache budget per account", "Disk space for cached mail per account · 32–1024 MiB", fmt.Sprintf("%d MiB", p.CacheMB)), action("clear", "Clear this account's disk cache", "Keeps credentials, drafts and current view", "Clear…")}
-	case "composing":
-		return []menuItem{number("delay", "Undo-send delay", "Time to cancel with z after sending · 0–30 seconds", fmt.Sprintf("%d sec", p.SendDelay)), option("vim", "Vim composer bindings", "Edit drafts with Vim keys. Starts in Insert mode; Esc for Normal.", onOff(p.VimBindings)), option("sync-drafts", "Sync drafts with mail provider", "Keep drafts in Gmail or Outlook too, so other mail apps see them.", onOff(p.SyncDrafts)), action("identities", "Sending accounts & signatures", "Account selection and individual signatures", "Open ›")}
-	case "dictation":
+		refreshSetting := m.numberSetting("refresh", "Background refresh", "How often to check for new mail · 0 = manual, up to 3600 seconds", refresh,
+			numberField{unit: "seconds", min: 0, max: 3600, allowZero: true, at: func(p *account.Preferences) *int { return &p.RefreshSeconds }})
+		refreshSetting.reload = func(m *Model) tea.Cmd {
+			m.refreshEpoch++
+			return m.refreshTimer()
+		}
+		return []setting{
+			refreshSetting,
+			{id: "background", title: "Background mail sync", detail: serviceDetail, value: serviceAction, run: (*Model).toggleBackgroundService},
+			{id: "startup", title: "Startup account", detail: "Open on the account you used last, or on the default sender.", value: startup, toggle: (*Model).cycleStartupAccount},
+			m.numberSetting("cache", "Cache budget per account", "Disk space for cached mail per account · 32–1024 MiB", fmt.Sprintf("%d MiB", p.CacheMB),
+				numberField{unit: "MiB", min: 32, max: 1024, at: func(p *account.Preferences) *int { return &p.CacheMB }}),
+			{id: "clear", title: "Clear this account's disk cache", detail: "Keeps credentials, drafts and current view", value: "Clear…", run: (*Model).clearDiskCache},
+		}
+	case menuComposing:
+		return []setting{
+			m.numberSetting("delay", "Undo-send delay", "Time to cancel with z after sending · 0–30 seconds", fmt.Sprintf("%d sec", p.SendDelay),
+				numberField{unit: "seconds", min: 0, max: 30, allowZero: true, at: func(p *account.Preferences) *int { return &p.SendDelay }}),
+			{id: "vim", title: "Vim composer bindings", detail: "Edit drafts with Vim keys. Starts in Insert mode; Esc for Normal.", value: onOff(p.VimBindings), toggle: (*Model).toggleVimBindings},
+			m.onOffSetting("sync-drafts", "Sync drafts with mail provider", "Keep drafts in Gmail or Outlook too, so other mail apps see them.", func(p *account.Preferences) *bool { return &p.SyncDrafts }),
+			{id: "identities", title: "Sending accounts & signatures", detail: "Account selection and individual signatures", value: "Open ›", run: opens(menuAccounts)},
+		}
+	case menuDictation:
 		model := "Voxtype config"
 		if p.DictationModel != "" {
 			model = p.DictationModel
 		}
-		return []menuItem{
-			option("dictation-mode", "Dictation mode", "Hold Space requires a physical keyboard; if unavailable, Space remains ordinary input. Alt+D is always available when dictation is enabled.", settingsDictationModeLabel(p.DictationMode)),
-			number("dictation-hold", "Hold delay", "Delay before hold-to-talk begins · 200–1500 milliseconds", fmt.Sprintf("%d ms", p.DictationHoldMS)),
-			number("dictation-timeout", "Dictation timeout", "Maximum recording time · 15–300 seconds", fmt.Sprintf("%d sec", p.DictationTimeoutSeconds)),
-			action("dictation-model", "Voxtype model", "Optional model name; it must already be installed with Voxtype. Empty uses the daemon configuration.", model),
+		return []setting{
+			{id: "dictation-mode", title: "Dictation mode", detail: "Hold Space requires a physical keyboard; if unavailable, Space remains ordinary input. Alt+D is always available when dictation is enabled.", value: dictationModeLabel(p.DictationMode), toggle: (*Model).cycleDictationMode},
+			m.numberSetting("dictation-hold", "Hold delay", "Delay before hold-to-talk begins · 200–1500 milliseconds", fmt.Sprintf("%d ms", p.DictationHoldMS),
+				numberField{unit: "milliseconds", min: 200, max: 1500, at: func(p *account.Preferences) *int { return &p.DictationHoldMS }}),
+			m.numberSetting("dictation-timeout", "Dictation timeout", "Maximum recording time · 15–300 seconds", fmt.Sprintf("%d sec", p.DictationTimeoutSeconds),
+				numberField{unit: "seconds", min: 15, max: 300, at: func(p *account.Preferences) *int { return &p.DictationTimeoutSeconds }}),
+			{id: "dictation-model", title: "Voxtype model", detail: "Optional model name; it must already be installed with Voxtype. Empty uses the daemon configuration.", value: model, edit: (*Model).openDictationModel},
 		}
-	case "notifications":
-		return []menuItem{
-			{"notify", "", "Desktop notifications", "Local alerts for new mail. Needs Background mail sync to alert while Poste is closed.", onOff(p.NotificationsEnabled)},
-			option("notify-sound", "Notification sound", "Play a sound with new-mail alerts.", onOff(p.NotificationSound)),
-			option("notify-quiet", "Quiet hours", "Silence alerts during the quiet hours window below.", onOff(p.NotificationQuietHours)),
-			{"notify-hours", "", "Quiet hours window", "Local time, written HH:MM-HH:MM, for example 22:00-08:00.", p.NotificationQuietStart + "–" + p.NotificationQuietEnd},
-			{"notify-account", "", "Mute this account", "Suppress new-mail alerts for the current account.", onOff(p.MutedNotificationAccounts[strings.ToLower(m.email)])},
+	case menuNotifications:
+		return []setting{
+			m.onOffSetting("notify", "Desktop notifications", "Local alerts for new mail. Needs Background mail sync to alert while Poste is closed.", func(p *account.Preferences) *bool { return &p.NotificationsEnabled }),
+			m.onOffSetting("notify-sound", "Notification sound", "Play a sound with new-mail alerts.", func(p *account.Preferences) *bool { return &p.NotificationSound }),
+			m.onOffSetting("notify-quiet", "Quiet hours", "Silence alerts during the quiet hours window below.", func(p *account.Preferences) *bool { return &p.NotificationQuietHours }),
+			{id: "notify-hours", title: "Quiet hours window", detail: "Local time, written HH:MM-HH:MM, for example 22:00-08:00.", value: p.NotificationQuietStart + "–" + p.NotificationQuietEnd, run: (*Model).openQuietHours},
+			{id: "notify-account", title: "Mute this account", detail: "Suppress new-mail alerts for the current account.", value: onOff(p.MutedNotificationAccounts[strings.ToLower(m.email)]), toggle: (*Model).toggleAccountNotifications},
 		}
 	}
 	return nil
 }
 
-type numberSetting struct {
-	title, unit     string
-	value, min, max int
-	allowZero       bool
+func remoteImageMode(value string) string {
+	switch value {
+	case "trusted":
+		return "Trusted senders"
+	case "never":
+		return "Never"
+	default:
+		return "Ask"
+	}
 }
 
-func (m Model) numberSetting(id string) (numberSetting, bool) {
-	switch id {
-	case "width":
-		return numberSetting{"Message list width", "%", m.prefs.ListWidth, 25, 50, true}, true
-	case "refresh":
-		return numberSetting{"Background refresh", "seconds", m.prefs.RefreshSeconds, 0, 3600, true}, true
-	case "cache":
-		return numberSetting{"Cache budget per account", "MiB", m.prefs.CacheMB, 32, 1024, false}, true
-	case "delay":
-		return numberSetting{"Undo-send delay", "seconds", m.prefs.SendDelay, 0, 30, true}, true
-	case "dictation-hold":
-		return numberSetting{"Hold delay", "milliseconds", m.prefs.DictationHoldMS, 200, 1500, false}, true
-	case "dictation-timeout":
-		return numberSetting{"Dictation timeout", "seconds", m.prefs.DictationTimeoutSeconds, 15, 300, false}, true
+func dictationModeLabel(value string) string {
+	switch value {
+	case "toggle":
+		return "Alt+D toggle"
+	case "off":
+		return "Off"
+	default:
+		return "Hold Space"
 	}
-	return numberSetting{}, false
 }
 
-func isCycleSetting(id string) bool {
-	switch id {
-	case "density", "hide-emails", "unread-counts", "mark", "quotes", "html", "images", "render-images", "startup", "vim", "sync-drafts", "notify", "notify-sound", "notify-quiet", "notify-account", "dictation-mode":
-		return true
+func (m Model) settingItems(section menuKind) []menuItem {
+	var items []menuItem
+	for _, s := range m.settings(section) {
+		items = append(items, menuItem{s.id, "", s.title, s.detail, s.value})
 	}
-	return false
+	return items
 }
 
-func isDictationModelSetting(id string) bool {
-	return id == "dictation-model"
-}
-
-func (m *Model) openNumberSetting(id string) {
-	spec, ok := m.numberSetting(id)
-	if !ok {
-		return
-	}
-	input := textinput.New()
-	styles := themeStyles()
-	input.Prompt = ""
-	input.Placeholder = strconv.Itoa(spec.value)
-	input.CharLimit = 4
-	input.Width = max(1, len(input.Placeholder))
-	input.TextStyle, input.PlaceholderStyle = styles.strong, styles.quiet
-	input.Cursor.Style = styles.accent
-	input.Focus()
-	m.menu.numberInput = input
-	m.menu.editingNumber = true
-	m.menu.target = id
-}
-
-func (m *Model) saveNumberSetting() tea.Cmd {
-	spec, ok := m.numberSetting(m.menu.target)
-	if !ok {
-		return nil
-	}
-	raw := strings.TrimSpace(m.menu.numberInput.Value())
-	value, err := strconv.Atoi(raw)
-	if raw == "" {
-		value, err = spec.value, nil
-	}
-	valid := err == nil && value >= spec.min && value <= spec.max
-	if spec.allowZero && value == 0 && err == nil {
-		valid = true
-	}
-	if !valid {
-		rangeText := fmt.Sprintf("%d–%d %s", spec.min, spec.max, spec.unit)
-		if spec.allowZero && spec.min > 0 {
-			rangeText = "0 or " + rangeText
+func (m Model) findSetting(id string) (setting, bool) {
+	for _, section := range settingsSections {
+		for _, s := range m.settings(section.id) {
+			if s.id == id {
+				return s, true
+			}
 		}
-		m.setStatus("Enter "+rangeText, true)
-		return nil
 	}
-	before := m.prefs
-	switch m.menu.target {
-	case "width":
-		m.prefs.ListWidth = value
-	case "refresh":
-		m.prefs.RefreshSeconds = value
-	case "cache":
-		m.prefs.CacheMB = value
-	case "delay":
-		m.prefs.SendDelay = value
-	case "dictation-hold":
-		m.prefs.DictationHoldMS = value
-	case "dictation-timeout":
-		m.prefs.DictationTimeoutSeconds = value
-	}
-	id := m.menu.target
-	cmd := m.persistSettings(before, id)
-	if m.failure {
-		return cmd
-	}
-	m.menu.editingNumber = false
-	m.menu.numberInput.Blur()
-	m.menu.target = ""
-	m.setStatus("Saved", false)
-	return cmd
+	return setting{}, false
 }
 
-func (m *Model) openDictationModel() {
-	m.openMenu("edit-dictation-model")
-	m.menu.filter.Placeholder = "Voxtype model name (empty = daemon config)"
-	m.menu.filter.CharLimit = 200
-	m.menu.filter.SetValue(m.prefs.DictationModel)
-	m.menu.filter.Focus()
-}
-
-func (m *Model) saveDictationModel() tea.Cmd {
-	before := m.prefs
-	m.prefs.DictationModel = strings.TrimSpace(m.menu.filter.Value())
-	cmd := m.persistSettings(before, "dictation-model")
-	if m.failure {
-		return cmd
-	}
-	m.openMenu("dictation")
-	return cmd
-}
 func (m *Model) changeSetting(id string) tea.Cmd {
-	if _, ok := m.numberSetting(id); ok {
-		m.openNumberSetting(id)
+	s, ok := m.findSetting(id)
+	switch {
+	case !ok:
 		return nil
-	}
-	if id == "dictation-model" {
-		m.openDictationModel()
+	case s.number != nil:
+		m.openNumberSetting(s)
 		return nil
+	case s.edit != nil:
+		s.edit(m)
+		return nil
+	case s.run != nil:
+		return s.run(m)
 	}
 	before := m.prefs
-	switch id {
-	case "vim":
-		m.vimFinishInsert()
-		m.prefs.VimBindings = !m.prefs.VimBindings
-		m.vim = composerVim{}
-	case "sync-drafts":
-		m.prefs.SyncDrafts = !m.prefs.SyncDrafts
-	case "notify":
-		m.prefs.NotificationsEnabled = !m.prefs.NotificationsEnabled
-	case "notify-sound":
-		m.prefs.NotificationSound = !m.prefs.NotificationSound
-	case "notify-quiet":
-		m.prefs.NotificationQuietHours = !m.prefs.NotificationQuietHours
-	case "notify-hours":
-		m.openMenu("edit-notify-hours")
-		m.menu.filter.SetValue(m.prefs.NotificationQuietStart + "-" + m.prefs.NotificationQuietEnd)
-		return nil
-	case "notify-account":
-		if m.email == allAccountsKey || m.email == "" {
-			m.setStatus("Choose one account before changing its notifications", false)
-			return nil
-		}
-		muted := make(map[string]bool, len(m.prefs.MutedNotificationAccounts)+1)
-		for key, value := range m.prefs.MutedNotificationAccounts {
-			muted[key] = value
-		}
-		key := strings.ToLower(m.email)
-		muted[key] = !muted[key]
-		m.prefs.MutedNotificationAccounts = muted
-	case "theme":
-		m.menu = overlay{}
-		m.openThemes()
-		return nil
-	case "unread-counts":
-		m.prefs.ShowUnreadCounts = !m.prefs.ShowUnreadCounts
-	case "density":
-		m.prefs.Compact = !m.prefs.Compact
-	case "hide-emails":
-		m.prefs.HideEmailAddresses = !m.prefs.HideEmailAddresses
-	case "mark":
-		m.prefs.MarkRead = !m.prefs.MarkRead
-	case "quotes":
-		m.prefs.ExpandQuotes = !m.prefs.ExpandQuotes
-	case "html":
-		m.prefs.OriginalHTML = !m.prefs.OriginalHTML
-	case "render-images":
-		m.prefs.RenderImages = !m.prefs.RenderImages
-	case "images":
-		switch m.prefs.RemoteImages {
-		case "ask":
-			m.prefs.RemoteImages = "trusted"
-		case "trusted":
-			m.prefs.RemoteImages = "never"
-		default:
-			m.prefs.RemoteImages = "ask"
-		}
-	case "dictation-mode":
-		switch m.prefs.DictationMode {
-		case "hold":
-			m.prefs.DictationMode = "toggle"
-		case "toggle":
-			m.prefs.DictationMode = "off"
-		default:
-			m.prefs.DictationMode = "hold"
-		}
-		if m.prefs.DictationMode == "hold" {
-			m.enableSpaceHold()
-		}
-	case "startup":
-		if m.prefs.Startup == "last" {
-			m.prefs.Startup = "default"
-		} else {
-			m.prefs.Startup = "last"
-		}
-	case "identities":
-		m.openMenu("accounts")
-		return nil
-	case "background":
-		installed := background.Installed()
-		m.busy = true
-		if installed {
-			m.setStatus("Removing background mail sync…", false)
-		} else {
-			m.setStatus("Installing background mail sync…", false)
-		}
-		return func() tea.Msg {
-			var err error
-			if installed {
-				err = background.Remove()
-			} else {
-				err = background.InstallCurrent()
-			}
-			return backgroundServiceResult{installed: !installed, err: err}
-		}
-	case "clear":
-		if m.store != nil {
-			if err := m.store.Clear(); err != nil {
-				m.setStatus(err.Error(), true)
-				return nil
-			}
-		}
-		m.setStatus("Disk cache removed; open mail remains in memory", false)
+	if !s.toggle(m) {
 		return nil
 	}
-	return m.persistSettings(before, id)
+	return m.persistSettings(before, s)
 }
 
-func (m *Model) persistSettings(before account.Preferences, id string) tea.Cmd {
+// persistSettings saves the preferences after s changed them and brings the
+// screen in line; a failed save restores the previous preferences.
+func (m *Model) persistSettings(before account.Preferences, s setting) tea.Cmd {
 	m.prefs.Theme = themeStyles().theme.ID
 	if err := account.SavePreferences(m.prefs); err != nil {
 		m.prefs = before
@@ -413,135 +267,147 @@ func (m *Model) persistSettings(before account.Preferences, id string) tea.Cmd {
 	if m.store != nil {
 		m.store.SetBudget(m.prefs.CacheMB)
 	}
-	if id == "render-images" && !m.prefs.RenderImages {
-		m.resetRemoteImages()
-		m.imageToken++
-		m.imageContent = ""
-		if !m.html.original || m.attachments.open {
-			m.imageProtocol = ClearImages()
-		}
-	}
-	if id == "quotes" {
-		m.showQuotes = m.prefs.ExpandQuotes
-	}
-	if id == "images" && m.prefs.RemoteImages == "never" {
-		m.remoteImages.token++
-		m.remoteImages.loading = false
-		m.remoteImages.rendered = nil
-		m.remoteImages.protocol = ""
-		m.remoteImages.loadedOnce = false
-	}
-	var privacyCmd tea.Cmd
-	if id == "hide-emails" {
-		privacyCmd = m.resetPrivacyPreviews()
+	var reset, reload tea.Cmd
+	if s.reset != nil {
+		reset = s.reset(m)
 	}
 	m.ensureVisible()
 	m.updateBody()
 	m.setStatus("Saved", false)
-	if id == "hide-emails" {
-		return tea.Batch(privacyCmd, m.renderImages(), m.loadRemoteImages(false))
+	if s.reload != nil {
+		reload = s.reload(m)
 	}
-	if id == "refresh" {
-		m.refreshEpoch++
-		return m.refreshTimer()
+	return tea.Batch(reset, reload)
+}
+
+// What choosing the other settings does.
+
+func (m *Model) pickTheme() tea.Cmd {
+	m.menu = overlay{}
+	m.openThemes()
+	return nil
+}
+
+func (m *Model) toggleVimBindings() bool {
+	m.vimFinishInsert()
+	m.prefs.VimBindings = !m.prefs.VimBindings
+	m.vim = composerVim{}
+	return true
+}
+
+func (m *Model) cycleRemoteImages() bool {
+	switch m.prefs.RemoteImages {
+	case "ask":
+		m.prefs.RemoteImages = "trusted"
+	case "trusted":
+		m.prefs.RemoteImages = "never"
+	default:
+		m.prefs.RemoteImages = "ask"
 	}
-	if id == "render-images" {
-		if m.attachments.open {
-			return m.loadAttachment()
-		}
-		if m.html.original {
-			return nil
-		}
-		return tea.Batch(m.renderImages(), m.loadRemoteImages(false))
+	return true
+}
+
+func (m *Model) cycleDictationMode() bool {
+	switch m.prefs.DictationMode {
+	case "hold":
+		m.prefs.DictationMode = "toggle"
+	case "toggle":
+		m.prefs.DictationMode = "off"
+	default:
+		m.prefs.DictationMode = "hold"
 	}
-	if id == "images" && m.prefs.RemoteImages == "trusted" {
-		return m.loadRemoteImages(false)
+	if m.prefs.DictationMode == "hold" {
+		m.enableSpaceHold()
+	}
+	return true
+}
+
+func (m *Model) cycleStartupAccount() bool {
+	if m.prefs.Startup == "last" {
+		m.prefs.Startup = "default"
+	} else {
+		m.prefs.Startup = "last"
+	}
+	return true
+}
+
+func (m *Model) toggleAccountNotifications() bool {
+	if m.email == allAccountsKey || m.email == "" {
+		m.setStatus("Choose one account before changing its notifications", false)
+		return false
+	}
+	muted := make(map[string]bool, len(m.prefs.MutedNotificationAccounts)+1)
+	for key, value := range m.prefs.MutedNotificationAccounts {
+		muted[key] = value
+	}
+	key := strings.ToLower(m.email)
+	muted[key] = !muted[key]
+	m.prefs.MutedNotificationAccounts = muted
+	return true
+}
+
+// imageRenderingChanged drops inline images from the screen when image
+// rendering was just turned off.
+func (m *Model) imageRenderingChanged() tea.Cmd {
+	if m.prefs.RenderImages {
+		return nil
+	}
+	m.resetRemoteImages()
+	m.imageToken++
+	m.imageContent = ""
+	if !m.html.original || m.attachments.open {
+		m.imageProtocol = ClearImages()
 	}
 	return nil
 }
-func (m *Model) accountMenuKey(key string) tea.Cmd {
-	if m.demo && key != "+" {
-		m.setStatus("Demo accounts are synthetic; connect an account to manage identities", false)
+
+// reloadImages redraws whatever shows images under the new setting.
+func (m *Model) reloadImages() tea.Cmd {
+	if m.attachments.open {
+		return m.loadAttachment()
+	}
+	if m.html.original {
 		return nil
 	}
-	if key == "+" {
-		return m.addAccount()
-	}
-	items := m.menuItems()
-	if len(items) == 0 {
-		return nil
-	}
-	email := items[min(m.menu.cursor, len(items)-1)].id
-	if email == "add" || email == allAccountsKey {
-		return nil
-	}
-	var identity account.Identity
-	for _, a := range m.identities {
-		if a.Key() == email {
-			identity = a
-		}
-	}
-	switch key {
-	case "r", "s":
-		kind, value := "edit-name", identity.Name
-		if key == "s" {
-			kind, value = "edit-signature", identity.Signature
-		}
-		m.openMenu(kind)
-		m.menu.target = email
-		m.menu.filter.SetValue(value)
-		m.menu.filter.CharLimit = 2000
-		m.menu.filter.Focus()
-	case "x":
-		m.openMenu("remove")
-		m.menu.target = email
-	case "d":
-		r, err := account.Accounts()
-		if err == nil {
-			r.Default = email
-			err = account.SaveAccounts(r)
-		}
-		if err != nil {
-			m.setStatus(err.Error(), true)
-		} else {
-			m.setStatus("Default sender/startup account: "+identity.Label(), false)
-		}
-	case "R":
-		if !strings.EqualFold(email, m.email) {
-			return m.switchAccount(email)
-		}
-		m.menu = overlay{}
-		m.restoring = true
-		m.syncing = true
-		return restoreAccount(email)
-	}
-	return nil
+	return tea.Batch(m.renderImages(), m.loadRemoteImages(false))
 }
-func (m *Model) saveIdentityEdit() tea.Cmd {
-	for _, a := range m.identities {
-		if a.Key() == m.menu.target {
-			if m.menu.kind == "edit-name" {
-				a.Name = strings.TrimSpace(m.menu.filter.Value())
-			} else {
-				a.Signature = m.menu.filter.Value()
-			}
-			if err := account.UpdateIdentity(a); err != nil {
-				m.setStatus(err.Error(), true)
-				return nil
-			}
-			r, _ := account.Accounts()
-			m.identities = r.Accounts
-			m.openMenu("accounts")
-			m.setStatus("Account updated", false)
-			return nil
-		}
+
+// remoteImagePolicyChanged removes loaded remote images once the policy
+// forbids them.
+func (m *Model) remoteImagePolicyChanged() tea.Cmd {
+	if m.prefs.RemoteImages != "never" {
+		return nil
 	}
+	m.remoteImages.token++
+	m.remoteImages.loading = false
+	m.remoteImages.rendered = nil
+	m.remoteImages.protocol = ""
+	m.remoteImages.loadedOnce = false
 	return nil
 }
 
 type backgroundServiceResult struct {
 	installed bool
 	err       error
+}
+
+func (m *Model) toggleBackgroundService() tea.Cmd {
+	installed := background.Installed()
+	m.busy = true
+	if installed {
+		m.setStatus("Removing background mail sync…", false)
+	} else {
+		m.setStatus("Installing background mail sync…", false)
+	}
+	return func() tea.Msg {
+		var err error
+		if installed {
+			err = background.Remove()
+		} else {
+			err = background.InstallCurrent()
+		}
+		return backgroundServiceResult{installed: !installed, err: err}
+	}
 }
 
 func (m *Model) acceptBackgroundService(v backgroundServiceResult) tea.Cmd {
@@ -554,5 +420,16 @@ func (m *Model) acceptBackgroundService(v backgroundServiceResult) tea.Cmd {
 	default:
 		m.setStatus("Background mail sync removed", false)
 	}
+	return nil
+}
+
+func (m *Model) clearDiskCache() tea.Cmd {
+	if m.store != nil {
+		if err := m.store.Clear(); err != nil {
+			m.setStatus(err.Error(), true)
+			return nil
+		}
+	}
+	m.setStatus("Disk cache removed; open mail remains in memory", false)
 	return nil
 }

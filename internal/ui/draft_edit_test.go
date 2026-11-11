@@ -190,19 +190,19 @@ func TestFooterShowsHowToDeleteMailAndDrafts(t *testing.T) {
 		}
 		next, _ := m.Update(cmd())
 		m = next.(Model)
-		if m.menu.kind != "delete-draft" || m.menu.target != record.ID {
+		if m.menu.kind != menuDeleteDraft || m.menu.target != record.ID {
 			t.Fatalf("%s did not ask to delete this draft: menu=%q target=%q", press, m.menu.kind, m.menu.target)
 		}
 		if press == "#" {
 			m, _ = key(m, "enter") // "Keep draft" is first
-			if m.menu.kind != "" || len(m.messages) != 2 {
+			if m.menu.kind != menuNone || len(m.messages) != 2 {
 				t.Fatal("keeping the draft did not return to the mailbox unchanged")
 			}
 			continue
 		}
 		m, _ = key(m, "j")
 		m, sync := key(m, "enter")
-		if m.menu.kind != "" || m.mode != modeMail || len(m.messages) != 1 || m.messages[0].Subject != "Other" {
+		if m.menu.kind != menuNone || m.mode != modeMail || len(m.messages) != 1 || m.messages[0].Subject != "Other" {
 			t.Fatalf("deleted row still shown or draft list opened: menu=%q rows=%d", m.menu.kind, len(m.messages))
 		}
 		if sync == nil {

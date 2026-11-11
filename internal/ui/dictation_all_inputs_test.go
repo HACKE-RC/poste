@@ -4,7 +4,7 @@ import "testing"
 
 func TestDictationInsertsIntoSettingsTextEditor(t *testing.T) {
 	m := privacyFixture(t)
-	m.openMenu("edit-dictation-model")
+	m.openMenu(menuEditDictationModel)
 	m.menu.filter.SetValue("base")
 	m.menu.filter.CursorEnd()
 	target, ok := m.activeDictationTarget()

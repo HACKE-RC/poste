@@ -85,7 +85,7 @@ func TestDictationLocksEditingUntilCompletion(t *testing.T) {
 		for _, k := range []tea.KeyMsg{{Type: tea.KeyTab}, {Type: tea.KeyCtrlX}, {Type: tea.KeyCtrlS}, {Type: tea.KeyCtrlA}, {Type: tea.KeyCtrlK}, {Type: tea.KeyRunes, Runes: []rune("accidental typing")}} {
 			next, _ := m.Update(k)
 			m = next.(Model)
-			if m.mode != modeCompose || m.composeField != 2 || m.menu.kind != "" || m.confirm != confirmNone || m.body.Value() != "Original" {
+			if m.mode != modeCompose || m.composeField != 2 || m.menu.kind != menuNone || m.confirm != confirmNone || m.body.Value() != "Original" {
 				t.Fatalf("%v: %s escaped recording lock", phase, k.String())
 			}
 		}

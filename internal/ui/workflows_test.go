@@ -49,7 +49,7 @@ func TestSessionOnlyAccountRemainsInPicker(t *testing.T) {
 	m.identities = []account.Identity{{Email: m.email, Name: "Session"}}
 	m.rememberView()
 	m.refreshIdentities("second@example.com")
-	m.openMenu("accounts")
+	m.openMenu(menuAccounts)
 	items := m.menuItems()
 	if len(items) != 4 || items[0].title != "Session" {
 		t.Fatal("session connection became unreachable", items)
@@ -169,7 +169,7 @@ func TestSavedSearchAndUnreadCacheIsolation(t *testing.T) {
 func TestHelpUsesSingleHeadingsAndSharedMouseRows(t *testing.T) {
 	m := fixture(t)
 	m.width, m.height = 100, 34
-	m.openMenu("help")
+	m.openMenu(menuHelp)
 	if strings.Count(m.menuView(), "NAVIGATE") != 1 {
 		t.Fatal("help repeats section names")
 	}
@@ -182,10 +182,10 @@ func TestHelpUsesSingleHeadingsAndSharedMouseRows(t *testing.T) {
 	if len(m.menuItems()) == 0 {
 		t.Fatal("composer fields missing from help")
 	}
-	m.openMenu("settings")
-	x, y, _, _ := m.menuGeometry()
-	m.menuMouse(tea.MouseMsg{X: x + 5, Y: y + 6, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	if m.menu.kind != "appearance" {
+	m.openMenu(menuSettings)
+	layout := m.menuLayout()
+	m.menuMouse(tea.MouseMsg{X: layout.x + 5, Y: layout.y + 6, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if m.menu.kind != menuAppearance {
 		t.Fatal("settings mouse hit does not match its visible row", m.menu.kind)
 	}
 }
@@ -249,9 +249,9 @@ func TestBackgroundSyncSettingShowsInstallState(t *testing.T) {
 	config := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)
 	m := fixture(t)
-	m.openMenu("sync")
+	m.openMenu(menuSync)
 	find := func() menuItem {
-		for _, item := range m.settingItems() {
+		for _, item := range m.settingItems(menuSync) {
 			if item.id == "background" {
 				return item
 			}

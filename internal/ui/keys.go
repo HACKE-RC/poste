@@ -20,7 +20,7 @@ func (m *Model) keyPressed(v tea.KeyMsg) tea.Cmd {
 	if key == "ctrl+k" && (m.mode == modeMail || m.mode == modeCompose) {
 		return m.toggleCommandPalette()
 	}
-	if m.menu.kind != "" {
+	if m.menu.kind != menuNone {
 		return m.menuKey(v)
 	}
 	m.selection = readerSelection{}
@@ -28,7 +28,7 @@ func (m *Model) keyPressed(v tea.KeyMsg) tea.Cmd {
 		return m.themeKey(v)
 	}
 	if key == "ctrl+a" && m.mode != modeCompose && len(m.identities) > 0 {
-		m.openMenu("accounts")
+		m.openMenu(menuAccounts)
 		return nil
 	}
 	switch m.mode {

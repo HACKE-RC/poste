@@ -69,7 +69,7 @@ func TestCommandPaletteStartsFocusedAndRunsFilteredAction(t *testing.T) {
 	before := m.messages[0].Starred
 
 	m, blink := key(m, "ctrl+k")
-	if blink == nil || m.menu.kind != "commands" || !m.menu.editing || !m.menu.filter.Focused() {
+	if blink == nil || m.menu.kind != menuCommands || !m.menu.editing || !m.menu.filter.Focused() {
 		t.Fatal("Ctrl+K did not open a focused command palette")
 	}
 	view := m.menuView()
@@ -83,7 +83,7 @@ func TestCommandPaletteStartsFocusedAndRunsFilteredAction(t *testing.T) {
 		t.Fatalf("title match was not ranked first: %#v", items)
 	}
 	m, save := key(m, "enter")
-	if m.menu.kind != "" || m.messages[0].Starred == before || save == nil {
+	if m.menu.kind != menuNone || m.messages[0].Starred == before || save == nil {
 		t.Fatal("Enter did not run the selected command optimistically")
 	}
 }
@@ -135,7 +135,7 @@ func TestCommandPaletteWorksInsideComposer(t *testing.T) {
 	}
 	m, cmd := key(m, "ctrl+k")
 	items := m.menuItems()
-	if cmd == nil || m.menu.kind != "commands" || len(items) == 0 {
+	if cmd == nil || m.menu.kind != menuCommands || len(items) == 0 {
 		t.Fatal("Ctrl+K did not open from the composer")
 	}
 	for _, item := range items {
@@ -146,7 +146,7 @@ func TestCommandPaletteWorksInsideComposer(t *testing.T) {
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("save and close")})
 	m = next.(Model)
 	m, _ = key(m, "enter")
-	if m.menu.kind != "" || m.mode != modeMail {
+	if m.menu.kind != menuNone || m.mode != modeMail {
 		t.Fatal("composer command did not return to mail")
 	}
 }

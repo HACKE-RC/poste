@@ -46,7 +46,7 @@ func TestAccountSwitcherPinnedBelowScrollingMailboxes(t *testing.T) {
 					t.Fatal("empty mailbox displaced account control")
 				}
 				next, _ := m.Update(tea.MouseMsg{X: 3, Y: height - 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-				if next.(Model).menu.kind != "accounts" {
+				if next.(Model).menu.kind != menuAccounts {
 					t.Fatal("visible account control is not clickable")
 				}
 			})
@@ -63,7 +63,7 @@ func TestFirstMessageClickAfterHeaderRemoval(t *testing.T) {
 		m.cursor = 1
 		point := textPoint(t, m, m.messages[0].From)
 		next, _ := m.Update(tea.MouseMsg{X: point.x, Y: point.y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-		if next.(Model).cursor != 0 || next.(Model).menu.kind != "" {
+		if next.(Model).cursor != 0 || next.(Model).menu.kind != menuNone {
 			t.Fatal("message click hit the old header")
 		}
 	}

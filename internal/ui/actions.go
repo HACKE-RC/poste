@@ -514,6 +514,32 @@ func (m *Model) acceptUndo(v undoResult) tea.Cmd {
 	// A refresh re-resolves UIDs and invalidates the current summary after move.
 	return m.load()
 }
+
+// historyMenu lists queued local operations, newest first, then the changes
+// already made at the provider.
+func historyMenu() menuSpec {
+	return menuSpec{
+		title: "Recent actions",
+		hints: hints(keyHint{"Enter", "undo/cancel"}, keyHint{"r", "resolve reviewed operation"}, keyHint{"Esc", "back"}),
+		items: Model.historyItems,
+		choose: func(m *Model, item menuItem) tea.Cmd {
+			m.menu = overlay{}
+			if strings.HasPrefix(item.id, journalItemPrefix) {
+				return m.undoJournalOperation(item.id)
+			}
+			index, _ := strconv.Atoi(item.id)
+			return m.undoAction(index)
+		},
+		key: func(m *Model, key string) tea.Cmd {
+			item, ok := m.menuSelection()
+			if key == "r" && ok && strings.HasPrefix(item.id, journalItemPrefix) {
+				return m.acknowledgeJournalOperation(item.id)
+			}
+			return nil
+		},
+	}
+}
+
 func (m Model) historyItems() []menuItem {
 	items := m.queuedHistoryItems()
 	for i := len(m.history) - 1; i >= 0; i-- {

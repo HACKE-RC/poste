@@ -87,7 +87,7 @@ func (m *Model) acceptEditDraft(v editDraftResult) tea.Cmd {
 		return nil
 	}
 	if v.delete {
-		m.openMenu("delete-draft")
+		m.openMenu(menuDeleteDraft)
 		m.menu.target = v.record.ID
 		m.menu.fromMailbox = true
 		return nil

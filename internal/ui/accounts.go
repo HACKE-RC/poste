@@ -1,10 +1,12 @@
 package ui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
-	"poste/internal/account"
+	"fmt"
 	"strings"
 	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/account"
 )
 
 func (m Model) currentIdentity() account.Identity {
@@ -166,7 +168,7 @@ func (m *Model) refreshIdentities(current string) {
 	m.identities = identities
 }
 func (m *Model) addAccount() tea.Cmd {
-	m.openMenu("providers")
+	m.openMenu(menuProviders)
 	return nil
 }
 
@@ -184,4 +186,230 @@ func (m *Model) startAccountSetup(provider string) tea.Cmd {
 		m.setStatus("Add another Gmail account · Esc returns to mail", false)
 	}
 	return m.Init()
+}
+
+func accountsMenu() menuSpec {
+	return menuSpec{
+		title: "Accounts",
+		context: func(m Model, width int) string {
+			styles := themeStyles()
+			return styles.accent.Render("● ") + styles.strong.Render(m.clip(m.accountAddressLabel(), max(1, width-2)))
+		},
+		hints: hints(
+			keyHint{"Enter", "switch"}, keyHint{"+", "add"}, keyHint{"r", "rename"}, keyHint{"x", "remove"},
+			keyHint{"s", "signature"}, keyHint{"d", "default sender"}, keyHint{"R", "reconnect"}, keyHint{"Esc", "back"},
+		),
+		items: Model.accountItems,
+		cursor: func(m Model) int {
+			for i, identity := range m.identities {
+				if strings.EqualFold(identity.Key(), m.email) {
+					return i
+				}
+			}
+			return 0
+		},
+		choose: func(m *Model, item menuItem) tea.Cmd {
+			if item.id == "add" {
+				return m.addAccount()
+			}
+			return m.switchAccount(item.id)
+		},
+		key: (*Model).accountMenuKey,
+	}
+}
+
+// accountItems lists every identity, the combined inbox and the add entry.
+// The right-hand column marks the open account and shows unread totals.
+func (m Model) accountItems() []menuItem {
+	registry, _ := account.Accounts()
+	var items []menuItem
+	for _, a := range m.identities {
+		detail := a.Email
+		marker := ""
+		if strings.EqualFold(a.Key(), m.email) {
+			marker = "●"
+		}
+		if m.sharedAddress(a) {
+			marker = fmt.Sprintf("%-2s%s", marker, a.ProviderLabel())
+		}
+		if strings.EqualFold(a.Key(), registry.Default) {
+			detail += " · default sender"
+		}
+		if m.prefs.ShowUnreadCounts {
+			badge := m.accountUnreadBadge(a.Key())
+			detail += " · Inbox unread " + badge
+			marker = strings.TrimSpace(marker + " " + badge)
+		}
+		items = append(items, menuItem{a.Key(), "ACCOUNTS", a.Label(), detail, marker})
+	}
+	if m.mode != modeCompose {
+		marker := ""
+		if m.email == allAccountsKey {
+			marker = "●"
+		}
+		if m.prefs.ShowUnreadCounts {
+			marker = strings.TrimSpace(marker + " " + m.accountUnreadBadge(allAccountsKey))
+		}
+		items = append(items, menuItem{allAccountsKey, "ACCOUNTS", "All accounts", "Combined inboxes", marker})
+	}
+	return append(items, menuItem{"add", "ACCOUNTS", "Add account", "Gmail or Microsoft Outlook", "+"})
+}
+
+// accountMenuKey handles the account list's management keys. Any other key
+// in the demo explains why its accounts cannot be managed.
+func (m *Model) accountMenuKey(key string) tea.Cmd {
+	if key == "+" {
+		return m.addAccount()
+	}
+	if m.demo {
+		m.setStatus("Demo accounts are synthetic; connect an account to manage identities", false)
+		return nil
+	}
+	item, ok := m.menuSelection()
+	if !ok || item.id == "add" || item.id == allAccountsKey {
+		return nil
+	}
+	email := item.id
+	var identity account.Identity
+	for _, a := range m.identities {
+		if a.Key() == email {
+			identity = a
+		}
+	}
+	switch key {
+	case "r":
+		m.openIdentityPrompt(menuEditName, email, identity.Name)
+	case "s":
+		m.openIdentityPrompt(menuEditSignature, email, identity.Signature)
+	case "x":
+		m.openMenu(menuRemoveAccount)
+		m.menu.target = email
+	case "d":
+		r, err := account.Accounts()
+		if err == nil {
+			r.Default = email
+			err = account.SaveAccounts(r)
+		}
+		if err != nil {
+			m.setStatus(err.Error(), true)
+		} else {
+			m.setStatus("Default sender/startup account: "+identity.Label(), false)
+		}
+	case "R":
+		if !strings.EqualFold(email, m.email) {
+			return m.switchAccount(email)
+		}
+		m.menu = overlay{}
+		m.restoring = true
+		m.syncing = true
+		return restoreAccount(email)
+	}
+	return nil
+}
+
+func providersMenu() menuSpec {
+	return menuSpec{
+		title:   "Add account",
+		context: func(Model, int) string { return themeStyles().quiet.Render("Choose your email provider") },
+		hints:   hints(keyHint{"Enter", "continue"}, keyHint{"↑/↓", "choose"}, keyHint{"Esc", "back"}),
+		parent:  menuAccounts,
+		width:   60,
+		items: func(Model) []menuItem {
+			return []menuItem{
+				{"gmail", "PROVIDER", "Gmail", "Gmail or Google Workspace · Sign in with an app password", ""},
+				{account.MicrosoftProvider, "PROVIDER", "Microsoft Outlook", "Outlook, Hotmail or Microsoft 365 · Sign in in your browser", ""},
+			}
+		},
+		choose: func(m *Model, item menuItem) tea.Cmd { return m.startAccountSetup(item.id) },
+	}
+}
+
+func removeAccountMenu() menuSpec {
+	return menuSpec{
+		title: "Remove account",
+		items: func(Model) []menuItem {
+			return []menuItem{
+				{"cancel", "ACCOUNT", "Keep account", "Return without changes", "Esc"},
+				{"remove", "ACCOUNT", "Remove this account", "Credentials removed; local mail and drafts remain", ""},
+			}
+		},
+		choose: (*Model).removeAccount,
+	}
+}
+
+// removeAccount forgets the account named by the popup's target. Removing
+// the open account moves to another one, or to setup when it was the last.
+func (m *Model) removeAccount(item menuItem) tea.Cmd {
+	if item.id == "cancel" {
+		m.openMenu(menuAccounts)
+		return nil
+	}
+	email := m.menu.target
+	current := strings.EqualFold(email, m.email)
+	pending := 0
+	if current {
+		pending = len(m.outbox)
+	} else if view := m.accountViews[strings.ToLower(email)]; view != nil {
+		pending = len(view.outbox)
+	}
+	if pending > 0 {
+		m.setStatus("Cancel pending sends in this account before removing it", true)
+		return nil
+	}
+	if m.busy {
+		m.setStatus("Wait for the current operation to finish", true)
+		return nil
+	}
+	if err := account.Remove(email); err != nil {
+		m.setStatus(err.Error(), true)
+		return nil
+	}
+	delete(m.accountViews, strings.ToLower(email))
+	r, _ := account.Accounts()
+	m.identities = r.Accounts
+	if !current {
+		m.openMenu(menuAccounts)
+		return nil
+	}
+	m.email = ""
+	m.busy = false
+	if len(r.Accounts) > 0 {
+		return m.switchAccount(r.Active)
+	}
+	w, h := m.width, m.height
+	*m = New(false)
+	m.width, m.height = w, h
+	return m.Init()
+}
+
+func identityPrompt(title string) menuSpec {
+	return menuSpec{title: title, parent: menuAccounts, save: (*Model).saveIdentityEdit}
+}
+
+func (m *Model) openIdentityPrompt(kind menuKind, email, value string) {
+	m.openPrompt(kind, email, value)
+	m.menu.filter.CharLimit = 2000
+}
+
+func (m *Model) saveIdentityEdit() tea.Cmd {
+	for _, a := range m.identities {
+		if a.Key() != m.menu.target {
+			continue
+		}
+		if m.menu.kind == menuEditName {
+			a.Name = strings.TrimSpace(m.menu.filter.Value())
+		} else {
+			a.Signature = m.menu.filter.Value()
+		}
+		if err := account.UpdateIdentity(a); err != nil {
+			m.setStatus(err.Error(), true)
+			return nil
+		}
+		r, _ := account.Accounts()
+		m.identities = r.Accounts
+		m.openMenu(menuAccounts)
+		m.setStatus("Account updated", false)
+		return nil
+	}
+	return nil
 }

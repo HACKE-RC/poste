@@ -86,7 +86,7 @@ func TestOldConnectionCannotChangeActiveAddress(t *testing.T) {
 func TestSwitchThroughPickerUpdatesVisibleAccount(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
-	m.openMenu("accounts")
+	m.openMenu(menuAccounts)
 	m.menu.cursor = 1
 	a := App{m}
 	next, _ := a.Update(tea.KeyMsg{Type: tea.KeyEnter})

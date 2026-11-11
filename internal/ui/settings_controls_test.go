@@ -12,7 +12,7 @@ func TestSettingsCyclePlainValuesAndEditNumbers(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
 
-	m.openMenu("reading")
+	m.openMenu(menuReading)
 	for _, item := range m.menuItems() {
 		if strings.ContainsAny(item.key, "‹›") {
 			t.Fatalf("cycle setting has decorative arrows: %q", item.key)
@@ -23,7 +23,7 @@ func TestSettingsCyclePlainValuesAndEditNumbers(t *testing.T) {
 	if m.prefs.MarkRead == before {
 		t.Fatal("right arrow did not cycle selected option")
 	}
-	m.openMenu("reading")
+	m.openMenu(menuReading)
 	m.menu.cursor = 4
 	for _, want := range []string{"Trusted senders", "Never", "Ask"} {
 		m, _ = key(m, "right")
@@ -32,17 +32,17 @@ func TestSettingsCyclePlainValuesAndEditNumbers(t *testing.T) {
 		}
 	}
 
-	m.openMenu("sync")
+	m.openMenu(menuSync)
 	if value := m.menuItems()[0].key; strings.Contains(value, "edit") || value != "120 sec" {
 		t.Fatalf("numeric setting has redundant action text: %q", value)
 	}
 	m, _ = key(m, "enter")
-	if m.menu.kind != "sync" || !m.menu.editingNumber || m.menu.target != "refresh" || !m.menu.numberInput.Focused() {
+	if m.menu.kind != menuSync || !m.menu.editingNumber || m.menu.target != "refresh" || !m.menu.numberInput.Focused() {
 		t.Fatal("numeric setting did not become an inline input")
 	}
 	m.menu.numberInput.SetValue("45")
 	m, _ = key(m, "enter")
-	if m.prefs.RefreshSeconds != 45 || m.menu.kind != "sync" || m.menu.editingNumber {
+	if m.prefs.RefreshSeconds != 45 || m.menu.kind != menuSync || m.menu.editingNumber {
 		t.Fatal("typed numeric setting was not saved")
 	}
 }
@@ -51,7 +51,7 @@ func TestSettingsShareOneValueColumn(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
 	m.width, m.height = 100, 30
-	m.openMenu("appearance")
+	m.openMenu(menuAppearance)
 	view := ansi.Strip(m.menuView())
 	rows := strings.Split(view, "\n")
 	positions := map[string]int{}
@@ -70,7 +70,7 @@ func TestSettingsShareOneValueColumn(t *testing.T) {
 func TestAppearanceValuesDoNotRenderAsButtons(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
-	m.openMenu("appearance")
+	m.openMenu(menuAppearance)
 	items := m.menuItems()
 	if strings.Contains(items[0].key, "choose") || strings.Contains(items[1].key, "edit") {
 		t.Fatalf("settings contain redundant button labels: %#v", items)
@@ -83,12 +83,12 @@ func TestAppearanceValuesDoNotRenderAsButtons(t *testing.T) {
 func TestNumericSettingRejectsOutOfRangeValue(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
-	m.openMenu("appearance")
+	m.openMenu(menuAppearance)
 	m.menu.cursor = 1
 	m, _ = key(m, "enter")
 	m.menu.numberInput.SetValue("12")
 	m, _ = key(m, "enter")
-	if m.menu.kind != "appearance" || !m.menu.editingNumber || m.prefs.ListWidth != 0 || !m.failure {
+	if m.menu.kind != menuAppearance || !m.menu.editingNumber || m.prefs.ListWidth != 0 || !m.failure {
 		t.Fatal("invalid width was accepted")
 	}
 }
@@ -96,7 +96,7 @@ func TestNumericSettingRejectsOutOfRangeValue(t *testing.T) {
 func TestDictationSettingsCycleNumbersAndModel(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
-	m.openMenu("dictation")
+	m.openMenu(menuDictation)
 	if got := m.menuItems()[0].key; got != "Hold Space" {
 		t.Fatalf("default dictation mode = %q", got)
 	}
@@ -126,12 +126,12 @@ func TestDictationSettingsCycleNumbersAndModel(t *testing.T) {
 	m, _ = key(m, "enter")
 	m.menu.cursor = 3
 	m, _ = key(m, "enter")
-	if m.menu.kind != "edit-dictation-model" {
+	if m.menu.kind != menuEditDictationModel {
 		t.Fatal("model setting did not open text editor")
 	}
 	m.menu.filter.SetValue("small.en")
 	m, _ = key(m, "enter")
-	if m.menu.kind != "dictation" || m.prefs.DictationModel != "small.en" {
+	if m.menu.kind != menuDictation || m.prefs.DictationModel != "small.en" {
 		t.Fatalf("model name was not saved: %+v menu=%q", m.prefs, m.menu.kind)
 	}
 	saved, err := account.LoadPreferences()

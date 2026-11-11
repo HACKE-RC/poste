@@ -70,6 +70,7 @@ func (m *Model) savedDrafts() ([]account.DraftRecord, error) {
 	}
 	return records, nil
 }
+
 func (m *Model) openDraftList(outbox bool) {
 	records, err := m.savedDrafts()
 	if err != nil {
@@ -77,19 +78,71 @@ func (m *Model) openDraftList(outbox bool) {
 		return
 	}
 	m.draftRecords = records
-	kind := "drafts"
 	if outbox {
-		kind = "outbox"
+		m.openMenu(menuOutbox)
+	} else {
+		m.openMenu(menuDrafts)
 	}
-	m.openMenu(kind)
 }
-func (m Model) draftItems() []menuItem {
+
+// draftsMenu lists saved drafts; as the outbox it lists only mail that was
+// queued for sending.
+func draftsMenu(outbox bool) menuSpec {
+	spec := menuSpec{
+		title:  "Drafts",
+		hints:  hints(keyHint{"Enter", "edit draft"}, keyHint{"x", "delete"}, keyHint{"c", "keep conflicted copy"}, keyHint{"↑/↓", "select"}, keyHint{"Esc", "back"}),
+		items:  func(m Model) []menuItem { return m.draftItems(outbox) },
+		choose: func(m *Model, item menuItem) tea.Cmd { return m.resumeDraft(item.id) },
+		key: func(m *Model, key string) tea.Cmd {
+			item, ok := m.menuSelection()
+			switch {
+			case !ok:
+			case key == "x":
+				m.openMenu(menuDeleteDraft)
+				m.menu.target = item.id
+			case key == "c" && !outbox:
+				return m.keepDraftCopy(item.id)
+			}
+			return nil
+		},
+	}
+	if outbox {
+		spec.title = "Outbox"
+		spec.hints = hints(keyHint{"Enter", "review"}, keyHint{"x", "delete"}, keyHint{"↑/↓", "select"}, keyHint{"Esc", "back"})
+	}
+	return spec
+}
+
+func deleteDraftMenu() menuSpec {
+	return menuSpec{
+		title: "Delete draft",
+		items: func(Model) []menuItem {
+			return []menuItem{
+				{"cancel", "DRAFT", "Keep draft", "Return without deleting", ""},
+				{"delete", "DRAFT", "Delete draft", "Removes it from Poste and from your mail provider", ""},
+			}
+		},
+		choose: func(m *Model, item menuItem) tea.Cmd {
+			id, fromMailbox := m.menu.target, m.menu.fromMailbox
+			if item.id == "delete" {
+				return m.deleteSavedDraft(id, fromMailbox)
+			}
+			if fromMailbox {
+				m.menu = overlay{}
+				return nil
+			}
+			return m.openDrafts()
+		},
+	}
+}
+
+func (m Model) draftItems(outbox bool) []menuItem {
 	var items []menuItem
 	for _, r := range m.draftRecords {
 		if r.State == "deleted" {
 			continue
 		}
-		if m.menu.kind == "outbox" && r.State == "draft" {
+		if outbox && r.State == "draft" {
 			continue
 		}
 		title := r.Draft.Subject

@@ -92,19 +92,19 @@ func TestPagingControlKeysDoNotOpenPalette(t *testing.T) {
 		m.focus = paneReader
 		m.thread.open, m.thread.letter = thread, m.letter
 		m, _ = key(m, "ctrl+n")
-		if m.pageIndex != 1 || m.menu.kind != "" || m.thread.open {
+		if m.pageIndex != 1 || m.menu.kind != menuNone || m.thread.open {
 			t.Fatal("Ctrl+N did not advance the mailbox page")
 		}
 		m, _ = key(m, "p")
-		if m.pageIndex != 1 || m.menu.kind != "" {
+		if m.pageIndex != 1 || m.menu.kind != menuNone {
 			t.Fatal("obsolete p shortcut still has a page action")
 		}
 		m, _ = key(m, "ctrl+p")
-		if m.pageIndex != 0 || m.menu.kind != "" {
+		if m.pageIndex != 0 || m.menu.kind != menuNone {
 			t.Fatal("Ctrl+P did not return to the previous page")
 		}
 		m, _ = key(m, "ctrl+k")
-		if m.menu.kind != "commands" {
+		if m.menu.kind != menuCommands {
 			t.Fatal("Ctrl+K no longer opens the command palette")
 		}
 	}
@@ -115,7 +115,7 @@ func TestComposerKeepsRecipientShortcut(t *testing.T) {
 	m.openDraft(mailbox.Draft{To: "test@example.test", Subject: "Synthetic", Body: "Message"})
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlN})
 	m = next.(Model)
-	if m.mode != modeCompose || m.menu.kind != "recipients" {
+	if m.mode != modeCompose || m.menu.kind != menuRecipients {
 		t.Fatal("mailbox paging stole the composer's recipient shortcut")
 	}
 }

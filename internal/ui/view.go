@@ -57,7 +57,7 @@ func (m Model) View() string {
 	return paintFrame(frame, m.width, m.height)
 }
 func (m Model) viewContent() string {
-	if m.menu.kind != "" && m.width >= 60 && m.height >= 18 {
+	if m.menu.kind != menuNone && m.width >= 60 && m.height >= 18 {
 		return m.menuView()
 	}
 	if m.width < 60 || m.height < 18 {

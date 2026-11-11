@@ -34,7 +34,7 @@ func TestMicrosoftAccountMenuAndSearch(t *testing.T) {
 	m.email = "person@example.com"
 	m.identities = []account.Identity{{Email: m.email, Provider: account.MicrosoftProvider}}
 	m.email = m.identities[0].Key()
-	m.openMenu("accounts")
+	m.openMenu(menuAccounts)
 	found := false
 	for _, item := range m.menuItems() {
 		if item.id == "add" {
@@ -54,7 +54,7 @@ func TestMicrosoftAccountMenuAndSearch(t *testing.T) {
 	}
 	m.folders = []mailbox.Folder{{Name: "Inbox", Path: "inbox", Role: "inbox"}, {Name: "Archive", Path: "archive", Role: "all"}, {Name: "All folders", Path: "graph:all", Role: "aggregate"}}
 	m.folder = 0
-	m.openMenu("move")
+	m.openMenu(menuMove)
 	items := m.menuItems()
 	if len(items) != 1 || items[0].id != "archive" {
 		t.Fatalf("move must offer Archive and exclude virtual folders: %+v", items)
@@ -85,7 +85,7 @@ func TestSameAddressProvidersKeepSeparateCachedViews(t *testing.T) {
 	if m.mailAddress() != email || strings.Contains(m.composeView(), outlook.Key()) {
 		t.Fatal("internal account key leaked into composer")
 	}
-	m.openMenu("accounts")
+	m.openMenu(menuAccounts)
 	items := m.menuItems()
 	if items[0].id == items[1].id || !strings.Contains(items[0].key, "Gmail") || !strings.Contains(items[1].key, "Outlook") || !strings.Contains(items[1].key, "●") {
 		t.Fatalf("same-address accounts are ambiguous: %+v", items)

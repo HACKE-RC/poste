@@ -305,6 +305,14 @@ func (m Model) journalHistory() []account.Operation {
 	return operations
 }
 
+// History rows for journal operations carry this prefix; other rows are
+// indexes into Model.history.
+const journalItemPrefix = "operation:"
+
+func journalItemID(op account.Operation) string {
+	return journalItemPrefix + op.Account + ":" + op.ID
+}
+
 func (m Model) queuedHistoryItems() []menuItem {
 	var items []menuItem
 	for _, op := range m.journalHistory() {
@@ -321,7 +329,7 @@ func (m Model) queuedHistoryItems() []menuItem {
 		if op.Error != "" {
 			state += " · " + op.Error
 		}
-		items = append(items, menuItem{"operation:" + op.Account + ":" + op.ID, op.Created.Format("15:04"), mutationTitle(op.Mutation), state, "z"})
+		items = append(items, menuItem{journalItemID(op), op.Created.Format("15:04"), mutationTitle(op.Mutation), state, "z"})
 	}
 	return items
 }
@@ -329,7 +337,7 @@ func (m Model) queuedHistoryItems() []menuItem {
 func (m *Model) undoJournalOperation(id string) tea.Cmd {
 	operations := m.journalHistory()
 	for _, op := range operations {
-		if id != "" && id != "operation:"+op.Account+":"+op.ID {
+		if id != "" && id != journalItemID(op) {
 			continue
 		}
 		eligible := op.State == account.OperationQueued && op.Attempts == 0 || op.State == account.OperationApplied && op.Receipt != nil && op.Receipt.Undoable
@@ -378,7 +386,7 @@ func (m *Model) acceptOfflineUndo(result offlineUndoResult) tea.Cmd {
 
 func (m *Model) acknowledgeJournalOperation(id string) tea.Cmd {
 	for _, op := range m.journalHistory() {
-		if id != "operation:"+op.Account+":"+op.ID {
+		if id != journalItemID(op) {
 			continue
 		}
 		if op.State != account.OperationReview {

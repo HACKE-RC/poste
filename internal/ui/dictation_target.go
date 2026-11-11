@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"strings"
-
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -20,7 +18,7 @@ const (
 
 type dictationTarget struct {
 	kind           dictationTargetKind
-	menu           string
+	menu           menuKind
 	field          int
 	draftID, email string
 	before         vimSnapshot
@@ -42,7 +40,7 @@ func (m Model) activeDictationTarget() (dictationTarget, bool) {
 		target.kind, text, cursor = dictationTargetReaderFind, m.readerFind.input.Value(), m.readerFind.input.Position()
 	case m.menu.editingNumber:
 		target.kind, target.menu, text, cursor = dictationTargetMenuNumber, m.menu.kind, m.menu.numberInput.Value(), m.menu.numberInput.Position()
-	case m.menu.editing || strings.HasPrefix(m.menu.kind, "edit-"):
+	case m.menu.editing || m.menu.kind.spec().save != nil:
 		target.kind, target.menu, text, cursor = dictationTargetMenuFilter, m.menu.kind, m.menu.filter.Value(), m.menu.filter.Position()
 	default:
 		return dictationTarget{}, false

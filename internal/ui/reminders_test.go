@@ -82,8 +82,8 @@ func TestReminderFollowUpStaysVisibleAndEarlyUnsnoozeCancels(t *testing.T) {
 	m.openReminderList()
 	for _, r := range m.reminders.records {
 		if r.Kind == account.ReminderSnooze {
-			m.chooseReminderItem(r.ID)
-			m.chooseReminderItem("cancel")
+			m.manageReminder(r.ID)
+			m.cancelReminder()
 			break
 		}
 	}
@@ -100,10 +100,10 @@ func TestReminderExactTimeValidationLeavesEditorAndDeadlineIntact(t *testing.T) 
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
 	m.openReminderPicker(account.ReminderSnooze)
-	m.chooseReminderItem("custom")
+	m.chooseReminderTime(menuItem{id: "custom"})
 	m.menu.filter.SetValue("2020-01-01 09:00")
-	_, handled := m.reminderMenuKey(tea.KeyMsg{Type: tea.KeyEnter})
-	if !handled || m.menu.kind != "edit-reminder-time" || !m.failure || len(m.reminders.records) != 0 {
+	m.menuKey(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.menu.kind != menuEditReminderTime || !m.failure || len(m.reminders.records) != 0 {
 		t.Fatal("invalid deadline dismissed editor or persisted a reminder")
 	}
 	if !strings.Contains(m.status, "future") {

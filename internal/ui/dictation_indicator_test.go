@@ -38,7 +38,7 @@ func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
 			setup: func(t *testing.T) (Model, func(Model) string) {
 				m := fixture(t)
 				m.width, m.height = 100, 34
-				m.openMenu("settings")
+				m.openMenu(menuSettings)
 				m.dictation, m.dictationPhase = &dictationSession{}, dictationRecording
 				return m, func(m Model) string { return ansi.Strip(m.menuView()) }
 			},
@@ -48,7 +48,7 @@ func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
 			setup: func(t *testing.T) (Model, func(Model) string) {
 				m := fixture(t)
 				m.width, m.height = 100, 34
-				m.openMenu("commands")
+				m.openMenu(menuCommands)
 				m.dictation, m.dictationPhase = &dictationSession{}, dictationRecording
 				return m, func(m Model) string { return ansi.Strip(m.View()) }
 			},
@@ -58,7 +58,7 @@ func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
 			setup: func(t *testing.T) (Model, func(Model) string) {
 				m := fixture(t)
 				m.width, m.height = 100, 34
-				m.openMenu("help")
+				m.openMenu(menuHelp)
 				m.dictation, m.dictationPhase = &dictationSession{}, dictationRecording
 				return m, func(m Model) string { return ansi.Strip(m.View()) }
 			},

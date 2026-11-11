@@ -23,7 +23,7 @@ func privacyFixture(t *testing.T) Model {
 
 func togglePrivacy(t *testing.T, m Model, input tea.KeyMsg) Model {
 	t.Helper()
-	m.openMenu("appearance")
+	m.openMenu(menuAppearance)
 	found := false
 	for i, item := range m.menuItems() {
 		if item.id == "hide-emails" {
@@ -37,7 +37,7 @@ func togglePrivacy(t *testing.T, m Model, input tea.KeyMsg) Model {
 	}
 	next, _ := m.Update(input)
 	m = next.(Model)
-	for m.menu.kind != "" {
+	for m.menu.kind != menuNone {
 		m, _ = key(m, "esc")
 	}
 	return m
@@ -116,7 +116,7 @@ func TestPrivacySurvivesCachedAccountsAndMessageSelection(t *testing.T) {
 		}
 		assertPrivateAddresses(t, m.accountSwitcher(50), email)
 		assertPrivateAddresses(t, m.View(), personal, work)
-		m.openMenu("accounts")
+		m.openMenu(menuAccounts)
 		assertPrivateAddresses(t, m.View(), personal, work)
 		m, _ = key(m, "esc")
 	}

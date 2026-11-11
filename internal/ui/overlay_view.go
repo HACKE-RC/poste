@@ -18,9 +18,10 @@ type menuLayout struct {
 }
 
 func (m Model) menuLayout() menuLayout {
+	spec := m.menu.kind.spec()
 	w, maxH := min(88, m.width-8), min(30, m.height-4)
-	if m.menu.kind == "providers" {
-		w = min(60, m.width-8)
+	if spec.width > 0 {
+		w = min(spec.width, m.width-8)
 	}
 	all := m
 	all.menu.filter.SetValue("")
@@ -33,13 +34,13 @@ func (m Model) menuLayout() menuLayout {
 		}
 		groups[item.group] = true
 	}
-	if m.menu.kind == "help" || m.menu.kind == "commands" {
+	if spec.catalog {
 		rows += len(groups)
 	}
 	// One quiet row separates the last item from the rule; short lists keep
 	// room for "No matching items" while filtering.
 	rows = max(4, rows+1)
-	if strings.HasPrefix(m.menu.kind, "edit-") {
+	if spec.save != nil {
 		rows = 0
 	}
 	keys := m.menuKeyLines(w)
@@ -55,11 +56,6 @@ func (m Model) menuLayout() menuLayout {
 	return menuLayout{(m.width - w - 4) / 2, (m.height - h - 2) / 2, w, h, capacity, details, keys}
 }
 
-func (m Model) menuGeometry() (int, int, int, int) {
-	l := m.menuLayout()
-	return l.x, l.y, l.w, l.h
-}
-
 type menuRow struct {
 	item    int
 	heading string
@@ -68,7 +64,7 @@ type menuRow struct {
 // View and mouse hit testing share the same visible row map.
 func (m Model) menuRows(items []menuItem, capacity int) []menuRow {
 	cursor := min(m.menu.cursor, max(0, len(items)-1))
-	grouped := m.menu.kind == "help" || m.menu.kind == "commands"
+	grouped := m.menu.kind.spec().catalog
 	for start := 0; start <= cursor; start++ {
 		var rows []menuRow
 		group := ""
@@ -98,53 +94,11 @@ func (m Model) menuRows(items []menuItem, capacity int) []menuRow {
 // menuKeys lists a popup's shortcuts: its own actions first, then
 // navigation, then Esc. A hint without a key is a quiet note.
 func (m Model) menuKeys() []keyHint {
-	if hints := m.reminderMenuKeys(); hints != nil {
-		return hints
-	}
-	if m.menu.editingNumber {
-		return []keyHint{{"Enter", "save"}, {"Esc", "cancel"}}
-	}
-	if settingsSection(m.menu.kind) {
-		items := m.menuItems()
-		id := ""
-		if len(items) > 0 {
-			id = items[min(m.menu.cursor, len(items)-1)].id
-		}
-		action := keyHint{"Enter", "select"}
-		if _, ok := m.numberSetting(id); ok {
-			action = keyHint{"Enter", "edit"}
-		} else if isCycleSetting(id) {
-			action = keyHint{"Enter ←/→", "change"}
-		} else if isDictationModelSetting(id) {
-			action = keyHint{"Enter", "edit"}
-		}
-		return []keyHint{action, {"↑/↓", "choose"}, {"Esc", "back"}}
-	}
-	switch m.menu.kind {
-	case "accounts":
-		return []keyHint{{"Enter", "switch"}, {"+", "add"}, {"r", "rename"}, {"x", "remove"}, {"s", "signature"}, {"d", "default sender"}, {"R", "reconnect"}, {"Esc", "back"}}
-	case "providers":
-		return []keyHint{{"Enter", "continue"}, {"↑/↓", "choose"}, {"Esc", "back"}}
-	case "drafts":
-		return []keyHint{{"Enter", "edit draft"}, {"x", "delete"}, {"c", "keep conflicted copy"}, {"↑/↓", "select"}, {"Esc", "back"}}
-	case "outbox":
-		return []keyHint{{"Enter", "review"}, {"x", "delete"}, {"↑/↓", "select"}, {"Esc", "back"}}
-	case "labels":
-		return []keyHint{{"Enter", "apply"}, {"-", "remove"}, {"+", "create"}, {"r", "rename"}, {"x", "delete"}, {"/", "filter"}, {"Esc", "back"}}
-	case "help":
-		return []keyHint{{"↑/↓", "browse"}, {"/", "search"}, {"Esc", "close"}}
-	case "commands":
-		return []keyHint{{"Enter", "run"}, {"↑/↓", "choose"}, {"Esc", "close"}}
-	case "files":
-		return []keyHint{{"Enter/→", "open"}, {"←", "parent"}, {"↑/↓", "browse"}, {"/", "filter"}, {"Esc", "back"}}
-	case "recipients":
-		return []keyHint{{"Enter", "add"}, {"↑/↓", "choose"}, {"/", "filter"}, {"Esc", "back"}}
-	case "composefiles":
-		return []keyHint{{"Enter", "remove"}, {"↑/↓", "choose"}, {"Esc", "back"}}
-	case "history":
-		return []keyHint{{"Enter", "undo/cancel"}, {"r", "resolve reviewed operation"}, {"Esc", "back"}}
-	}
-	if strings.HasPrefix(m.menu.kind, "edit-") {
+	spec := m.menu.kind.spec()
+	switch {
+	case spec.hints != nil:
+		return spec.hints(m)
+	case spec.save != nil:
 		return []keyHint{{"Enter", "save"}, {"Esc", "cancel"}}
 	}
 	return []keyHint{{"Enter", "select"}, {"↑/↓", "choose"}, {"/", "filter"}, {"Esc", "back"}}
@@ -152,119 +106,80 @@ func (m Model) menuKeys() []keyHint {
 
 func (m Model) menuKeyLines(w int) []string { return m.keyLines(m.menuKeys(), w) }
 
-// Command and help popups normally need no status row, but dictation must
-// remain visible while their filters own the input.
+// A catalog normally needs no status row, but dictation must remain visible
+// while its filter owns the input.
 func (m Model) menuShowsStatus() bool {
-	return m.dictation != nil || m.spaceHold != nil || m.menu.kind != "help" && m.menu.kind != "commands"
+	return m.dictation != nil || m.spaceHold != nil || !m.menu.kind.spec().catalog
+}
+
+// menuCount is the position readout at the right of the title.
+func (m Model) menuCount(spec menuSpec, items []menuItem, cursor int) string {
+	switch {
+	case spec.save != nil:
+		return ""
+	case !spec.palette:
+		return fmt.Sprintf("%d / %d", min(cursor+1, len(items)), len(items))
+	}
+	one, many := "action", "actions"
+	if m.menu.filter.Value() != "" {
+		one, many = "match", "matches"
+	}
+	if len(items) == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", len(items), many)
 }
 
 func (m Model) menuView() string {
 	p := themeStyles()
+	spec := m.menu.kind.spec()
 	layout := m.menuLayout()
 	w := layout.w
-	titles := map[string]string{"accounts": "Accounts", "settings": "Settings", "appearance": "Appearance", "reading": "Reading", "sync": "Sync & storage", "composing": "Composing", "dictation": "Dictation", "help": "Keyboard guide", "commands": "Command palette", "remove": "Remove account", "delete-draft": "Delete draft", "edit-search": "Save search", "searches": "Saved searches", "edit-label": "Label name", "delete-label": "Delete label", "drafts": "Drafts", "outbox": "Outbox", "files": "Attach a file", "composefiles": "Attachments", "recipients": "Recipients", "history": "Recent actions", "move": "Move to mailbox", "labels": "Labels", "edit-name": "Account name", "edit-signature": "Signature", "edit-dictation-model": "Voxtype model"}
-	title := titles[m.menu.kind]
 	items := m.menuItems()
-	for _, section := range settingsSections {
-		if section.id == m.menu.kind {
-			title = section.title
-		}
-	}
-	if m.menu.kind == "edit-notify-hours" {
-		title = "Quiet hours · local time"
-	}
-	if heading := m.reminderMenuTitle(); heading != "" {
-		title = heading
-	}
-	if m.menu.kind == "providers" {
-		title = "Add account"
-	}
-	if m.menu.kind == "selection" {
-		title = fmt.Sprintf("%d selected · Actions", len(m.batchSelection))
-	}
 	cursor := min(m.menu.cursor, max(0, len(items)-1))
-	count := fmt.Sprintf("%d / %d", min(cursor+1, len(items)), len(items))
-	if m.menu.kind == "commands" {
-		noun := "actions"
-		if len(items) == 1 {
-			noun = "action"
-		}
-		count = fmt.Sprintf("%d %s", len(items), noun)
-		if m.menu.filter.Value() != "" {
-			noun = "matches"
-			if len(items) == 1 {
-				noun = "match"
-			}
-			count = fmt.Sprintf("%d %s", len(items), noun)
-		}
+
+	title := spec.title
+	if spec.heading != nil {
+		title = spec.heading(m)
 	}
-	if strings.HasPrefix(m.menu.kind, "edit-") {
-		count = ""
-	}
+	count := m.menuCount(spec, items, cursor)
 	header := p.accent.Bold(true).Render(m.clip(title, w-12))
 	header += strings.Repeat(" ", max(1, w-lipgloss.Width(header)-len(count))) + p.quiet.Render(count)
+	context := ""
+	if spec.context != nil {
+		context = spec.context(m, w)
+	}
 	input := m.menu.filter
 	input.Width = w - 2
-	context := ""
-	if m.menu.kind == "providers" {
-		context = p.quiet.Render("Choose your email provider")
-	}
-	if m.menu.kind == "accounts" {
-		context = p.accent.Render("● ") + p.strong.Render(m.clip(m.accountAddressLabel(), max(1, w-2)))
-	}
-	if m.menu.kind == "commands" {
-		context = p.label.Bold(true).Render(m.commandContextLabel())
-	}
-	if text := m.reminderMenuContext(); text != "" {
-		context = p.quiet.Render(m.clip(text, w))
-	}
 	rows := []string{header, context, m.inputView(input, false), ""}
+
 	values := make([]string, len(items))
 	valueWidth := 10
 	for i, item := range items {
-		value := item.key
-		if m.menu.editingNumber && item.id == m.menu.target {
-			numberInput := m.menu.numberInput
-			numberInput.Width = max(1, max(len(numberInput.Value()), len(numberInput.Placeholder)))
-			value = numberInput.View()
-			if spec, ok := m.numberSetting(item.id); ok && spec.unit != "" {
-				value += p.quiet.Render(" " + spec.unit)
+		values[i] = item.key
+		if spec.value != nil {
+			if value, ok := spec.value(m, item); ok {
+				values[i] = value
 			}
 		}
-		values[i] = value
-		valueWidth = max(valueWidth, lipgloss.Width(value))
+		valueWidth = max(valueWidth, lipgloss.Width(values[i]))
 	}
 	valueWidth = min(valueWidth, max(10, w/2))
-	visible := m.menuRows(items, layout.capacity)
-	for _, r := range visible {
+	for _, r := range m.menuRows(items, layout.capacity) {
 		if r.item < 0 {
 			rows = append(rows, p.label.Bold(true).Render(r.heading))
 			continue
 		}
-		item := items[r.item]
-		prefix := "  "
-		if r.item == cursor {
-			prefix = "› "
-		}
-		value := m.clip(values[r.item], valueWidth)
-		label := p.normal.Render(m.clip(item.title, w-valueWidth-4))
-		if r.item == cursor {
-			label = p.strong.Render(m.clip(item.title, w-valueWidth-4))
-		}
-		value += strings.Repeat(" ", max(0, valueWidth-lipgloss.Width(value)))
-		line := prefix + label + strings.Repeat(" ", max(1, w-valueWidth-lipgloss.Width(prefix+label))) + p.accent.Render(value)
-		if r.item == cursor {
-			line = fillSurface(line, p.selectedBG, w)
-		}
-		rows = append(rows, line)
+		rows = append(rows, m.menuRowView(items[r.item], values[r.item], r.item == cursor, w, valueWidth))
 	}
-	if len(items) == 0 && !strings.HasPrefix(m.menu.kind, "edit-") {
+	if len(items) == 0 && spec.save == nil {
 		rows = append(rows, p.quiet.Render("No matching items"))
 	}
 	for len(rows) < 4+layout.capacity {
 		rows = append(rows, "")
 	}
 	rows = append(rows, p.quiet.Render(strings.Repeat("─", w)))
+
 	// Below the rule, each line has one job: what the highlighted row does,
 	// what the last action in this popup did, and which keys apply.
 	detail := ""
@@ -302,6 +217,24 @@ func (m Model) menuView() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
 }
 
+// menuRowView is one row: its title on the left, its value or shortcut on
+// the right.
+func (m Model) menuRowView(item menuItem, value string, selected bool, w, valueWidth int) string {
+	p := themeStyles()
+	prefix, titleStyle := "  ", p.normal
+	if selected {
+		prefix, titleStyle = "› ", p.strong
+	}
+	label := titleStyle.Render(m.clip(item.title, w-valueWidth-4))
+	value = m.clip(value, valueWidth)
+	value += strings.Repeat(" ", max(0, valueWidth-lipgloss.Width(value)))
+	line := prefix + label + strings.Repeat(" ", max(1, w-valueWidth-lipgloss.Width(prefix+label))) + p.accent.Render(value)
+	if selected {
+		line = fillSurface(line, p.selectedBG, w)
+	}
+	return line
+}
+
 func (m *Model) menuMouse(v tea.MouseMsg) tea.Cmd {
 	if v.Button == tea.MouseButtonWheelDown {
 		return m.menuKey(tea.KeyMsg{Type: tea.KeyDown})
@@ -313,10 +246,9 @@ func (m *Model) menuMouse(v tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	layout := m.menuLayout()
-	x, y, w := layout.x, layout.y, layout.w
 	rows := m.menuRows(m.menuItems(), layout.capacity)
-	row := v.Y - y - 5
-	if v.X > x && v.X < x+w+3 && row >= 0 && row < len(rows) && rows[row].item >= 0 {
+	row := v.Y - layout.y - 5
+	if v.X > layout.x && v.X < layout.x+layout.w+3 && row >= 0 && row < len(rows) && rows[row].item >= 0 {
 		m.menu.cursor = rows[row].item
 		return m.chooseMenu()
 	}

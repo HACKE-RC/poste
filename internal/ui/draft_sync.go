@@ -53,7 +53,7 @@ func (m *Model) finishDraftSync(v draftSyncResult) tea.Cmd {
 	if errors.Is(v.err, account.ErrDraftBusy) && v.id != "" {
 		return tea.Tick(250*time.Millisecond, func(time.Time) tea.Msg { return draftSyncDue{v.email, v.id} })
 	}
-	if m.menu.kind == "drafts" || m.menu.kind == "outbox" {
+	if m.menu.kind == menuDrafts || m.menu.kind == menuOutbox {
 		selectedID := ""
 		if items := m.menuItems(); len(items) > 0 {
 			selectedID = items[min(m.menu.cursor, len(items)-1)].id
@@ -77,7 +77,7 @@ func (m *Model) finishDraftSync(v draftSyncResult) tea.Cmd {
 			m.setStatus("Draft saved · "+account.DraftSyncNotice(r), r.SyncState == "conflict")
 		}
 	}
-	if v.err == nil && m.mode == modeMail && m.menu.kind == "" && m.draftsMailbox() {
+	if v.err == nil && m.mode == modeMail && m.menu.kind == menuNone && m.draftsMailbox() {
 		m.connectionNotice = m.status
 		return m.load()
 	}

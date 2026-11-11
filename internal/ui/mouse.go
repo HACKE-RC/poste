@@ -13,11 +13,11 @@ func (m *Model) mouseEvent(v tea.MouseMsg) (tea.Cmd, bool) {
 	if m.spaceHold != nil || m.dictation != nil {
 		return nil, true
 	}
-	if m.mode == modeMail && m.searching && m.menu.kind == "" {
+	if m.mode == modeMail && m.searching && m.menu.kind == menuNone {
 		m.searchCompletionMouse(v)
 		return nil, true
 	}
-	if m.menu.kind != "" {
+	if m.menu.kind != menuNone {
 		return m.menuMouse(v), true
 	}
 	if m.themePicker {
@@ -105,7 +105,7 @@ func (m *Model) frameClick(v tea.MouseMsg) (tea.Cmd, bool) {
 		switcherWidth = m.listWidth()
 	}
 	if !m.readerFullscreen && v.Y == mailTopPadding+m.contentHeight()-1 && v.X >= 0 && v.X < switcherWidth-1 {
-		m.openMenu("accounts")
+		m.openMenu(menuAccounts)
 		return nil, true
 	}
 	if (m.readerFind.editing || m.readerFind.query != "") && v.X >= reader && v.Y == m.readerBodyTop()-1 {
