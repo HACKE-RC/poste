@@ -1,5 +1,0 @@
-.venv-onnx/
-artifacts/
-__pycache__/
-*.pyc
-persistence_smoke.json

@@ -1,6 +1,0 @@
-.venv/
-artifacts/
-datasets/
-runs/
-__pycache__/
-*.pyc
