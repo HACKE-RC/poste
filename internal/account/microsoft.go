@@ -19,7 +19,6 @@ import (
 	"poste/internal/localfs"
 	"poste/internal/mailbox"
 
-	"github.com/zalando/go-keyring"
 	"golang.org/x/oauth2"
 )
 
@@ -254,10 +253,10 @@ func saveMicrosoftToken(email string, token *oauth2.Token) error {
 	if err != nil {
 		return err
 	}
-	return keyring.Set(microsoftKeyring, strings.ToLower(email), string(data))
+	return secrets.Set(microsoftKeyring, strings.ToLower(email), string(data))
 }
 func loadMicrosoftToken(email string) (*oauth2.Token, error) {
-	data, err := keyring.Get(microsoftKeyring, strings.ToLower(email))
+	data, err := secrets.Get(microsoftKeyring, strings.ToLower(email))
 	if err != nil {
 		return nil, fmt.Errorf("%w: unlock your keyring or sign in to Microsoft again", mailbox.ErrAuthentication)
 	}

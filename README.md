@@ -324,6 +324,14 @@ released during network calls so new local edits can still be saved.
 Draft, sync, operation, and reminder states and closed preference choices use named
 string types with unchanged JSON values. Theme and model identifiers remain open strings.
 
+Every keyring exchange is bounded at 30 seconds. go-keyring waits without limit for
+the unlock prompt of a locked Secret Service keyring, and the background worker
+starts at login, where nobody answers it; that wait once held the Microsoft
+credential lock for fourteen hours. An exchange that outlasts the bound is left
+running while its caller gets a sign-in error, so no lock is held for it. Until it
+returns, later exchanges fail at once instead of raising a prompt each, and accounts
+open again as soon as the keyring is unlocked.
+
 `internal/localfs` owns atomic replacement and Poste's config/cache roots. Callers
 retain directory validation, locking, and rollback; explicit flags preserve each
 store's durability, permission, and close-error policy. Systemd units still use

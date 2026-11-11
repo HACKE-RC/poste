@@ -47,7 +47,7 @@ func Save(c Config, password string) error {
 			found = true
 		}
 	}
-	if err := keyring.Set(passwordKeyring, c.Email, password); err != nil {
+	if err := secrets.Set(passwordKeyring, c.Email, password); err != nil {
 		return errors.New("system keyring unavailable; connected for this session only")
 	}
 	if !found {
@@ -58,7 +58,7 @@ func Save(c Config, password string) error {
 }
 
 func Password(email string) (string, error) {
-	return keyring.Get(passwordKeyring, email)
+	return secrets.Get(passwordKeyring, email)
 }
 
 func Forget() error {
@@ -91,7 +91,7 @@ func Remove(email string) error {
 }
 
 func forgetAccount(r Registry, i int, keyringService, user string) error {
-	if err := keyring.Delete(keyringService, user); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+	if err := secrets.Delete(keyringService, user); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 		return err
 	}
 	r.Accounts = append(r.Accounts[:i], r.Accounts[i+1:]...)
