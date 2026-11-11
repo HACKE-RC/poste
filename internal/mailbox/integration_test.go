@@ -86,14 +86,9 @@ func TestIMAPOverTLS(t *testing.T) {
 		t.Fatalf("empty search: %#v %v", missing, err)
 	}
 	// The first read used the listing session while the reader signed in.
-	for deadline := time.Now().Add(5 * time.Second); !g.readerOpen.Load(); {
-		if time.Now().After(deadline) {
-			t.Fatal("reader session never opened")
-		}
-		time.Sleep(2 * time.Millisecond)
-	}
-	if dials.Load() != 2 || g.readerClient == g.client {
-		t.Fatalf("listing and reading did not each keep one IMAP session: %d connections", dials.Load())
+	requireSignedIn(t, &g.reader)
+	if dials.Load() != 2 {
+		t.Fatalf("listing and reading used %d IMAP sessions", dials.Load())
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	store, err := OpenStore(g.Email)
@@ -104,11 +99,15 @@ func TestIMAPOverTLS(t *testing.T) {
 	if _, err = ListPageBackground(context.Background(), wrapped, "INBOX", "", 0, 0, 20); err != nil {
 		t.Fatal(err)
 	}
-	if dials.Load() != 3 || g.backgroundClient == nil || g.backgroundClient == g.client || g.backgroundClient == g.readerClient {
-		t.Fatal("background paging did not get an independent IMAP session")
+	requireSignedIn(t, &g.background)
+	if g.background.client == g.listing.client || g.reader.client == g.listing.client || g.reader.client == g.background.client {
+		t.Fatal("background paging and reading did not get independent IMAP sessions")
 	}
 	if _, err = g.Read(context.Background(), "INBOX", page.Messages[0]); err != nil || dials.Load() != 3 {
 		t.Fatal("read did not retain its IMAP session")
+	}
+	if _, err = ListPageBackground(context.Background(), wrapped, "INBOX", "", 0, 0, 20); err != nil || dials.Load() != 3 {
+		t.Fatal("background paging did not retain its IMAP session")
 	}
 	stale := item
 	stale.Validity++

@@ -29,11 +29,11 @@ func connectionFixture(t *testing.T) *Gmail {
 
 func TestIdleOutlivesOrdinaryCommandTimeout(t *testing.T) {
 	g := connectionFixture(t)
-	g.client.Timeout = 100 * time.Millisecond
+	g.listing.client.Timeout = 100 * time.Millisecond
 	if err := g.WaitForMailboxUpdate(context.Background(), "INBOX", 350*time.Millisecond); err != nil {
 		t.Fatalf("IDLE inherited the short command timeout: %v", err)
 	}
-	if g.client.Timeout != 100*time.Millisecond {
+	if g.listing.client.Timeout != 100*time.Millisecond {
 		t.Fatal("ordinary command timeout was not restored")
 	}
 	if _, err := g.Folders(); err != nil {
@@ -46,7 +46,14 @@ func TestCommandDeadlineDoesNotKillUnusedSession(t *testing.T) {
 	for _, background := range []bool{false, true} {
 		run := g.withClient
 		if background {
-			run = g.withBackgroundClient
+			run = func(command func(*client.Client) error) error {
+				return g.withBackground(context.Background(), command)
+			}
+			// Its first request rides on the listing session while it signs in.
+			if err := run(func(c *client.Client) error { return c.Noop() }); err != nil {
+				t.Fatal(err)
+			}
+			requireSignedIn(t, &g.background)
 		}
 		var original *client.Client
 		if err := run(func(c *client.Client) error {
@@ -74,8 +81,8 @@ func TestCommandDeadlineDoesNotKillUnusedSession(t *testing.T) {
 
 func TestClosedReaderReconnectsBeforeNextCommand(t *testing.T) {
 	g := connectionFixture(t)
-	original := g.client
-	if err := g.conn.Close(); err != nil {
+	original := g.listing.client
+	if err := g.listing.conn.Close(); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -86,7 +93,7 @@ func TestClosedReaderReconnectsBeforeNextCommand(t *testing.T) {
 	if _, err := g.Folders(); err != nil {
 		t.Fatalf("next command reused the dead reader: %v", err)
 	}
-	if g.client == original {
+	if g.listing.client == original {
 		t.Fatal("dead session was reused")
 	}
 }

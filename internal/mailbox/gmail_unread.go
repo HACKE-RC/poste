@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,7 +19,7 @@ import (
 // or a message the reader is waiting for.
 func (g *Gmail) UnreadCounts() (map[string]uint32, error) {
 	var counts map[string]uint32
-	err := g.withBackgroundClient(func(c *client.Client) error {
+	err := g.withBackground(context.Background(), func(c *client.Client) error {
 		together, err := c.Support("LIST-STATUS")
 		if err != nil {
 			return err

@@ -3,6 +3,7 @@ package mailbox
 import (
 	"context"
 	"errors"
+	"net"
 	"strings"
 	"sync"
 	"testing"
@@ -91,7 +92,7 @@ func uidText(uid uint32) string {
 	return digits
 }
 
-// A message opened while a listing is stuck must not wait for it.
+// A message opened while a listing is stuck must not wait for it to end.
 func TestGmailReadDoesNotWaitForAStuckListing(t *testing.T) {
 	g, conns, abandon, stuck := stalledSearch(t, time.Minute)
 	defer func() {
@@ -100,13 +101,7 @@ func TestGmailReadDoesNotWaitForAStuckListing(t *testing.T) {
 		<-stuck
 	}()
 	read := make(chan error, 1)
-	go func() {
-		letter, err := g.Read(context.Background(), "INBOX", Message{UID: 6, Validity: 1})
-		if err == nil && !strings.Contains(letter.Body, "Hi there") {
-			err = errors.New("wrong message")
-		}
-		read <- err
-	}()
+	go func() { read <- readFirstMessage(g) }()
 	select {
 	case err := <-read:
 		if err != nil {
@@ -114,6 +109,29 @@ func TestGmailReadDoesNotWaitForAStuckListing(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("read waited behind the stuck listing")
+	}
+}
+
+// With the listing stuck and no way to sign another session in, the read must
+// say so instead of waiting for either.
+func TestGmailReadReportsAReaderThatCannotSignIn(t *testing.T) {
+	g, conns, abandon, stuck := stalledSearch(t, time.Minute)
+	defer func() {
+		abandon()
+		(*conns)[0].resume()
+		<-stuck
+	}()
+	offline := errors.New("network is unreachable")
+	g.dialTLS = func(string) (net.Conn, error) { return nil, offline }
+	read := make(chan error, 1)
+	go func() { read <- readFirstMessage(g) }()
+	select {
+	case err := <-read:
+		if !errors.Is(err, offline) {
+			t.Fatalf("read returned %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("read kept waiting for a session")
 	}
 }
 

@@ -37,21 +37,34 @@ type Gmail struct {
 	dialTLS         func(string) (net.Conn, error)
 	abandonGrace    time.Duration // defaultAbandonGrace when zero
 
-	// Three sessions, each opened on first use. Gmail answers a command about
-	// a third of a second after it is sent and go-imap v1 runs one command at
-	// a time per connection, so work that must not wait for other work has
-	// its own: listings and mail actions, message bodies, and housekeeping
+	// Three sessions. Gmail answers a command about a third of a second
+	// after it is sent and go-imap v1 runs one command at a time per
+	// connection, so work that must not wait for other work has its own:
+	// listings and mail actions; message bodies; and housekeeping
 	// (speculative pages, unread totals).
-	mu, readerMu, backgroundMu             sync.Mutex
-	client, readerClient, backgroundClient *client.Client
-	conn, readerConn, backgroundConn       net.Conn
-	readerOpen                             atomic.Bool // the reader session is signed in
-	readerOpening                          atomic.Bool // openReaderSoon is signing it in
+	//
+	// Signing one in takes more than a second, and of two sign-ins to one
+	// account that overlapped, one was often answered only after five to
+	// ten seconds. So loginMu lets one sign in at a time, and a request for
+	// the reader or the housekeeping session never has to wait for that
+	// session's sign-in alone: see withLane.
+	listing, reader, background gmailSession
+	loginMu                     sync.Mutex
+	closed                      atomic.Bool
 
 	listings gmailListings
 
 	folderMu sync.Mutex
 	drafts   string // the Drafts mailbox as of the last folder listing
+}
+
+// gmailSession is one authenticated connection, running one command at a time.
+type gmailSession struct {
+	mu      sync.Mutex
+	client  *client.Client
+	conn    net.Conn
+	open    atomic.Bool // signed in; read without mu to choose a session
+	opening atomic.Bool // openSoon is signing it in
 }
 
 // cutoff closes the connection of a command that was abandoned and is still
@@ -91,20 +104,23 @@ func (c *cutoff) end() bool {
 	return c.cut
 }
 
-func (g *Gmail) connectLocked(slot **client.Client, connection *net.Conn) (*client.Client, error) {
-	if *slot != nil && (*slot).State() != imap.LogoutState {
+// connectLocked returns s's client, signing in first when s has none that is
+// still alive. The caller holds s.mu.
+func (g *Gmail) connectLocked(s *gmailSession) (*client.Client, error) {
+	if s.client != nil && s.client.State() != imap.LogoutState {
 		select {
-		case <-(*slot).LoggedOut():
+		case <-s.client.LoggedOut():
 			// A failed reader can stop without changing the protocol state.
 		default:
-			return *slot, nil
+			return s.client, nil
 		}
 	}
-	if *slot != nil {
-		_ = (*slot).Terminate()
-		*slot = nil
-		*connection = nil
+	if s.client != nil {
+		_ = s.client.Terminate()
+		s.client, s.conn = nil, nil
 	}
+	g.loginMu.Lock()
+	defer g.loginMu.Unlock()
 	conn, err := g.dial("imap.gmail.com:993", "imap.gmail.com")
 	if err != nil {
 		return nil, fmt.Errorf("connect to Gmail: %w", err)
@@ -121,8 +137,7 @@ func (g *Gmail) connectLocked(slot **client.Client, connection *net.Conn) (*clie
 		c.Terminate()
 		return nil, loginFailure(err)
 	}
-	*slot = c
-	*connection = conn
+	s.client, s.conn = c, conn
 	return c, nil
 }
 
@@ -132,59 +147,86 @@ func (g *Gmail) connectLocked(slot **client.Client, connection *net.Conn) (*clie
 // constraint. Any failed command drops the session so the next action gets a
 // clean connection.
 func (g *Gmail) withClient(run func(*client.Client) error) error {
-	return g.withSession(context.Background(), &g.mu, &g.client, &g.conn, run)
+	return g.withSession(context.Background(), &g.listing, run)
 }
 
 // Message bodies have their own read-only connection. Opening a message then
 // never waits for a listing, a mail action or a draft save, and a listing in
 // another mailbox does not make the next read select its mailbox again.
-//
-// Signing that session in takes more than a second, sometimes several. Until
-// it is signed in, a read goes to the listing session when that one is open
-// and idle at this moment, and the reader is opened meanwhile.
 func (g *Gmail) withReader(ctx context.Context, run func(*client.Client) error) error {
-	if !g.readerOpen.Load() && g.mu.TryLock() {
-		if g.client != nil {
-			defer g.mu.Unlock()
-			g.openReaderSoon()
-			return g.runSession(ctx, &g.client, &g.conn, run)
-		}
-		g.mu.Unlock()
-	}
-	return g.withSession(ctx, &g.readerMu, &g.readerClient, &g.readerConn, run)
-}
-
-// openReaderSoon signs the reader session in, in the background, with the
-// Inbox selected. If that fails, the read that next needs the session opens
-// it and reports the failure.
-func (g *Gmail) openReaderSoon() {
-	if g.readerOpen.Load() || !g.readerOpening.CompareAndSwap(false, true) {
-		return
-	}
-	go func() {
-		defer g.readerOpening.Store(false)
-		_ = g.withSession(context.Background(), &g.readerMu, &g.readerClient, &g.readerConn, selectInbox)
-	}()
-}
-
-func selectInbox(c *client.Client) error {
-	_, err := selectMailbox(c, "INBOX", true)
-	return err
+	return g.withLane(ctx, &g.reader, run)
 }
 
 // Housekeeping has its own read-only connection too: speculative page warming
 // and unread totals. A slow Gmail SEARCH/FETCH can then never sit ahead of
 // what the reader asked for.
-func (g *Gmail) withBackgroundClient(run func(*client.Client) error) error {
-	return g.withSession(context.Background(), &g.backgroundMu, &g.backgroundClient, &g.backgroundConn, run)
+func (g *Gmail) withBackground(ctx context.Context, run func(*client.Client) error) error {
+	return g.withLane(ctx, &g.background, run)
 }
 
-// Warm signs the housekeeping session in, in the background, with the Inbox
-// selected. Started while the account's first command is still signing in, it
-// is ready for the refresh that follows instead of adding its own sign-in to
-// the wait. If it fails, the first refresh opens the session and reports why.
-func (g *Gmail) Warm() {
-	go func() { _ = g.withBackgroundClient(selectInbox) }()
+// withLane runs a request on lane, the reader or the housekeeping session.
+// Until lane is signed in, the request starts that sign-in and runs on
+// whichever is free first: lane, or the listing session. The first message and
+// the first refresh after connecting therefore wait for no second sign-in
+// while the listing session is idle, and for no more than one when it is not.
+func (g *Gmail) withLane(ctx context.Context, lane *gmailSession, run func(*client.Client) error) error {
+	for started := false; !lane.open.Load() && ctx.Err() == nil; started = true {
+		if g.listing.mu.TryLock() {
+			if g.listing.client == nil {
+				// Nothing is signed in yet; lane may as well be the first.
+				g.listing.mu.Unlock()
+				break
+			}
+			defer g.listing.mu.Unlock()
+			g.openSoon(lane)
+			return g.runSession(ctx, &g.listing, run)
+		}
+		if !lane.opening.Load() {
+			if started {
+				// Its sign-in failed. Signing in for this request reports why.
+				break
+			}
+			g.openSoon(lane)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return g.withSession(ctx, lane, run)
+}
+
+// openSoon signs s in, in the background, with the Inbox selected. If that
+// fails, the request that next needs s signs it in and reports the failure.
+func (g *Gmail) openSoon(s *gmailSession) {
+	if s.open.Load() || !s.opening.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer s.opening.Store(false)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if g.closed.Load() {
+			return
+		}
+		_ = g.runSession(context.Background(), s, func(c *client.Client) error {
+			_, err := selectMailbox(c, "INBOX", true)
+			return err
+		})
+		if g.closed.Load() {
+			// Close did not wait for this sign-in; nothing may outlive it.
+			g.dropLocked(s)
+		}
+	}()
+}
+
+// dropLocked ends s's connection. The caller holds s.mu.
+func (g *Gmail) dropLocked(s *gmailSession) {
+	if s.client != nil {
+		_ = s.client.Terminate()
+		s.client, s.conn = nil, nil
+	}
+	s.open.Store(false)
 }
 
 // withSession runs one command sequence on a session. A ctx that ends while
@@ -194,28 +236,26 @@ func (g *Gmail) Warm() {
 // and the session is dropped, as after any other failure, for the next request
 // to reconnect. A command that finishes within the grace period returns its
 // result and keeps the session.
-func (g *Gmail) withSession(ctx context.Context, mu *sync.Mutex, slot **client.Client, connection *net.Conn, run func(*client.Client) error) error {
-	mu.Lock()
-	defer mu.Unlock()
-	return g.runSession(ctx, slot, connection, run)
+func (g *Gmail) withSession(ctx context.Context, s *gmailSession, run func(*client.Client) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return g.runSession(ctx, s, run)
 }
 
-// runSession is withSession for a caller that already holds the session.
-func (g *Gmail) runSession(ctx context.Context, slot **client.Client, connection *net.Conn, run func(*client.Client) error) error {
-	if slot == &g.readerClient {
-		defer func() { g.readerOpen.Store(g.readerClient != nil) }()
-	}
+// runSession is withSession for a caller that already holds s.mu.
+func (g *Gmail) runSession(ctx context.Context, s *gmailSession, run func(*client.Client) error) error {
+	defer func() { s.open.Store(s.client != nil) }()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	c, err := g.connectLocked(slot, connection)
+	c, err := g.connectLocked(s)
 	if err != nil {
 		return err
 	}
 	if ctx.Done() == nil {
 		err = run(c)
 	} else {
-		conn, grace := *connection, g.abandonGrace
+		conn, grace := s.conn, g.abandonGrace
 		if grace == 0 {
 			grace = defaultAbandonGrace
 		}
@@ -230,34 +270,31 @@ func (g *Gmail) runSession(ctx context.Context, slot **client.Client, connection
 	if err == nil {
 		// go-imap v1 leaves the last command's socket deadline armed. Clear it
 		// while the session is unused; the next command sets its own deadline.
-		err = (*connection).SetDeadline(time.Time{})
+		err = s.conn.SetDeadline(time.Time{})
 	}
 	if err != nil {
 		_ = c.Terminate()
-		if *slot == c {
-			*slot = nil
-			*connection = nil
+		if s.client == c {
+			s.client, s.conn = nil, nil
 		}
 	}
 	return err
 }
 
+// Close ends the account's sessions. It waits for a command in progress, but
+// not for a session that is still signing in in the background, which can
+// take as long as its timeouts: that sign-in closes its own connection.
 func (g *Gmail) Close() {
-	g.closeSession(&g.mu, &g.client, &g.conn)
-	g.closeSession(&g.readerMu, &g.readerClient, &g.readerConn)
-	g.closeSession(&g.backgroundMu, &g.backgroundClient, &g.backgroundConn)
-}
-
-func (g *Gmail) closeSession(mu *sync.Mutex, slot **client.Client, connection *net.Conn) {
-	mu.Lock()
-	defer mu.Unlock()
-	if *slot != nil {
-		_ = (*slot).Terminate()
-		*slot = nil
-		*connection = nil
-	}
-	if slot == &g.readerClient {
-		g.readerOpen.Store(false)
+	g.closed.Store(true)
+	for _, s := range []*gmailSession{&g.listing, &g.reader, &g.background} {
+		if !s.mu.TryLock() {
+			if s.opening.Load() {
+				continue
+			}
+			s.mu.Lock()
+		}
+		g.dropLocked(s)
+		s.mu.Unlock()
 	}
 }
 
@@ -412,13 +449,13 @@ func (g *Gmail) List(folder, query string, limit int) (Page, error) {
 
 func (g *Gmail) ListPage(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error) {
 	return g.listPage(func(run func(*client.Client) error) error {
-		return g.withSession(ctx, &g.mu, &g.client, &g.conn, run)
+		return g.withSession(ctx, &g.listing, run)
 	}, folder, query, before, validity, limit)
 }
 
 func (g *Gmail) ListPageBackground(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error) {
 	return g.listPage(func(run func(*client.Client) error) error {
-		return g.withSession(ctx, &g.backgroundMu, &g.backgroundClient, &g.backgroundConn, run)
+		return g.withBackground(ctx, run)
 	}, folder, query, before, validity, limit)
 }
 

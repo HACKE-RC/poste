@@ -362,10 +362,13 @@ Each Gmail account keeps three sessions, opened on first use: one for listings, 
 actions and drafts, one for message bodies, and one for housekeeping (speculative
 pages and unread totals). Opening a message therefore never waits for a listing or
 a count, and a listing in another mailbox does not make the next read select its
-mailbox again. Signing a session in takes more than a second, so until the reader
-session is open a read uses the listing session when that one is idle at that
-moment. When the TUI restores an account, the housekeeping session signs in beside
-the first command, so the refresh that follows does not add a sign-in to the wait.
+mailbox again. Signing a session in takes Gmail more than a second, so until the
+reader or the housekeeping session is signed in, a request for it starts that
+sign-in and runs on whichever is free first, that session or the listing one: the
+first message and the first refresh after connecting wait for no second sign-in
+while the listing session is idle. Sessions sign in one at a time. Of two sign-ins
+to one account that overlapped, one was often answered only after five to ten
+seconds. Closing an account does not wait for a session that is still signing in.
 
 `mailbox.ReadMany` reads several messages of one folder together. Gmail fetches up
 to ten bodies, 4 MiB in all, with one command (ten small messages in 0.7 to 1.3 s
