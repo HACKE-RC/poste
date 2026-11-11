@@ -32,7 +32,7 @@ func (m Model) footerView() string {
 		{"MAIL", []keyHint{{"#", "trash"}, {"e", "archive"}, {"r", "reply"}, {"a", "files"}, {"t", "thread"}}},
 		{"FIND", []keyHint{{"/", "search"}, {"b", "folders"}, {"^B", "panel"}}},
 	}
-	if m.focus == 2 {
+	if m.focus == paneReader {
 		groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {"[/]", "message"}}}
 		groups[2] = hintGroup{"TEXT", []keyHint{{"/", "find"}, {"drag", "copy"}, {"click", "link"}}}
 	}
@@ -139,14 +139,14 @@ func (m Model) footerView() string {
 		mode, status = "FIND", m.readerFindNotice()
 		groups = []hintGroup{{"FIND", []keyHint{{"n/N", "matches"}, {"/", "edit"}, {"Esc", "clear"}, {"^N/^P", "page"}}}}
 	}
-	if m.confirm == "trash" {
+	if m.confirm == confirmTrash {
 		mode, status, color = "TRASH", "Move this message to Trash?", lipgloss.Color(p.theme.Colors[8])
 		if len(m.batchSelection) > 0 {
 			status = fmt.Sprintf("Move %d selected messages to Trash?", len(m.batchSelection))
 		}
 		groups = []hintGroup{{"CONFIRM", []keyHint{{"y/Enter", "move"}, {"Esc", "cancel"}}}}
 	}
-	if pending := m.pendingNotice(); pending != "" && m.confirm == "" {
+	if pending := m.pendingNotice(); pending != "" && m.confirm == confirmNone {
 		status = pending
 	}
 	if indicator := m.dictationIndicator(); indicator != "" {
@@ -187,7 +187,7 @@ func (m Model) footerView() string {
 	}
 	room := max(0, m.width-lipgloss.Width(badge)-lipgloss.Width(right)-2)
 	statusStyle := bar
-	if m.failure || m.confirm == "trash" {
+	if m.failure || m.confirm == confirmTrash {
 		statusStyle = bar.Foreground(color)
 	}
 	left := badge + statusStyle.Render(" "+m.clip(status, room))
@@ -199,7 +199,7 @@ func (m Model) footerView() string {
 	if m.width >= 100 {
 		settings = m.renderHints(hintGroup{"", []keyHint{{",", "settings"}, {"^K", "commands"}, {"q", "quit"}}})
 	}
-	if m.searching || m.confirm != "" || m.attachments.open {
+	if m.searching || m.confirm != confirmNone || m.attachments.open {
 		settings = ""
 	}
 	var actions string

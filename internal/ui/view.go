@@ -63,17 +63,14 @@ func (m Model) viewContent() string {
 	if m.width < 60 || m.height < 18 {
 		return themeStyles().normal.Render("\n  poste\n\n  A little more room, please.\n  Resize to at least 60 × 18.\n\n  Ctrl+C to exit.")
 	}
-	if m.mode == "connecting" {
+	if m.mode == modeConnecting {
 		return m.connectingView()
 	}
-	if m.mode == "setup" {
+	if m.mode == modeSetup {
 		return m.setupView()
 	}
-	if m.mode == "compose" {
+	if m.mode == modeCompose {
 		return m.composeView()
-	}
-	if m.help {
-		return m.helpView()
 	}
 	if m.themePicker {
 		return m.themeView()
@@ -114,7 +111,7 @@ func (m Model) sidebar(w, h int) string {
 		style := lipgloss.NewStyle().Foreground(themeStyles().secondary)
 		if i == m.folder {
 			style = themeStyles().accent.Bold(true).Background(themeStyles().selectedBG)
-			if m.focus == 0 {
+			if m.focus == paneFolders {
 				text = "▎ " + icons[f.Role] + "  " + f.Name
 			}
 		}
@@ -150,7 +147,7 @@ func (m Model) messageList(w, h int) string {
 			title += " · unread"
 		}
 	}
-	if m.focus == 0 && !m.mailboxRailVisible() {
+	if m.focus == paneFolders && !m.mailboxRailVisible() {
 		title = "‹ " + title + " ›"
 	}
 	var rows []string
@@ -165,7 +162,7 @@ func (m Model) messageList(w, h int) string {
 	} else {
 		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+m.clip(title, w-13))+themeStyles().quiet.Render("  / Search"))
 	}
-	divider := m.focusDivider(w-5, m.focus == 1, 0)
+	divider := m.focusDivider(w-5, m.focus == paneList, 0)
 	if m.searching {
 		divider = themeStyles().accent.Render(strings.Repeat("─", max(0, w-5)))
 	}
@@ -296,7 +293,7 @@ func (m Model) reader(w, h int) string {
 	} else if note := m.readerSearchMatchNote(w - 6); note != "" {
 		bodyLead = note + "\n"
 	}
-	headingDivider := m.focusDivider(w-6, m.focus == 2 && !m.searching && !m.attachments.focused, vp.ScrollPercent())
+	headingDivider := m.focusDivider(w-6, m.focus == paneReader && !m.searching && !m.attachments.focused, vp.ScrollPercent())
 	body := vp.View()
 	if highlights := searchHighlightsFor(m.query); highlights != nil && m.readerFind.query == "" {
 		sender = highlightSearch(sender, highlights.sender)
@@ -363,8 +360,6 @@ func (m Model) composeView() string {
 	card := lipgloss.NewStyle().Width(w).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(themeStyles().line).Render(text)
 	return lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, card) + "\n" + themeStyles().quiet.Render(m.composeMode())
 }
-func (m Model) helpView() string { m.openMenu("help"); return m.menuView() }
-
 func (m Model) contentHeight() int         { return m.height - 3 - mailTopPadding }
 func (m Model) sidebarFolderCapacity() int { return max(1, m.contentHeight()-8) }
 func (m Model) listHeaderHeight() int {

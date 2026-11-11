@@ -78,8 +78,8 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 			m.setStatus("Cached mail · "+v.err.Error()+" · R retry · i sign in", true)
 			return nil
 		}
-		if m.mode != "connecting" || v.signInRequired {
-			m.mode = "setup"
+		if m.mode != modeConnecting || v.signInRequired {
+			m.mode = modeSetup
 			m.microsoftSetup = m.microsoftSetup || account.IdentityFor(v.email).Provider == account.MicrosoftProvider
 			m.inputs[0].SetValue(account.IdentityFor(v.email).Email)
 			m.inputs[0].Blur()
@@ -119,8 +119,8 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 	m.online = true
 	m.email = v.email
 	m.folders = v.folders
-	if m.mode != "compose" {
-		m.mode = "mail"
+	if m.mode != modeCompose {
+		m.mode = modeMail
 	}
 	m.folder = 0
 	found := false

@@ -18,7 +18,7 @@ func TestPaneFocusFollowsNavigationWithoutMovingContent(t *testing.T) {
 			t.Fatal("list has no focus cue")
 		}
 		m, _ = key(m, "tab")
-		if m.focus != 2 {
+		if m.focus != paneReader {
 			t.Fatal("tab did not focus reader")
 		}
 		if strings.Contains(ansi.Strip(m.messageList(m.listWidth(), m.contentHeight())), "━━━") {
@@ -50,7 +50,7 @@ func TestPaneFocusFollowsNavigationWithoutMovingContent(t *testing.T) {
 func TestReaderMarkerTracksScrollNotBackgroundWork(t *testing.T) {
 	for _, fullscreen := range []bool{false, true} {
 		m := fixture(t)
-		m.width, m.height, m.focus = 140, 35, 2
+		m.width, m.height, m.focus = 140, 35, paneReader
 		m.readerFullscreen = fullscreen
 		m.updateBody()
 		m.viewport.SetContent(strings.Repeat("A line of mail\n", 200))

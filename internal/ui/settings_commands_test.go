@@ -36,7 +36,7 @@ func TestPaletteSettingsPersistAndPreserveComposer(t *testing.T) {
 	m.compose[0].SetValue("recipient@example.com")
 	m.body.SetValue("Unfinished message")
 	m = runSettingFromPalette(t, m, "hide email addresses")
-	if m.mode != "compose" || m.prefs.HideEmailAddresses || m.draft().To != "recipient@example.com" || m.draft().Body != "Unfinished message" {
+	if m.mode != modeCompose || m.prefs.HideEmailAddresses || m.draft().To != "recipient@example.com" || m.draft().Body != "Unfinished message" {
 		t.Fatal("privacy toggle changed draft or failed to toggle off")
 	}
 	for _, item := range m.commandItems() {
@@ -120,7 +120,7 @@ func TestUnreadCountsToggleAcrossSettingsAndPalette(t *testing.T) {
 
 func TestPaletteExposesDictationModelInComposer(t *testing.T) {
 	m := privacyFixture(t)
-	m.mode = "compose"
+	m.mode = modeCompose
 	m = runSettingFromPalette(t, m, "voxtype model")
 	if m.menu.kind != "edit-dictation-model" || !m.menu.filter.Focused() {
 		t.Fatalf("composer palette did not open dictation model editor: menu=%q", m.menu.kind)

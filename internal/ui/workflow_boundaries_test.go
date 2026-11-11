@@ -48,7 +48,7 @@ func TestVimMovesAcrossSoftWrappedLinesAndBlocksHiddenEdits(t *testing.T) {
 		t.Fatal("normal mode allowed untracked textarea edits")
 	}
 	m.executeCommand("compose-close")
-	if m.confirm != "draft" {
+	if m.confirm != confirmDraft {
 		t.Fatal("palette close was swallowed by Vim Escape")
 	}
 }

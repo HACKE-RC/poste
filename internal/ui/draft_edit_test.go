@@ -66,7 +66,7 @@ func TestEnterEditsSelectedDraftUsingLatestLocalContent(t *testing.T) {
 	}
 	next, _ := m.Update(cmd())
 	m = next.(Model)
-	if m.mode != "compose" || m.draftID != record.ID || m.draft().Subject != want.Subject || m.draft().Body != want.Body || m.draft().BCC != want.BCC || string(m.draft().Attachments[0].Data) != "note" {
+	if m.mode != modeCompose || m.draftID != record.ID || m.draft().Subject != want.Subject || m.draft().Body != want.Body || m.draft().BCC != want.BCC || string(m.draft().Attachments[0].Data) != "note" {
 		t.Fatalf("editing used stale reader instead of local draft: %#v", m.draft())
 	}
 }
@@ -90,7 +90,7 @@ func TestEnterNeverOpensAnotherDraftForStaleRow(t *testing.T) {
 	}
 	next, reload := m.Update(cmd())
 	m = next.(Model)
-	if m.mode == "compose" || m.draftID == record.ID {
+	if m.mode == modeCompose || m.draftID == record.ID {
 		t.Fatalf("stale row opened a different draft: %#v", m.draft())
 	}
 	if reload == nil || !strings.Contains(m.status, "out of date") {
@@ -109,7 +109,7 @@ func TestDiscardingAResumedDraftKeepsItAsItWas(t *testing.T) {
 	}
 	m.openDraftList(false)
 	m, _ = key(m, "enter")
-	if m.mode != "compose" || m.draftID != record.ID {
+	if m.mode != modeCompose || m.draftID != record.ID {
 		t.Fatal("draft list did not open the draft for editing")
 	}
 	m.body.SetValue("Edits I do not want")
@@ -128,7 +128,7 @@ func TestDiscardingAResumedDraftKeepsItAsItWas(t *testing.T) {
 	if kept.Draft.Body != original.Body || kept.Draft.Subject != original.Subject || kept.State != "draft" || kept.DeleteRemote {
 		t.Fatalf("draft not kept as it was: %+v", kept)
 	}
-	if m.mode != "mail" || !strings.Contains(m.status, "kept as it was") {
+	if m.mode != modeMail || !strings.Contains(m.status, "kept as it was") {
 		t.Fatalf("mode=%s status=%q", m.mode, m.status)
 	}
 
@@ -185,7 +185,7 @@ func TestFooterShowsHowToDeleteMailAndDrafts(t *testing.T) {
 
 	for _, press := range []string{"#", "x"} {
 		m, cmd := key(m, press)
-		if cmd == nil || m.confirm == "trash" {
+		if cmd == nil || m.confirm == confirmTrash {
 			t.Fatalf("%s on a draft row moved it to Trash instead of deleting the draft", press)
 		}
 		next, _ := m.Update(cmd())
@@ -202,7 +202,7 @@ func TestFooterShowsHowToDeleteMailAndDrafts(t *testing.T) {
 		}
 		m, _ = key(m, "j")
 		m, sync := key(m, "enter")
-		if m.menu.kind != "" || m.mode != "mail" || len(m.messages) != 1 || m.messages[0].Subject != "Other" {
+		if m.menu.kind != "" || m.mode != modeMail || len(m.messages) != 1 || m.messages[0].Subject != "Other" {
 			t.Fatalf("deleted row still shown or draft list opened: menu=%q rows=%d", m.menu.kind, len(m.messages))
 		}
 		if sync == nil {
@@ -251,7 +251,7 @@ func TestEditDraftRebindsProviderReplacementAndRetainsLocalContent(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.mode != "compose" || m.draft().Body != "Old body" || saved.Remote.ID != current.ID || saved.Draft.Body != "Old body" {
+	if m.mode != modeCompose || m.draft().Body != "Old body" || saved.Remote.ID != current.ID || saved.Draft.Body != "Old body" {
 		t.Fatalf("provider replacement was not rebound: draft=%#v saved=%+v", m.draft(), saved)
 	}
 }
@@ -270,7 +270,7 @@ func TestEditProviderDraftImportsCompleteContent(t *testing.T) {
 	}
 	next, _ := m.Update(cmd())
 	m = next.(Model)
-	if m.mode != "compose" || m.draft().Subject != remote.Draft.Subject || m.draft().Body != remote.Draft.Body {
+	if m.mode != modeCompose || m.draft().Subject != remote.Draft.Subject || m.draft().Body != remote.Draft.Body {
 		t.Fatalf("provider content not imported: %#v", m.draft())
 	}
 	saved, err := account.LoadDraftRecord(m.email, m.draftID)
@@ -305,7 +305,7 @@ func TestDraftRefreshPreservesSelectedDraftAndFilter(t *testing.T) {
 	}
 	m, cmd := key(m, "enter")
 	_ = cmd
-	if m.mode != "compose" || m.draft().Body != "First" {
+	if m.mode != modeCompose || m.draft().Body != "First" {
 		t.Fatal("Enter edited a different draft after refresh")
 	}
 }

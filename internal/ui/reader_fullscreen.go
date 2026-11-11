@@ -10,7 +10,7 @@ func (m *Model) toggleReaderFullscreen() tea.Cmd {
 	m.readerFullscreen = !m.readerFullscreen
 	if m.readerFullscreen {
 		m.readerPreviousFocus = m.focus
-		m.focus = 2
+		m.focus = paneReader
 	} else {
 		m.focus = m.readerPreviousFocus
 	}

@@ -26,12 +26,12 @@ func TestSpaceTapPassesThroughEveryTextInput(t *testing.T) {
 	}{
 		{"setup", func() {
 			m.menu = overlay{}
-			m.mode, m.field = "setup", 0
+			m.mode, m.field = modeSetup, 0
 			m.inputs[0].SetValue("x")
 			m.inputs[0].SetCursor(1)
 		}, func() string { return m.inputs[0].Value() }},
 		{"search", func() {
-			m.mode, m.searching = "mail", true
+			m.mode, m.searching = modeMail, true
 			m.search = textinput.New()
 			m.search.Focus()
 			m.search.SetValue("x")
@@ -64,7 +64,7 @@ func TestSpaceTapPassesThroughEveryTextInput(t *testing.T) {
 		}, func() string { return m.menu.filter.Value() }},
 		{"composer", func() {
 			m.menu = overlay{}
-			m.mode = "compose"
+			m.mode = modeCompose
 			m.openDraft(mailbox.Draft{Body: "x"})
 			m.focusCompose(2)
 			m.body.CursorEnd()

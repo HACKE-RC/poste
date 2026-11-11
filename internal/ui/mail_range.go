@@ -28,7 +28,7 @@ func (m *Model) toggleMailRange() tea.Cmd {
 	if m.thread.open {
 		thread = m.closeThread()
 	}
-	m.focus = 1
+	m.focus = paneList
 	base := make(map[uint32]bool, len(m.batchSelection))
 	for uid, selected := range m.batchSelection {
 		base[uid] = selected

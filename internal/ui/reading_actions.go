@@ -241,7 +241,7 @@ func (m *Model) readerMouse(v tea.MouseMsg) (tea.Cmd, bool) {
 		m.setStatus("H returns to selectable text · y copies the message", false)
 		return nil, true
 	}
-	m.focus = 2
+	m.focus = paneReader
 	point := screenPoint{v.X, v.Y}
 	content := m.viewContent()
 	*s = readerSelection{active: true, start: point, end: point, left: reader + 3, right: right,

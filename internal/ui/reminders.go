@@ -142,7 +142,7 @@ func (m *Model) acceptReminderTick(v reminderTick) tea.Cmd {
 		return m.reminderTimer()
 	}
 	var refresh tea.Cmd
-	if m.mode == "mail" {
+	if m.mode == modeMail {
 		refresh = m.refreshReminderPresentation(time.Time(v))
 	}
 	summary := m.reminderSummaryAt(time.Time(v))

@@ -125,7 +125,7 @@ func TestVimVisualCharwiseOperators(t *testing.T) {
 		t.Fatalf("o did not swap ends: cursor=%d anchor=%d", m.bodyCursor(), m.vim.anchor)
 	}
 	m = pressAll(m, "esc")
-	if m.vim.visual != "" || m.mode != "compose" || m.confirm != "" {
+	if m.vim.visual != "" || m.mode != modeCompose || m.confirm != confirmNone {
 		t.Fatal("Esc did not return from visual to normal mode")
 	}
 	m = pressAll(m, "0", "v", "e", "c", "X", "esc")

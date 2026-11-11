@@ -21,17 +21,17 @@ func (m Model) composeBottom(width int) string {
 	}
 	// Prompts ask the question here; their keys replace the composer's on the
 	// key line below.
-	if m.confirm == "send" {
+	if m.confirm == confirmSend {
 		status, style = "Send this message?", p.accent
 		if !m.online {
 			status = "Queue this message until you are online?"
 		}
-	} else if m.confirm == "send-conflict" {
+	} else if m.confirm == confirmSendConflict {
 		status, style = "The server copy of this draft changed or was removed. Send your version and leave that copy as it is?", p.warning
 		if !m.online {
 			status = "The server copy of this draft changed or was removed. Queue your version until online and leave that copy as it is?"
 		}
-	} else if m.confirm == "draft" {
+	} else if m.confirm == confirmDraft {
 		status, style = "Keep this draft?", p.accent
 		if m.draftOriginal != nil {
 			status = "Keep your changes to this draft?"
@@ -41,7 +41,7 @@ func (m Model) composeBottom(width int) string {
 	keys := m.composeKeyLines(width)
 	// Reserve the rows the editing keys need, so a prompt never moves the body.
 	editing := m
-	editing.confirm = ""
+	editing.confirm = confirmNone
 	editing.dictation = nil
 	for len(keys) < len(editing.composeKeyLines(width)) {
 		keys = append(keys, "")
@@ -67,7 +67,7 @@ func (m Model) composeKeys() []keyHint {
 		if !m.online {
 			verb = "queue"
 		}
-		if m.confirm == "send-conflict" {
+		if m.confirm == confirmSendConflict {
 			verb += " yours"
 		}
 		return []keyHint{{"Y/Enter", verb}, {"Esc", "cancel"}}

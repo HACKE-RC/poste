@@ -26,7 +26,7 @@ func fixture(t *testing.T) Model {
 	m.messages = p.Messages
 	m.total = p.Total
 	m.busy = false
-	m.focus = 1
+	m.focus = paneList
 	l, e := m.service.Read("INBOX", m.messages[0])
 	if e != nil {
 		t.Fatal(e)
@@ -95,10 +95,10 @@ func TestCommandPaletteRanksTheFocusedWork(t *testing.T) {
 		setup func(*Model)
 		group string
 	}{
-		{"list", func(m *Model) { m.focus = 1 }, "MAIL"},
-		{"reader", func(m *Model) { m.focus = 2 }, "READ"},
+		{"list", func(m *Model) { m.focus = paneList }, "MAIL"},
+		{"reader", func(m *Model) { m.focus = paneReader }, "READ"},
 		{"files", func(m *Model) { m.attachments.open = true }, "FILES"},
-		{"folders", func(m *Model) { m.focus = 0 }, "NAVIGATE"},
+		{"folders", func(m *Model) { m.focus = paneFolders }, "NAVIGATE"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			candidate := m
@@ -113,7 +113,7 @@ func TestCommandPaletteRanksTheFocusedWork(t *testing.T) {
 
 func TestCommandPaletteActionsIgnoreIncidentalPaneRouting(t *testing.T) {
 	m := fixture(t)
-	m.focus = 2
+	m.focus = paneReader
 	m.readerFind.query = "old find"
 	if cmd := m.executeCommand("search-mail"); cmd == nil || !m.searching || m.readerFind.query != "" {
 		t.Fatal("mail search was routed into the reader")
@@ -130,7 +130,7 @@ func TestCommandPaletteActionsIgnoreIncidentalPaneRouting(t *testing.T) {
 func TestCommandPaletteWorksInsideComposer(t *testing.T) {
 	m := fixture(t)
 	m, _ = key(m, "c")
-	if m.mode != "compose" {
+	if m.mode != modeCompose {
 		t.Fatal("composer did not open")
 	}
 	m, cmd := key(m, "ctrl+k")
@@ -146,7 +146,7 @@ func TestCommandPaletteWorksInsideComposer(t *testing.T) {
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("save and close")})
 	m = next.(Model)
 	m, _ = key(m, "enter")
-	if m.menu.kind != "" || m.mode != "mail" {
+	if m.menu.kind != "" || m.mode != modeMail {
 		t.Fatal("composer command did not return to mail")
 	}
 }
@@ -208,7 +208,7 @@ func TestReadFlagAndTrashConfirmation(t *testing.T) {
 	uid := m.messages[0].UID
 	wasUnread := m.messages[0].Unread
 	m, cmd := key(m, "enter")
-	if m.busy || m.focus != 2 || cmd == nil {
+	if m.busy || m.focus != paneReader || cmd == nil {
 		t.Fatal("read action state lost")
 	}
 	if wasUnread && m.messages[0].Unread {
@@ -220,11 +220,11 @@ func TestReadFlagAndTrashConfirmation(t *testing.T) {
 		t.Fatal("read flag not updated")
 	}
 	m, cmd = key(m, "#")
-	if m.confirm != "trash" || cmd != nil {
+	if m.confirm != confirmTrash || cmd != nil {
 		t.Fatal("trash must wait for confirmation")
 	}
 	m, _ = key(m, "esc")
-	if m.confirm != "" {
+	if m.confirm != confirmNone {
 		t.Fatal("cancel failed")
 	}
 	m, _ = key(m, "#")
@@ -345,12 +345,12 @@ func TestPreviewMarksReadDuringRefresh(t *testing.T) {
 func TestComposeRetainsDraftAndRequiresSendConfirmation(t *testing.T) {
 	m := fixture(t)
 	m, _ = key(m, "r")
-	if m.mode != "compose" || m.composeField != 2 || !strings.HasPrefix(m.compose[1].Value(), "Re:") {
+	if m.mode != modeCompose || m.composeField != 2 || !strings.HasPrefix(m.compose[1].Value(), "Re:") {
 		t.Fatal("reply not initialized")
 	}
 	m.body.SetValue("Coffee sounds great.")
 	m, cmd := key(m, "ctrl+x")
-	if m.confirm != "send" || cmd != nil {
+	if m.confirm != confirmSend || cmd != nil {
 		t.Fatal("send must wait for confirmation")
 	}
 	m, _ = key(m, "esc")
@@ -360,7 +360,7 @@ func TestComposeRetainsDraftAndRequiresSendConfirmation(t *testing.T) {
 	m, _ = key(m, "ctrl+x")
 	m.prefs.SendDelay = 0
 	m, cmd = key(m, "y")
-	if m.mode != "mail" || cmd == nil || len(m.outbox) != 1 {
+	if m.mode != modeMail || cmd == nil || len(m.outbox) != 1 {
 		t.Fatal("send not queued")
 	}
 	next, sendCmd := m.Update(cmd())
@@ -382,7 +382,7 @@ func TestSplitViewFitsTerminal(t *testing.T) {
 			m.width = w
 			m.height = 30
 			m.updateBody()
-			for _, focus := range []int{0, 1, 2} {
+			for _, focus := range []pane{paneFolders, paneList, paneReader} {
 				m.focus = focus
 				view := m.View()
 				if !strings.Contains(view, "Mira Chen") || !strings.Contains(view, "Found our next") {

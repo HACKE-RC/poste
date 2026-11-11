@@ -122,7 +122,7 @@ func TestPrivacySurvivesCachedAccountsAndMessageSelection(t *testing.T) {
 	}
 
 	previous := m.letter.UID
-	m.focus = 1
+	m.focus = paneList
 	m, _ = key(m, "j")
 	if m.letter == nil || m.letter.UID == previous {
 		t.Fatal("message navigation did not select a different message")

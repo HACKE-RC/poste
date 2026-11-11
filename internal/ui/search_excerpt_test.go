@@ -110,7 +110,7 @@ func TestReaderSearchNoteTracksOpenedMessage(t *testing.T) {
 	if !strings.Contains(reader(), "Morgan headshot") || strings.Contains(reader(), "Dylan headshot") {
 		t.Fatal("note did not follow the opened message")
 	}
-	m.focus = 2
+	m.focus = paneReader
 	m.startReaderFind()
 	if strings.Contains(reader(), "Morgan headshot") {
 		t.Fatal("note displaced the find-in-message input")

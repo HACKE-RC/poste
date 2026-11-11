@@ -92,7 +92,7 @@ func TestSelectionMenuActionsApplyToBatchAndTrashConfirms(t *testing.T) {
 	m, _ = key(m, "j")
 	m, _ = key(m, "enter")
 	m, cmd := key(m, "#")
-	if cmd != nil || m.confirm != "trash" || len(m.batchSelection) != 2 || m.menu.kind != "" {
+	if cmd != nil || m.confirm != confirmTrash || len(m.batchSelection) != 2 || m.menu.kind != "" {
 		t.Fatal("trash must preserve selection and ask before changing mail")
 	}
 	m, _ = key(m, "esc")

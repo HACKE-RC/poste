@@ -79,7 +79,7 @@ func (m *Model) hydrate() bool {
 	}
 	m.folders = folders
 	m.folder = index
-	m.mode = "mail"
+	m.mode = modeMail
 	m.busy = false
 	m.service = mailbox.NewCache(mailbox.WithStore(mailbox.Offline{Provider: account.IdentityFor(m.email).Provider}, m.store))
 	account.AttachOperationJournal(m.service, m.email)

@@ -55,7 +55,6 @@ func (m *Model) openMenu(kind string) {
 			}
 		}
 	}
-	m.help = false
 	m.imageProtocol = ClearImages()
 }
 func (m Model) menuItems() []menuItem {
@@ -110,7 +109,7 @@ func (m Model) menuItems() []menuItem {
 			}
 			items = append(items, menuItem{a.Key(), "ACCOUNTS", a.Label(), detail, key})
 		}
-		if m.mode != "compose" {
+		if m.mode != modeCompose {
 			if m.prefs.ShowUnreadCounts {
 				marker = strings.TrimSpace(marker + " " + m.accountUnreadBadge(allAccountsKey))
 			}

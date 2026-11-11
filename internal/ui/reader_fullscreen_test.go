@@ -18,7 +18,7 @@ func TestFullscreenReaderPreservesInboxAndScroll(t *testing.T) {
 	m.viewport.SetYOffset(10)
 	uid, cursor, folder, focus := m.letter.UID, m.cursor, m.folder, m.focus
 	m, _ = key(m, "F")
-	if !m.readerFullscreen || m.focus != 2 || m.readerWidth() != m.width || m.viewport.Width != m.width-6 {
+	if !m.readerFullscreen || m.focus != paneReader || m.readerWidth() != m.width || m.viewport.Width != m.width-6 {
 		t.Fatal("reader did not expand to terminal width")
 	}
 	frame := ansi.Strip(m.View())

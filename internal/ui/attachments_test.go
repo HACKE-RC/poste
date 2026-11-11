@@ -43,7 +43,7 @@ func TestAttachmentSelectionIsolationAndReturn(t *testing.T) {
 	for _, k := range []string{"enter", "r", "s", "u", "#", "c"} {
 		m, _ = key(m, k)
 	}
-	if m.mode != "mail" || m.confirm != "" || !m.messages[0].Unread || m.busy {
+	if m.mode != modeMail || m.confirm != confirmNone || !m.messages[0].Unread || m.busy {
 		t.Fatal("attachment keys mutated mail")
 	}
 	m, _ = key(m, "esc")

@@ -92,7 +92,7 @@ func (m *Model) openAllAccounts() tea.Cmd {
 	service := mailbox.NewUnified(sources)
 	fresh := blankModelWithRuntime(m.demo, m.dictationRuntime)
 	fresh.email = allAccountsKey
-	fresh.mode = "mail"
+	fresh.mode = modeMail
 	fresh.online = true
 	fresh.service = service
 	fresh.folders, _ = service.Folders()

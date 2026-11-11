@@ -52,7 +52,7 @@ func TestDiscardWhileAutosaveUploadIsInFlight(t *testing.T) {
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	m = next.(Model)
 	m, _ = key(m, "d")
-	if m.mode != "mail" || m.confirm != "" {
+	if m.mode != modeMail || m.confirm != confirmNone {
 		t.Fatalf("discard waited for network upload: mode=%q confirm=%q status=%q", m.mode, m.confirm, m.status)
 	}
 	pending, err := account.LoadDraftRecord(email, id)
@@ -87,7 +87,7 @@ func TestControlCDiscardAcceptsHeldControl(t *testing.T) {
 	m = next.(Model)
 	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
 	m = next.(Model)
-	if m.mode != "mail" || m.confirm != "" || m.menu.kind != "" {
+	if m.mode != modeMail || m.confirm != confirmNone || m.menu.kind != "" {
 		t.Fatalf("Ctrl+C then Ctrl+D did not discard: mode=%q confirm=%q menu=%q", m.mode, m.confirm, m.menu.kind)
 	}
 }
@@ -112,7 +112,7 @@ func TestControlCDiscardDoesNotWaitForDictation(t *testing.T) {
 			next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 			m = next.(Model)
 			m, _ = key(m, "d")
-			if m.mode != "mail" || m.confirm != "" {
+			if m.mode != modeMail || m.confirm != confirmNone {
 				t.Fatalf("discard waited for physical release/daemon cancellation: mode=%q confirm=%q status=%q", m.mode, m.confirm, m.status)
 			}
 			if session != nil && ctx.Err() == nil {
@@ -123,7 +123,7 @@ func TestControlCDiscardDoesNotWaitForDictation(t *testing.T) {
 			if session != nil {
 				m.acceptDictation(dictationEvent{session: session, text: "late transcript"})
 			}
-			if m.mode != "mail" || m.body.Value() != "Synthetic message" {
+			if m.mode != modeMail || m.body.Value() != "Synthetic message" {
 				t.Fatalf("late dictation result changed discarded draft: mode=%q body=%q", m.mode, m.body.Value())
 			}
 		})
@@ -137,7 +137,7 @@ func TestControlCDiscardWhileAccountLoads(t *testing.T) {
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	m = next.(Model)
 	m, _ = key(m, "d")
-	if m.mode != "mail" || m.confirm != "" {
+	if m.mode != modeMail || m.confirm != confirmNone {
 		t.Fatalf("account loading blocked discard: mode=%q confirm=%q", m.mode, m.confirm)
 	}
 }

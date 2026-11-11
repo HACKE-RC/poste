@@ -143,13 +143,13 @@ func TestFolderPickerDuringSyncCannotMarkMessageRead(t *testing.T) {
 }
 func TestNextMessageKeepsReaderFocus(t *testing.T) {
 	m := fixture(t)
-	m.focus = 2
+	m.focus = paneReader
 	m, _ = key(m, "]")
-	if m.cursor != 1 || m.focus != 2 || m.letter == nil || m.letter.UID != m.messages[1].UID {
+	if m.cursor != 1 || m.focus != paneReader || m.letter == nil || m.letter.UID != m.messages[1].UID {
 		t.Fatal("next message navigation failed")
 	}
 	m, _ = key(m, "[")
-	if m.cursor != 0 || m.focus != 2 {
+	if m.cursor != 0 || m.focus != paneReader {
 		t.Fatal("previous message navigation failed")
 	}
 }

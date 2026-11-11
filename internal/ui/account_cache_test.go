@@ -56,7 +56,7 @@ func TestAccountSwitchUsesItsOwnDiskCacheBeforeConnecting(t *testing.T) {
 	}
 	for _, email := range []string{"work@gmail.com", "you@gmail.com", "work@gmail.com"} {
 		cmd := m.switchAccount(email) // Commands deliberately not executed: no keyring/network needed to paint.
-		if cmd == nil || m.email != email || m.mode != "mail" || m.letter == nil || len(m.messages) == 0 || !m.syncing {
+		if cmd == nil || m.email != email || m.mode != modeMail || m.letter == nil || len(m.messages) == 0 || !m.syncing {
 			t.Fatalf("cache not visible immediately for %s", email)
 		}
 		if !strings.Contains(m.accountSwitcher(22), email) {

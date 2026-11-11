@@ -139,17 +139,17 @@ func TestFooterRetainsContextAndWholeShortcuts(t *testing.T) {
 	for _, width := range []int{60, 70, 100, 140, 200} {
 		m.width = width
 		for _, mode := range []string{"inbox", "reader", "thread", "files", "search", "trash", "sync"} {
-			m.focus = 1
+			m.focus = paneList
 			if mode == "reader" {
-				m.focus = 2
+				m.focus = paneReader
 			}
 			m.thread.open = mode == "thread"
 			m.attachments.open = mode == "files"
 			m.searching = mode == "search"
 			m.syncing = mode == "sync"
-			m.confirm = ""
+			m.confirm = confirmNone
 			if mode == "trash" {
-				m.confirm = "trash"
+				m.confirm = confirmTrash
 			}
 			footer := ansi.Strip(m.footerView())
 			for _, row := range strings.Split(footer, "\n") {

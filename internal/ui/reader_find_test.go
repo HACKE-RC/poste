@@ -12,7 +12,7 @@ import (
 func TestReaderFindSearchesAndNavigatesOpenEmail(t *testing.T) {
 	t.Setenv("POSTE_NO_IMAGES", "1")
 	m := fixture(t)
-	m.focus = 2
+	m.focus = paneReader
 	m.letter.HTML = ""
 	m.letter.Body = "Alpha at the top.\n" + strings.Repeat("Enough lines to move.\n", 40) + "Alpha at the bottom."
 	m.updateBody()
@@ -49,7 +49,7 @@ func TestReaderFindSearchesAndNavigatesOpenEmail(t *testing.T) {
 
 func TestReaderFindKeepsShapedTextWidth(t *testing.T) {
 	m := fixture(t)
-	m.focus = 2
+	m.focus = paneReader
 	m.letter.HTML = ""
 	m.letter.Body = "कृपया अपना अनुभव साझा करें। कृपया फिर प्रयास करें।"
 	m.updateBody()
@@ -85,11 +85,11 @@ func TestReaderFindDoesNotCloseConversation(t *testing.T) {
 
 func TestReaderFindAndMailboxSearchStayDistinct(t *testing.T) {
 	m := fixture(t)
-	m.focus = 2
+	m.focus = paneReader
 	m, _ = key(m, "/")
 	m, _ = key(m, "sample")
 	m, _ = key(m, "enter")
-	m.focus = 1
+	m.focus = paneList
 	m, _ = key(m, "/")
 	if !m.searching || m.readerFind.query != "" {
 		t.Fatal("mailbox search retained the reader query")
@@ -100,7 +100,7 @@ func TestReaderFindRowIsClickableAndFits(t *testing.T) {
 	for _, width := range []int{60, 109, 140} {
 		m := fixture(t)
 		m.width = width
-		m.focus = 2
+		m.focus = paneReader
 		m, _ = key(m, "/")
 		m, _ = key(m, "sample")
 		m, _ = key(m, "enter")

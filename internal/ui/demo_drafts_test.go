@@ -66,7 +66,7 @@ func TestDemoDraftsEditDiscardDeleteAndSave(t *testing.T) {
 	}
 
 	m, _ = key(m, "enter")
-	if m.mode != "compose" || !strings.HasPrefix(m.draft().Body, "Plan for Friday") {
+	if m.mode != modeCompose || !strings.HasPrefix(m.draft().Body, "Plan for Friday") {
 		t.Fatalf("Enter did not edit the sample draft: mode=%s %q", m.mode, m.draft().Body)
 	}
 	m.compose[1].SetValue("Friday plan, final")

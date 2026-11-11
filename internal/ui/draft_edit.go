@@ -22,7 +22,7 @@ func (m Model) draftsMailbox() bool {
 
 func (m Model) canEditDraft() bool {
 	message, ok := m.selected()
-	return m.mode == "mail" && ok && (message.IsDraft || m.draftsMailbox()) && len(m.batchSelection) == 0
+	return m.mode == modeMail && ok && (message.IsDraft || m.draftsMailbox()) && len(m.batchSelection) == 0
 }
 
 func (m *Model) editSelectedDraft() tea.Cmd { return m.resolveSelectedDraft(false) }

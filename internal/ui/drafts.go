@@ -15,7 +15,7 @@ type autosaveDue struct {
 }
 
 func (m *Model) autosaveTimer() tea.Cmd {
-	if m.mode != "compose" || m.draftID == "" || m.confirm != "" {
+	if m.mode != modeCompose || m.draftID == "" || m.confirm != confirmNone {
 		return nil
 	}
 	m.composeToken++

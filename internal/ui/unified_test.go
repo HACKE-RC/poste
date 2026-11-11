@@ -59,10 +59,10 @@ func TestAllAccountsCachedViewSwitchReplyAndSelection(t *testing.T) {
 		t.Fatal("reader does not identify account")
 	}
 	m.startCompose(true)
-	if m.email != "work@gmail.com" || m.mode != "compose" || m.replyID == "" {
+	if m.email != "work@gmail.com" || m.mode != modeCompose || m.replyID == "" {
 		t.Fatal("reply uses wrong sending account", m.email, m.mode)
 	}
-	m.mode = "mail"
+	m.mode = modeMail
 	m.busy = false
 	m.openAllAccounts()
 	if m.email != allAccountsKey {

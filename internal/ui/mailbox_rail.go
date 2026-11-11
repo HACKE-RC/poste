@@ -4,8 +4,8 @@ import tea "github.com/charmbracelet/bubbletea"
 
 func (m *Model) toggleMailboxRail() tea.Cmd {
 	m.mailboxRailHidden = !m.mailboxRailHidden
-	if m.mailboxRailHidden && m.focus == 0 {
-		m.focus = 1
+	if m.mailboxRailHidden && m.focus == paneFolders {
+		m.focus = paneList
 	}
 	m.selection = readerSelection{}
 	m.imageContent = ""

@@ -140,7 +140,7 @@ func TestTypingAutosavesWithoutClosingEditor(t *testing.T) {
 		}
 	}
 	dispatch(cmd)
-	if m.mode != "compose" || !strings.Contains(m.demoDrafts[m.draftID].Draft.Body, "written") {
+	if m.mode != modeCompose || !strings.Contains(m.demoDrafts[m.draftID].Draft.Body, "written") {
 		t.Fatal("typing did not autosave the current draft")
 	}
 }
@@ -293,7 +293,7 @@ func TestReplyAllForwardAndContactsStayWithAccount(t *testing.T) {
 	if strings.Count(m.draft().CC, "teammate@example.com") != 1 || strings.Contains(m.draft().CC, m.email) || !strings.Contains(m.draft().Body, "My signature") {
 		t.Fatal("reply-all recipients/signature incorrect", m.draft().CC)
 	}
-	m.mode = "mail"
+	m.mode = modeMail
 	m.startForward()
 	if !strings.Contains(m.draft().Body, "Forwarded message") || !strings.Contains(m.draft().Body, "My signature") || len(m.draft().Attachments) != len(m.letter.Attachments) {
 		t.Fatal("forward lost content")

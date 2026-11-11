@@ -11,7 +11,7 @@ func TestMailboxRailToggleReclaimsWidthAndFocus(t *testing.T) {
 	t.Setenv("POSTE_NO_IMAGES", "1")
 	m := fixture(t)
 	m.width, m.height = 150, 36
-	m.focus = 0
+	m.focus = paneFolders
 	visibleListWidth := m.listWidth()
 	if !m.mailboxRailVisible() || !strings.Contains(ansi.Strip(m.View()), "MAILBOXES") {
 		t.Fatal("wide layout did not begin with a mailbox panel")
@@ -19,7 +19,7 @@ func TestMailboxRailToggleReclaimsWidthAndFocus(t *testing.T) {
 
 	m, _ = key(m, "ctrl+b")
 	frame := ansi.Strip(m.View())
-	if m.mailboxRailVisible() || !m.mailboxRailHidden || m.focus != 1 {
+	if m.mailboxRailVisible() || !m.mailboxRailHidden || m.focus != paneList {
 		t.Fatal("mailbox panel did not hide or release its focus")
 	}
 	if strings.Contains(frame, "MAILBOXES") || !strings.Contains(frame, "Inbox") || !strings.Contains(frame, m.email) {
@@ -35,11 +35,11 @@ func TestMailboxRailToggleReclaimsWidthAndFocus(t *testing.T) {
 	}
 
 	m, _ = key(m, "tab")
-	if m.focus != 2 {
+	if m.focus != paneReader {
 		t.Fatal("Tab did not move from list to reader")
 	}
 	m, _ = key(m, "tab")
-	if m.focus != 1 {
+	if m.focus != paneList {
 		t.Fatal("hidden mailbox panel remained in the focus cycle")
 	}
 	m, _ = key(m, "ctrl+b")

@@ -89,7 +89,7 @@ func (m *Model) openThread() tea.Cmd {
 	t.links = mailbox.ReplyLinks(t.entries)
 	t.letter = m.letter
 	t.total = 1
-	m.focus = 2
+	m.focus = paneReader
 	if m.store != nil {
 		if cached, err := m.store.Thread(t.folder, t.id, 0); err == nil {
 			m.mergeThread(cached, false)
@@ -277,7 +277,7 @@ func (m *Model) threadKey(k tea.KeyMsg) tea.Cmd {
 		clear := m.closeThread()
 		return tea.Batch(clear, m.mailKey(k))
 	case "q", "ctrl+c", "?", "j", "k", "up", "down", "pgup", "pgdown", "ctrl+f", "ctrl+b":
-		m.focus = 2
+		m.focus = paneReader
 		return m.mailKey(k)
 	}
 	return nil

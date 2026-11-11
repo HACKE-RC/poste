@@ -10,7 +10,7 @@ import (
 )
 
 func (m Model) commandItems() []menuItem {
-	if m.mode == "compose" {
+	if m.mode == modeCompose {
 		items := []menuItem{
 			{"compose-send", "COMPOSER", "Review and send", "Validate the message, then ask for confirmation", "Ctrl+X"},
 			{"compose-save", "COMPOSER", "Save and close", "Save this account's local draft and return to mail", "Ctrl+S"},
@@ -139,13 +139,13 @@ func (m Model) sortCommands(items []menuItem) {
 	groups := commandGroupOrder()
 	preferred := "MAIL"
 	switch {
-	case m.mode == "compose":
+	case m.mode == modeCompose:
 		preferred = "COMPOSER"
 	case m.attachments.open:
 		preferred = "FILES"
-	case m.readerFullscreen || m.thread.open || m.focus == 2:
+	case m.readerFullscreen || m.thread.open || m.focus == paneReader:
 		preferred = "READ"
-	case m.focus == 0:
+	case m.focus == paneFolders:
 		preferred = "NAVIGATE"
 	}
 	sort.SliceStable(items, func(i, j int) bool {
@@ -162,13 +162,13 @@ func (m Model) sortCommands(items []menuItem) {
 
 func (m Model) commandContextLabel() string {
 	switch {
-	case m.mode == "compose":
+	case m.mode == modeCompose:
 		return "COMPOSING"
 	case m.attachments.open:
 		return "ATTACHMENTS"
-	case m.readerFullscreen || m.thread.open || m.focus == 2:
+	case m.readerFullscreen || m.thread.open || m.focus == paneReader:
 		return "READING"
-	case m.focus == 0:
+	case m.focus == paneFolders:
 		return "MAILBOXES"
 	case len(m.batchSelection) > 0:
 		return "MESSAGE SELECTION"
@@ -309,7 +309,7 @@ func (m *Model) executeCommand(id string) tea.Cmd {
 			return m.deleteSelectedDraft()
 		}
 		if _, ok := m.selected(); ok {
-			m.confirm = "trash"
+			m.confirm = confirmTrash
 		}
 		return nil
 	case "s":

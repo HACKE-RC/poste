@@ -42,7 +42,7 @@ func (m *Model) startReaderFind() tea.Cmd {
 	if m.html.original {
 		render = m.toggleHTML()
 	}
-	m.focus = 2
+	m.focus = paneReader
 	m.readerFind.editing = true
 	m.readerFind.input.SetValue(m.readerFind.query)
 	m.readerFind.input.CursorEnd()
@@ -175,7 +175,7 @@ func (m *Model) navigateReaderMatch(delta int) tea.Cmd {
 	if m.visibleLetter() == nil || m.reading || m.thread.reading {
 		return nil
 	}
-	m.focus = 2
+	m.focus = paneReader
 	var render tea.Cmd
 	if m.html.original {
 		render = m.toggleHTML()

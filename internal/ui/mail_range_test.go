@@ -68,7 +68,7 @@ func TestVisualRangeExitsFullscreenAndStopsAtPageBoundary(t *testing.T) {
 	m := fixture(t)
 	m, _ = key(m, "F")
 	m, _ = key(m, "V")
-	if m.readerFullscreen || m.focus != 1 || !m.mailRange.active {
+	if m.readerFullscreen || m.focus != paneList || !m.mailRange.active {
 		t.Fatal("range selection did not reveal email list")
 	}
 	m, _ = key(m, "G")

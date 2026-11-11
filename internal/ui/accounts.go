@@ -48,7 +48,7 @@ func (m Model) accountAddressLabel() string {
 	return a.Email
 }
 func (m *Model) rememberView() {
-	if m.email == "" || m.returnAccount != "" || m.mode == "setup" {
+	if m.email == "" || m.returnAccount != "" || m.mode == modeSetup {
 		return
 	}
 	if m.accountViews == nil {
@@ -85,7 +85,7 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 		*m = *saved
 		// A view saved before its first fetch finished can now have a complete
 		// disk snapshot. Hydrate it before waiting on credentials or the network.
-		if !m.hasSnapshot && !m.online && m.mode != "compose" {
+		if !m.hasSnapshot && !m.online && m.mode != modeCompose {
 			m.hydrate()
 		}
 		m.generation = generation.Add(1)

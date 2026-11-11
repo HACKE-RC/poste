@@ -121,7 +121,7 @@ func (m *Model) resizeCompose() {
 	m.vimScroll()
 }
 func (m *Model) openDraft(d mailbox.Draft) {
-	m.mode = "compose"
+	m.mode = modeCompose
 	m.draftID = account.NewDraftID()
 	m.draftBaseGeneration = 0
 	m.draftFiles = append([]mailbox.Attachment(nil), d.Attachments...)
@@ -189,18 +189,18 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := k.String()
 	// Account restoration may still be running behind the composer. Closing
 	// and its save/discard answers only touch local state, not that network job.
-	if m.busy && key != "ctrl+c" && m.confirm != "draft" {
+	if m.busy && key != "ctrl+c" && m.confirm != confirmDraft {
 		return m, nil
 	}
-	if m.confirm == "send" || m.confirm == "send-conflict" {
+	if m.confirm == confirmSend || m.confirm == confirmSendConflict {
 		if key == "esc" || strings.EqualFold(key, "n") {
-			m.confirm = ""
+			m.confirm = confirmNone
 			return m, nil
 		}
 		// Ctrl+Y covers Ctrl+X, Ctrl+Y typed without releasing Ctrl.
 		if strings.EqualFold(key, "y") || key == "ctrl+y" || key == "enter" {
-			resolving := m.confirm == "send-conflict"
-			m.confirm = ""
+			resolving := m.confirm == confirmSendConflict
+			m.confirm = confirmNone
 			if resolving {
 				// The local version becomes a new draft; the provider's copy
 				// is left exactly as it is.
@@ -211,7 +211,7 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			cmd, err := m.queueSend()
 			if errors.Is(err, mailbox.ErrDraftConflict) && !resolving {
-				m.confirm = "send-conflict"
+				m.confirm = confirmSendConflict
 				return m, nil
 			}
 			if err != nil {
@@ -222,18 +222,18 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if m.confirm == "draft" {
+	if m.confirm == confirmDraft {
 		switch key {
 		case "esc":
-			m.confirm = ""
+			m.confirm = confirmNone
 			return m, nil
 		case "d", "D", "ctrl+d":
 			if err := m.discardDraft(); err != nil {
 				m.setStatus(err.Error(), true)
 				return m, nil
 			}
-			m.confirm = ""
-			m.mode = "mail"
+			m.confirm = confirmNone
+			m.mode = modeMail
 			if m.draftOriginal != nil {
 				m.setStatus("Changes discarded · draft kept as it was", false)
 			} else {
@@ -252,7 +252,7 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	switch key {
 	case "esc", "ctrl+c":
-		m.confirm = "draft"
+		m.confirm = confirmDraft
 		return m, nil
 	case "ctrl+s":
 		return m.with(m.saveDraft())
@@ -261,7 +261,7 @@ func (m Model) composeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.setStatus(err.Error(), true)
 			return m, nil
 		}
-		m.confirm = "send"
+		m.confirm = confirmSend
 		return m, nil
 	case "ctrl+a":
 		if err := m.persistDraft("draft"); err != nil {
@@ -314,8 +314,8 @@ func (m *Model) saveDraft() tea.Cmd {
 		return nil
 	}
 	m.setStatus("Draft saved locally · d to resume", false)
-	m.confirm = ""
-	m.mode = "mail"
+	m.confirm = confirmNone
+	m.mode = modeMail
 	return m.syncDraftCmd(m.draftID)
 }
 func (m Model) composeInputIndex() int {

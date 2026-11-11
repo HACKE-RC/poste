@@ -23,7 +23,7 @@ func searchNavigationFixture(t *testing.T) Model {
 }
 
 func TestMailboxSearchNavigatesWithinOpenEmail(t *testing.T) {
-	for _, focus := range []int{1, 2} {
+	for _, focus := range []pane{paneList, paneReader} {
 		m := searchNavigationFixture(t)
 		m.focus = focus
 		uid := m.visibleLetter().UID
@@ -53,7 +53,7 @@ func TestMailboxSearchNavigatesWithinOpenEmail(t *testing.T) {
 
 func TestMatchNavigationRespectsFindAndInputPrecedence(t *testing.T) {
 	m := searchNavigationFixture(t)
-	m.focus = 2
+	m.focus = paneReader
 	m.updateReaderFind("Filler", true)
 	m, _ = key(m, "n")
 	if m.readerFind.query != "Filler" || m.readerFind.mailboxQuery != "" || m.readerFind.current != 1 {
@@ -66,9 +66,9 @@ func TestMatchNavigationRespectsFindAndInputPrecedence(t *testing.T) {
 		t.Fatal("n in a search input navigated the reader")
 	}
 	m, _ = key(m, "esc")
-	m.confirm = "trash"
+	m.confirm = confirmTrash
 	m, _ = key(m, "n")
-	if m.confirm != "" || m.readerFind.mailboxQuery != "" {
+	if m.confirm != confirmNone || m.readerFind.mailboxQuery != "" {
 		t.Fatal("n did not cancel the confirmation before match navigation")
 	}
 }
@@ -89,7 +89,7 @@ func TestHiddenOnlySearchDoesNotPageOrCloseConversation(t *testing.T) {
 func TestPagingControlKeysDoNotOpenPalette(t *testing.T) {
 	for _, thread := range []bool{false, true} {
 		m := searchNavigationFixture(t)
-		m.focus = 2
+		m.focus = paneReader
 		m.thread.open, m.thread.letter = thread, m.letter
 		m, _ = key(m, "ctrl+n")
 		if m.pageIndex != 1 || m.menu.kind != "" || m.thread.open {
@@ -115,7 +115,7 @@ func TestComposerKeepsRecipientShortcut(t *testing.T) {
 	m.openDraft(mailbox.Draft{To: "test@example.test", Subject: "Synthetic", Body: "Message"})
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlN})
 	m = next.(Model)
-	if m.mode != "compose" || m.menu.kind != "recipients" {
+	if m.mode != modeCompose || m.menu.kind != "recipients" {
 		t.Fatal("mailbox paging stole the composer's recipient shortcut")
 	}
 }

@@ -30,10 +30,10 @@ func (m Model) activeDictationTarget() (dictationTarget, bool) {
 	text, cursor := "", 0
 	target := dictationTarget{field: m.composeField, draftID: m.draftID, email: m.email}
 	switch {
-	case m.mode == "setup":
+	case m.mode == modeSetup:
 		target.kind, text, cursor = dictationTargetSetup, m.inputs[m.field].Value(), m.inputs[m.field].Position()
 		target.field = m.field
-	case m.mode == "compose":
+	case m.mode == modeCompose:
 		target.kind = dictationTargetCompose
 		text, cursor = m.vimText()
 	case m.searching:

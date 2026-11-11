@@ -77,7 +77,7 @@ func (m *Model) finishDraftSync(v draftSyncResult) tea.Cmd {
 			m.setStatus("Draft saved · "+account.DraftSyncNotice(r), r.SyncState == "conflict")
 		}
 	}
-	if v.err == nil && m.mode == "mail" && m.menu.kind == "" && m.draftsMailbox() {
+	if v.err == nil && m.mode == modeMail && m.menu.kind == "" && m.draftsMailbox() {
 		m.connectionNotice = m.status
 		return m.load()
 	}

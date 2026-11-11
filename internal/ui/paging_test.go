@@ -24,7 +24,7 @@ func cachedStartup(t *testing.T) Model {
 }
 func TestCachedStartupShowsMailBeforeConnecting(t *testing.T) {
 	m := cachedStartup(t)
-	if m.mode != "mail" || m.online || !m.restoring || !m.syncing || len(m.messages) == 0 || m.letter == nil {
+	if m.mode != modeMail || m.online || !m.restoring || !m.syncing || len(m.messages) == 0 || m.letter == nil {
 		t.Fatal("cached mail not visible before network")
 	}
 	v := m.View()
@@ -33,7 +33,7 @@ func TestCachedStartupShowsMailBeforeConnecting(t *testing.T) {
 	}
 	n, _ := m.Update(connected{err: fmt.Errorf("offline")})
 	m = n.(Model)
-	if len(m.messages) == 0 || m.mode != "mail" || m.syncing {
+	if len(m.messages) == 0 || m.mode != modeMail || m.syncing {
 		t.Fatal("offline failure hid cached mail")
 	}
 }
@@ -248,7 +248,7 @@ func TestBackgroundConnectionKeepsComposerOpen(t *testing.T) {
 	f, _ := mailbox.NewDemo().Folders()
 	n, _ := m.Update(connected{email: m.email, service: mailbox.NewDemo(), folders: f})
 	m = n.(Model)
-	if m.mode != "compose" || m.body.Value() != "In progress" {
+	if m.mode != modeCompose || m.body.Value() != "In progress" {
 		t.Fatal("background connection interrupted draft")
 	}
 }

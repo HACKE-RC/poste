@@ -24,7 +24,7 @@ type Model struct {
 	saveProgressFrame   int
 	mailboxRailHidden   bool
 	readerFullscreen    bool
-	readerPreviousFocus int
+	readerPreviousFocus pane
 	unreadFilter        bool
 	draftID             string
 	draftBaseGeneration uint64
@@ -86,14 +86,15 @@ type Model struct {
 	demo                                    bool
 	email                                   string // account key; mailAddress supplies the sender address
 	width, height                           int
-	mode                                    string
+	mode                                    appMode
 	status                                  string
 	failure                                 bool
 	statusSeq                               int
 	busy, reading                           bool
 	spin                                    spinner.Model
 	folders                                 []mailbox.Folder
-	folder, cursor, offset, focus           int
+	folder, cursor, offset                  int
+	focus                                   pane
 	messages                                []mailbox.Message
 	total                                   int
 	query                                   string
@@ -121,8 +122,7 @@ type Model struct {
 	composeField                            int
 	replyID                                 string
 	draftReplyTo                            string
-	confirm                                 string
-	help                                    bool
+	confirm                                 confirmKind
 }
 type connected struct {
 	identity       account.Identity
@@ -213,7 +213,24 @@ func blankModelWithRuntime(demo bool, runtime *dictationRuntime) Model {
 	body.Placeholder = "Write something worth sending."
 	body.CharLimit = 100000
 	body.ShowLineNumbers = false
-	m := Model{generation: generation.Add(1), demo: demo, width: 120, height: 36, mode: "setup", spin: s, search: search, readerFind: readerFind{input: readerSearch, current: -1}, inputs: inputs, remember: true, compose: fields, body: body, viewport: viewport.New(60, 20), focus: 1, anchors: []pageAnchor{{}}, dictationRuntime: runtime}
+	m := Model{
+		generation:       generation.Add(1),
+		demo:             demo,
+		width:            120,
+		height:           36,
+		mode:             modeSetup,
+		spin:             s,
+		search:           search,
+		readerFind:       readerFind{input: readerSearch, current: -1},
+		inputs:           inputs,
+		remember:         true,
+		compose:          fields,
+		body:             body,
+		viewport:         viewport.New(60, 20),
+		focus:            paneList,
+		anchors:          []pageAnchor{{}},
+		dictationRuntime: runtime,
+	}
 	var prefsErr error
 	m.prefs, prefsErr = account.LoadPreferences()
 	if prefsErr != nil {
@@ -240,7 +257,7 @@ func newModelWithRuntime(demo bool, accountOverride string, runtime *dictationRu
 		}
 		m.identities = []account.Identity{{Email: "you@gmail.com", Name: "Personal · demo"}, {Email: "work@gmail.com", Name: "Work · demo"}}
 		m.seedDemoDrafts()
-		m.mode = "mail"
+		m.mode = modeMail
 		m.busy = true
 		m.status = "Opening sample inbox…"
 	}
@@ -253,7 +270,7 @@ func newModelWithRuntime(demo bool, accountOverride string, runtime *dictationRu
 			if accountOverride != "" {
 				key = accountOverride
 			}
-			m.mode = "connecting"
+			m.mode = modeConnecting
 			m.email = key
 			m.inputs[0].Blur()
 			m.busy = true
@@ -440,7 +457,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case autosaveDue:
-		if m.mode == "compose" && m.confirm == "" && v.token == m.composeToken && v.id == m.draftID {
+		if m.mode == modeCompose && m.confirm == confirmNone && v.token == m.composeToken && v.id == m.draftID {
 			if err := m.persistDraft("draft"); err != nil {
 				m.setStatus("Autosave failed: "+err.Error(), true)
 			} else {
@@ -471,7 +488,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.windowBlurred = false
-		if m.mode == "mail" && !m.busy && !m.syncing && !m.reading && m.online {
+		if m.mode == modeMail && !m.busy && !m.syncing && !m.reading && m.online {
 			return m, m.load()
 		}
 		return m, nil
@@ -479,7 +496,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if int(v) != m.refreshEpoch {
 			return m, nil
 		}
-		if m.mode == "mail" && !m.busy && !m.syncing && !m.reading && m.online {
+		if m.mode == modeMail && !m.busy && !m.syncing && !m.reading && m.online {
 			return m, tea.Batch(m.load(), m.refreshTimer())
 		}
 		return m, m.refreshTimer()
@@ -591,12 +608,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sent:
 		m.busy = false
 		if v.err != nil {
-			m.confirm = ""
+			m.confirm = confirmNone
 			m.setStatus(v.err.Error(), true)
 			return m, nil
 		}
-		m.mode = "mail"
-		m.confirm = ""
+		m.mode = modeMail
+		m.confirm = confirmNone
 		m.setStatus("Message sent", false)
 		if m.demo {
 			m.setStatus("Demo message saved to sample Sent — nothing was sent", false)
@@ -614,7 +631,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
-		if v.String() == "ctrl+c" && m.mode == "compose" {
+		if v.String() == "ctrl+c" && m.mode == modeCompose {
 			m.closeComposerDuringDictation()
 		}
 		if m.spaceHold != nil {
@@ -626,16 +643,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.dictation != nil && !m.dictationClosing {
 			return m.with(m.dictationKey(v))
 		}
-		if v.String() == " " && m.dictation == nil && m.prefs.DictationMode == "hold" && m.spaceHoldAvailable() && m.confirm == "" && !m.busy && m.textInputActive() {
+		if v.String() == " " && m.dictation == nil && m.prefs.DictationMode == "hold" && m.spaceHoldAvailable() && m.confirm == confirmNone && !m.busy && m.textInputActive() {
 			return m, m.beginSpaceHold()
 		}
-		if v.String() == "alt+d" && m.confirm == "" && !m.busy && m.textInputActive() {
+		if v.String() == "alt+d" && m.confirm == confirmNone && !m.busy && m.textInputActive() {
 			return m, m.startDictation()
 		}
 		if v.String() != "esc" {
 			m.searchClearArmed = false
 		}
-		if v.String() == "ctrl+k" && (m.mode == "mail" || m.mode == "compose") {
+		if v.String() == "ctrl+k" && (m.mode == modeMail || m.mode == modeCompose) {
 			if m.menu.kind == "commands" {
 				m.menu = overlay{}
 				return m.with(m.renderImages())
@@ -650,23 +667,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.themePicker {
 			return m.with(m.themeKey(v))
 		}
-		if v.String() == "ctrl+a" && m.mode != "compose" && len(m.identities) > 0 {
+		if v.String() == "ctrl+a" && m.mode != modeCompose && len(m.identities) > 0 {
 			m.openMenu("accounts")
 			return m, nil
 		}
-		if m.mode == "connecting" {
+		if m.mode == modeConnecting {
 			return m.connectingKey(v)
 		}
-		if m.mode == "setup" {
+		if m.mode == modeSetup {
 			return m.setupKey(v)
 		}
-		if m.mode == "compose" {
+		if m.mode == modeCompose {
 			next, cmd := m.composeKey(v)
 			n := next.(Model)
 			n.vimScroll()
 			return n, tea.Batch(cmd, n.autosaveTimer())
 		}
-		if m.mode == "mail" && !m.readerFind.editing && !m.searching && m.confirm == "" && len(m.remoteImages.refs) > 0 {
+		if m.mode == modeMail && !m.readerFind.editing && !m.searching && m.confirm == confirmNone && len(m.remoteImages.refs) > 0 {
 			switch v.String() {
 			case "i":
 				return m.with(m.loadRemoteImages(true))
@@ -674,7 +691,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m.with(m.toggleTrustedImageSender())
 			}
 		}
-		if m.mode == "mail" && !m.readerFind.editing && !m.searching && m.confirm == "" {
+		if m.mode == modeMail && !m.readerFind.editing && !m.searching && m.confirm == confirmNone {
 			if href, label, matched := m.readerLinkForKey(v); matched {
 				if href == "" {
 					m.setStatus("No link ["+label+"] in this email", false)
@@ -693,26 +710,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setStatus("Find cleared", false)
 			return m, nil
 		}
-		if v.String() == "F" && m.mode == "mail" && !m.searching && !m.help && !m.folderPicker && m.confirm == "" {
+		if v.String() == "F" && m.mode == modeMail && !m.searching && !m.folderPicker && m.confirm == confirmNone {
 			return m.with(m.toggleReaderFullscreen())
 		}
-		if v.String() == "V" && m.mode == "mail" && !m.searching && !m.help && !m.folderPicker && m.confirm == "" {
+		if v.String() == "V" && m.mode == modeMail && !m.searching && !m.folderPicker && m.confirm == confirmNone {
 			return m.with(m.toggleMailRange())
 		}
 		if m.attachments.open && (m.attachmentSidebarWidth() == 0 || m.attachments.focused) {
 			return m.with(m.attachmentKey(v))
 		}
-		if m.confirm != "" {
+		if m.confirm != confirmNone {
 			return m.confirmKey(v)
 		}
 		if m.folderPicker {
 			return m.with(m.folderKey(v))
-		}
-		if m.help {
-			if v.String() == "?" || v.String() == "esc" || v.String() == "q" {
-				m.help = false
-			}
-			return m, nil
 		}
 		if m.searching {
 			switch v.String() {
@@ -752,7 +763,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ensureVisible()
 			return m, cmd
 		}
-		if (m.readerFind.query != "" && (m.focus == 2 || m.readerFullscreen)) || m.query != "" {
+		if (m.readerFind.query != "" && (m.focus == paneReader || m.readerFullscreen)) || m.query != "" {
 			switch v.String() {
 			case "n":
 				return m.with(m.navigateReaderMatch(1))
@@ -874,7 +885,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.spaceHold != nil || m.dictation != nil {
 			return m, nil
 		}
-		if m.mode == "mail" && m.searching && m.menu.kind == "" {
+		if m.mode == modeMail && m.searching && m.menu.kind == "" {
 			m.searchCompletionMouse(v)
 			return m, nil
 		}
@@ -884,7 +895,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.themePicker {
 			return m.with(m.themeMouse(v))
 		}
-		if m.mode == "mail" && !m.folderPicker && !m.searching && !m.help && m.confirm == "" && m.attachmentSidebarWidth() > 0 && v.X >= m.attachmentLeft() {
+		if m.mode == modeMail && !m.folderPicker && !m.searching && m.confirm == confirmNone && m.attachmentSidebarWidth() > 0 && v.X >= m.attachmentLeft() {
 			return m.with(m.attachmentSidebarMouse(v))
 		}
 		if m.attachments.open {
@@ -893,7 +904,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m.with(m.attachmentMouse(v))
 		}
-		if m.mode == "mail" && !m.help && !m.folderPicker && !m.searching && m.confirm == "" {
+		if m.mode == modeMail && !m.folderPicker && !m.searching && m.confirm == confirmNone {
 			return m.with(m.mouse(v))
 		}
 
@@ -902,16 +913,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.menu.filter, cmd = m.menu.filter.Update(msg)
 		return m, cmd
 	}
-	if m.mode == "setup" {
+	if m.mode == modeSetup {
 		m.inputs[m.field], cmd = m.inputs[m.field].Update(msg)
 	}
-	if m.mode == "mail" && m.searching {
+	if m.mode == modeMail && m.searching {
 		m.search, cmd = m.search.Update(msg)
 	}
-	if m.mode == "mail" && m.readerFind.editing {
+	if m.mode == modeMail && m.readerFind.editing {
 		m.readerFind.input, cmd = m.readerFind.input.Update(msg)
 	}
-	if m.mode == "compose" && m.dictation == nil {
+	if m.mode == modeCompose && m.dictation == nil {
 		if m.composeField == 2 {
 			m.body, cmd = m.body.Update(msg)
 		} else {
@@ -948,9 +959,9 @@ func (m *Model) move(role string) tea.Cmd {
 func (m Model) confirmKey(v tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch v.String() {
 	case "esc", "n":
-		m.confirm = ""
+		m.confirm = confirmNone
 	case "y", "enter":
-		m.confirm = ""
+		m.confirm = confirmNone
 		return m.with(m.move("trash"))
 	}
 	return m, nil

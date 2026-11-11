@@ -39,8 +39,8 @@ func (m *Model) queueSend() (tea.Cmd, error) {
 		m.outbox = map[string]account.DraftRecord{}
 	}
 	m.outbox[r.ID] = r
-	m.mode = "mail"
-	m.confirm = ""
+	m.mode = modeMail
+	m.confirm = confirmNone
 	m.busy = false
 	m.setStatus("Message queued · z cancel send · O outbox", false)
 	if r.State == "waiting" {

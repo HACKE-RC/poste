@@ -92,7 +92,7 @@ func (m *Model) toggleHTML() tea.Cmd {
 	m.clearReaderFind()
 	m.html.original = true
 	m.html.textOffset = m.viewport.YOffset
-	m.focus = 2
+	m.focus = paneReader
 	return m.renderHTML()
 }
 

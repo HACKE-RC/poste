@@ -31,7 +31,7 @@ func TestConversationOpensOriginalAndSentReply(t *testing.T) {
 	if m.compose[0].Value() != "mira@example.com" {
 		t.Fatal("reply to own sent message targeted self")
 	}
-	m.mode = "mail"
+	m.mode = modeMail
 	m, cmd = key(m, "{")
 	n, _ = m.Update(cmd())
 	m = n.(Model)
@@ -43,7 +43,7 @@ func TestConversationOpensOriginalAndSentReply(t *testing.T) {
 	}
 	// Mutations have no ambiguous target while browsing the conversation.
 	m, cmd = key(m, "#")
-	if cmd != nil || m.confirm != "" {
+	if cmd != nil || m.confirm != confirmNone {
 		t.Fatal("thread opened ambiguous trash action")
 	}
 	m, _ = key(m, "r")

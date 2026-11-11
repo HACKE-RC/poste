@@ -60,7 +60,7 @@ func (m Model) settingCommands() []menuItem {
 			_, numeric := m.numberSetting(item.id)
 			// While composing, expose only in-place preferences. Navigation and
 			// service actions must not interrupt or switch the active draft.
-			if m.mode == "compose" && !numeric && !isCycleSetting(item.id) && !isDictationModelSetting(item.id) {
+			if m.mode == modeCompose && !numeric && !isCycleSetting(item.id) && !isDictationModelSetting(item.id) {
 				continue
 			}
 			item.id = "setting:" + section.id + ":" + item.id

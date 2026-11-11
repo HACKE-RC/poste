@@ -62,11 +62,11 @@ func TestUppercaseYConfirmsSendInVimMode(t *testing.T) {
 	m.openDraft(mailbox.Draft{To: "test@example.com", Subject: "Confirmed send", Body: "Synthetic message"})
 	m, _ = key(m, "esc")
 	m, _ = key(m, "ctrl+x")
-	if m.confirm != "send" {
+	if m.confirm != confirmSend {
 		t.Fatal("send review did not open")
 	}
 	m, _ = key(m, "Y")
-	if m.confirm != "" || m.mode != "mail" {
+	if m.confirm != confirmNone || m.mode != modeMail {
 		t.Fatal("uppercase Y did not confirm sending")
 	}
 	cmd := m.beginDelivery(sendDue{m.email, m.draftID})
@@ -86,12 +86,12 @@ func TestCtrlYConfirmsSendWhenCtrlIsHeld(t *testing.T) {
 		m.prefs.VimBindings = vim
 		m.openDraft(mailbox.Draft{To: "test@example.com", Subject: "Held ctrl", Body: "Synthetic message"})
 		m, _ = key(m, "ctrl+x")
-		if m.confirm != "send" {
+		if m.confirm != confirmSend {
 			t.Fatalf("vim=%v: send review did not open", vim)
 		}
 		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlY})
 		m = next.(Model)
-		if m.confirm != "" || m.mode != "mail" {
+		if m.confirm != confirmNone || m.mode != modeMail {
 			t.Fatalf("vim=%v: Ctrl+Y did not confirm sending", vim)
 		}
 	}
@@ -135,7 +135,7 @@ func TestRequeuedDraftKeepsItsNewUndoWindow(t *testing.T) {
 	m.queueSend()
 	stale := sendDue{m.email, m.draftID}
 	m.cancelPendingSend()
-	m.mode = "compose"
+	m.mode = modeCompose
 	m.prefs.SendDelay = 30
 	m.queueSend()
 	cmd := m.beginDelivery(stale)
@@ -202,7 +202,7 @@ func TestAutosaveAndSwitchPreserveComposeFields(t *testing.T) {
 	m.switchAccount("work@gmail.com")
 	m.busy = false
 	m.switchAccount("you@gmail.com")
-	if m.mode != "compose" || m.draft().BCC != "bcc@example.com" || len(m.draft().Attachments) != 1 {
+	if m.mode != modeCompose || m.draft().BCC != "bcc@example.com" || len(m.draft().Attachments) != 1 {
 		t.Fatal("switch discarded unfinished draft")
 	}
 	// A delayed autosave for another editor must not replace this draft.
@@ -227,19 +227,19 @@ func TestConflictedDraftAsksBeforeSendingLocalVersion(t *testing.T) {
 		m, _ = key(m, "ctrl+x")
 		m, _ = key(m, "y")
 		footer := ansi.Strip(m.composeBottom(200))
-		if m.confirm != "send-conflict" || !strings.Contains(footer, "Send your version") {
+		if m.confirm != confirmSendConflict || !strings.Contains(footer, "Send your version") {
 			t.Fatalf("conflict was not explained: confirm=%q footer=%q", m.confirm, footer)
 		}
 	}
 	askToSend()
 	m, _ = key(m, "esc")
 	saved, err := account.LoadDraftRecord(m.email, m.draftID)
-	if err != nil || m.confirm != "" || saved.State != "draft" || saved.Remote.ID != "remote" {
+	if err != nil || m.confirm != confirmNone || saved.State != "draft" || saved.Remote.ID != "remote" {
 		t.Fatalf("Esc changed the conflicted draft: %#v %v", saved, err)
 	}
 	askToSend()
 	m, _ = key(m, "y")
-	if m.confirm != "" || m.mode != "mail" {
+	if m.confirm != confirmNone || m.mode != modeMail {
 		t.Fatalf("second confirmation did not send: confirm=%q status=%q", m.confirm, m.status)
 	}
 	saved, err = account.LoadDraftRecord(m.email, m.draftID)
@@ -259,7 +259,7 @@ func TestQueueErrorReplacesSendPrompt(t *testing.T) {
 	m, _ = key(m, "ctrl+x")
 	m, _ = key(m, "y")
 	footer := ansi.Strip(m.composeBottom(200))
-	if m.confirm != "" || !strings.Contains(footer, "Cannot queue message") || strings.Contains(footer, "Send this message") {
+	if m.confirm != confirmNone || !strings.Contains(footer, "Cannot queue message") || strings.Contains(footer, "Send this message") {
 		t.Fatalf("queue error hidden behind prompt: %q", footer)
 	}
 }
@@ -272,7 +272,7 @@ func TestCtrlXSendsQueuedMessageBeforeDelayEnds(t *testing.T) {
 		m.openDraft(mailbox.Draft{To: "test@example.com", Subject: "Send now", Body: "Synthetic message"})
 		m, _ = key(m, "ctrl+x")
 		m, _ = key(m, "y")
-		if m.mode != "mail" || !strings.Contains(m.pendingNotice(), sendNowLabel) {
+		if m.mode != modeMail || !strings.Contains(m.pendingNotice(), sendNowLabel) {
 			t.Fatalf("demo=%v: countdown does not offer send now: %q", demo, m.pendingNotice())
 		}
 		m, cmd := key(m, "ctrl+x")

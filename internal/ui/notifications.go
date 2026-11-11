@@ -39,7 +39,7 @@ func (m Model) notificationPulse() tea.Cmd {
 	if m.demo {
 		return nil
 	}
-	consume := m.notificationTarget == nil && !m.notificationOpening && !m.busy && m.mode != "compose" && m.mode != "setup"
+	consume := m.notificationTarget == nil && !m.notificationOpening && !m.busy && m.mode != modeCompose && m.mode != modeSetup
 	allowed := make([]string, 0, len(m.identities)+1)
 	for _, identity := range m.identities {
 		allowed = append(allowed, identity.Key())
@@ -127,7 +127,7 @@ func (m *Model) acceptNotificationTarget(target *notify.Target) tea.Cmd {
 	if target == nil || m.demo {
 		return nil
 	}
-	if m.mode == "compose" || m.busy {
+	if m.mode == modeCompose || m.busy {
 		m.notificationTarget = target
 		m.setStatus("Notification ready · finish the current action to open it", false)
 		return nil
@@ -148,7 +148,7 @@ func (m *Model) acceptNotificationTarget(target *notify.Target) tea.Cmd {
 
 func (m *Model) resumeNotificationTarget() tea.Cmd {
 	target := m.notificationTarget
-	if target == nil || m.notificationOpening || m.busy || m.restoring || m.mode == "compose" || m.mode == "setup" || m.service == nil {
+	if target == nil || m.notificationOpening || m.busy || m.restoring || m.mode == modeCompose || m.mode == modeSetup || m.service == nil {
 		return nil
 	}
 	if !strings.EqualFold(m.email, target.AccountID) {
@@ -171,7 +171,7 @@ func (m *Model) resumeNotificationTarget() tea.Cmd {
 	m.query = ""
 	m.search.SetValue("")
 	m.unreadFilter = false
-	m.mode = "mail"
+	m.mode = modeMail
 	m.menu = overlay{}
 	m.clearReaderFind()
 	m.selection = readerSelection{}

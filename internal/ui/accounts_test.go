@@ -42,7 +42,7 @@ func TestCancelAddAccountRestoresInbox(t *testing.T) {
 	m.addAccount()
 	m.chooseMenu()
 	m, _ = key(m, "esc")
-	if m.mode != "mail" || m.cursor != 3 || !m.demo {
+	if m.mode != modeMail || m.cursor != 3 || !m.demo {
 		t.Fatal("cancel lost previous account")
 	}
 }
@@ -61,7 +61,7 @@ func TestAddAccountChoosesProviderBeforeLeavingMailbox(t *testing.T) {
 			}
 			m.menu.cursor = len(items) - 1
 			m, _ = key(m, "enter")
-			if m.menu.kind != "providers" || m.mode != "mail" || m.email != email {
+			if m.menu.kind != "providers" || m.mode != modeMail || m.email != email {
 				t.Fatal("provider choice changed the current mailbox")
 			}
 			items = m.menuItems()
@@ -72,11 +72,11 @@ func TestAddAccountChoosesProviderBeforeLeavingMailbox(t *testing.T) {
 				m, _ = key(m, "down")
 			}
 			m, _ = key(m, "enter")
-			if m.mode != "setup" || m.email != "" || m.returnAccount != email || m.microsoftSetup != (provider == account.MicrosoftProvider) {
+			if m.mode != modeSetup || m.email != "" || m.returnAccount != email || m.microsoftSetup != (provider == account.MicrosoftProvider) {
 				t.Fatal("provider opened the wrong sign-in flow")
 			}
 			m, _ = key(m, "esc")
-			if m.mode != "mail" || m.email != email || m.cursor != 3 {
+			if m.mode != modeMail || m.email != email || m.cursor != 3 {
 				t.Fatal("cancelling sign-in lost the mailbox")
 			}
 		})
@@ -88,7 +88,7 @@ func TestAddAccountChoosesProviderBeforeLeavingMailbox(t *testing.T) {
 		t.Fatal("add shortcut skipped provider choice")
 	}
 	m, _ = key(m, "esc")
-	if m.menu.kind != "accounts" || m.mode != "mail" {
+	if m.menu.kind != "accounts" || m.mode != modeMail {
 		t.Fatal("provider picker did not return to accounts")
 	}
 }

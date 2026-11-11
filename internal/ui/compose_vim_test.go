@@ -42,12 +42,12 @@ func TestVimComposerEditingAndUndo(t *testing.T) {
 	if got := m.body.Value(); got != "two\ntwo\nsecond line" {
 		t.Fatalf("insert undo=%q", got)
 	}
-	if m.confirm != "" || m.mode != "compose" {
+	if m.confirm != confirmNone || m.mode != modeCompose {
 		t.Fatal("Escape closed draft instead of normal mode")
 	}
 	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	m = next.(Model)
-	if m.confirm != "draft" {
+	if m.confirm != confirmDraft {
 		t.Fatal("Ctrl+C did not offer draft close")
 	}
 }

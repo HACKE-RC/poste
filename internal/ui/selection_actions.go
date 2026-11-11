@@ -53,7 +53,7 @@ func (m *Model) selectionAction(id string) tea.Cmd {
 }
 
 func (m Model) selectionToolbarVisible() bool {
-	return len(m.batchSelection) > 0 && !m.searching && m.confirm == "" &&
+	return len(m.batchSelection) > 0 && !m.searching && m.confirm == confirmNone &&
 		!m.readerFullscreen && !m.attachments.open
 }
 

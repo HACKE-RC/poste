@@ -68,7 +68,7 @@ func TestComposerKeysGiveWayToPromptWithoutMovingBody(t *testing.T) {
 		if !strings.Contains(editing, "^X send") || !strings.Contains(editing, closeKey) {
 			t.Fatalf("vim=%v: composer keys missing: %q", vim, editing)
 		}
-		for confirm, want := range map[string]string{"send": "Y/Enter send", "draft": "d discard"} {
+		for confirm, want := range map[confirmKind]string{confirmSend: "Y/Enter send", confirmDraft: "d discard"} {
 			m.confirm = confirm
 			prompt := ansi.Strip(m.composeBottom(84))
 			if !strings.Contains(prompt, want) || strings.Contains(prompt, "^X send") {

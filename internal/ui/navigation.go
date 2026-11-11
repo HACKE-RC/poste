@@ -92,7 +92,7 @@ func (m *Model) folderKey(k tea.KeyMsg) tea.Cmd {
 			m.resetPages()
 			m.query = ""
 			m.search.SetValue("")
-			m.focus = 1
+			m.focus = paneList
 			return m.load()
 		}
 	}
@@ -167,7 +167,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 			delta = -1
 		}
 		if v.X >= reader {
-			m.focus = 2
+			m.focus = paneReader
 			if delta > 0 {
 				m.viewport.LineDown(3)
 			} else {
@@ -178,7 +178,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		if v.X >= left && !m.busy {
 			next := max(0, min(len(m.messages)-1, m.cursor+delta))
 			if next != m.cursor {
-				m.focus = 1
+				m.focus = paneList
 				m.cursor = next
 				m.ensureVisible()
 				return m.preview()
@@ -189,12 +189,12 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if v.X >= reader {
-		m.focus = 2
+		m.focus = paneReader
 		return nil
 	}
 	if v.X >= left {
 		if end := m.listEndRow(); end >= 0 && v.Y == mailTopPadding+end && m.nextBefore != 0 {
-			m.focus = 1
+			m.focus = paneList
 			return m.turnPage(1)
 		}
 		row := v.Y - mailTopPadding - m.listHeaderHeight()
@@ -203,7 +203,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 		}
 		index := min(m.offset, max(0, len(m.messages)-m.listCapacity())) + row/m.rowHeight()
 		if index < len(m.messages) {
-			m.focus = 1
+			m.focus = paneList
 			// A normal click moves the reading cursor, not the range endpoint.
 			m.mailRange = mailRange{}
 			if m.thread.open && index == m.cursor {
@@ -252,10 +252,10 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 	}
 	if key == "tab" {
 		if m.mailboxRailHidden {
-			if m.focus == 1 {
-				m.focus = 2
+			if m.focus == paneList {
+				m.focus = paneReader
 			} else {
-				m.focus = 1
+				m.focus = paneList
 			}
 			return nil
 		}
@@ -264,10 +264,10 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 	}
 	if key == "shift+tab" {
 		if m.mailboxRailHidden {
-			if m.focus == 2 {
-				m.focus = 1
+			if m.focus == paneReader {
+				m.focus = paneList
 			} else {
-				m.focus = 2
+				m.focus = paneReader
 			}
 			return nil
 		}
@@ -278,7 +278,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		if m.query != "" && !m.busy {
 			if !m.searchClearArmed {
 				m.searchClearArmed = true
-				m.focus = 1
+				m.focus = paneList
 				m.setStatus("Press Esc again to clear the search", false)
 				return nil
 			}
@@ -288,7 +288,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 			m.resetPages()
 			return m.load()
 		}
-		m.focus = 1
+		m.focus = paneList
 		return nil
 	}
 	if key == "j" || key == "down" || key == "k" || key == "up" {
@@ -296,7 +296,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		if key == "k" || key == "up" {
 			delta = -1
 		}
-		if m.focus == 0 && !m.busy {
+		if m.focus == paneFolders && !m.busy {
 			next := max(0, min(len(m.folders)-1, m.folder+delta))
 			if next != m.folder {
 				m.folder = next
@@ -307,7 +307,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 				return m.load()
 			}
 		}
-		if m.focus == 1 {
+		if m.focus == paneList {
 			next := max(0, min(len(m.messages)-1, m.cursor+delta))
 			if next != m.cursor {
 				m.cursor = next
@@ -315,7 +315,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 				return m.preview()
 			}
 		}
-		if m.focus == 2 {
+		if m.focus == paneReader {
 			if delta > 0 {
 				m.viewport.LineDown(1)
 			} else {
@@ -325,14 +325,14 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	if key == "pgdown" || key == "ctrl+f" {
-		if key == "pgdown" && m.focus == 1 {
+		if key == "pgdown" && m.focus == paneList {
 			return m.turnPage(1)
 		}
 		m.viewport.HalfViewDown()
 		return nil
 	}
 	if key == "pgup" {
-		if key == "pgup" && m.focus == 1 {
+		if key == "pgup" && m.focus == paneList {
 			return m.turnPage(-1)
 		}
 		m.viewport.HalfViewUp()
@@ -358,7 +358,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 	case "t":
 		return m.openThread()
 	case "/":
-		if m.focus == 2 && m.visibleLetter() != nil {
+		if m.focus == paneReader && m.visibleLetter() != nil {
 			return m.startReaderFind()
 		}
 		return m.startSearch()
@@ -381,7 +381,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 	case "i":
 		if !m.online {
 			m.microsoftSetup = account.IdentityFor(m.email).Provider == account.MicrosoftProvider
-			m.mode = "setup"
+			m.mode = modeSetup
 			m.busy = false
 			m.inputs[0].SetValue(m.mailAddress())
 			m.field = 1
@@ -400,7 +400,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		if m.canEditDraft() {
 			return m.editSelectedDraft()
 		}
-		m.focus = 2
+		m.focus = paneReader
 		if item, ok := m.selected(); ok && item.Unread {
 			return m.flag(`\Seen`, true)
 		}
@@ -423,7 +423,7 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 			return m.deleteSelectedDraft()
 		}
 		if _, ok := m.selected(); ok && key != "x" {
-			m.confirm = "trash"
+			m.confirm = confirmTrash
 		}
 	case "D":
 		if m.letter != nil && len(m.letter.Attachments) > 0 {
