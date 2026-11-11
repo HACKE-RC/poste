@@ -257,7 +257,8 @@ var gmailSystemNames = map[FolderRole]string{
 }
 
 // gmailRole reads a LIST entry's special-use attributes. A \Noselect entry is
-// a hierarchy container, not a mailbox.
+// a hierarchy container, not a mailbox. An extended LIST, such as the one
+// that returns STATUS, marks the same container \NonExistent instead.
 func gmailRole(info *imap.MailboxInfo) (role FolderRole, selectable bool) {
 	role, selectable = FolderLabel, true
 	if strings.EqualFold(info.Name, "INBOX") {
@@ -265,7 +266,7 @@ func gmailRole(info *imap.MailboxInfo) (role FolderRole, selectable bool) {
 	}
 	for _, a := range info.Attributes {
 		switch strings.ToLower(a) {
-		case `\noselect`:
+		case `\noselect`, `\nonexistent`:
 			selectable = false
 		case `\all`:
 			role = FolderAll
@@ -289,23 +290,34 @@ func gmailRole(info *imap.MailboxInfo) (role FolderRole, selectable bool) {
 func (g *Gmail) Folders() ([]Folder, error) {
 	var folders []Folder
 	err := g.withClient(func(c *client.Client) error {
-		ch := make(chan *imap.MailboxInfo, 32)
-		done := make(chan error, 1)
-		go func() { done <- c.List("", "*", ch) }()
-		for info := range ch {
-			role, selectable := gmailRole(info)
-			if !selectable {
-				continue
-			}
-			name, system := gmailSystemNames[role]
-			if !system {
-				name = info.Name
-			}
-			folders = append(folders, Folder{Name: Clean(name), Path: info.Name, Role: role})
-		}
-		return <-done
+		var err error
+		folders, err = listFolders(c)
+		return err
 	})
 	if err != nil {
+		return nil, err
+	}
+	return folders, nil
+}
+
+// listFolders returns the selectable mailboxes in display order.
+func listFolders(c *client.Client) ([]Folder, error) {
+	var folders []Folder
+	ch := make(chan *imap.MailboxInfo, 32)
+	done := make(chan error, 1)
+	go func() { done <- c.List("", "*", ch) }()
+	for info := range ch {
+		role, selectable := gmailRole(info)
+		if !selectable {
+			continue
+		}
+		name, system := gmailSystemNames[role]
+		if !system {
+			name = info.Name
+		}
+		folders = append(folders, Folder{Name: Clean(name), Path: info.Name, Role: role})
+	}
+	if err := <-done; err != nil {
 		return nil, err
 	}
 	rank := map[FolderRole]int{FolderInbox: 0, FolderStarred: 1, FolderSent: 2, FolderDrafts: 3, FolderAll: 4, FolderImportant: 5, FolderLabel: 5, FolderSpam: 6, FolderTrash: 7}

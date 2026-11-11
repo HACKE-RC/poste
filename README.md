@@ -328,6 +328,21 @@ because they refresh the disk cache. Mail actions are never interrupted, since a
 change cut off mid-exchange has an unknown outcome; they no longer wait behind a
 read nobody wants.
 
+### Provider round trips
+
+Gmail answers an IMAP command about a third of a second after it is sent, whatever
+the command: an unauthenticated `NOOP` took 270 ms over a link with a 38 ms round
+trip, and five sent together were all answered at 271 ms. How long an action takes
+is therefore how many commands it sends one after another, and what it queues
+behind.
+
+Unread totals are one `LIST "" "*" RETURN (STATUS (UNSEEN))` where the server offers
+LIST-STATUS, instead of a `LIST` and one `STATUS` per mailbox: about 0.4 s against
+4 to 10 s for nine mailboxes. A selectable mailbox the reply leaves uncounted is an
+error, never a zero; the container Gmail marks `\NonExistent` in that reply is not
+a mailbox. The count runs on the session used for speculative pages, not on the one
+the reader waits for.
+
 ## Account persistence
 
 `internal/account/storage.go` owns account filenames, JSON persistence, and file-lock
