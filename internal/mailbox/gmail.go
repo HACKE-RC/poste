@@ -38,6 +38,7 @@ type Gmail struct {
 	mu, backgroundMu         sync.Mutex
 	client, backgroundClient *client.Client
 	conn, backgroundConn     net.Conn
+	listings                 gmailListings
 }
 
 // cutoff closes the connection of a command that was abandoned and is still
@@ -353,6 +354,10 @@ func (g *Gmail) listPage(run func(func(*client.Client) error) error, folder, que
 		}
 		if before != 0 && box.UidValidity != validity {
 			return ErrMailboxChanged
+		}
+		if strings.TrimSpace(query) == "" {
+			page, err = g.listings.listPlain(c, box, folder, before, limit)
+			return err
 		}
 		uids, err := searchUIDs(c, query)
 		if err != nil {

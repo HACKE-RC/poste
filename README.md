@@ -343,6 +343,19 @@ error, never a zero; the container Gmail marks `\NonExistent` in that reply is n
 a mailbox. The count runs on the session used for speculative pages, not on the one
 the reader waits for.
 
+An unfiltered Gmail page no longer asks for every UID in the mailbox; `UID SEARCH
+ALL` returned 19,000 to 25,000 numbers per page here. `internal/mailbox/gmail_list.go`
+searches a window of UIDs just below the page's cursor, sized from how densely the
+mailbox fills its UIDs and widened when it holds too few, then fetches the rows. It
+remembers the UID where the page and ten spare rows ended, so listing the same page
+again, on a refresh or in the background worker's next pass, is one `UID FETCH`
+from that floor up; new mail and up to ten removed rows still come back with it. A
+remembered first page is used for ten minutes, since everything that arrived since
+comes back with it. The mailbox total is the newest row's sequence number. In a
+mailbox that is already selected, a first listing takes two commands (0.8 to 1.0 s
+measured) and a repeated one takes one (0.4 to 0.6 s); both took 1.2 to 1.9 s
+before. Searches still ask for all their matches.
+
 ## Account persistence
 
 `internal/account/storage.go` owns account filenames, JSON persistence, and file-lock

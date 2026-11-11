@@ -1,0 +1,251 @@
+package mailbox
+
+import (
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/emersion/go-imap"
+	"github.com/emersion/go-imap/client"
+)
+
+// An unfiltered page is the newest rows below its cursor. Asking the server
+// for every UID in the mailbox to find them (UID SEARCH ALL) returned tens of
+// thousands of numbers per page from a large Inbox, and Gmail answers each
+// command about a third of a second after it is sent. listPlain therefore
+// searches only a window of UIDs just below the cursor, and remembers where a
+// page ended: listing the same page again is one UID FETCH from that floor.
+
+const (
+	// pageSlack is how many UIDs below a page are remembered with it, so the
+	// page still fills from one command after that many of its messages left.
+	pageSlack = 10
+	// A remembered first page is open-ended above: everything that arrived
+	// since comes back with it. Past this age the window search is used.
+	firstPageMemoLife = 10 * time.Minute
+	// maxUIDWindow bounds one window search; a sparser mailbox takes more.
+	maxUIDWindow = 1 << 16
+)
+
+type pageMemoKey struct {
+	folder string
+	before uint32
+	limit  int
+}
+
+// pageMemo is what the last listing of a page learned about where it ends.
+type pageMemo struct {
+	validity uint32
+	floor    uint32 // the page's rows, and up to pageSlack below them, are at or above this UID
+	more     bool   // older messages existed below floor
+	at       time.Time
+}
+
+type mailboxSize struct {
+	validity uint32
+	messages int
+}
+
+// gmailListings is shared by an account's sessions; its zero value is ready.
+type gmailListings struct {
+	mu     sync.Mutex
+	pages  map[pageMemoKey]pageMemo
+	totals map[string]mailboxSize
+}
+
+func (l *gmailListings) page(key pageMemoKey, validity uint32) (pageMemo, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	memo, ok := l.pages[key]
+	if !ok || memo.validity != validity || (key.before == 0 && time.Since(memo.at) > firstPageMemoLife) {
+		return pageMemo{}, false
+	}
+	return memo, true
+}
+
+func (l *gmailListings) rememberPage(key pageMemoKey, memo pageMemo) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if memo.floor == 0 {
+		delete(l.pages, key)
+		return
+	}
+	if l.pages == nil || len(l.pages) >= 256 {
+		l.pages = map[pageMemoKey]pageMemo{}
+	}
+	memo.at = time.Now()
+	l.pages[key] = memo
+}
+
+func (l *gmailListings) total(folder string, validity uint32) (int, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	size, ok := l.totals[folder]
+	return size.messages, ok && size.validity == validity
+}
+
+func (l *gmailListings) rememberTotal(folder string, validity uint32, messages int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.totals == nil || len(l.totals) >= 256 {
+		l.totals = map[string]mailboxSize{}
+	}
+	l.totals[folder] = mailboxSize{validity, messages}
+}
+
+// listedRow is a fetched row with its sequence number in the session's view.
+// The newest message's sequence number is the number of messages there.
+type listedRow struct {
+	Message
+	seq uint32
+}
+
+func fetchRows(c *client.Client, set *imap.SeqSet, items []imap.FetchItem, validity uint32) ([]listedRow, error) {
+	var rows []listedRow
+	err := uidFetch(c, set, items, func(raw *imap.Message) {
+		if raw.Envelope != nil {
+			rows = append(rows, listedRow{envelope(raw, validity), raw.SeqNum})
+		}
+	})
+	return rows, err
+}
+
+// listPlain lists the limit newest messages below before (zero: the newest of
+// the mailbox) without a search over the whole mailbox.
+func (l *gmailListings) listPlain(c *client.Client, box *imap.MailboxStatus, folder string, before uint32, limit int) (Page, error) {
+	items, err := fetchMetadata(c)
+	if err != nil {
+		return Page{}, err
+	}
+	validity := box.UidValidity
+	key := pageMemoKey{folder, before, limit}
+
+	var rows []listedRow
+	// Every message from floor up to the cursor is in rows or in spare, the
+	// UIDs found below the page but not fetched. beyond says whether messages
+	// exist below floor; until something is known, assume they do.
+	floor, spare, beyond := before, 0, true
+	memo, remembered := l.page(key, validity)
+	if remembered {
+		set := new(imap.SeqSet)
+		if before == 0 {
+			set.AddRange(memo.floor, 0)
+		} else {
+			set.AddRange(memo.floor, before-1)
+		}
+		fetched, err := fetchRows(c, set, items, validity)
+		if err != nil {
+			return Page{}, err
+		}
+		for _, row := range fetched {
+			// "floor:*" names the newest message even when it lies below floor.
+			if row.UID >= memo.floor && (before == 0 || row.UID < before) {
+				rows = append(rows, row)
+			}
+		}
+		floor, beyond = memo.floor, memo.more
+	}
+	if len(rows) < limit && beyond {
+		// Nothing remembered, or more than pageSlack of the page's messages
+		// are gone: find the next UIDs down and fetch the rows still missing.
+		uids, more, err := newestUIDsBelow(c, box, floor, limit+pageSlack-len(rows))
+		if err != nil {
+			return Page{}, err
+		}
+		beyond = more
+		if len(uids) > 0 {
+			missing := uids[:min(len(uids), limit-len(rows))]
+			set := new(imap.SeqSet)
+			set.AddNum(missing...)
+			fetched, err := fetchRows(c, set, items, validity)
+			if err != nil {
+				return Page{}, err
+			}
+			rows = append(rows, fetched...)
+			floor, spare = uids[len(uids)-1], len(uids)-len(missing)
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].UID > rows[j].UID })
+	if len(rows) > limit+pageSlack {
+		// New mail pushed the remembered rows down: keep the slack, drop the rest.
+		floor, beyond = rows[limit+pageSlack-1].UID, true
+	}
+	if len(rows) == 0 {
+		floor = 0 // nothing to remember
+	}
+	l.rememberPage(key, pageMemo{validity: validity, floor: floor, more: beyond})
+
+	page := Page{Validity: validity}
+	if before == 0 {
+		if len(rows) > 0 {
+			page.Total = int(rows[0].seq)
+		}
+		l.rememberTotal(folder, validity, page.Total)
+	} else if total, known := l.total(folder, validity); known {
+		page.Total = total
+	} else {
+		page.Total = int(box.Messages)
+	}
+	older := len(rows) > limit || spare > 0 || beyond
+	rows = rows[:min(len(rows), limit)]
+	for _, row := range rows {
+		page.Messages = append(page.Messages, row.Message)
+	}
+	if older && len(rows) > 0 {
+		page.NextBefore = rows[len(rows)-1].UID
+	}
+	return page, nil
+}
+
+// newestUIDsBelow returns, newest first, up to want UIDs below top (zero: no
+// upper bound), and whether older messages exist beyond them. It searches a
+// window of UIDs under top and widens it downward until the window holds more
+// than want messages or reaches the start of the mailbox.
+func newestUIDsBelow(c *client.Client, box *imap.MailboxStatus, top uint32, want int) (uids []uint32, more bool, err error) {
+	if top == 1 {
+		return nil, false, nil
+	}
+	edge, high := top, top-1 // high is inclusive; zero stands for "*"
+	if top == 0 {
+		edge, high = box.UidNext, 0
+	}
+	if edge == 0 {
+		// The server did not say where its UIDs end: ask for all of them.
+		edge = 1
+	}
+	span := uint32(2 * want)
+	if box.Messages > 0 && box.UidNext > box.Messages {
+		// Messages are spread over the UIDs handed out so far; aim the first
+		// window at twice the density the whole mailbox has.
+		span = uint32(min(uint64(maxUIDWindow), uint64(2*want)*uint64(box.UidNext)/uint64(box.Messages)))
+	}
+	for {
+		low := uint32(1)
+		if edge > span {
+			low = edge - span
+		}
+		window := new(imap.SeqSet)
+		window.AddRange(low, high)
+		criteria := imap.NewSearchCriteria()
+		criteria.Uid = window
+		found, err := c.UidSearch(criteria)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, uid := range found {
+			if uid >= low && (high == 0 || uid <= high) {
+				uids = append(uids, uid)
+			}
+		}
+		if len(uids) > want || low == 1 {
+			break
+		}
+		edge, high = low, low-1
+		span = min(maxUIDWindow, span*8)
+	}
+	sort.Slice(uids, func(i, j int) bool { return uids[i] > uids[j] })
+	if len(uids) > want {
+		return uids[:want], true, nil
+	}
+	return uids, false, nil
+}
