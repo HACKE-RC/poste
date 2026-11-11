@@ -2,8 +2,8 @@ package account
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
-	"path/filepath"
 )
 
 type Preferences struct {
@@ -42,38 +42,40 @@ const (
 	defaultDictationTimeoutSeconds = 120
 )
 
-func normalizeDictation(p *Preferences) {
-	switch p.DictationMode {
-	case "hold", "toggle", "off":
-	default:
-		p.DictationMode = defaultDictationMode
-	}
-	if p.DictationHoldMS < 200 || p.DictationHoldMS > 1500 {
-		p.DictationHoldMS = defaultDictationHoldMS
-	}
-	if p.DictationTimeoutSeconds < 15 || p.DictationTimeoutSeconds > 300 {
-		p.DictationTimeoutSeconds = defaultDictationTimeoutSeconds
-	}
-}
-
 func DefaultPreferences() Preferences {
-	return Preferences{Theme: "poste", RemoteImages: "ask", RefreshSeconds: 120, CacheMB: 128, Startup: "last", SendDelay: 10, SyncDrafts: true, NotificationQuietStart: "22:00", NotificationQuietEnd: "08:00", DictationMode: defaultDictationMode, DictationHoldMS: defaultDictationHoldMS, DictationTimeoutSeconds: defaultDictationTimeoutSeconds}
+	return Preferences{
+		Theme:                   "poste",
+		RemoteImages:            "ask",
+		RefreshSeconds:          120,
+		CacheMB:                 128,
+		Startup:                 "last",
+		SendDelay:               10,
+		SyncDrafts:              true,
+		NotificationQuietStart:  "22:00",
+		NotificationQuietEnd:    "08:00",
+		DictationMode:           defaultDictationMode,
+		DictationHoldMS:         defaultDictationHoldMS,
+		DictationTimeoutSeconds: defaultDictationTimeoutSeconds,
+	}
 }
 
 func LoadPreferences() (Preferences, error) {
-	d, err := dir()
-	if err != nil {
-		return Preferences{}, err
-	}
-	b, err := os.ReadFile(filepath.Join(d, "preferences.json"))
-	if os.IsNotExist(err) {
+	data, err := readFile(preferencesFile)
+	if errors.Is(err, os.ErrNotExist) {
 		return DefaultPreferences(), nil
 	}
 	if err != nil {
 		return Preferences{}, err
 	}
+	// Corrupt JSON is reported, but whatever decoded is still returned over the
+	// defaults and normalized, so callers that ignore the error stay usable.
 	p := DefaultPreferences()
-	err = json.Unmarshal(b, &p)
+	err = json.Unmarshal(data, &p)
+	normalizePreferences(&p)
+	return p, err
+}
+
+func normalizePreferences(p *Preferences) {
 	if p.Theme == "" {
 		p.Theme = "poste"
 	}
@@ -98,14 +100,19 @@ func LoadPreferences() (Preferences, error) {
 	if p.Startup != "default" {
 		p.Startup = "last"
 	}
-	normalizeDictation(&p)
-	return p, err
+	switch p.DictationMode {
+	case "hold", "toggle", "off":
+	default:
+		p.DictationMode = defaultDictationMode
+	}
+	if p.DictationHoldMS < 200 || p.DictationHoldMS > 1500 {
+		p.DictationHoldMS = defaultDictationHoldMS
+	}
+	if p.DictationTimeoutSeconds < 15 || p.DictationTimeoutSeconds > 300 {
+		p.DictationTimeoutSeconds = defaultDictationTimeoutSeconds
+	}
 }
 
 func SavePreferences(p Preferences) error {
-	b, err := json.Marshal(p)
-	if err != nil {
-		return err
-	}
-	return write("preferences.json", b)
+	return writeJSON(preferencesFile, p)
 }

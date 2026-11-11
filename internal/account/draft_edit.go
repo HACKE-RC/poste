@@ -32,8 +32,27 @@ func draftKeyMatches(ref mailbox.DraftRef, item mailbox.RemoteDraft) bool {
 	return ref.Provider != "" && ref.Provider == item.Ref.Provider && ref.Key != "" && ref.Key == item.Ref.Key
 }
 
+// messageCarriesOperation recognizes the provider copy written by one journaled
+// draft operation, whose Message-ID is derived from the operation.
+func messageCarriesOperation(message mailbox.Message, operation string) bool {
+	return strings.Trim(message.MessageID, "<>") == operation+"@poste.local"
+}
+
 func draftOperationMatches(message mailbox.Message, item mailbox.RemoteDraft) bool {
-	return item.Operation != "" && strings.Trim(message.MessageID, "<>") == item.Operation+"@poste.local"
+	return item.Operation != "" && messageCarriesOperation(message, item.Operation)
+}
+
+// shownAs reports whether the mailbox row is this record's provider copy,
+// either the synced one or the one a journaled write is producing.
+func (r DraftRecord) shownAs(folder string, message mailbox.Message) bool {
+	if draftMatchesMessage(r.Remote, folder, message) {
+		return true
+	}
+	return r.Pending != nil && (draftMatchesMessage(r.Pending.Ref, folder, message) || messageCarriesOperation(message, r.Pending.Operation))
+}
+
+func (r DraftRecord) hasRemoteKey(item mailbox.RemoteDraft) bool {
+	return draftKeyMatches(r.Remote, item) || r.Pending != nil && draftKeyMatches(r.Pending.Ref, item)
 }
 
 // DraftForMessage prefers the local editable record, which may contain newer
@@ -48,14 +67,7 @@ func DraftForMessage(email, folder string, message mailbox.Message, service mail
 		return DraftRecord{}, err
 	}
 	for _, record := range records {
-		if record.State != "draft" {
-			continue
-		}
-		matches := draftMatchesMessage(record.Remote, folder, message)
-		if record.Pending != nil {
-			matches = matches || draftMatchesMessage(record.Pending.Ref, folder, message) || strings.Trim(message.MessageID, "<>") == record.Pending.Operation+"@poste.local"
-		}
-		if matches {
+		if record.State == "draft" && record.shownAs(folder, message) {
 			return record, nil
 		}
 	}
@@ -67,29 +79,19 @@ func DraftForMessage(email, folder string, message mailbox.Message, service mail
 	if err != nil {
 		return DraftRecord{}, err
 	}
-	selected := func(item mailbox.RemoteDraft) bool {
-		return draftMatchesMessage(item.Ref, folder, message) || draftOperationMatches(message, item)
-	}
 	for _, item := range remote {
-		if !selected(item) {
+		if !draftMatchesMessage(item.Ref, folder, message) && !draftOperationMatches(message, item) {
 			continue
-		}
-		// A replaced provider copy can still identify a newer local record by key.
-		for _, record := range records {
-			if record.State != "draft" {
-				continue
-			}
-			if draftKeyMatches(record.Remote, item) || record.Pending != nil && draftKeyMatches(record.Pending.Ref, item) {
-				full, e := provider.LoadDraft(item.Ref)
-				if e != nil {
-					return DraftRecord{}, e
-				}
-				return reconcileDraftRecord(email, record, full)
-			}
 		}
 		full, err := provider.LoadDraft(item.Ref)
 		if err != nil {
 			return DraftRecord{}, err
+		}
+		// A replaced provider copy can still identify a newer local record by key.
+		for _, record := range records {
+			if record.State == "draft" && record.hasRemoteKey(item) {
+				return reconcileDraftRecord(email, record, full)
+			}
 		}
 		return importDraftRecord(email, full, false)
 	}
@@ -97,41 +99,36 @@ func DraftForMessage(email, folder string, message mailbox.Message, service mail
 }
 
 func reconcileDraftRecord(email string, local DraftRecord, remote mailbox.RemoteDraft) (DraftRecord, error) {
-	var out DraftRecord
+	var current DraftRecord
 	err := withDraftStorageLock(email, local.ID, func() error {
-		current, err := LoadDraftRecord(email, local.ID)
+		var err error
+		current, err = LoadDraftRecord(email, local.ID)
 		if err != nil {
 			return err
 		}
-		if current.Generation != local.Generation || current.State != "draft" {
-			out = current
+		if current.Generation != local.Generation || current.State != "draft" || current.SyncState == "conflict" {
 			return nil
 		}
-		if current.SyncState == "conflict" {
-			out = current
-			return nil
-		}
-		if current.SyncState == "synced" && mailbox.DraftFingerprint(current.Draft) != mailbox.DraftFingerprint(remote.Draft) {
-			current.Draft = remote.Draft
-			current.RemoteGeneration++
-			current.Generation++
-			current.Updated = remote.Updated
-			current.Warning = remote.Warning
+		if current.SyncState == "synced" {
+			current.SyncError = ""
+			if mailbox.DraftFingerprint(current.Draft) != mailbox.DraftFingerprint(remote.Draft) {
+				current.Draft = remote.Draft
+				current.RemoteGeneration++
+				current.Generation++
+				current.Updated = remote.Updated
+				current.Warning = remote.Warning
+			}
 		}
 		current.Remote = remote.Ref
 		if current.Pending != nil && draftKeyMatches(current.Pending.Ref, remote) {
 			current.Pending.Ref = remote.Ref
 		}
-		if current.SyncState == "synced" {
-			current.SyncError = ""
-		}
-		if err := saveDraftRecord(current); err != nil {
-			return err
-		}
-		out = current
-		return nil
+		return saveDraftRecord(current)
 	})
-	return out, err
+	if err != nil {
+		return DraftRecord{}, err
+	}
+	return current, nil
 }
 
 func importDraftRecord(email string, full mailbox.RemoteDraft, conflict bool) (DraftRecord, error) {
@@ -151,9 +148,19 @@ func importDraftRecord(email string, full mailbox.RemoteDraft, conflict bool) (D
 		if !os.IsNotExist(err) {
 			return err
 		}
-		record = DraftRecord{ID: id, Email: email, Draft: full.Draft, Remote: full.Ref, State: "draft", SyncState: "synced", Updated: full.Updated, Generation: 1, Warning: full.Warning}
+		record = DraftRecord{
+			ID:         id,
+			Email:      email,
+			Draft:      full.Draft,
+			Remote:     full.Ref,
+			State:      "draft",
+			SyncState:  "synced",
+			Updated:    full.Updated,
+			Generation: 1,
+			Warning:    full.Warning,
+		}
 		if conflict {
-			record.SyncError = "Remote version preserved separately; your local draft has a conflict"
+			record.SyncError = draftConflictCopyNotice
 		}
 		return saveDraftRecord(record)
 	})

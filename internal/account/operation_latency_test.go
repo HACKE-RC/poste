@@ -72,7 +72,7 @@ func TestQueueAndCancelRemainLocalDuringProviderReplay(t *testing.T) {
 			var next Operation
 			next, err = QueueOperation(key, change)
 			if err == nil {
-				err = CancelOperation(key, next.ID)
+				err = UndoOperation(key, next.ID, provider)
 			}
 		}
 		queued <- err

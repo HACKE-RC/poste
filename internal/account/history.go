@@ -1,11 +1,11 @@
 package account
 
 import (
-	"encoding/json"
+	"errors"
 	"os"
-	"path/filepath"
-	"poste/internal/mailbox"
 	"time"
+
+	"poste/internal/mailbox"
 )
 
 type ActionRecord struct {
@@ -16,30 +16,18 @@ type ActionRecord struct {
 	Note     string
 }
 
-func historyName(email string) string { return "history-" + draftName(email) }
 func LoadHistory(email string) ([]ActionRecord, error) {
-	d, err := dir()
-	if err != nil {
-		return nil, err
-	}
-	b, err := os.ReadFile(filepath.Join(d, historyName(email)))
-	if os.IsNotExist(err) {
+	var records []ActionRecord
+	err := readJSON(historyFile(email), &records)
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	var records []ActionRecord
-	err = json.Unmarshal(b, &records)
 	return records, err
 }
+
 func SaveHistory(email string, records []ActionRecord) error {
 	if len(records) > 30 {
 		records = records[len(records)-30:]
 	}
-	b, err := json.Marshal(records)
-	if err != nil {
-		return err
-	}
-	return write(historyName(email), b)
+	return writeJSON(historyFile(email), records)
 }

@@ -289,6 +289,13 @@ on a cached service bypass this lookup. Wrappers implement a capability only whe
 they intercept it, so persistent paging, unread totals, and conversations retain
 their cache behavior without forwarding stubs for every provider feature.
 
+## Account persistence
+
+`internal/account/storage.go` owns account filenames, JSON persistence, and file-lock
+acquisition. Operation replay separates claiming durable intent, calling the provider,
+and committing the result. The provider lock serializes replay; the journal lock is
+released during network calls so new local edits can still be saved.
+
 ## Verification
 
 ```sh

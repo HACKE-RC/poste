@@ -94,13 +94,33 @@ func TestOperationRestartDedupAndAccountIsolation(t *testing.T) {
 	}
 }
 
+func TestOperationWithoutIDNeverReachesProvider(t *testing.T) {
+	key, change, provider := operationFixture(t)
+	if _, err := QueueOperation(key, change); err != nil {
+		t.Fatal(err)
+	}
+	if err := withOperations(key, func(journal *operationJournal) error {
+		journal.Operations[0].ID = ""
+		return saveOperationJournal(journal)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := ReplayOperations(key, provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if provider.calls != 0 || !provider.current.Unread || len(report.Applied) != 0 {
+		t.Fatalf("unidentified journal entry reached the provider: calls=%d unread=%v report=%#v", provider.calls, provider.current.Unread, report)
+	}
+}
+
 func TestOperationCancelBeforeReplaySurvivesRestart(t *testing.T) {
 	key, change, provider := operationFixture(t)
 	op, err := QueueOperation(key, change)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := CancelOperation(key, op.ID); err != nil {
+	if err := UndoOperation(key, op.ID, provider); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ReplayOperations(key, provider); err != nil {
@@ -147,7 +167,7 @@ func TestOperationUncertainMoveNeverBlindlyRetries(t *testing.T) {
 	if err != nil || report.NeedsReview != 1 {
 		t.Fatalf("uncertain move not held: %#v %v", report, err)
 	}
-	if err := CancelOperation(key, op.ID); err == nil {
+	if err := UndoOperation(key, op.ID, provider); err == nil {
 		t.Fatal("uncertain applied work canceled as unsent")
 	}
 	provider.fail = nil

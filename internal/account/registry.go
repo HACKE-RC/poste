@@ -1,10 +1,9 @@
 package account
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -42,10 +41,8 @@ func (a Identity) ProviderLabel() string {
 }
 
 func findIdentity(r Registry, key string) (Identity, bool) {
-	for _, a := range r.Accounts {
-		if strings.EqualFold(a.Key(), key) {
-			return a, true
-		}
+	if i := r.indexOf(key); i >= 0 {
+		return r.Accounts[i], true
 	}
 	// Read older Microsoft registry entries whose active/default value was the
 	// bare address. A matching Gmail key always takes precedence above.
@@ -63,51 +60,54 @@ type Registry struct {
 	Default  string     `json:"default,omitempty"`
 }
 
-func Accounts() (Registry, error) {
-	d, err := dir()
-	if err != nil {
-		return Registry{}, err
+// indexOf returns the position of the account stored under key, or -1.
+func (r Registry) indexOf(key string) int {
+	for i, a := range r.Accounts {
+		if strings.EqualFold(a.Key(), key) {
+			return i
+		}
 	}
-	b, err := os.ReadFile(filepath.Join(d, "accounts.json"))
-	if os.IsNotExist(err) {
-		// Read-only migration until the first successful registry write. The old
-		// keyring entry remains valid and no password needs to be entered again.
-		b, err = os.ReadFile(filepath.Join(d, "account.json"))
-		if os.IsNotExist(err) {
-			return Registry{}, nil
-		}
-		if err != nil {
-			return Registry{}, err
-		}
-		var c Config
-		if err = json.Unmarshal(b, &c); err != nil {
-			return Registry{}, err
-		}
-		if c.Email == "" {
-			return Registry{}, nil
-		}
-		return Registry{Accounts: []Identity{{Email: c.Email}}, Active: c.Email}, nil
-	}
-	if err != nil {
-		return Registry{}, err
-	}
-	var r Registry
-	err = json.Unmarshal(b, &r)
-	if a, ok := findIdentity(r, r.Active); ok {
+	return -1
+}
+
+// canonicalSelection rewrites Active and Default to the storage key of the
+// account they name, including older values recorded as a bare address.
+func (r *Registry) canonicalSelection() {
+	if a, ok := findIdentity(*r, r.Active); ok {
 		r.Active = a.Key()
 	}
-	if a, ok := findIdentity(r, r.Default); ok {
+	if a, ok := findIdentity(*r, r.Default); ok {
 		r.Default = a.Key()
 	}
+}
+
+func Accounts() (Registry, error) {
+	var r Registry
+	err := readJSON(registryFile, &r)
+	if errors.Is(err, os.ErrNotExist) {
+		return legacyRegistry()
+	}
+	// On a decode error the partly decoded registry is returned with it.
+	r.canonicalSelection()
 	return r, err
 }
+
+// legacyRegistry is a read-only migration until the first successful registry
+// write. The old keyring entry remains valid and no password needs to be
+// entered again.
+func legacyRegistry() (Registry, error) {
+	var c Config
+	if err := readJSON(legacyAccountFile, &c); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Registry{}, err
+	}
+	if c.Email == "" {
+		return Registry{}, nil
+	}
+	return Registry{Accounts: []Identity{{Email: c.Email}}, Active: c.Email}, nil
+}
+
 func SaveAccounts(r Registry) error {
-	if a, ok := findIdentity(r, r.Active); ok {
-		r.Active = a.Key()
-	}
-	if a, ok := findIdentity(r, r.Default); ok {
-		r.Default = a.Key()
-	}
+	r.canonicalSelection()
 	seen := map[string]bool{}
 	for _, a := range r.Accounts {
 		key := strings.ToLower(a.Key())
@@ -124,36 +124,32 @@ func SaveAccounts(r Registry) error {
 	if r.Default != "" && !seen[strings.ToLower(r.Default)] {
 		r.Default = ""
 	}
-	b, err := json.Marshal(r)
-	if err != nil {
-		return err
-	}
-	return write("accounts.json", b)
+	return writeJSON(registryFile, r)
 }
+
 func Activate(email string) error {
 	r, err := Accounts()
 	if err != nil {
 		return err
 	}
-	for _, a := range r.Accounts {
-		if strings.EqualFold(a.Key(), email) {
-			r.Active = a.Key()
-			return SaveAccounts(r)
-		}
+	i := r.indexOf(email)
+	if i < 0 {
+		return fmt.Errorf("account is not saved")
 	}
-	return fmt.Errorf("account is not saved")
+	r.Active = r.Accounts[i].Key()
+	return SaveAccounts(r)
 }
+
 func UpdateIdentity(identity Identity) error {
 	r, err := Accounts()
 	if err != nil {
 		return err
 	}
-	for i, a := range r.Accounts {
-		if strings.EqualFold(a.Key(), identity.Key()) {
-			identity.Email = a.Email
-			r.Accounts[i] = identity
-			return SaveAccounts(r)
-		}
+	i := r.indexOf(identity.Key())
+	if i < 0 {
+		return fmt.Errorf("account is not saved")
 	}
-	return fmt.Errorf("account is not saved")
+	identity.Email = r.Accounts[i].Email
+	r.Accounts[i] = identity
+	return SaveAccounts(r)
 }

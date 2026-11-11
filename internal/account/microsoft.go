@@ -2,7 +2,6 @@ package account
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gofrs/flock"
 	"github.com/zalando/go-keyring"
 	"golang.org/x/oauth2"
 	"poste/internal/mailbox"
@@ -46,18 +44,14 @@ func ConfigureMicrosoftTenant(tenant string) error {
 			}
 		}
 	}
-	return write("microsoft-tenant", []byte(tenant))
+	return write(microsoftTenantFile, []byte(tenant))
 }
 
 func microsoftTenant() string {
 	if tenant := os.Getenv("POSTE_MICROSOFT_TENANT"); tenant != "" && !strings.ContainsAny(tenant, "/\\?#&%") {
 		return tenant
 	}
-	d, err := dir()
-	if err != nil {
-		return "common"
-	}
-	data, err := os.ReadFile(filepath.Join(d, "microsoft-tenant"))
+	data, err := readFile(microsoftTenantFile)
 	if err != nil {
 		return "common"
 	}
@@ -82,26 +76,27 @@ func ConfigureMicrosoft(clientID string) error {
 			return errors.New("invalid client ID")
 		}
 	}
-	b, _ := json.Marshal(struct {
-		ClientID string `json:"client_id"`
-	}{clientID})
-	return write("microsoft.json", b)
+	return writeJSON(microsoftClientFile, microsoftClient{ClientID: clientID})
 }
+
+type microsoftClient struct {
+	ClientID string `json:"client_id"`
+}
+
 func microsoftClientID() (string, error) {
 	if id := os.Getenv("POSTE_MICROSOFT_CLIENT_ID"); id != "" {
 		return id, nil
 	}
-	d, err := dir()
-	if err != nil {
+	// An unusable config directory is reported as is; a file that cannot be
+	// read means Microsoft has not been configured yet.
+	if _, err := dir(); err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(filepath.Join(d, "microsoft.json"))
+	data, err := readFile(microsoftClientFile)
 	if err != nil {
 		return "", errors.New("configure Microsoft once with poste --microsoft-client-id YOUR_CLIENT_ID")
 	}
-	var c struct {
-		ClientID string `json:"client_id"`
-	}
+	var c microsoftClient
 	if err = json.Unmarshal(data, &c); err != nil {
 		return "", err
 	}
@@ -110,17 +105,27 @@ func microsoftClientID() (string, error) {
 	}
 	return c.ClientID, nil
 }
+
 func microsoftConfig(id string, tenant string) *oauth2.Config {
 	if tenant == "" {
 		tenant = "common"
 	}
 	base := "https://login.microsoftonline.com/" + url.PathEscape(tenant) + "/oauth2/v2.0/"
-	return &oauth2.Config{ClientID: id, Scopes: []string{"offline_access", "https://graph.microsoft.com/User.Read", "https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Mail.Send"}, Endpoint: oauth2.Endpoint{
-		AuthURL:       base + "authorize",
-		TokenURL:      base + "token",
-		DeviceAuthURL: base + "devicecode",
-		AuthStyle:     oauth2.AuthStyleInParams,
-	}}
+	return &oauth2.Config{
+		ClientID: id,
+		Scopes: []string{
+			"offline_access",
+			"https://graph.microsoft.com/User.Read",
+			"https://graph.microsoft.com/Mail.ReadWrite",
+			"https://graph.microsoft.com/Mail.Send",
+		},
+		Endpoint: oauth2.Endpoint{
+			AuthURL:       base + "authorize",
+			TokenURL:      base + "token",
+			DeviceAuthURL: base + "devicecode",
+			AuthStyle:     oauth2.AuthStyleInParams,
+		},
+	}
 }
 func authContext(ctx context.Context) context.Context {
 	return context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Timeout: 30 * time.Second})
@@ -138,31 +143,11 @@ func BeginMicrosoft(ctx context.Context) (*MicrosoftLogin, error) {
 	}
 	return &MicrosoftLogin{Code: code, config: c, tenant: tenant}, nil
 }
+
 func microsoftAuthError(err error) error {
-	var e *oauth2.RetrieveError
-	if errors.As(err, &e) {
-		code := microsoftErrorCode.FindString(e.ErrorDescription)
-		suffix := ""
-		if code != "" {
-			suffix = " (" + code + ")"
-		}
-		if code == "AADSTS7000218" {
-			return errors.New("enable Authentication → Allow public client flows in the Microsoft app registration, save, then sign in again (AADSTS7000218)")
-		}
-		if strings.Contains(e.ErrorDescription, "AADSTS50059") {
-			return errors.New("Microsoft needs your app's Directory (tenant) ID; configure it with poste --microsoft-tenant TENANT_ID")
-		}
-		switch e.ErrorCode {
-		case "invalid_grant", "interaction_required":
-			return fmt.Errorf("%w: sign in to Microsoft again%s", mailbox.ErrAuthentication, suffix)
-		case "authorization_declined", "access_denied":
-			return errors.New("Microsoft sign-in was declined")
-		case "expired_token":
-			return errors.New("Microsoft sign-in expired; try again")
-		case "invalid_client", "unauthorized_client":
-			return fmt.Errorf("Microsoft app configuration rejected%s; enable public client flows and personal plus organizational accounts", suffix)
-		}
-		return fmt.Errorf("Microsoft sign-in failed (%s)%s", mailbox.Clean(e.ErrorCode), suffix)
+	var rejected *oauth2.RetrieveError
+	if errors.As(err, &rejected) {
+		return microsoftRejection(rejected)
 	}
 	if errors.Is(err, context.Canceled) {
 		return errors.New("Microsoft sign-in cancelled")
@@ -183,6 +168,33 @@ func microsoftAuthError(err error) error {
 	// Do not surface token endpoint bodies, which can contain credentials.
 	return errors.New("Microsoft returned an unexpected sign-in response; try again")
 }
+
+// microsoftRejection explains an error response from the token endpoint.
+func microsoftRejection(e *oauth2.RetrieveError) error {
+	code := microsoftErrorCode.FindString(e.ErrorDescription)
+	suffix := ""
+	if code != "" {
+		suffix = " (" + code + ")"
+	}
+	if code == "AADSTS7000218" {
+		return errors.New("enable Authentication → Allow public client flows in the Microsoft app registration, save, then sign in again (AADSTS7000218)")
+	}
+	if strings.Contains(e.ErrorDescription, "AADSTS50059") {
+		return errors.New("Microsoft needs your app's Directory (tenant) ID; configure it with poste --microsoft-tenant TENANT_ID")
+	}
+	switch e.ErrorCode {
+	case "invalid_grant", "interaction_required":
+		return fmt.Errorf("%w: sign in to Microsoft again%s", mailbox.ErrAuthentication, suffix)
+	case "authorization_declined", "access_denied":
+		return errors.New("Microsoft sign-in was declined")
+	case "expired_token":
+		return errors.New("Microsoft sign-in expired; try again")
+	case "invalid_client", "unauthorized_client":
+		return fmt.Errorf("Microsoft app configuration rejected%s; enable public client flows and personal plus organizational accounts", suffix)
+	}
+	return fmt.Errorf("Microsoft sign-in failed (%s)%s", mailbox.Clean(e.ErrorCode), suffix)
+}
+
 func (l *MicrosoftLogin) Complete(ctx context.Context) (Identity, *oauth2.Token, error) {
 	token, err := l.deviceToken(ctx)
 	if err != nil {
@@ -221,39 +233,20 @@ func graphHTTP(source oauth2.TokenSource) *http.Client {
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("unexpected Microsoft redirect") }
 	return c
 }
-func microsoftPath(email, suffix string) (string, error) {
-	d, err := dir()
-	if err != nil {
-		return "", err
-	}
-	if err = os.MkdirAll(d, 0700); err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256([]byte(strings.ToLower(email)))
-	return filepath.Join(d, fmt.Sprintf("microsoft-%x.%s", sum[:16], suffix)), nil
-}
+
+var errMicrosoftBusy = errors.New("Microsoft credentials are busy; retry shortly")
+
+// withMicrosoftLock serializes credential changes for one mailbox. Goroutines
+// of this process queue on a mutex first, so only other processes are polled.
 func withMicrosoftLock(email string, fn func() error) error {
-	path, err := microsoftPath(email, "lock")
-	if err != nil {
-		return err
-	}
-	local, _ := microsoftLocks.LoadOrStore(path, &sync.Mutex{})
+	name := microsoftFile(email, "lock")
+	local, _ := microsoftLocks.LoadOrStore(name, &sync.Mutex{})
 	mu := local.(*sync.Mutex)
 	mu.Lock()
 	defer mu.Unlock()
-	lock := flock.New(path)
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
-	defer cancel()
-	ok, err := lock.TryLockContext(ctx, 50*time.Millisecond)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return errors.New("Microsoft credentials are busy; retry shortly")
-	}
-	defer lock.Unlock()
-	return fn()
+	return withFileLock(name, lockTimeout(40*time.Second, 50*time.Millisecond), errMicrosoftBusy, fn)
 }
+
 func saveMicrosoftToken(email string, token *oauth2.Token) error {
 	data, err := json.Marshal(token)
 	if err != nil {
@@ -286,52 +279,56 @@ type microsoftTokens struct {
 func (s *microsoftTokens) Token() (*oauth2.Token, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	refresh := func() error {
-		current := s.token
-		if s.persist {
-			var err error
-			current, err = loadMicrosoftToken(s.identity.Email)
-			if err != nil {
-				return err
-			}
-		}
-		ctx, cancel := context.WithTimeout(authContext(context.Background()), 30*time.Second)
-		defer cancel()
-		config := s.config
-		if config == nil {
-			config = microsoftConfig(s.identity.ClientID, s.identity.Tenant)
-		}
-		next, err := config.TokenSource(ctx, current).Token()
-		if err != nil {
-			return microsoftAuthError(err)
-		}
-		if s.persist && (current == nil || next.AccessToken != current.AccessToken || next.RefreshToken != current.RefreshToken) {
-			if err = saveMicrosoftToken(s.identity.Email, next); err != nil {
-				return errors.New("could not save renewed Microsoft sign-in to keyring")
-			}
-		}
-		s.token = next
-		return nil
-	}
 	var err error
 	if s.persist {
-		err = withMicrosoftLock(s.identity.Email, refresh)
+		err = withMicrosoftLock(s.identity.Email, s.refresh)
 	} else {
-		err = refresh()
+		err = s.refresh()
 	}
 	if err != nil {
 		return nil, err
 	}
-	copy := *s.token
-	return &copy, nil
+	token := *s.token
+	return &token, nil
 }
+
+func (s *microsoftTokens) refresh() error {
+	current := s.token
+	if s.persist {
+		var err error
+		current, err = loadMicrosoftToken(s.identity.Email)
+		if err != nil {
+			return err
+		}
+	}
+	ctx, cancel := context.WithTimeout(authContext(context.Background()), 30*time.Second)
+	defer cancel()
+	config := s.config
+	if config == nil {
+		config = microsoftConfig(s.identity.ClientID, s.identity.Tenant)
+	}
+	next, err := config.TokenSource(ctx, current).Token()
+	if err != nil {
+		return microsoftAuthError(err)
+	}
+	if s.persist && (current == nil || next.AccessToken != current.AccessToken || next.RefreshToken != current.RefreshToken) {
+		if err = saveMicrosoftToken(s.identity.Email, next); err != nil {
+			return errors.New("could not save renewed Microsoft sign-in to keyring")
+		}
+	}
+	s.token = next
+	return nil
+}
+
 func MicrosoftService(identity Identity, token *oauth2.Token, persist bool) (*mailbox.Microsoft, error) {
-	path, err := microsoftPath(identity.Email, "db")
+	d, err := ensureDir()
 	if err != nil {
 		return nil, err
 	}
-	return mailbox.NewMicrosoft(graphHTTP(&microsoftTokens{identity: identity, token: token, persist: persist}), identity.Email, path)
+	tokens := &microsoftTokens{identity: identity, token: token, persist: persist}
+	return mailbox.NewMicrosoft(graphHTTP(tokens), identity.Email, filepath.Join(d, microsoftFile(identity.Email, "db")))
 }
+
 func SaveMicrosoft(identity Identity, token *oauth2.Token) error {
 	return withMicrosoftLock(identity.Email, func() error {
 		registry, err := Accounts()
@@ -341,22 +338,18 @@ func SaveMicrosoft(identity Identity, token *oauth2.Token) error {
 		if err = saveMicrosoftToken(identity.Email, token); err != nil {
 			return errors.New("system keyring unavailable; connected for this session only")
 		}
-		found := false
-		for i, old := range registry.Accounts {
-			if strings.EqualFold(old.Key(), identity.Key()) {
-				identity.Name, identity.Signature = old.Name, old.Signature
-				registry.Accounts[i] = identity
-				found = true
-				break
-			}
-		}
-		if !found {
+		if i := registry.indexOf(identity.Key()); i >= 0 {
+			old := registry.Accounts[i]
+			identity.Name, identity.Signature = old.Name, old.Signature
+			registry.Accounts[i] = identity
+		} else {
 			registry.Accounts = append(registry.Accounts, identity)
 		}
 		registry.Active = identity.Key()
 		return SaveAccounts(registry)
 	})
 }
+
 func IdentityFor(email string) Identity {
 	r, _ := Accounts()
 	identity, _ := findIdentity(r, email)
@@ -370,7 +363,11 @@ func OpenService(email string) (mailbox.Service, error) {
 	identity, _ := findIdentity(r, email)
 	if identity.Provider == MicrosoftProvider {
 		var token *oauth2.Token
-		err := withMicrosoftLock(identity.Email, func() error { var err error; token, err = loadMicrosoftToken(identity.Email); return err })
+		err := withMicrosoftLock(identity.Email, func() error {
+			var err error
+			token, err = loadMicrosoftToken(identity.Email)
+			return err
+		})
 		if err != nil {
 			return nil, err
 		}

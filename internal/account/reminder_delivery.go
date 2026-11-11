@@ -34,6 +34,12 @@ func DeliverDueReminders(ctx context.Context, now time.Time) (ReminderStats, err
 		if prefs.HideEmailAddresses {
 			body = "Open Poste to review your reminder"
 		}
-		return notify.Deliver(ctx, notify.Notification{Key: r.NotificationKey(), Summary: title, Body: body, Sound: prefs.NotificationSound, Action: &notify.Target{AccountID: r.Account, Folder: r.Folder, Message: r.Message}})
+		return notify.Deliver(ctx, notify.Notification{
+			Key:     r.NotificationKey(),
+			Summary: title,
+			Body:    body,
+			Sound:   prefs.NotificationSound,
+			Action:  &notify.Target{AccountID: r.Account, Folder: r.Folder, Message: r.Message},
+		})
 	})
 }

@@ -73,7 +73,7 @@ func TestDraftSyncRetainsTypingDuringUploadAndSendMetadata(t *testing.T) {
 	if queued.Remote.ID != "42" || queued.SendAt.IsZero() {
 		t.Fatal("queueing lost provider identity or send deadline")
 	}
-	if err = MarkDraftRemoteDelete(r.Email, r.ID); err != nil {
+	if err = DeleteDraftRecord(r.Email, r.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err = SyncDraft(service, r.Email, r.ID); err != nil {

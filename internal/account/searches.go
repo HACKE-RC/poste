@@ -1,39 +1,21 @@
 package account
 
-import (
-	"encoding/json"
-	"os"
-	"path/filepath"
-	"strings"
-)
+import "strings"
 
 type SavedSearch struct{ Name, Query string }
 
+// Searches is best effort: a missing, unreadable or corrupt file yields
+// whatever could be decoded, usually nothing.
 func Searches(email string) []SavedSearch {
-	d, err := dir()
-	if err != nil {
-		return nil
-	}
-	b, err := os.ReadFile(filepath.Join(d, "searches-"+draftName(email)))
-	if err != nil {
-		return nil
-	}
 	var values []SavedSearch
-	_ = json.Unmarshal(b, &values)
+	_ = readJSON(searchesFile(email), &values)
 	return values
 }
 
+// RecentSearches is best effort in the same way as Searches.
 func RecentSearches(email string) []string {
-	d, err := dir()
-	if err != nil {
-		return nil
-	}
-	b, err := os.ReadFile(filepath.Join(d, "recent-searches-"+draftName(email)))
-	if err != nil {
-		return nil
-	}
 	var values []string
-	_ = json.Unmarshal(b, &values)
+	_ = readJSON(recentSearchesFile(email), &values)
 	return values
 }
 
@@ -52,16 +34,9 @@ func WithRecentSearch(values []string, query string) []string {
 }
 
 func SaveRecentSearches(email string, values []string) error {
-	b, err := json.Marshal(values)
-	if err != nil {
-		return err
-	}
-	return write("recent-searches-"+draftName(email), b)
+	return writeJSON(recentSearchesFile(email), values)
 }
+
 func SaveSearches(email string, values []SavedSearch) error {
-	b, err := json.Marshal(values)
-	if err != nil {
-		return err
-	}
-	return write("searches-"+draftName(email), b)
+	return writeJSON(searchesFile(email), values)
 }

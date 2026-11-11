@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"poste/internal/mailbox"
 	"sort"
 	"strings"
@@ -30,6 +29,23 @@ type DraftRecord struct {
 	RemoteGeneration     uint64
 }
 
+const (
+	draftDeliveryInterrupted = "Delivery was interrupted. Check Sent before retrying."
+	draftConflictCopyNotice  = "Remote version preserved separately; your local draft has a conflict"
+)
+
+// awaitsUpload reports whether the local text still has to reach the provider.
+func (r DraftRecord) awaitsUpload() bool {
+	return r.State == "draft" && r.SyncState != "conflict" && r.SyncState != "synced"
+}
+
+// mayExistRemotely reports whether the provider holds a copy, or a journaled
+// write may still create one. Such a record needs a remote delete before it
+// can be dropped locally.
+func (r DraftRecord) mayExistRemotely() bool {
+	return r.Remote.ID != "" || r.Pending != nil
+}
+
 func NewDraftID() string {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -37,14 +53,12 @@ func NewDraftID() string {
 	}
 	return hex.EncodeToString(b)
 }
-func draftPrefix(email string) string {
-	return "compose-" + strings.TrimSuffix(draftName(email), ".json") + "-"
-}
+
 func recordName(email, id string) (string, error) {
 	if b, err := hex.DecodeString(id); err != nil || len(b) != 16 {
 		return "", fmt.Errorf("invalid draft ID")
 	}
-	return draftPrefix(email) + id + ".json", nil
+	return draftRecordPrefix(email) + id + ".json", nil
 }
 
 // SaveDraftRecord updates local compose/send fields without losing a worker's
@@ -66,29 +80,18 @@ func updateDraftRecord(r DraftRecord, baseline *uint64) error {
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		if err == nil {
-			if old.State == "sending" || old.State == "sent" {
-				return fmt.Errorf("draft transmission has started; check Outbox before editing")
-			}
-			stale := baseline != nil && old.RemoteGeneration != *baseline && mailbox.DraftFingerprint(old.Draft) != mailbox.DraftFingerprint(r.Draft)
-			r.Remote, r.SyncState, r.SyncError = old.Remote, old.SyncState, old.SyncError
-			r.Pending, r.DeleteRemote, r.Generation = old.Pending, old.DeleteRemote, old.Generation
-			r.Warning = old.Warning
-			r.RemoteGeneration = old.RemoteGeneration
-			if stale {
-				if old.SyncState != "conflict" {
-					if err := preserveDraftConflictCopy(old); err != nil {
-						return err
-					}
-				}
-				r.SyncState = "conflict"
-				r.SyncError = "remote draft changed after this compose session opened"
-			}
-			if old.State == "deleted" {
-				return fmt.Errorf("draft has been discarded")
+		exists := err == nil
+		if exists && (old.State == "sending" || old.State == "sent") {
+			return fmt.Errorf("draft transmission has started; check Outbox before editing")
+		}
+		edited := !exists || mailbox.DraftFingerprint(old.Draft) != mailbox.DraftFingerprint(r.Draft)
+		if exists {
+			stale := edited && baseline != nil && old.RemoteGeneration != *baseline
+			if err := carryStoredDraft(old, &r, stale); err != nil {
+				return err
 			}
 		}
-		if err != nil || mailbox.DraftFingerprint(old.Draft) != mailbox.DraftFingerprint(r.Draft) {
+		if edited {
 			r.Generation++
 			if r.SyncState != "conflict" {
 				r.SyncState = "pending"
@@ -110,6 +113,30 @@ func updateDraftRecord(r DraftRecord, baseline *uint64) error {
 	})
 }
 
+// carryStoredDraft copies the worker-owned sync fields of the stored record
+// into an incoming local save. stale means the save edits text that was opened
+// before the stored remote version arrived: the remote version is preserved as
+// its own draft and the save is marked conflicted.
+func carryStoredDraft(old DraftRecord, r *DraftRecord, stale bool) error {
+	r.Remote, r.SyncState, r.SyncError = old.Remote, old.SyncState, old.SyncError
+	r.Pending, r.DeleteRemote, r.Generation = old.Pending, old.DeleteRemote, old.Generation
+	r.Warning = old.Warning
+	r.RemoteGeneration = old.RemoteGeneration
+	if stale {
+		if old.SyncState != "conflict" {
+			if err := preserveDraftConflictCopy(old); err != nil {
+				return err
+			}
+		}
+		r.SyncState = "conflict"
+		r.SyncError = "remote draft changed after this compose session opened"
+	}
+	if old.State == "deleted" {
+		return fmt.Errorf("draft has been discarded")
+	}
+	return nil
+}
+
 func preserveDraftConflictCopy(r DraftRecord) error {
 	r.ID = NewDraftID()
 	return withDraftStorageLock(r.Email, r.ID, func() error {
@@ -123,7 +150,7 @@ func preserveDraftConflictCopy(r DraftRecord) error {
 		r.Pending = nil
 		r.DeleteRemote = false
 		r.SyncState = "synced"
-		r.SyncError = "Remote version preserved separately; your local draft has a conflict"
+		r.SyncError = draftConflictCopyNotice
 		return saveDraftRecord(r)
 	})
 }
@@ -150,15 +177,7 @@ func LoadDraftRecord(email, id string) (DraftRecord, error) {
 	if err != nil {
 		return r, err
 	}
-	d, err := dir()
-	if err != nil {
-		return r, err
-	}
-	b, err := os.ReadFile(filepath.Join(d, name))
-	if err != nil {
-		return r, err
-	}
-	if err = json.Unmarshal(b, &r); err != nil {
+	if err := readJSON(name, &r); err != nil {
 		return r, err
 	}
 	if !strings.EqualFold(r.Email, email) || r.ID != id {
@@ -166,29 +185,35 @@ func LoadDraftRecord(email, id string) (DraftRecord, error) {
 	}
 	return r, nil
 }
+
+// amendDraftRecord applies change to the stored record under the storage lock
+// and saves the result. An error from change leaves the file untouched; the
+// record is returned as change left it either way.
+func amendDraftRecord(email, id string, change func(*DraftRecord) error) (DraftRecord, error) {
+	var record DraftRecord
+	err := withDraftStorageLock(email, id, func() error {
+		var err error
+		record, err = LoadDraftRecord(email, id)
+		if err != nil {
+			return err
+		}
+		if err := change(&record); err != nil {
+			return err
+		}
+		return saveDraftRecord(record)
+	})
+	return record, err
+}
+
 func DraftRecords(email string) ([]DraftRecord, error) {
-	d, err := dir()
-	if err != nil {
-		return nil, err
-	}
-	files, err := os.ReadDir(d)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
+	names, err := configFiles(draftRecordPrefix(email), ".json")
 	if err != nil {
 		return nil, err
 	}
 	var records []DraftRecord
-	for _, f := range files {
-		if f.IsDir() || !strings.HasPrefix(f.Name(), draftPrefix(email)) || !strings.HasSuffix(f.Name(), ".json") {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(d, f.Name()))
-		if err != nil {
-			return nil, err
-		}
+	for _, name := range names {
 		var r DraftRecord
-		if err = json.Unmarshal(b, &r); err != nil {
+		if err := readJSON(name, &r); err != nil {
 			return nil, err
 		}
 		if !strings.EqualFold(r.Email, email) {
@@ -212,10 +237,8 @@ func DraftRecords(email string) ([]DraftRecord, error) {
 // autosave is uploading. The worker keeps its journal and drains the tombstone
 // after the upload; local discard must not wait for the provider-job lock.
 func DeleteDraftRecord(email, id string) error {
-	err := WithDraftLock(email, id, func() error {
-		return withDraftStorageLock(email, id, func() error {
-			return deleteDraftRecordLocked(email, id, true)
-		})
+	err := withDraftLocks(email, id, func() error {
+		return discardDraftRecord(email, id, true)
 	})
 	if !errors.Is(err, ErrDraftBusy) {
 		return err
@@ -224,11 +247,14 @@ func DeleteDraftRecord(email, id string) error {
 	// storage lock still lets discard mark the record deleted without waiting
 	// for network I/O. An active sender remains protected by State=sending.
 	return withDraftStorageLock(email, id, func() error {
-		return deleteDraftRecordLocked(email, id, false)
+		return discardDraftRecord(email, id, false)
 	})
 }
 
-func deleteDraftRecordLocked(email, id string, interrupted bool) error {
+// discardDraftRecord runs under the storage lock. jobLockHeld proves that no
+// live sender owns a record still marked sending, so its delivery was
+// interrupted; without it such a record belongs to an active sender.
+func discardDraftRecord(email, id string, jobLockHeld bool) error {
 	r, err := LoadDraftRecord(email, id)
 	if os.IsNotExist(err) {
 		return nil
@@ -237,7 +263,7 @@ func deleteDraftRecordLocked(email, id string, interrupted bool) error {
 		return err
 	}
 	if r.State == "sending" {
-		if !interrupted {
+		if !jobLockHeld {
 			return ErrDraftBusy
 		}
 		r.State = "uncertain"
@@ -247,7 +273,7 @@ func deleteDraftRecordLocked(email, id string, interrupted bool) error {
 		}
 		return fmt.Errorf("delivery was interrupted; check Sent before discarding this draft")
 	}
-	if r.Remote.ID == "" && r.Pending == nil {
+	if !r.mayExistRemotely() {
 		return removeDraftRecord(email, id)
 	}
 	r.DeleteRemote = true
@@ -261,27 +287,24 @@ func deleteDraftRecordLocked(email, id string, interrupted bool) error {
 func EditDraftRecord(email, id string) (DraftRecord, error) {
 	var record DraftRecord
 	err := WithDraftLock(email, id, func() error {
-		return withDraftStorageLock(email, id, func() error {
-			var err error
-			record, err = LoadDraftRecord(email, id)
-			if err != nil {
-				return err
+		var err error
+		record, err = amendDraftRecord(email, id, func(r *DraftRecord) error {
+			if r.State == "sending" {
+				r.State = "uncertain"
+				r.Error = draftDeliveryInterrupted
 			}
-			if record.State == "sending" {
-				record.State = "uncertain"
-				record.Error = "Delivery was interrupted. Check Sent before retrying."
-			}
-			if record.State == "sent" || record.State == "deleted" {
+			if r.State == "sent" || r.State == "deleted" {
 				return fmt.Errorf("draft cannot be edited after transmission starts or discard")
 			}
-			if record.State == "uncertain" {
-				record.Warning = "Delivery may have succeeded. Check Sent before sending again."
+			if r.State == "uncertain" {
+				r.Warning = "Delivery may have succeeded. Check Sent before sending again."
 			}
-			record.State = "draft"
-			record.SendAt = time.Time{}
-			record.Updated = time.Now()
-			return saveDraftRecord(record)
+			r.State = "draft"
+			r.SendAt = time.Time{}
+			r.Updated = time.Now()
+			return nil
 		})
+		return err
 	})
 	return record, err
 }
@@ -310,35 +333,37 @@ func SendDraftNow(email, id string) (DraftRecord, error) {
 	return record, err
 }
 
+func validDeliveryTransition(expected, next string) bool {
+	switch expected {
+	case "queued", "waiting":
+		return next == "sending"
+	case "sending":
+		return next == "sent" || next == "failed" || next == "uncertain"
+	}
+	return false
+}
+
 // TransitionDraftRecord changes delivery state only. The caller MUST hold
 // WithDraftLock across the complete send and its transitions.
 func TransitionDraftRecord(email, id, expected, next, errorText string) (DraftRecord, error) {
-	var record DraftRecord
-	valid := (expected == "queued" || expected == "waiting") && next == "sending" || expected == "sending" && (next == "sent" || next == "failed" || next == "uncertain")
-	if !valid {
-		return record, fmt.Errorf("invalid draft delivery transition")
+	if !validDeliveryTransition(expected, next) {
+		return DraftRecord{}, fmt.Errorf("invalid draft delivery transition")
 	}
-	err := withDraftStorageLock(email, id, func() error {
-		var err error
-		record, err = LoadDraftRecord(email, id)
-		if err != nil {
-			return err
-		}
-		if record.State != expected {
+	return amendDraftRecord(email, id, func(r *DraftRecord) error {
+		if r.State != expected {
 			return ErrDraftNotReady
 		}
-		if next == "sending" && record.SendAt.After(time.Now()) {
+		if next == "sending" && r.SendAt.After(time.Now()) {
 			return ErrDraftNotReady
 		}
-		record.State = next
-		record.Error = errorText
-		record.Updated = time.Now()
-		if next == "sent" && (record.Remote.ID != "" || record.Pending != nil) {
-			record.DeleteRemote = true
+		r.State = next
+		r.Error = errorText
+		r.Updated = time.Now()
+		if next == "sent" && r.mayExistRemotely() {
+			r.DeleteRemote = true
 		}
-		return saveDraftRecord(record)
+		return nil
 	})
-	return record, err
 }
 
 // A free job lock proves no live local sender owns a persisted sending record.
@@ -346,21 +371,19 @@ func TransitionDraftRecord(email, id, expected, next, errorText string) (DraftRe
 // failure or process crash between provider acceptance and local persistence.
 func recoverDraftDelivery(email, id string) (DraftRecord, error) {
 	var record DraftRecord
-	err := WithDraftLock(email, id, func() error {
-		return withDraftStorageLock(email, id, func() error {
-			var err error
-			record, err = LoadDraftRecord(email, id)
-			if err != nil {
-				return err
-			}
-			if record.State != "sending" {
-				return nil
-			}
-			record.State = "uncertain"
-			record.Error = "Delivery was interrupted. Check Sent before retrying."
-			record.Updated = time.Now()
-			return saveDraftRecord(record)
-		})
+	err := withDraftLocks(email, id, func() error {
+		var err error
+		record, err = LoadDraftRecord(email, id)
+		if err != nil {
+			return err
+		}
+		if record.State != "sending" {
+			return nil
+		}
+		record.State = "uncertain"
+		record.Error = draftDeliveryInterrupted
+		record.Updated = time.Now()
+		return saveDraftRecord(record)
 	})
 	return record, err
 }

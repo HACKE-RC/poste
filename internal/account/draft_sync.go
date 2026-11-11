@@ -4,53 +4,38 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
-	"time"
 
-	"github.com/gofrs/flock"
 	"poste/internal/mailbox"
 )
 
 var ErrDraftBusy = errors.New("draft is being processed by another Poste process")
 
-func draftLock(email, id, suffix string, wait bool, fn func() error) error {
+// WithDraftLock serializes network work and explicit sending across processes.
+// Load/SaveDraftRecord remain safe inside fn; they use a separate short lock.
+func WithDraftLock(email, id string, fn func() error) error {
 	name, err := recordName(email, id)
 	if err != nil {
 		return err
 	}
-	d, err := dir()
+	return withFileLock(name+".job-lock", lockNow, ErrDraftBusy, fn)
+}
+
+// withDraftStorageLock is only ever held around local file work, so it waits
+// for the lock instead of reporting it busy.
+func withDraftStorageLock(email, id string, fn func() error) error {
+	name, err := recordName(email, id)
 	if err != nil {
 		return err
 	}
-	if err = os.MkdirAll(d, 0700); err != nil {
-		return err
-	}
-	lock := flock.New(filepath.Join(d, name+suffix))
-	if wait {
-		if err = lock.Lock(); err != nil {
-			return err
-		}
-	} else {
-		ok, e := lock.TryLock()
-		if e != nil {
-			return e
-		}
-		if !ok {
-			return ErrDraftBusy
-		}
-	}
-	defer lock.Unlock()
-	return fn()
+	return withFileLock(name+".record-lock", lockWait, nil, fn)
 }
 
-// WithDraftLock serializes network work and explicit sending across processes.
-// Load/SaveDraftRecord remain safe inside fn; they use a separate short lock.
-func WithDraftLock(email, id string, fn func() error) error {
-	return draftLock(email, id, ".job-lock", false, fn)
-}
-func withDraftStorageLock(email, id string, fn func() error) error {
-	return draftLock(email, id, ".record-lock", true, fn)
+// withDraftLocks takes the job lock, then the storage lock.
+func withDraftLocks(email, id string, fn func() error) error {
+	return WithDraftLock(email, id, func() error {
+		return withDraftStorageLock(email, id, fn)
+	})
 }
 
 func removeDraftRecord(email, id string) error {
@@ -58,43 +43,7 @@ func removeDraftRecord(email, id string) error {
 	if err != nil {
 		return err
 	}
-	d, err := dir()
-	if err != nil {
-		return err
-	}
-	if err = os.Remove(filepath.Join(d, name)); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	f, err := os.Open(d)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return f.Sync()
-}
-
-func MarkDraftRemoteDelete(email, id string) error {
-	return withDraftStorageLock(email, id, func() error {
-		r, err := LoadDraftRecord(email, id)
-		if os.IsNotExist(err) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if r.Remote.ID == "" && r.Pending == nil {
-			if r.State == "sent" {
-				return nil
-			}
-			return removeDraftRecord(email, id)
-		}
-		r.DeleteRemote = true
-		if r.State != "sent" {
-			r.State = "deleted"
-		}
-		r.Updated = time.Now()
-		return saveDraftRecord(r)
-	})
+	return removeDurable(name)
 }
 
 // SyncDraft drains saved generations under one provider-job lock. A manual save
@@ -107,31 +56,7 @@ func SyncDraft(service mailbox.Service, email, id string) error {
 	}
 	return WithDraftLock(email, id, func() error {
 		for {
-			var r DraftRecord
-			err := withDraftStorageLock(email, id, func() error {
-				var e error
-				r, e = LoadDraftRecord(email, id)
-				if e != nil {
-					return e
-				}
-				if r.DeleteRemote || r.State != "draft" || r.SyncState == "conflict" || r.SyncState == "synced" {
-					return nil
-				}
-				if r.Pending == nil {
-					key := r.Remote.Key
-					if key == "" {
-						key = r.ID
-					}
-					r.Pending = &mailbox.DraftWrite{Ref: r.Remote, Draft: r.Draft, Key: key, Operation: NewDraftID()}
-				}
-				// Save a copy marked retry before making the first network write.
-				journal := *r.Pending
-				journal.Retry = true
-				stored := r
-				stored.Pending = &journal
-				stored.SyncState = "syncing"
-				return saveDraftRecord(stored)
-			})
+			r, err := journalDraftWrite(email, id)
 			if os.IsNotExist(err) {
 				return nil
 			}
@@ -141,97 +66,124 @@ func SyncDraft(service mailbox.Service, email, id string) error {
 			if r.DeleteRemote {
 				return syncDraftDelete(s, r)
 			}
-			if r.State != "draft" || r.SyncState == "conflict" || r.SyncState == "synced" {
+			if !r.awaitsUpload() {
 				return nil
 			}
-			result, sendErr := s.SaveDraft(*r.Pending)
-			notApplied := false
+			sent := *r.Pending
+			result, sendErr := s.SaveDraft(sent)
+			neverLanded := false
 			if errors.Is(sendErr, mailbox.ErrDraftOperationMissing) {
-				notApplied, _ = draftWriteNeverLanded(s, *r.Pending)
+				neverLanded, _ = draftWriteNeverLanded(s, sent)
 			}
-			caughtUp := false
-			commitErr := withDraftStorageLock(email, id, func() error {
-				current, e := LoadDraftRecord(email, id)
-				if e != nil {
-					return e
+			switch {
+			case neverLanded:
+				if err := forgetDraftWrite(email, id); err != nil {
+					return err
 				}
-				if notApplied {
-					// Journal a fresh operation on the next pass instead of
-					// waiting forever for a write the provider never received.
-					current.Pending = nil
-					current.SyncState = "pending"
-					current.SyncError = ""
-					return saveDraftRecord(current)
+			case sendErr != nil:
+				if err := recordDraftWriteFailure(email, id, sent, result.Ref, sendErr); err != nil {
+					return err
 				}
-				if sendErr != nil {
-					current.SyncError = sendErr.Error()
-					if errors.Is(sendErr, mailbox.ErrDraftConflict) || errors.Is(sendErr, mailbox.ErrDraftGone) {
-						current.SyncState = "conflict"
-					} else {
-						current.SyncState = "pending"
-					}
-					if !r.Pending.Retry && !errors.Is(sendErr, mailbox.ErrDraftUncertain) && result.Ref.ID == "" && current.SyncState != "conflict" {
-						current.Pending = nil
-					}
-					return saveDraftRecord(current)
-				}
-				current.Remote = result.Ref
-				current.Pending = nil
-				current.SyncError = ""
-				caughtUp = !current.DeleteRemote && mailbox.DraftFingerprint(current.Draft) == mailbox.DraftFingerprint(r.Pending.Draft)
-				if caughtUp {
-					current.SyncState = "synced"
-				} else {
-					current.SyncState = "pending"
-				}
-				return saveDraftRecord(current)
-			})
-			if commitErr != nil {
-				return commitErr
-			}
-			if notApplied {
-				continue
-			}
-			if sendErr != nil || caughtUp {
 				return sendErr
+			default:
+				caughtUp, err := recordDraftWriteSuccess(email, id, sent, result.Ref)
+				if err != nil || caughtUp {
+					return err
+				}
 			}
 		}
 	})
 }
 
+// journalDraftWrite loads the record and, when its text still has to reach the
+// provider, journals the write to send. The returned record carries that write
+// in Pending; a record that needs no upload is returned as stored.
+func journalDraftWrite(email, id string) (DraftRecord, error) {
+	var r DraftRecord
+	err := withDraftStorageLock(email, id, func() error {
+		var err error
+		r, err = LoadDraftRecord(email, id)
+		if err != nil {
+			return err
+		}
+		if r.DeleteRemote || !r.awaitsUpload() {
+			return nil
+		}
+		if r.Pending == nil {
+			key := r.Remote.Key
+			if key == "" {
+				key = r.ID
+			}
+			r.Pending = &mailbox.DraftWrite{Ref: r.Remote, Draft: r.Draft, Key: key, Operation: NewDraftID()}
+		}
+		// Save a copy marked retry before making the first network write.
+		journal := *r.Pending
+		journal.Retry = true
+		stored := r
+		stored.Pending = &journal
+		stored.SyncState = "syncing"
+		return saveDraftRecord(stored)
+	})
+	return r, err
+}
+
+// forgetDraftWrite drops a journal the provider never received, so the next
+// pass journals a fresh operation instead of waiting forever for this one.
+func forgetDraftWrite(email, id string) error {
+	_, err := amendDraftRecord(email, id, func(current *DraftRecord) error {
+		current.Pending = nil
+		current.SyncState = "pending"
+		current.SyncError = ""
+		return nil
+	})
+	return err
+}
+
+// recordDraftWriteFailure keeps the journal whenever the write may have
+// reached the provider: it was already a retry, its outcome is uncertain, the
+// provider returned a reference, or the draft is now in conflict.
+func recordDraftWriteFailure(email, id string, sent mailbox.DraftWrite, ref mailbox.DraftRef, sendErr error) error {
+	_, err := amendDraftRecord(email, id, func(current *DraftRecord) error {
+		current.SyncError = sendErr.Error()
+		conflict := errors.Is(sendErr, mailbox.ErrDraftConflict) || errors.Is(sendErr, mailbox.ErrDraftGone)
+		if conflict {
+			current.SyncState = "conflict"
+		} else {
+			current.SyncState = "pending"
+		}
+		if !sent.Retry && !errors.Is(sendErr, mailbox.ErrDraftUncertain) && ref.ID == "" && !conflict {
+			current.Pending = nil
+		}
+		return nil
+	})
+	return err
+}
+
+// recordDraftWriteSuccess reports whether the provider copy now matches the
+// stored text. A save made during the upload leaves the record pending.
+func recordDraftWriteSuccess(email, id string, sent mailbox.DraftWrite, ref mailbox.DraftRef) (bool, error) {
+	caughtUp := false
+	_, err := amendDraftRecord(email, id, func(current *DraftRecord) error {
+		current.Remote = ref
+		current.Pending = nil
+		current.SyncError = ""
+		caughtUp = !current.DeleteRemote && mailbox.DraftFingerprint(current.Draft) == mailbox.DraftFingerprint(sent.Draft)
+		if caughtUp {
+			current.SyncState = "synced"
+		} else {
+			current.SyncState = "pending"
+		}
+		return nil
+	})
+	return caughtUp, err
+}
+
 func syncDraftDelete(s mailbox.DraftService, r DraftRecord) error {
-	// An in-flight create must be reconciled first, or it could reappear after
-	// discard. Retry never creates a missing draft.
 	ref := r.Remote
 	if r.Pending != nil {
-		pending := *r.Pending
-		pending.Retry = true
-		result, err := s.SaveDraft(pending)
-		switch {
-		case err == nil:
-			ref = result.Ref
-		case errors.Is(err, mailbox.ErrDraftOperationMissing):
-			// The replacement never landed: deleting the copy it would have
-			// replaced removes every provider version of this draft.
-			never, e := draftWriteNeverLanded(s, pending)
-			if e != nil {
-				return recordDraftSyncError(r, e)
-			}
-			if !never {
-				return recordDraftSyncError(r, err)
-			}
-		default:
-			return recordDraftSyncError(r, err)
-		}
-		if err = withDraftStorageLock(r.Email, r.ID, func() error {
-			latest, e := LoadDraftRecord(r.Email, r.ID)
-			if e != nil {
-				return e
-			}
-			latest.Remote = ref
-			latest.Pending = nil
-			return saveDraftRecord(latest)
-		}); err != nil {
+		var err error
+		ref, err = settleDraftWrite(s, r)
+		if err != nil {
 			return err
 		}
 	}
@@ -257,6 +209,38 @@ func syncDraftDelete(s mailbox.DraftService, r DraftRecord) error {
 	})
 }
 
+// settleDraftWrite reconciles an in-flight create before the draft is deleted,
+// or it could reappear after discard. Retry never creates a missing draft. It
+// returns the provider copy that is left to delete.
+func settleDraftWrite(s mailbox.DraftService, r DraftRecord) (mailbox.DraftRef, error) {
+	ref := r.Remote
+	pending := *r.Pending
+	pending.Retry = true
+	result, err := s.SaveDraft(pending)
+	switch {
+	case err == nil:
+		ref = result.Ref
+	case errors.Is(err, mailbox.ErrDraftOperationMissing):
+		// The replacement never landed: deleting the copy it would have
+		// replaced removes every provider version of this draft.
+		never, e := draftWriteNeverLanded(s, pending)
+		if e != nil {
+			return ref, recordDraftSyncError(r, e)
+		}
+		if !never {
+			return ref, recordDraftSyncError(r, err)
+		}
+	default:
+		return ref, recordDraftSyncError(r, err)
+	}
+	_, err = amendDraftRecord(r.Email, r.ID, func(latest *DraftRecord) error {
+		latest.Remote = ref
+		latest.Pending = nil
+		return nil
+	})
+	return ref, err
+}
+
 // draftWriteNeverLanded proves an uncertain journal was not applied: the
 // provider already answered that its operation is absent, and no draft carries
 // this draft's stable key except the revision the write was replacing.
@@ -274,16 +258,12 @@ func draftWriteNeverLanded(s mailbox.DraftService, w mailbox.DraftWrite) (bool, 
 }
 
 func recordDraftSyncError(r DraftRecord, problem error) error {
-	err := withDraftStorageLock(r.Email, r.ID, func() error {
-		current, e := LoadDraftRecord(r.Email, r.ID)
-		if e != nil {
-			return e
-		}
+	_, err := amendDraftRecord(r.Email, r.ID, func(current *DraftRecord) error {
 		current.SyncError = problem.Error()
 		if errors.Is(problem, mailbox.ErrDraftConflict) {
 			current.SyncState = "conflict"
 		}
-		return saveDraftRecord(current)
+		return nil
 	})
 	if err != nil {
 		return err
@@ -304,7 +284,7 @@ func SyncDrafts(service mailbox.Service, email string) error {
 	}
 	var problems []error
 	for _, r := range records {
-		if r.DeleteRemote || r.State == "draft" && r.SyncState != "conflict" && r.SyncState != "synced" {
+		if r.DeleteRemote || r.awaitsUpload() {
 			if e := SyncDraft(service, email, r.ID); e != nil && !errors.Is(e, ErrDraftBusy) {
 				problems = append(problems, e)
 			}
@@ -318,75 +298,103 @@ func SyncDrafts(service mailbox.Service, email string) error {
 	if err != nil {
 		return err
 	}
-	byKey := map[string]DraftRecord{}
-	conflictKeys := map[string]bool{}
-	for _, r := range records {
-		if r.Remote.Key != "" {
-			key := r.Remote.Provider + ":" + r.Remote.Key
-			if r.SyncState == "conflict" {
-				conflictKeys[key] = true
-			} else {
-				if _, exists := byKey[key]; !exists {
-					byKey[key] = r
-				}
-			}
-		}
-		if r.Pending != nil && r.SyncState != "conflict" {
-			byKey["pending:"+r.Pending.Key] = r
-		}
-	}
+	local := indexLocalDrafts(records)
 	for _, item := range remote {
-		key := item.Ref.Provider + ":" + item.Ref.Key
-		local, known := byKey[key]
-		if _, pending := byKey["pending:"+item.Ref.Key]; pending {
-			continue
-		}
-		if known && (local.DeleteRemote || local.State != "draft" || local.Remote.Revision == item.Ref.Revision && local.SyncState != "conflict") {
-			continue
-		}
-		full, e := s.LoadDraft(item.Ref)
-		if e != nil {
-			problems = append(problems, e)
-			continue
-		}
-		if known && local.SyncState == "synced" {
-			e = WithDraftLock(email, local.ID, func() error {
-				return withDraftStorageLock(email, local.ID, func() error {
-					latest, e := LoadDraftRecord(email, local.ID)
-					if e != nil {
-						return e
-					}
-					if latest.Generation != local.Generation || latest.Remote.Revision != local.Remote.Revision || latest.SyncState != "synced" || latest.State != "draft" {
-						return nil
-					}
-					latest.Draft = full.Draft
-					latest.Remote = full.Ref
-					latest.RemoteGeneration++
-					latest.Warning = full.Warning
-					latest.Updated = full.Updated
-					latest.Generation++
-					return saveDraftRecord(latest)
-				})
-			})
-		} else {
-			_, e = importDraftRecord(email, full, conflictKeys[key])
-		}
-		if e != nil {
-			problems = append(problems, e)
+		if err := local.pull(s, email, item); err != nil {
+			problems = append(problems, err)
 		}
 	}
 	return errors.Join(problems...)
+}
+
+// localDrafts answers how a provider draft relates to the local records.
+type localDrafts struct {
+	// byRemoteKey holds the first record without a conflict per provider key.
+	byRemoteKey map[string]DraftRecord
+	// conflicted holds provider keys whose local record is in conflict.
+	conflicted map[string]bool
+	// uploading holds stable keys of journaled writes; the provider copy of
+	// such a draft is this process's own work in progress.
+	uploading map[string]bool
+}
+
+func remoteDraftKey(ref mailbox.DraftRef) string {
+	return ref.Provider + ":" + ref.Key
+}
+
+func indexLocalDrafts(records []DraftRecord) localDrafts {
+	local := localDrafts{
+		byRemoteKey: map[string]DraftRecord{},
+		conflicted:  map[string]bool{},
+		uploading:   map[string]bool{},
+	}
+	for _, r := range records {
+		conflict := r.SyncState == "conflict"
+		if r.Remote.Key != "" {
+			key := remoteDraftKey(r.Remote)
+			if conflict {
+				local.conflicted[key] = true
+			} else if _, exists := local.byRemoteKey[key]; !exists {
+				local.byRemoteKey[key] = r
+			}
+		}
+		if r.Pending != nil && !conflict {
+			local.uploading[r.Pending.Key] = true
+		}
+	}
+	return local
+}
+
+// pull brings one provider draft into local storage, unless a local record
+// already accounts for it. A provider revision newer than a synced record
+// replaces its text; anything else is imported as its own record.
+func (local localDrafts) pull(s mailbox.DraftService, email string, item mailbox.RemoteDraft) error {
+	if local.uploading[item.Ref.Key] {
+		return nil
+	}
+	key := remoteDraftKey(item.Ref)
+	record, known := local.byRemoteKey[key]
+	if known && (record.DeleteRemote || record.State != "draft" || record.Remote.Revision == item.Ref.Revision) {
+		return nil
+	}
+	full, err := s.LoadDraft(item.Ref)
+	if err != nil {
+		return err
+	}
+	if known && record.SyncState == "synced" {
+		return adoptRemoteRevision(email, record, full)
+	}
+	_, err = importDraftRecord(email, full, local.conflicted[key])
+	return err
+}
+
+// adoptRemoteRevision replaces the text of a synced record, provided nothing
+// changed it since seen was listed.
+func adoptRemoteRevision(email string, seen DraftRecord, full mailbox.RemoteDraft) error {
+	return withDraftLocks(email, seen.ID, func() error {
+		latest, err := LoadDraftRecord(email, seen.ID)
+		if err != nil {
+			return err
+		}
+		unchanged := latest.Generation == seen.Generation && latest.Remote.Revision == seen.Remote.Revision
+		if !unchanged || latest.SyncState != "synced" || latest.State != "draft" {
+			return nil
+		}
+		latest.Draft = full.Draft
+		latest.Remote = full.Ref
+		latest.RemoteGeneration++
+		latest.Warning = full.Warning
+		latest.Updated = full.Updated
+		latest.Generation++
+		return saveDraftRecord(latest)
+	})
 }
 
 // KeepDraftAsCopy resolves a conflict without touching the remote version. The
 // local body becomes a new independent remote draft on its next synchronization.
 func KeepDraftAsCopy(email, id string) error {
 	return WithDraftLock(email, id, func() error {
-		return withDraftStorageLock(email, id, func() error {
-			r, err := LoadDraftRecord(email, id)
-			if err != nil {
-				return err
-			}
+		_, err := amendDraftRecord(email, id, func(r *DraftRecord) error {
 			if r.State != "draft" || r.DeleteRemote {
 				return fmt.Errorf("only editable drafts can be kept as copies")
 			}
@@ -395,8 +403,9 @@ func KeepDraftAsCopy(email, id string) error {
 			r.SyncState = "pending"
 			r.SyncError = ""
 			r.Generation++
-			return saveDraftRecord(r)
+			return nil
 		})
+		return err
 	})
 }
 

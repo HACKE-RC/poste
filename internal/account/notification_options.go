@@ -13,5 +13,15 @@ func NotificationOptions(prefs Preferences, key string) notify.Options {
 			break
 		}
 	}
-	return notify.Options{Enabled: prefs.NotificationsEnabled, Sound: prefs.NotificationSound, Muted: muted, HideEmailAddresses: prefs.HideEmailAddresses, QuietHours: notify.QuietHours{Enabled: prefs.NotificationQuietHours, Start: prefs.NotificationQuietStart, End: prefs.NotificationQuietEnd}}
+	return notify.Options{
+		Enabled:            prefs.NotificationsEnabled,
+		Sound:              prefs.NotificationSound,
+		Muted:              muted,
+		HideEmailAddresses: prefs.HideEmailAddresses,
+		QuietHours: notify.QuietHours{
+			Enabled: prefs.NotificationQuietHours,
+			Start:   prefs.NotificationQuietStart,
+			End:     prefs.NotificationQuietEnd,
+		},
+	}
 }

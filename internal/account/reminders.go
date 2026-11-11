@@ -4,16 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/gofrs/flock"
 	"poste/internal/mailbox"
 	"poste/internal/notify"
 )
@@ -112,10 +110,20 @@ func ScheduleReminder(key, folder string, message mailbox.Message, kind Reminder
 		return Reminder{}, err
 	}
 	sum := sha256.Sum256([]byte(string(kind) + "\x00" + identity))
-	r := Reminder{ID: hex.EncodeToString(sum[:]), Account: key, Folder: folder, Message: message, Kind: kind, Due: due, Created: now, Updated: now, State: ReminderScheduled}
+	r := Reminder{
+		ID:      hex.EncodeToString(sum[:]),
+		Account: key,
+		Folder:  folder,
+		Message: message,
+		Kind:    kind,
+		Due:     due,
+		Created: now,
+		Updated: now,
+		State:   ReminderScheduled,
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	err = withReminderLock(ctx, r.ID, false, func() error {
+	err = withReminderLock(ctx, r.ID, func() error {
 		old, err := readReminder(r.ID)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -155,7 +163,7 @@ func CancelReminder(id string, now time.Time) error {
 func changeReminder(id string, change func(*Reminder)) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	return withReminderLock(ctx, id, false, func() error {
+	return withReminderLock(ctx, id, func() error {
 		r, err := readReminder(id)
 		if err != nil {
 			return err
@@ -195,7 +203,8 @@ func prepareReminderReplacement(ctx context.Context, old Reminder, replacement *
 		keys = append(keys, key)
 	}
 	oldKey := old.NotificationKey()
-	if oldKey == replacement.NotificationKey() {
+	switch {
+	case oldKey == replacement.NotificationKey():
 		// Reopening an already-terminal occurrence is safe to acknowledge before
 		// replacing it: the persisted old record cannot deliver again.
 		if !old.Pending() {
@@ -203,17 +212,11 @@ func prepareReminderReplacement(ctx context.Context, old Reminder, replacement *
 				return err
 			}
 		}
-	} else {
-		found := false
-		for _, key := range keys {
-			found = found || key == oldKey
+	case !slices.Contains(keys, oldKey):
+		if len(keys) >= maxRetiredReminderKeys {
+			return errors.New("notification receipt cleanup is pending; current reminder unchanged, retry shortly")
 		}
-		if !found {
-			if len(keys) >= maxRetiredReminderKeys {
-				return errors.New("notification receipt cleanup is pending; current reminder unchanged, retry shortly")
-			}
-			keys = append(keys, oldKey)
-		}
+		keys = append(keys, oldKey)
 	}
 	replacement.RetiredNotificationKeys = keys
 	return nil
@@ -262,24 +265,13 @@ func acknowledgeReminder(ctx context.Context, r *Reminder) error {
 // ReminderRecords returns persisted reminders without consulting any provider.
 // An empty account key includes every account, for the local worker/manager.
 func ReminderRecords(key string) ([]Reminder, error) {
-	d, err := dir()
-	if err != nil {
-		return nil, err
-	}
-	files, err := os.ReadDir(d)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
+	names, err := configFiles(reminderPrefix, ".json")
 	if err != nil {
 		return nil, err
 	}
 	var records []Reminder
-	for _, file := range files {
-		name := file.Name()
-		if file.IsDir() || !strings.HasPrefix(name, "reminder-") || !strings.HasSuffix(name, ".json") {
-			continue
-		}
-		id := strings.TrimSuffix(strings.TrimPrefix(name, "reminder-"), ".json")
+	for _, name := range names {
+		id := strings.TrimSuffix(strings.TrimPrefix(name, reminderPrefix), ".json")
 		r, err := readReminder(id)
 		if err != nil {
 			return nil, fmt.Errorf("read local reminder: %w", err)
@@ -343,100 +335,128 @@ type ReminderStats struct {
 // due and retryable. A successful external notification followed by a process crash
 // before persistence can be retried; the delivery adapter should honor NotificationKey.
 func ProcessReminders(ctx context.Context, now time.Time, enabled func(string) bool, deliver func(context.Context, Reminder) error) (ReminderStats, error) {
-	var stats ReminderStats
 	records, err := ReminderRecords("")
 	if err != nil {
-		return stats, err
+		return ReminderStats{}, err
 	}
+	run := reminderRun{now: now, enabled: enabled, deliver: deliver}
 	var failures []error
 	for _, candidate := range records {
 		if err := ctx.Err(); err != nil {
-			return stats, errors.Join(append(failures, err)...)
+			return run.stats, errors.Join(append(failures, err)...)
 		}
-		if len(candidate.RetiredNotificationKeys) == 0 && (!candidate.Pending() && candidate.NotificationAcknowledged || candidate.Pending() && (now.Before(candidate.Due) || now.Before(candidate.RetryAt))) {
+		if !candidate.needsWork(now) {
 			continue
 		}
-		err := withReminderLock(ctx, candidate.ID, true, func() error {
-			r, err := readReminder(candidate.ID)
-			if err != nil {
-				return err
-			}
-			if err := cleanupReminderReceipts(ctx, &r); err != nil {
-				return err
-			}
-			if !r.Pending() {
-				// Completion is already durable; retry receipt cleanup after a
-				// crash or transient notification-store failure without redelivery.
-				return acknowledgeReminder(ctx, &r)
-			}
-			if now.Before(r.Due) || now.Before(r.RetryAt) {
-				return nil
-			}
-			stats.Due++
-			disabled := enabled == nil || !enabled(r.Account)
-			if r.State != ReminderDue || r.DeliveryDisabled != disabled {
-				r.State, r.Updated, r.DeliveryDisabled = ReminderDue, now, disabled
-				if err := writeReminder(r); err != nil {
-					return err
-				}
-			}
-			if disabled {
-				stats.Disabled++
-				return nil
-			}
-			deliveryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			if deliver == nil {
-				err = errors.New("desktop notification delivery is unavailable")
-			} else {
-				err = deliver(deliveryCtx, r)
-			}
-			cancel()
-			r.Attempts++
-			r.Updated = now
-			if err != nil {
-				stats.Failed++
-				r.Error = err.Error()
-				r.RetryAt = now.Add(time.Minute)
-				return errors.Join(err, writeReminder(r))
-			}
-			r.State, r.NotifiedAt, r.Error = ReminderNotified, now, ""
-			r.RetryAt = time.Time{}
-			if err := writeReminder(r); err != nil {
-				return err
-			}
-			stats.Delivered++
-			return acknowledgeReminder(ctx, &r)
+		err := claimReminder(candidate.ID, func() error {
+			return run.process(ctx, candidate.ID)
 		})
 		if err != nil {
 			failures = append(failures, fmt.Errorf("reminder %s: %w", candidate.ID, err))
 		}
 	}
-	return stats, errors.Join(failures...)
+	return run.stats, errors.Join(failures...)
 }
 
-func reminderName(id string) (string, error) {
+func (r Reminder) notYetDue(now time.Time) bool {
+	return now.Before(r.Due) || now.Before(r.RetryAt)
+}
+
+// needsWork reports whether a worker pass has anything to do for r: receipts
+// to retire, a completion to acknowledge, or a delivery that has come due.
+func (r Reminder) needsWork(now time.Time) bool {
+	if len(r.RetiredNotificationKeys) > 0 {
+		return true
+	}
+	if !r.Pending() {
+		return !r.NotificationAcknowledged
+	}
+	return !r.notYetDue(now)
+}
+
+// reminderRun is one ProcessReminders pass.
+type reminderRun struct {
+	now     time.Time
+	enabled func(string) bool
+	deliver func(context.Context, Reminder) error
+	stats   ReminderStats
+}
+
+// process handles one claimed reminder. It rereads the record: the candidate
+// was listed before the claim and may have been changed since.
+func (run *reminderRun) process(ctx context.Context, id string) error {
+	r, err := readReminder(id)
+	if err != nil {
+		return err
+	}
+	if err := cleanupReminderReceipts(ctx, &r); err != nil {
+		return err
+	}
+	if !r.Pending() {
+		// Completion is already durable; retry receipt cleanup after a
+		// crash or transient notification-store failure without redelivery.
+		return acknowledgeReminder(ctx, &r)
+	}
+	if r.notYetDue(run.now) {
+		return nil
+	}
+	run.stats.Due++
+	disabled := run.enabled == nil || !run.enabled(r.Account)
+	if r.State != ReminderDue || r.DeliveryDisabled != disabled {
+		r.State, r.Updated, r.DeliveryDisabled = ReminderDue, run.now, disabled
+		if err := writeReminder(r); err != nil {
+			return err
+		}
+	}
+	if disabled {
+		run.stats.Disabled++
+		return nil
+	}
+	err = run.send(ctx, r)
+	r.Attempts++
+	r.Updated = run.now
+	if err != nil {
+		run.stats.Failed++
+		r.Error = err.Error()
+		r.RetryAt = run.now.Add(time.Minute)
+		return errors.Join(err, writeReminder(r))
+	}
+	r.State, r.NotifiedAt, r.Error = ReminderNotified, run.now, ""
+	r.RetryAt = time.Time{}
+	if err := writeReminder(r); err != nil {
+		return err
+	}
+	run.stats.Delivered++
+	return acknowledgeReminder(ctx, &r)
+}
+
+func (run *reminderRun) send(ctx context.Context, r Reminder) error {
+	if run.deliver == nil {
+		return errors.New("desktop notification delivery is unavailable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return run.deliver(ctx, r)
+}
+
+const reminderPrefix = "reminder-"
+
+// reminderFile names the record (".json") or its lock (".lock").
+func reminderFile(id, extension string) (string, error) {
 	decoded, err := hex.DecodeString(id)
 	if err != nil || len(decoded) != sha256.Size || strings.ToLower(id) != id {
 		return "", errors.New("invalid reminder ID")
 	}
-	return "reminder-" + id + ".json", nil
+	return reminderPrefix + id + extension, nil
 }
 
 func readReminder(id string) (Reminder, error) {
-	name, err := reminderName(id)
-	if err != nil {
-		return Reminder{}, err
-	}
-	d, err := dir()
-	if err != nil {
-		return Reminder{}, err
-	}
-	data, err := os.ReadFile(filepath.Join(d, name))
+	name, err := reminderFile(id, ".json")
 	if err != nil {
 		return Reminder{}, err
 	}
 	var r Reminder
-	if err := json.Unmarshal(data, &r); err != nil {
+	if err := readJSON(name, &r); err != nil {
 		return Reminder{}, err
 	}
 	if r.ID != id || r.Due.IsZero() || r.Message.Source != nil || (r.Kind != ReminderSnooze && r.Kind != ReminderFollowUp) {
@@ -462,45 +482,30 @@ func readReminder(id string) (Reminder, error) {
 }
 
 func writeReminder(r Reminder) error {
-	name, err := reminderName(r.ID)
+	name, err := reminderFile(r.ID, ".json")
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(r)
-	if err != nil {
-		return err
-	}
-	return write(name, data)
+	return writeJSON(name, r)
 }
 
-func withReminderLock(ctx context.Context, id string, skipBusy bool, run func() error) error {
-	name, err := reminderName(id)
+var errReminderBusy = errors.New("reminder is being delivered; retry shortly")
+
+// withReminderLock serializes an edit with delivery, waiting until ctx ends.
+func withReminderLock(ctx context.Context, id string, fn func() error) error {
+	name, err := reminderFile(id, ".lock")
 	if err != nil {
 		return err
 	}
-	d, err := dir()
+	return withFileLock(name, lockPolling(ctx, 20*time.Millisecond), errReminderBusy, fn)
+}
+
+// claimReminder runs fn only when nobody else holds the reminder. A held
+// reminder is its holder's to deliver, so it is skipped without an error.
+func claimReminder(id string, fn func() error) error {
+	name, err := reminderFile(id, ".lock")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(d, 0700); err != nil {
-		return err
-	}
-	lock := flock.New(filepath.Join(d, strings.TrimSuffix(name, ".json")+".lock"))
-	var locked bool
-	if skipBusy {
-		locked, err = lock.TryLock()
-	} else {
-		locked, err = lock.TryLockContext(ctx, 20*time.Millisecond)
-	}
-	if err != nil {
-		return err
-	}
-	if !locked {
-		if skipBusy {
-			return nil
-		}
-		return errors.New("reminder is being delivered; retry shortly")
-	}
-	defer lock.Unlock()
-	return run()
+	return withFileLock(name, lockNow, nil, fn)
 }
