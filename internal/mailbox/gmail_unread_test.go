@@ -14,15 +14,24 @@ import (
 // go-imap memory backend leaves STATUS UNSEEN and LIST-STATUS unimplemented.
 // answer writes the untagged replies of a command and reports whether the
 // command is one the script expects; the tagged OK or BAD is written here.
+// Like Gmail, it greets without naming its capabilities and announces them in
+// an untagged response while it signs the user in.
 type scriptedIMAP struct {
-	mu       sync.Mutex
-	commands []string
+	mu           sync.Mutex
+	commands     []string
+	capabilities int // CAPABILITY commands it was sent
 }
 
 func (s *scriptedIMAP) sent() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.commands...)
+}
+
+func (s *scriptedIMAP) askedForCapabilities() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.capabilities
 }
 
 func serveScriptedIMAP(t *testing.T, capabilities string, answer func(conn net.Conn, command string) bool) (*scriptedIMAP, *Gmail) {
@@ -41,17 +50,20 @@ func serveScriptedIMAP(t *testing.T, capabilities string, answer func(conn net.C
 			connections.Go(func() {
 				defer conn.Close()
 				_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
-				fmt.Fprintf(conn, "* OK [CAPABILITY %s] test\r\n", capabilities)
+				fmt.Fprint(conn, "* OK Gimap ready for requests\r\n")
 				scanner := bufio.NewScanner(conn)
 				for scanner.Scan() {
 					tag, command, _ := strings.Cut(scanner.Text(), " ")
 					verb, _, _ := strings.Cut(command, " ")
 					switch strings.ToUpper(verb) {
 					case "CAPABILITY":
+						script.mu.Lock()
+						script.capabilities++
+						script.mu.Unlock()
 						fmt.Fprintf(conn, "* CAPABILITY %s\r\n%s OK capabilities\r\n", capabilities, tag)
 						continue
 					case "LOGIN":
-						fmt.Fprintf(conn, "%s OK logged in\r\n", tag)
+						fmt.Fprintf(conn, "* CAPABILITY %s\r\n%s OK logged in\r\n", capabilities, tag)
 						continue
 					case "LOGOUT":
 						fmt.Fprintf(conn, "* BYE\r\n%s OK bye\r\n", tag)
@@ -180,8 +192,10 @@ func TestGmailUnreadCountsTakeOneCommandWithListStatus(t *testing.T) {
 			t.Fatalf("%s: %d unread, known=%v in %v", mailbox, got, known, counts)
 		}
 	}
-	if sent := script.sent(); len(sent) != 1 {
-		t.Fatalf("counting took %d commands: %q", len(sent), sent)
+	// One command in all. The server named its capabilities with the sign-in;
+	// asking for them, after the greeting or before counting, would be more.
+	if sent, asked := script.sent(), script.askedForCapabilities(); len(sent) != 1 || asked != 0 {
+		t.Fatalf("counting took %d commands and %d capability requests: %q", len(sent), asked, sent)
 	}
 }
 

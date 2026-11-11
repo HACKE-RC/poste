@@ -370,15 +370,24 @@ Each Gmail account keeps three sessions, opened on first use: one for listings, 
 actions and drafts, one for message bodies, and one for housekeeping (speculative
 pages and unread totals). Opening a message therefore never waits for a listing or
 a count, and a listing in another mailbox does not make the next read select its
-mailbox again. Signing a session in takes Gmail more than a second, so until the
+mailbox again. Signing a session in takes Gmail most of a second, so until the
 reader or the housekeeping session is signed in, a request for it starts that
 sign-in and runs on whichever is free first, that session or the listing one: the
 first message and the first refresh after connecting wait for no second sign-in
-while the listing session is idle. Sessions sign in one at a time. A sign-in takes
-about 1.2 s (0.1 s to connect, 0.5 s for the greeting, 0.5 to 1 s for `LOGIN`);
-`LOGIN` has taken five seconds and more, mostly when sign-ins overlapped, and
-connections opened together were each delayed 0.3 s a third of the time. Closing an
-account does not wait for a session that is still signing in.
+while the listing session is idle. Sessions sign in one at a time; `LOGIN` has
+taken five seconds and more, mostly when sign-ins overlapped, and connections
+opened together were each delayed 0.3 s a third of the time. Closing an account
+does not wait for a session that is still signing in.
+
+A sign-in is the greeting and `LOGIN`, about 0.8 s. go-imap v1 added a `CAPABILITY`
+command to each end of it. It asks for the capabilities as soon as it has a
+greeting that names none, as Gmail's does, only to learn whether it may send
+literals without waiting; and it forgets the capabilities Gmail announces with
+the sign-in, because they come untagged and not as a response code, so the first
+command that depends on one asked again. `internal/mailbox/gmail.go` hands the
+client a greeting that names the bare `IMAP4rev1` and signs in with a command
+that keeps what the server announces, asking only if it announced nothing. Signing
+in and listing the first page went from 2.4 s to 1.5 s, measured on the wire.
 
 A saved Gmail account goes online by signing in and nothing more
 (`mailbox.Resumer`). The folders it showed last time stand in until the first page

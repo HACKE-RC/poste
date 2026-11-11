@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -16,6 +17,8 @@ import (
 
 	"github.com/emersion/go-imap"
 	"github.com/emersion/go-imap/client"
+	"github.com/emersion/go-imap/commands"
+	"github.com/emersion/go-imap/responses"
 )
 
 const maxMessage = 25 << 20
@@ -130,19 +133,85 @@ func (g *Gmail) connectLocked(s *gmailSession) (*client.Client, error) {
 		return nil, fmt.Errorf("connect to Gmail: %w", err)
 	}
 	_ = conn.SetDeadline(time.Now().Add(45 * time.Second))
-	c, err := client.New(conn)
+	c, err := client.New(&greeted{Conn: conn})
 	if err != nil {
 		conn.Close()
 		return nil, err
 	}
 	c.Timeout = 30 * time.Second
 	c.ErrorLog = log.New(io.Discard, "", 0)
-	if err = c.Login(g.Email, g.Password); err != nil {
+	if err = signIn(c, g.Email, g.Password); err != nil {
 		c.Terminate()
 		return nil, loginFailure(err)
 	}
 	s.client, s.conn = c, conn
 	return c, nil
+}
+
+// signIn is the client's Login, except that it keeps the capabilities a
+// server announces while signing the user in. go-imap v1 forgets them unless
+// they come as a response code, and asks for them with a command of its own
+// the first time one matters. Gmail announces them in an untagged response,
+// so every new session spent a third of a second on that command: the first
+// page after launch waited for it.
+func signIn(c *client.Client, user, password string) error {
+	announced := false
+	status, err := c.Execute(&commands.Login{Username: user, Password: password}, responses.HandlerFunc(func(resp imap.Resp) error {
+		if name, _, ok := imap.ParseNamedResp(resp); ok && name == "CAPABILITY" {
+			announced = true
+		}
+		// The client records what it is told; this only notes that it was.
+		return responses.ErrUnhandled
+	}))
+	if err != nil {
+		return err
+	}
+	if err = status.Err(); err != nil {
+		return err
+	}
+	c.SetState(imap.AuthenticatedState, nil)
+	if !announced {
+		// What the server offered before the sign-in no longer holds.
+		_, err = c.Capability()
+	}
+	return err
+}
+
+// greeted hands the client a greeting that names a capability list when the
+// server's brought none. go-imap v1 asks for the list as soon as it has the
+// greeting, only to learn whether it may send literals without waiting.
+// Gmail's greeting brings none, so every sign-in began with a round trip for
+// a list that the sign-in itself replaces (see signIn). The bare IMAP4rev1
+// put in its place promises nothing a server lacks.
+type greeted struct {
+	net.Conn
+	greeting []byte // what of the greeting line the client has yet to read
+	done     bool
+}
+
+func (g *greeted) Read(p []byte) (int, error) {
+	for !g.done {
+		chunk := make([]byte, 512)
+		n, err := g.Conn.Read(chunk)
+		g.greeting = append(g.greeting, chunk[:n]...)
+		if !bytes.Contains(g.greeting, []byte("\r\n")) && err == nil {
+			continue
+		}
+		g.done = true
+		const plain = "* OK "
+		if bytes.HasPrefix(g.greeting, []byte(plain)) && !bytes.HasPrefix(g.greeting, []byte(plain+"[")) {
+			g.greeting = append([]byte(plain+"[CAPABILITY IMAP4rev1] "), g.greeting[len(plain):]...)
+		}
+		if len(g.greeting) == 0 {
+			return 0, err
+		}
+	}
+	if len(g.greeting) > 0 {
+		n := copy(p, g.greeting)
+		g.greeting = g.greeting[n:]
+		return n, nil
+	}
+	return g.Conn.Read(p)
 }
 
 // withClient serializes IMAP commands on one authenticated connection. The
