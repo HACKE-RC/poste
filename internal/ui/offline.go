@@ -66,9 +66,7 @@ func (m Model) operationTargets(keys ...string) []operationTarget {
 			}
 		}
 	}
-	root, merged := m.service.(interface {
-		NativeOperationService(string) (mailbox.Service, error)
-	})
+	root, merged := mailbox.As[mailbox.NativeOperationResolver](m.service)
 	targets := make([]operationTarget, 0, len(keys))
 	seen := make(map[string]bool, len(keys))
 	for _, key := range keys {
@@ -349,9 +347,7 @@ func (m *Model) undoJournalOperation(id string) tea.Cmd {
 		return func() tea.Msg {
 			service := services[op.Account]
 			if service == nil && op.State == account.OperationApplied {
-				if unified, ok := root.(interface {
-					NativeOperationService(string) (mailbox.Service, error)
-				}); ok {
+				if unified, ok := mailbox.As[mailbox.NativeOperationResolver](root); ok {
 					var err error
 					service, err = unified.NativeOperationService(op.Account)
 					if err != nil {

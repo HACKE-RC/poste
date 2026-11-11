@@ -21,16 +21,10 @@ func ReconcileMutation(service Service, change Mutation) (Receipt, error) {
 	if change.Kind != "move" {
 		return Receipt{}, ErrReconcileUnavailable
 	}
-	if reconciler, ok := service.(MutationReconciler); ok {
+	if reconciler, ok := As[MutationReconciler](service); ok {
 		return reconciler.ReconcileMutation(change)
 	}
 	return Receipt{}, ErrReconcileUnavailable
-}
-func (c *Cached) ReconcileMutation(change Mutation) (Receipt, error) {
-	return ReconcileMutation(c.Service, change)
-}
-func (p *Persistent) ReconcileMutation(change Mutation) (Receipt, error) {
-	return ReconcileMutation(p.Service, change)
 }
 
 func (g *Gmail) ReconcileMutation(change Mutation) (Receipt, error) {
@@ -70,7 +64,7 @@ func (g *Microsoft) ReconcileMutation(change Mutation) (Receipt, error) {
 		destination = "archive"
 	}
 	// Well-known folder aliases must be resolved to the opaque parentFolderId.
-	if destination == "archive" || destination == "inbox" || destination == "deleteditems" || destination == "sentitems" || destination == "drafts" || destination == "junkemail" {
+	if graphWellKnownFolder(destination) {
 		var folder struct {
 			ID string `json:"id"`
 		}
@@ -83,6 +77,12 @@ func (g *Microsoft) ReconcileMutation(change Mutation) (Receipt, error) {
 		return Receipt{}, fmt.Errorf("message is not confirmed in its destination")
 	}
 	return Receipt{Mutation: change, After: state}, nil
+}
+
+// NativeOperationResolver is provided by a merged view, which holds no provider
+// identities of its own.
+type NativeOperationResolver interface {
+	NativeOperationService(key string) (Service, error)
 }
 
 // NativeOperationService resolves a merged view to the originating provider;

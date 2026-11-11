@@ -14,19 +14,15 @@ func fetchState(c *client.Client, folder string, msg Message) (MailState, error)
 	if err := selectMessage(c, folder, msg, false); err != nil {
 		return MailState{}, err
 	}
-	ch := make(chan *imap.Message, 1)
-	done := make(chan error, 1)
-	go func() {
-		done <- c.UidFetch(uidSet(msg.UID), []imap.FetchItem{imap.FetchUid, imap.FetchFlags, "X-GM-MSGID", "X-GM-LABELS"}, ch)
-	}()
 	state := MailState{Folder: folder, Message: msg}
 	found := false
 	var parseErr error
-	for raw := range ch {
+	items := []imap.FetchItem{imap.FetchUid, imap.FetchFlags, "X-GM-MSGID", "X-GM-LABELS"}
+	fetchErr := uidFetch(c, uidSet(msg.UID), items, func(raw *imap.Message) {
 		// Unsolicited flag updates can accompany FETCH. They are not the row
 		// being checked and must not replace its identity or captured labels.
 		if raw.Uid != msg.UID {
-			continue
+			return
 		}
 		found = true
 		state.Message.GmailID = extensionID(raw.Items["X-GM-MSGID"])
@@ -40,30 +36,17 @@ func fetchState(c *client.Client, folder string, msg Message) (MailState, error)
 				state.Message.Starred = true
 			}
 		}
-		if labels, ok := raw.Items["X-GM-LABELS"].([]interface{}); ok {
-			for _, v := range labels {
-				label, err := imap.ParseString(v)
-				if err != nil {
-					parseErr = err
-					continue
-				}
-				decoded, err := utf7.Encoding.NewDecoder().String(label)
-				if err == nil {
-					state.Labels = append(state.Labels, decoded)
-				} else {
-					parseErr = err
-				}
-			}
-		} else {
-			parseErr = fmt.Errorf("Gmail did not return message labels")
+		labels, err := gmailLabels(raw)
+		state.Labels = append(state.Labels, labels...)
+		if err != nil {
+			parseErr = err
 		}
-	}
+	})
 	if parseErr != nil {
-		<-done
 		return MailState{}, parseErr
 	}
-	if err := <-done; err != nil {
-		return MailState{}, err
+	if fetchErr != nil {
+		return MailState{}, fetchErr
 	}
 	if !found {
 		return MailState{}, ErrMessageGone
@@ -76,6 +59,32 @@ func fetchState(c *client.Client, folder string, msg Message) (MailState, error)
 	}
 	return state, nil
 }
+
+// gmailLabels decodes X-GM-LABELS, returning what it could read together with
+// the last failure: a partial label set must never pass for the whole.
+func gmailLabels(raw *imap.Message) ([]string, error) {
+	values, ok := raw.Items["X-GM-LABELS"].([]interface{})
+	if !ok {
+		return nil, fmt.Errorf("Gmail did not return message labels")
+	}
+	var labels []string
+	var failure error
+	for _, v := range values {
+		label, err := imap.ParseString(v)
+		if err != nil {
+			failure = err
+			continue
+		}
+		decoded, err := utf7.Encoding.NewDecoder().String(label)
+		if err != nil {
+			failure = err
+			continue
+		}
+		labels = append(labels, decoded)
+	}
+	return labels, failure
+}
+
 func findState(c *client.Client, folder string, msg Message) (MailState, error) {
 	if extensionID(msg.GmailID) != msg.GmailID || msg.GmailID == "" {
 		return MailState{}, ErrUndoUnavailable
@@ -99,22 +108,25 @@ func findState(c *client.Client, folder string, msg Message) (MailState, error) 
 	msg.UID, msg.Validity = search.Ids[0], box.UidValidity
 	return fetchState(c, folder, msg)
 }
-func storeLabels(c *client.Client, uid uint32, operation string, labels []string) error {
-	values := make([]interface{}, 0, len(labels))
-	for _, label := range labels {
-		encoded, err := utf7.Encoding.NewEncoder().String(label)
-		if err != nil {
-			return err
-		}
-		values = append(values, encoded)
+
+// setLabel adds or removes one Gmail label and leaves the others alone.
+func setLabel(c *client.Client, uid uint32, label string, present bool) error {
+	encoded, err := utf7.Encoding.NewEncoder().String(label)
+	if err != nil {
+		return err
 	}
-	cmd := &imap.Command{Name: "UID STORE", Arguments: []interface{}{uidSet(uid), imap.RawString(operation + "X-GM-LABELS.SILENT"), values}}
+	operation := "-"
+	if present {
+		operation = "+"
+	}
+	cmd := &imap.Command{Name: "UID STORE", Arguments: []interface{}{uidSet(uid), imap.RawString(operation + "X-GM-LABELS.SILENT"), []interface{}{encoded}}}
 	status, err := c.Execute(cmd, nil)
 	if err != nil {
 		return err
 	}
 	return status.Err()
 }
+
 func storeFlag(c *client.Client, uid uint32, flag string, value bool) error {
 	if flag != imap.SeenFlag && flag != imap.FlaggedFlag {
 		return fmt.Errorf("unsupported flag")
@@ -125,6 +137,35 @@ func storeFlag(c *client.Client, uid uint32, flag string, value bool) error {
 	}
 	return c.UidStore(uidSet(uid), imap.FormatFlagsOp(imap.FlagsOp(op), true), []interface{}{flag}, nil)
 }
+
+// Never use the library's MOVE fallback: it can expunge unrelated deleted mail.
+func safeMove(c *client.Client, uid uint32, destination string) error {
+	supported, err := c.Support("MOVE")
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return fmt.Errorf("server does not support safe MOVE")
+	}
+	return c.UidMove(uidSet(uid), destination)
+}
+
+// applyChange performs one mutation and names the mailbox that then holds the message.
+func applyChange(c *client.Client, uid uint32, change Mutation) (string, error) {
+	switch change.Kind {
+	case "flag":
+		return change.Folder, storeFlag(c, uid, change.Flag, change.Value)
+	case "move":
+		return change.Destination, safeMove(c, uid, change.Destination)
+	case "label":
+		if !validLabel(change.Label) {
+			return "", fmt.Errorf("invalid user label")
+		}
+		return change.Folder, setLabel(c, uid, change.Label, change.Value)
+	}
+	return "", fmt.Errorf("unsupported action")
+}
+
 func (g *Gmail) Apply(change Mutation) (Receipt, error) {
 	var receipt Receipt
 	err := g.withClient(func(c *client.Client) error {
@@ -146,32 +187,7 @@ func (g *Gmail) Apply(change Mutation) (Receipt, error) {
 			return err
 		}
 		receipt = Receipt{Mutation: change, Before: before}
-		destination := change.Folder
-		switch change.Kind {
-		case "flag":
-			err = storeFlag(c, before.Message.UID, change.Flag, change.Value)
-		case "move":
-			var supported bool
-			supported, err = c.Support("MOVE")
-			if err == nil && !supported {
-				err = fmt.Errorf("server does not support safe MOVE")
-			}
-			if err == nil {
-				err = c.UidMove(uidSet(before.Message.UID), change.Destination)
-			}
-			destination = change.Destination
-		case "label":
-			if !validLabel(change.Label) {
-				return fmt.Errorf("invalid user label")
-			}
-			op := "-"
-			if change.Value {
-				op = "+"
-			}
-			err = storeLabels(c, before.Message.UID, op, []string{change.Label})
-		default:
-			err = fmt.Errorf("unsupported action")
-		}
+		destination, err := applyChange(c, before.Message.UID, change)
 		if err != nil {
 			return err
 		}
@@ -189,6 +205,7 @@ func (g *Gmail) Apply(change Mutation) (Receipt, error) {
 	}
 	return receipt, nil
 }
+
 func (g *Gmail) Undo(r Receipt) error {
 	if !r.Undoable {
 		return ErrUndoUnavailable
@@ -209,11 +226,7 @@ func (g *Gmail) Undo(r Receipt) error {
 			if slices.Contains(current.Labels, label) != slices.Contains(r.After.Labels, label) {
 				return ErrUndoConflict
 			}
-			op := "-"
-			if slices.Contains(r.Before.Labels, label) {
-				op = "+"
-			}
-			return storeLabels(c, current.Message.UID, op, []string{label})
+			return setLabel(c, current.Message.UID, label, slices.Contains(r.Before.Labels, label))
 		case "move":
 			if !labelsEqual(current.Labels, r.After.Labels) {
 				return ErrUndoConflict
@@ -222,14 +235,7 @@ func (g *Gmail) Undo(r Receipt) error {
 			// captured set can acknowledge the command without restoring the Inbox
 			// system label. MOVE back to the original mailbox performs the inverse
 			// operation Gmail itself exposes and preserves unrelated labels.
-			supported, err := c.Support("MOVE")
-			if err != nil {
-				return err
-			}
-			if !supported {
-				return fmt.Errorf("server does not support safe MOVE")
-			}
-			return c.UidMove(uidSet(current.Message.UID), r.Before.Folder)
+			return safeMove(c, current.Message.UID, r.Before.Folder)
 		}
 		return ErrUndoUnavailable
 	})

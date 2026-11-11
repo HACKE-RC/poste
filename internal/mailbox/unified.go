@@ -125,79 +125,34 @@ func (u *Unified) CachedLetter(msg Message) (Letter, error) {
 	l.Message = msg
 	return l, err
 }
+
+func (u *Unified) connect(account string) (Service, []Folder, error) {
+	s, err := u.source(account)
+	if err != nil {
+		return nil, nil, err
+	}
+	return s.connect()
+}
+
 func (u *Unified) List(folder, query string, limit int) (Page, error) {
 	return u.ListPage(folder, query, 0, 0, limit)
 }
+
 func (u *Unified) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
 	u.listMu.Lock()
 	defer u.listMu.Unlock()
 	if limit <= 0 {
 		return Page{}, errors.New("invalid page size")
 	}
-	var state *unifiedPage
-	if before == 0 {
-		u.epoch++
-		validity = u.epoch
-		state = &unifiedPage{role: folder, query: query, parts: make([]unifiedPart, len(u.sources))}
-		u.pages[validity] = state
-		// Keep recent pagination snapshots, not an unbounded search archive.
-		for id := range u.pages {
-			if id+8 < validity {
-				delete(u.pages, id)
-			}
-		}
-	} else {
-		state = u.pages[validity]
-		if state == nil || state.role != folder || state.query != query {
-			return Page{}, ErrMailboxChanged
-		}
+	state, validity, err := u.snapshot(folder, query, before, validity)
+	if err != nil {
+		return Page{}, err
 	}
 	offset := 0
 	if before > 0 {
 		offset = int(before) - 1
 	}
-	need := offset + limit
-	notices := make([]string, len(u.sources))
-	var wg sync.WaitGroup
-	for i, src := range u.sources {
-		wg.Add(1)
-		go func(i int, src *UnifiedSource) {
-			defer wg.Done()
-			part := &state.parts[i]
-			if before != 0 && !part.started {
-				notices[i] = src.Key + ": refresh to retry this account"
-				return
-			}
-			service, folders, err := src.connect()
-			path := ""
-			if err == nil {
-				path, err = sourceFolder(folders, folder)
-			}
-			for err == nil && (!part.started || (len(part.messages) < need && part.next != 0)) {
-				page, e := ListPageBackground(service, path, query, part.next, part.validity, PageSize)
-				err = e
-				if err != nil {
-					break
-				}
-				for _, msg := range page.Messages {
-					part.messages = append(part.messages, u.Wrap(src.Key, path, msg))
-				}
-				prior := part.next
-				part.started = true
-				part.total = page.Total
-				part.next = page.NextBefore
-				part.validity = page.Validity
-				if part.next != 0 && part.next == prior {
-					err = errors.New("mailbox pagination did not advance")
-					break
-				}
-			}
-			if err != nil {
-				notices[i] = src.Key + ": " + err.Error()
-			}
-		}(i, src)
-	}
-	wg.Wait()
+	warnings := u.fillParts(state, before != 0, offset+limit)
 	var merged []Message
 	total := 0
 	more := false
@@ -207,12 +162,6 @@ func (u *Unified) ListPage(folder, query string, before, validity uint32, limit 
 		total += p.total
 		more = more || p.next != 0
 		started = started || p.started
-	}
-	var warnings []string
-	for _, n := range notices {
-		if n != "" {
-			warnings = append(warnings, n)
-		}
 	}
 	if !started && len(warnings) > 0 {
 		return Page{}, errors.New(strings.Join(warnings, "; "))
@@ -229,17 +178,98 @@ func (u *Unified) ListPage(folder, query string, before, validity uint32, limit 
 	if end < len(merged) || more {
 		next = uint32(end + 1)
 	}
-	return Page{Messages: append([]Message(nil), merged[start:end]...), Total: total, NextBefore: next, Validity: validity, Notice: strings.Join(warnings, "; ")}, nil
+	return Page{
+		Messages:   append([]Message(nil), merged[start:end]...),
+		Total:      total,
+		NextBefore: next,
+		Validity:   validity,
+		Notice:     strings.Join(warnings, "; "),
+	}, nil
 }
+
+// snapshot opens a new merged listing for a first page and resumes the recorded
+// one for later pages: an offset only has meaning within the listing it came from.
+func (u *Unified) snapshot(folder, query string, before, validity uint32) (*unifiedPage, uint32, error) {
+	if before != 0 {
+		state := u.pages[validity]
+		if state == nil || state.role != folder || state.query != query {
+			return nil, 0, ErrMailboxChanged
+		}
+		return state, validity, nil
+	}
+	u.epoch++
+	state := &unifiedPage{role: folder, query: query, parts: make([]unifiedPart, len(u.sources))}
+	u.pages[u.epoch] = state
+	// Keep recent pagination snapshots, not an unbounded search archive.
+	for id := range u.pages {
+		if id+8 < u.epoch {
+			delete(u.pages, id)
+		}
+	}
+	return state, u.epoch, nil
+}
+
+// fillParts buffers every account concurrently and reports, in account order,
+// which of them could not contribute.
+func (u *Unified) fillParts(state *unifiedPage, continuing bool, need int) []string {
+	notices := make([]string, len(u.sources))
+	var wg sync.WaitGroup
+	for i, src := range u.sources {
+		wg.Go(func() {
+			part := &state.parts[i]
+			if continuing && !part.started {
+				notices[i] = src.Key + ": refresh to retry this account"
+				return
+			}
+			if err := u.fillPart(src, part, state.role, state.query, need); err != nil {
+				notices[i] = src.Key + ": " + err.Error()
+			}
+		})
+	}
+	wg.Wait()
+	var warnings []string
+	for _, notice := range notices {
+		if notice != "" {
+			warnings = append(warnings, notice)
+		}
+	}
+	return warnings
+}
+
+func (u *Unified) fillPart(src *UnifiedSource, part *unifiedPart, role, query string, need int) error {
+	service, folders, err := src.connect()
+	if err != nil {
+		return err
+	}
+	path, err := sourceFolder(folders, role)
+	if err != nil {
+		return err
+	}
+	for !part.started || (len(part.messages) < need && part.next != 0) {
+		page, err := ListPageBackground(service, path, query, part.next, part.validity, PageSize)
+		if err != nil {
+			return err
+		}
+		for _, msg := range page.Messages {
+			part.messages = append(part.messages, u.Wrap(src.Key, path, msg))
+		}
+		prior := part.next
+		part.started = true
+		part.total = page.Total
+		part.next = page.NextBefore
+		part.validity = page.Validity
+		if part.next != 0 && part.next == prior {
+			return errors.New("mailbox pagination did not advance")
+		}
+	}
+	return nil
+}
+
 func (u *Unified) Read(_ string, msg Message) (Letter, error) {
 	if msg.Source == nil {
 		return Letter{}, errors.New("message account missing")
 	}
-	s, err := u.source(msg.Source.Account)
-	if err != nil {
-		return Letter{}, err
-	}
-	service, _, err := s.connect()
+	service, _, err := u.connect(msg.Source.Account)
 	if err != nil {
 		return Letter{}, err
 	}
@@ -247,25 +277,25 @@ func (u *Unified) Read(_ string, msg Message) (Letter, error) {
 	l.Message = msg
 	return l, err
 }
+
 func (u *Unified) Flag(folder string, msg Message, flag string, value bool) error {
 	_, err := u.Apply(Mutation{Kind: "flag", Folder: folder, Message: msg, Flag: flag, Value: value})
 	return err
 }
+
 func (u *Unified) Move(folder string, msg Message, destination string) error {
 	_, err := u.Apply(Mutation{Kind: "move", Folder: folder, Message: msg, Destination: destination})
 	return err
 }
+
 func (u *Unified) Send(Draft) error { return errors.New("choose a sending account first") }
+
 func (u *Unified) Apply(change Mutation) (Receipt, error) {
 	if change.Message.Source == nil {
 		return Receipt{}, errors.New("message account missing")
 	}
 	origin := change.Message.Source
-	s, err := u.source(origin.Account)
-	if err != nil {
-		return Receipt{}, err
-	}
-	service, folders, err := s.connect()
+	service, folders, err := u.connect(origin.Account)
 	if err != nil {
 		return Receipt{}, err
 	}
@@ -283,7 +313,14 @@ func (u *Unified) Apply(change Mutation) (Receipt, error) {
 		return Receipt{}, err
 	}
 	u.updateSnapshots(change)
-	return Receipt{Mutation: change, Before: MailState{Folder: change.Folder, Message: change.Message}, After: MailState{Folder: change.Destination, Message: u.Wrap(origin.Account, receipt.After.Folder, receipt.After.Message)}, Undoable: receipt.Undoable, SourceAccount: origin.Account, SourceReceipt: &receipt}, nil
+	return Receipt{
+		Mutation:      change,
+		Before:        MailState{Folder: change.Folder, Message: change.Message},
+		After:         MailState{Folder: change.Destination, Message: u.Wrap(origin.Account, receipt.After.Folder, receipt.After.Message)},
+		Undoable:      receipt.Undoable,
+		SourceAccount: origin.Account,
+		SourceReceipt: &receipt,
+	}, nil
 }
 
 func (u *Unified) updateSnapshots(change Mutation) {
@@ -306,34 +343,28 @@ func (u *Unified) updateSnapshots(change Mutation) {
 		}
 	}
 }
+
 func (u *Unified) Undo(receipt Receipt) error {
 	if receipt.SourceReceipt == nil {
 		return ErrUndoUnavailable
 	}
-	s, err := u.source(receipt.SourceAccount)
-	if err != nil {
-		return err
-	}
-	service, _, err := s.connect()
+	service, _, err := u.connect(receipt.SourceAccount)
 	if err != nil {
 		return err
 	}
 	return Undo(service, *receipt.SourceReceipt)
 }
+
 func (u *Unified) Thread(folder, id string, before, validity uint32) (Thread, error) {
 	var identity []string
 	if json.Unmarshal([]byte(id), &identity) != nil || len(identity) != 3 {
 		return Thread{}, ErrThreadUnavailable
 	}
-	s, err := u.source(identity[0])
+	service, folders, err := u.connect(identity[0])
 	if err != nil {
 		return Thread{}, err
 	}
-	service, folders, err := s.connect()
-	if err != nil {
-		return Thread{}, err
-	}
-	t, ok := service.(Threader)
+	t, ok := As[Threader](service)
 	if !ok {
 		return Thread{}, ErrThreadUnavailable
 	}

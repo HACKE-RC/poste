@@ -58,7 +58,13 @@ func NewMicrosoft(client *http.Client, email, index string) (*Microsoft, error) 
 	})
 	return g, err
 }
-func graphNumber(v uint32) []byte { b := make([]byte, 4); binary.BigEndian.PutUint32(b, v); return b }
+
+func graphNumber(v uint32) []byte {
+	b := make([]byte, 4)
+	binary.BigEndian.PutUint32(b, v)
+	return b
+}
+
 func (g *Microsoft) withIndex(fn func(*bolt.Tx) error) error {
 	if err := os.MkdirAll(filepath.Dir(g.index), 0700); err != nil {
 		return err
@@ -213,36 +219,60 @@ func (g *Microsoft) request(ctx context.Context, method, path, contentType strin
 		if res.StatusCode == 401 {
 			return nil, fmt.Errorf("%w: sign in to Microsoft again: %w", ErrAuthentication, &graphAPIError{status: res.StatusCode})
 		}
-		if method == http.MethodGet && (res.StatusCode == 429 || res.StatusCode == 503 || res.StatusCode == 504) && attempt < 3 {
-			delay := time.Second * time.Duration(1<<attempt)
-			if n, e := strconv.Atoi(res.Header.Get("Retry-After")); e == nil && n > 0 {
-				delay = time.Duration(n) * time.Second
-			}
-			if delay > 60*time.Second {
-				return nil, fmt.Errorf("Microsoft is busy; retry after %s", delay)
-			}
-			timer := time.NewTimer(delay)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return nil, ctx.Err()
-			case <-timer.C:
-			}
-			continue
+		busy := res.StatusCode == 429 || res.StatusCode == 503 || res.StatusCode == 504
+		if method != http.MethodGet || !busy || attempt == 3 {
+			return nil, graphFailure(res.StatusCode, data)
 		}
-		var problem struct{ Error struct{ Code string } }
-		_ = json.Unmarshal(data, &problem)
-		code := Clean(problem.Error.Code)
-		if len(code) > 100 {
-			code = ""
+		if err = graphRetryWait(ctx, res.Header.Get("Retry-After"), attempt); err != nil {
+			return nil, err
 		}
-		if res.StatusCode == 403 {
-			return nil, fmt.Errorf("Microsoft denied access (%s); check mail permissions or your organization's consent policy: %w", code, &graphAPIError{status: res.StatusCode, code: code})
-		}
-		return nil, &graphAPIError{status: res.StatusCode, code: code}
 	}
 	return nil, errors.New("Microsoft request retry limit reached")
 }
+
+// graphRetryWait honors Retry-After, otherwise backs off exponentially, and
+// refuses outright to sleep for more than a minute.
+func graphRetryWait(ctx context.Context, retryAfter string, attempt int) error {
+	delay := time.Second * time.Duration(1<<attempt)
+	if n, err := strconv.Atoi(retryAfter); err == nil && n > 0 {
+		delay = time.Duration(n) * time.Second
+	}
+	if delay > 60*time.Second {
+		return fmt.Errorf("Microsoft is busy; retry after %s", delay)
+	}
+	timer := time.NewTimer(delay)
+	select {
+	case <-ctx.Done():
+		timer.Stop()
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func graphFailure(status int, data []byte) error {
+	var problem struct{ Error struct{ Code string } }
+	_ = json.Unmarshal(data, &problem)
+	code := Clean(problem.Error.Code)
+	if len(code) > 100 {
+		code = ""
+	}
+	failure := &graphAPIError{status: status, code: code}
+	if status == 403 {
+		return fmt.Errorf("Microsoft denied access (%s); check mail permissions or your organization's consent policy: %w", code, failure)
+	}
+	return failure
+}
+
+const graphTimeout = 90 * time.Second
+
+// call is request under the deadline every ordinary Graph exchange uses.
+func (g *Microsoft) call(method, path, contentType string, body []byte) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), graphTimeout)
+	defer cancel()
+	return g.request(ctx, method, path, contentType, body)
+}
+
 func (g *Microsoft) json(method, path string, body, out any) error {
 	var data []byte
 	var err error
@@ -252,9 +282,7 @@ func (g *Microsoft) json(method, path string, body, out any) error {
 			return err
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	data, err = g.request(ctx, method, path, "application/json", data)
+	data, err = g.call(method, path, "application/json", data)
 	if err != nil {
 		return err
 	}
@@ -263,6 +291,7 @@ func (g *Microsoft) json(method, path string, body, out any) error {
 	}
 	return nil
 }
+
 func (g *Microsoft) Close() error { return nil }
 
 // Graph subscriptions require a publicly reachable webhook; a local terminal

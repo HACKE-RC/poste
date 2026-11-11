@@ -19,6 +19,8 @@ var (
 	ErrDraftOperationMissing = errors.New("draft operation was not found in the provider")
 )
 
+const htmlDraftWarning = "HTML draft converted to plain text; original formatting is not preserved when saved"
+
 // DraftRef identifies a particular provider revision. Key survives copy-on-write
 // replacements; ID is never inferred from a subject, recipient or thread.
 type DraftRef struct {
@@ -50,72 +52,14 @@ type DraftService interface {
 	DeleteDraft(DraftRef) error
 }
 
+// draftRevisionChanged reports whether current is anything but the exact
+// revision ref names. A reference without a revision authorizes nothing.
+func draftRevisionChanged(ref DraftRef, current RemoteDraft) bool {
+	return ref.Revision == "" || current.Ref.Revision != ref.Revision
+}
+
 func DraftFingerprint(d Draft) string {
 	b, _ := json.Marshal(d)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
-}
-
-func draftService(s Service) (DraftService, error) {
-	if d, ok := s.(DraftService); ok {
-		return d, nil
-	}
-	return nil, ErrDraftUnsupported
-}
-
-func (c *Cached) ListDrafts() ([]RemoteDraft, error) {
-	s, e := draftService(c.Service)
-	if e != nil {
-		return nil, e
-	}
-	return s.ListDrafts()
-}
-func (c *Cached) LoadDraft(r DraftRef) (RemoteDraft, error) {
-	s, e := draftService(c.Service)
-	if e != nil {
-		return RemoteDraft{}, e
-	}
-	return s.LoadDraft(r)
-}
-func (c *Cached) SaveDraft(w DraftWrite) (RemoteDraft, error) {
-	s, e := draftService(c.Service)
-	if e != nil {
-		return RemoteDraft{}, e
-	}
-	return s.SaveDraft(w)
-}
-func (c *Cached) DeleteDraft(r DraftRef) error {
-	s, e := draftService(c.Service)
-	if e != nil {
-		return e
-	}
-	return s.DeleteDraft(r)
-}
-func (p *Persistent) ListDrafts() ([]RemoteDraft, error) {
-	s, e := draftService(p.Service)
-	if e != nil {
-		return nil, e
-	}
-	return s.ListDrafts()
-}
-func (p *Persistent) LoadDraft(r DraftRef) (RemoteDraft, error) {
-	s, e := draftService(p.Service)
-	if e != nil {
-		return RemoteDraft{}, e
-	}
-	return s.LoadDraft(r)
-}
-func (p *Persistent) SaveDraft(w DraftWrite) (RemoteDraft, error) {
-	s, e := draftService(p.Service)
-	if e != nil {
-		return RemoteDraft{}, e
-	}
-	return s.SaveDraft(w)
-}
-func (p *Persistent) DeleteDraft(r DraftRef) error {
-	s, e := draftService(p.Service)
-	if e != nil {
-		return e
-	}
-	return s.DeleteDraft(r)
 }

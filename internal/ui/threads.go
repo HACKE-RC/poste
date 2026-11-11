@@ -114,7 +114,7 @@ func (m *Model) fetchThread(older bool) tea.Cmd {
 	if t.loading || (older && t.before == 0) {
 		return nil
 	}
-	s, ok := m.service.(mailbox.Threader)
+	s, ok := mailbox.As[mailbox.Threader](m.service)
 	if !ok {
 		m.setStatus(mailbox.ErrThreadUnavailable.Error(), false)
 		return nil

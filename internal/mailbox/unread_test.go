@@ -19,7 +19,7 @@ func TestUnreadCountsPersistAccountIsolationAndInvalidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	wrapped := NewCache(WithStore(NewDemo(), first))
-	counts, err := wrapped.UnreadCounts()
+	counts, err := unreadCounts(wrapped)
 	if err != nil || counts["INBOX"] != 3 {
 		t.Fatalf("live counts: %v %v", counts, err)
 	}
@@ -31,7 +31,7 @@ func TestUnreadCountsPersistAccountIsolationAndInvalidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	cached := NewCache(WithStore(Offline{}, reopened))
-	counts, err = cached.UnreadCounts()
+	counts, err = unreadCounts(cached)
 	if !errors.Is(err, ErrOffline) || counts["INBOX"] != 3 {
 		t.Fatalf("offline cache must be marked stale: %v %v", counts, err)
 	}
@@ -46,7 +46,7 @@ func TestUnreadCountsPersistAccountIsolationAndInvalidation(t *testing.T) {
 		t.Fatalf("zero became unknown: %v %v", counts, err)
 	}
 	reopened.InvalidateUnreadCounts()
-	counts, err = cached.UnreadCounts()
+	counts, err = unreadCounts(cached)
 	if err == nil || counts != nil {
 		t.Fatalf("invalidated count survived: %v %v", counts, err)
 	}

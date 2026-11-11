@@ -79,17 +79,8 @@ func (g *Gmail) Thread(folder, id string, before, validity uint32) (Thread, erro
 			return err
 		}
 		result = Thread{Total: len(search.Ids), Validity: box.UidValidity}
-		uids := make([]uint32, 0, len(search.Ids))
-		for _, uid := range search.Ids {
-			if before == 0 || uid < before {
-				uids = append(uids, uid)
-			}
-		}
-		sort.Slice(uids, func(i, j int) bool { return uids[i] < uids[j] })
-		if len(uids) > PageSize {
-			uids = uids[len(uids)-PageSize:]
-			result.NextBefore = uids[0]
-		}
+		var uids []uint32
+		uids, result.NextBefore = newestUIDs(search.Ids, before, PageSize)
 		if len(uids) == 0 {
 			return nil
 		}
@@ -101,17 +92,13 @@ func (g *Gmail) Thread(folder, id string, before, validity uint32) (Thread, erro
 		}
 		section := replyHeaderSection()
 		items = append(items, section.FetchItem())
-		ch := make(chan *imap.Message, PageSize)
-		done := make(chan error, 1)
-		go func() { done <- c.UidFetch(set, items, ch) }()
-		for raw := range ch {
+		return uidFetch(c, set, items, func(raw *imap.Message) {
 			if raw.Envelope != nil {
 				msg := envelope(raw, box.UidValidity)
 				readReplyHeaders(raw.GetBody(section), &msg)
 				result.Entries = append(result.Entries, ThreadEntry{folder, msg})
 			}
-		}
-		return <-done
+		})
 	})
 	if err != nil {
 		return Thread{}, err
@@ -120,14 +107,8 @@ func (g *Gmail) Thread(folder, id string, before, validity uint32) (Thread, erro
 	return result, nil
 }
 
-func (c *Cached) Thread(folder, id string, before, validity uint32) (Thread, error) {
-	if s, ok := c.Service.(Threader); ok {
-		return s.Thread(folder, id, before, validity)
-	}
-	return Thread{}, ErrThreadUnavailable
-}
 func (p *Persistent) Thread(folder, id string, before, validity uint32) (Thread, error) {
-	s, ok := p.Service.(Threader)
+	s, ok := As[Threader](p.Service)
 	if !ok {
 		return Thread{}, ErrThreadUnavailable
 	}
@@ -137,6 +118,7 @@ func (p *Persistent) Thread(folder, id string, before, validity uint32) (Thread,
 	}
 	return t, err
 }
+
 func threadFile(folder, id string, before uint32) string {
 	return "thread-" + cacheHash(fmt.Sprintf("%s\x00%s\x00%d", folder, id, before)) + ".json"
 }

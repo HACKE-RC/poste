@@ -101,7 +101,7 @@ func MarkDraftRemoteDelete(email, id string) error {
 // during an older upload is not a new job: the active job must catch up before
 // releasing its claim. Local record locks remain brief so typing never blocks.
 func SyncDraft(service mailbox.Service, email, id string) error {
-	s, ok := service.(mailbox.DraftService)
+	s, ok := mailbox.As[mailbox.DraftService](service)
 	if !ok {
 		return mailbox.ErrDraftUnsupported
 	}
@@ -294,7 +294,7 @@ func recordDraftSyncError(r DraftRecord, problem error) error {
 // SyncDrafts performs durable pending work and discovers drafts created elsewhere.
 // The caller opts into network work; local records remain available offline.
 func SyncDrafts(service mailbox.Service, email string) error {
-	s, ok := service.(mailbox.DraftService)
+	s, ok := mailbox.As[mailbox.DraftService](service)
 	if !ok {
 		return mailbox.ErrDraftUnsupported
 	}

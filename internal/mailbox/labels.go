@@ -12,17 +12,12 @@ type LabelManager interface {
 }
 
 func ManageLabel(s Service, operation, name, destination string) error {
-	if manager, ok := s.(LabelManager); ok {
+	if manager, ok := As[LabelManager](s); ok {
 		return manager.ManageLabel(operation, name, destination)
 	}
 	return fmt.Errorf("label management unavailable")
 }
-func (c *Cached) ManageLabel(op, name, dest string) error {
-	return ManageLabel(c.Service, op, name, dest)
-}
-func (p *Persistent) ManageLabel(op, name, dest string) error {
-	return ManageLabel(p.Service, op, name, dest)
-}
+
 func userLabel(name string) bool {
 	return validLabel(name) && !strings.EqualFold(name, "INBOX") && !strings.HasPrefix(strings.ToLower(name), "[gmail]") && !strings.HasPrefix(strings.ToLower(name), "[googlemail]")
 }

@@ -1,12 +1,10 @@
 package mailbox
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
-	"time"
 )
 
 func graphMessagePath(m Message) (string, error) {
@@ -52,9 +50,7 @@ func (g *Microsoft) moveMessage(m Message, destination string) (graphMessage, er
 	}
 	var result graphMessage
 	body, _ := json.Marshal(map[string]string{"destinationId": destination})
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	data, err := g.request(ctx, "POST", path+"/move", "application/json", body)
+	data, err := g.call("POST", path+"/move", "application/json", body)
 	if err != nil {
 		return result, err
 	}
@@ -126,6 +122,7 @@ func (g *Microsoft) Undo(r Receipt) error {
 	}
 	return ErrUndoUnavailable
 }
+
 func (g *Microsoft) Send(d Draft) error {
 	size, err := validateDraftSize("microsoft", g.Email, d)
 	if err != nil {
@@ -136,9 +133,7 @@ func (g *Microsoft) Send(d Draft) error {
 		if err != nil {
 			return err
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-		defer cancel()
-		if _, err = g.request(ctx, "POST", "/me/sendMail", "text/plain", encoded); err != nil {
+		if _, err = g.call("POST", "/me/sendMail", "text/plain", encoded); err != nil {
 			return fmt.Errorf("%w: Outlook did not confirm submission; check Sent before retrying", ErrDeliveryUncertain)
 		}
 		return nil
@@ -149,9 +144,7 @@ func (g *Microsoft) Send(d Draft) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	data, err := g.request(ctx, "POST", "/me/messages", "text/plain", encoded)
-	cancel()
+	data, err := g.call("POST", "/me/messages", "text/plain", encoded)
 	if err != nil {
 		return fmt.Errorf("Outlook did not confirm draft creation; no send was attempted; check Drafts before retrying")
 	}

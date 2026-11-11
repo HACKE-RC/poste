@@ -16,14 +16,10 @@ var ErrUnreadUnsupported = errors.New("unread counts are unavailable for this ac
 var ErrUnreadPending = errors.New("unread counts await queued changes")
 
 func unreadCounts(service Service) (map[string]uint32, error) {
-	if counter, ok := service.(UnreadCounter); ok {
+	if counter, ok := As[UnreadCounter](service); ok {
 		return counter.UnreadCounts()
 	}
 	return nil, ErrUnreadUnsupported
-}
-
-func (c *Cached) UnreadCounts() (map[string]uint32, error) {
-	return unreadCounts(c.Service)
 }
 
 func (p *Persistent) UnreadCounts() (map[string]uint32, error) {

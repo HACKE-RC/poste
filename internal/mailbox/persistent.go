@@ -23,6 +23,9 @@ func WithStore(service Service, store *Store) Service {
 	}
 	return &Persistent{Service: service, Store: store}
 }
+
+func (p *Persistent) Unwrap() Service { return p.Service }
+
 func (p *Persistent) Folders() ([]Folder, error) {
 	f, e := p.Service.Folders()
 	if e == nil {
@@ -35,28 +38,30 @@ func (p *Persistent) Folders() ([]Folder, error) {
 func (p *Persistent) List(folder, query string, limit int) (Page, error) {
 	return p.ListPage(folder, query, 0, 0, limit)
 }
+
+// pageLister is satisfied by both Service.ListPage and ListPageBackground.
+type pageLister func(s Service, folder, query string, before, validity uint32, limit int) (Page, error)
+
 func (p *Persistent) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
-	if before != 0 && p.isLocalPage(folder, query, validity) {
-		return p.Store.searchCached(folder, query, before, validity, limit, p.PendingChanges)
-	}
-	started := time.Now()
-	result, e := p.Service.ListPage(folder, query, before, validity, limit)
-	return p.pageResult(folder, query, before, validity, limit, result, e, started)
+	return p.listPage(Service.ListPage, folder, query, before, validity, limit)
 }
+
 func (p *Persistent) ListPageBackground(folder, query string, before, validity uint32, limit int) (Page, error) {
+	return p.listPage(ListPageBackground, folder, query, before, validity, limit)
+}
+
+func (p *Persistent) listPage(list pageLister, folder, query string, before, validity uint32, limit int) (Page, error) {
 	if before != 0 && p.isLocalPage(folder, query, validity) {
 		return p.Store.searchCached(folder, query, before, validity, limit, p.PendingChanges)
 	}
 	started := time.Now()
-	result, e := ListPageBackground(p.Service, folder, query, before, validity, limit)
-	return p.pageResult(folder, query, before, validity, limit, result, e, started)
+	result, err := list(p.Service, folder, query, before, validity, limit)
+	return p.pageResult(folder, query, before, validity, limit, result, err, started)
 }
+
 func (p *Persistent) pageResult(folder, query string, before, validity uint32, limit int, result Page, err error, started time.Time) (Page, error) {
 	if err == nil {
-		for _, page := range SplitPages(result) {
-			p.Store.write(pageFile(folder, query, before), searchablePage{pageSnapshot{page, started}, folder, query})
-			before = page.NextBefore
-		}
+		p.savePages(folder, query, before, result, started)
 		return p.projectPage(folder, result, started)
 	}
 	if errors.Is(err, ErrMailboxChanged) {
@@ -73,17 +78,25 @@ func (p *Persistent) pageResult(folder, query string, before, validity uint32, l
 	}
 	local, localErr := p.Store.searchCached(folder, query, before, validity, limit, p.PendingChanges)
 	if localErr == nil {
-		p.mu.Lock()
-		if p.localPages == nil {
-			p.localPages = map[string]bool{}
-		}
-		if len(p.localPages) >= 32 {
-			p.localPages = map[string]bool{}
-		}
-		p.localPages[localPageKey(folder, query, local.Validity)] = true
-		p.mu.Unlock()
+		p.rememberLocalPage(folder, query, local.Validity)
 	}
 	return local, localErr
+}
+
+func (p *Persistent) savePages(folder, query string, before uint32, result Page, started time.Time) {
+	for _, page := range SplitPages(result) {
+		p.Store.write(pageFile(folder, query, before), searchablePage{pageSnapshot{page, started}, folder, query})
+		before = page.NextBefore
+	}
+}
+
+func (p *Persistent) rememberLocalPage(folder, query string, validity uint32) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.localPages == nil || len(p.localPages) >= 32 {
+		p.localPages = map[string]bool{}
+	}
+	p.localPages[localPageKey(folder, query, validity)] = true
 }
 
 func (p *Persistent) PendingChanges(since time.Time) ([]Mutation, error) {
@@ -102,13 +115,6 @@ func (p *Persistent) SetPendingChanges(fn func(time.Time) ([]Mutation, error)) {
 	p.mu.Lock()
 	p.pendingChanges = fn
 	p.mu.Unlock()
-}
-func (c *Cached) SetPendingChanges(fn func(time.Time) ([]Mutation, error)) {
-	if setter, ok := c.Service.(interface {
-		SetPendingChanges(func(time.Time) ([]Mutation, error))
-	}); ok {
-		setter.SetPendingChanges(fn)
-	}
 }
 
 func (p *Persistent) projectPage(folder string, page Page, since time.Time) (Page, error) {

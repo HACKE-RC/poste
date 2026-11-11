@@ -346,9 +346,9 @@ func OperationChanges(key string, since time.Time) ([]mailbox.Mutation, error) {
 }
 
 func AttachOperationJournal(service mailbox.Service, key string) {
-	if setter, ok := service.(interface {
+	if setter, ok := mailbox.As[interface {
 		SetPendingChanges(func(time.Time) ([]mailbox.Mutation, error))
-	}); ok {
+	}](service); ok {
 		setter.SetPendingChanges(func(since time.Time) ([]mailbox.Mutation, error) { return OperationChanges(key, since) })
 	}
 }

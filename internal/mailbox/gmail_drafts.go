@@ -39,16 +39,19 @@ func gmailDraftFetchEach(c *client.Client, folder string, set *imap.SeqSet, full
 	} else {
 		section.Specifier = imap.HeaderSpecifier
 	}
-	ch := make(chan *imap.Message, 32)
-	done := make(chan error, 1)
-	go func() {
-		done <- c.UidFetch(set, []imap.FetchItem{imap.FetchUid, imap.FetchFlags, imap.FetchEnvelope, imap.FetchInternalDate, imap.FetchRFC822Size, "X-GM-MSGID", section.FetchItem()}, ch)
-	}()
-	for raw := range ch {
+	items := []imap.FetchItem{
+		imap.FetchUid,
+		imap.FetchFlags,
+		imap.FetchEnvelope,
+		imap.FetchInternalDate,
+		imap.FetchRFC822Size,
+		"X-GM-MSGID",
+		section.FetchItem(),
+	}
+	return uidFetch(c, set, items, func(raw *imap.Message) {
 		d, e := gmailDecodeDraft(raw, folder, box.UidValidity, section, full)
 		each(raw.Uid, d, e)
-	}
-	return <-done
+	})
 }
 
 func gmailDecodeDraft(raw *imap.Message, folder string, validity uint32, section *imap.BodySectionName, full bool) (RemoteDraft, error) {
@@ -187,7 +190,11 @@ func (g *Gmail) ListDrafts() ([]RemoteDraft, error) {
 
 func (g *Gmail) LoadDraft(r DraftRef) (RemoteDraft, error) {
 	var out RemoteDraft
-	err := g.withClient(func(c *client.Client) error { var e error; out, e = gmailDraftResolve(c, r); return e })
+	err := g.withClient(func(c *client.Client) error {
+		var e error
+		out, e = gmailDraftResolve(c, r)
+		return e
+	})
 	return out, err
 }
 
@@ -220,7 +227,7 @@ func gmailDeleteDraft(c *client.Client, r DraftRef) error {
 	if err != nil {
 		return err
 	}
-	if r.Revision == "" || out.Ref.Revision != r.Revision {
+	if draftRevisionChanged(r, out) {
 		return ErrDraftConflict
 	}
 	supported, err := c.Support("UIDPLUS")
@@ -262,17 +269,8 @@ func (g *Gmail) SaveDraft(w DraftWrite) (RemoteDraft, error) {
 		}
 		found, e := gmailDraftOperation(c, folder, w.Operation)
 		if e == nil {
-			if found.Ref.Key != w.Key {
-				return ErrDraftConflict
-			}
-			out = found
-			if !sameRemoteDraft(out.Draft, w.Draft) {
-				return ErrDraftConflict
-			}
-			if w.Ref.ID != "" && w.Ref.ID != out.Ref.ID {
-				return gmailDeleteDraft(c, w.Ref)
-			}
-			return nil
+			out, e = gmailConfirmDraft(c, found, w)
+			return e
 		}
 		if !errors.Is(e, ErrDraftGone) {
 			return e
@@ -280,45 +278,74 @@ func (g *Gmail) SaveDraft(w DraftWrite) (RemoteDraft, error) {
 		if w.Retry {
 			return fmt.Errorf("%w: %w", ErrDraftUncertain, ErrDraftOperationMissing)
 		}
-		if w.Ref.ID != "" {
-			old, e := gmailDraftResolve(c, w.Ref)
-			if errors.Is(e, ErrDraftGone) {
-				return ErrDraftConflict
-			}
-			if e != nil {
-				return e
-			}
-			if w.Ref.Revision == "" || old.Ref.Revision != w.Ref.Revision {
-				return ErrDraftConflict
-			}
-			ok, e := c.Support("UIDPLUS")
-			if e != nil {
-				return e
-			}
-			if !ok {
-				return fmt.Errorf("Gmail draft replacements require UIDPLUS")
-			}
-		}
-		data, e := EncodeDraft(g.Email, w.Draft, w.Key, w.Operation)
-		if e != nil {
-			return e
-		}
-		if e = c.Append(folder, []string{imap.DraftFlag, imap.SeenFlag}, time.Now(), bytes.NewReader(data)); e != nil {
-			return fmt.Errorf("%w: %v", ErrDraftUncertain, e)
-		}
-		out, e = gmailDraftOperation(c, folder, w.Operation)
-		if e != nil {
-			return fmt.Errorf("%w: %v", ErrDraftUncertain, e)
-		}
-		if !sameRemoteDraft(out.Draft, w.Draft) {
-			return ErrDraftConflict
-		}
-		if w.Ref.ID != "" {
-			return gmailDeleteDraft(c, w.Ref)
-		}
-		return nil
+		out, e = g.appendDraft(c, folder, w)
+		return e
 	})
 	return out, err
+}
+
+// gmailConfirmDraft settles a write whose operation the mailbox already holds:
+// an earlier attempt landed, so nothing is appended again.
+func gmailConfirmDraft(c *client.Client, found RemoteDraft, w DraftWrite) (RemoteDraft, error) {
+	if found.Ref.Key != w.Key {
+		return RemoteDraft{}, ErrDraftConflict
+	}
+	if !sameRemoteDraft(found.Draft, w.Draft) {
+		return found, ErrDraftConflict
+	}
+	if w.Ref.ID != "" && w.Ref.ID != found.Ref.ID {
+		return found, gmailDeleteDraft(c, w.Ref)
+	}
+	return found, nil
+}
+
+// gmailCheckReplaceable refuses a copy-on-write replacement unless the old
+// copy is still the revision that was edited and can be expunged by UID.
+func gmailCheckReplaceable(c *client.Client, r DraftRef) error {
+	old, err := gmailDraftResolve(c, r)
+	if errors.Is(err, ErrDraftGone) {
+		return ErrDraftConflict
+	}
+	if err != nil {
+		return err
+	}
+	if draftRevisionChanged(r, old) {
+		return ErrDraftConflict
+	}
+	ok, err := c.Support("UIDPLUS")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("Gmail draft replacements require UIDPLUS")
+	}
+	return nil
+}
+
+func (g *Gmail) appendDraft(c *client.Client, folder string, w DraftWrite) (RemoteDraft, error) {
+	if w.Ref.ID != "" {
+		if err := gmailCheckReplaceable(c, w.Ref); err != nil {
+			return RemoteDraft{}, err
+		}
+	}
+	data, err := EncodeDraft(g.Email, w.Draft, w.Key, w.Operation)
+	if err != nil {
+		return RemoteDraft{}, err
+	}
+	if err = c.Append(folder, []string{imap.DraftFlag, imap.SeenFlag}, time.Now(), bytes.NewReader(data)); err != nil {
+		return RemoteDraft{}, fmt.Errorf("%w: %v", ErrDraftUncertain, err)
+	}
+	out, err := gmailDraftOperation(c, folder, w.Operation)
+	if err != nil {
+		return out, fmt.Errorf("%w: %v", ErrDraftUncertain, err)
+	}
+	if !sameRemoteDraft(out.Draft, w.Draft) {
+		return out, ErrDraftConflict
+	}
+	if w.Ref.ID != "" {
+		return out, gmailDeleteDraft(c, w.Ref)
+	}
+	return out, nil
 }
 
 func (g *Gmail) DeleteDraft(r DraftRef) error {

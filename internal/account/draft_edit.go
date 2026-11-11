@@ -59,7 +59,7 @@ func DraftForMessage(email, folder string, message mailbox.Message, service mail
 			return record, nil
 		}
 	}
-	provider, ok := service.(mailbox.DraftService)
+	provider, ok := mailbox.As[mailbox.DraftService](service)
 	if !ok {
 		return DraftRecord{}, mailbox.ErrDraftUnsupported
 	}

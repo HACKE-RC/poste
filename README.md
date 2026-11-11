@@ -281,6 +281,14 @@ editing. The mail footer builds its badge, status, and hint groups before fittin
 to the terminal width. `footerState` records the precedence of overlapping contexts;
 `footerView` owns rendering, not feature decisions.
 
+## Mailbox implementation
+
+Mailbox decorators expose `Unwrap() Service`. Resolve optional provider capabilities
+with `mailbox.As[T]`, which selects the outermost implementation; direct assertions
+on a cached service bypass this lookup. Wrappers implement a capability only when
+they intercept it, so persistent paging, unread totals, and conversations retain
+their cache behavior without forwarding stubs for every provider feature.
+
 ## Verification
 
 ```sh

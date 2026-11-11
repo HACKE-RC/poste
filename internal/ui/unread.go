@@ -135,7 +135,7 @@ func (m *Model) refreshUnread() tea.Cmd {
 						store.SaveFolders(result.folders)
 					}
 				}
-				counter, ok := svc.(mailbox.UnreadCounter)
+				counter, ok := mailbox.As[mailbox.UnreadCounter](svc)
 				if !ok {
 					result.err = mailbox.ErrUnreadUnsupported
 					return result

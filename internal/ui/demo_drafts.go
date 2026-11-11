@@ -10,11 +10,7 @@ import (
 // real configuration directory.
 
 func (m Model) demoMail() *mailbox.Demo {
-	s := m.service
-	if cached, ok := s.(*mailbox.Cached); ok {
-		s = cached.Service
-	}
-	d, _ := s.(*mailbox.Demo)
+	d, _ := mailbox.As[*mailbox.Demo](m.service)
 	return d
 }
 

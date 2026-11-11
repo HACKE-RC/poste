@@ -53,11 +53,13 @@ func (s *Store) read(name string, value any) error {
 	}
 	return json.Unmarshal(b, value)
 }
+
 func (s *Store) write(name string, value any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lastErr = s.writeLocked(name, value)
 }
+
 func (s *Store) writeLocked(name string, value any) error {
 	data, err := json.Marshal(value)
 	if err != nil {
@@ -66,10 +68,20 @@ func (s *Store) writeLocked(name string, value any) error {
 	if len(data) > 40<<20 {
 		return fmt.Errorf("message too large for local cache")
 	}
-	if err = os.MkdirAll(s.dir, 0700); err != nil {
+	if err = replaceFile(s.dir, ".write-", filepath.Join(s.dir, name), data, false); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(s.dir, ".write-")
+	return s.pruneLocked()
+}
+
+// replaceFile renames a finished temporary file over target, so a reader finds
+// the old content or the new, never a partial write. Cache files can be fetched
+// again; only durable writes pay to sync the file and its directory.
+func replaceFile(directory, pattern, target string, data []byte, durable bool) error {
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(directory, pattern)
 	if err != nil {
 		return err
 	}
@@ -78,14 +90,29 @@ func (s *Store) writeLocked(name string, value any) error {
 		file.Close()
 		return err
 	}
+	if durable {
+		if err = file.Sync(); err != nil {
+			file.Close()
+			return err
+		}
+	}
 	if err = file.Close(); err != nil {
 		return err
 	}
-	if err = os.Rename(file.Name(), filepath.Join(s.dir, name)); err != nil {
+	if err = os.Rename(file.Name(), target); err != nil {
 		return err
 	}
-	return s.pruneLocked()
+	if !durable {
+		return nil
+	}
+	dir, err := os.Open(directory)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }
+
 func (s *Store) pruneLocked() error {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
@@ -105,12 +132,12 @@ func (s *Store) pruneLocked() error {
 		size += info.Size()
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].ModTime().Before(files[j].ModTime()) })
+	budget := s.budget
+	if budget == 0 {
+		budget = diskBudget
+	}
 	count := len(files)
 	for _, f := range files {
-		budget := s.budget
-		if budget == 0 {
-			budget = diskBudget
-		}
 		if size <= budget && count <= 512 {
 			break
 		}
@@ -125,6 +152,7 @@ func (s *Store) pruneLocked() error {
 	}
 	return nil
 }
+
 func (s *Store) Folders() ([]Folder, error) {
 	var f []Folder
 	err := s.read("folders.json", &f)
@@ -165,8 +193,18 @@ func (s *Store) RemoteImages(folder string, m Message) ([]RemoteImage, error) {
 func (s *Store) SaveRemoteImages(folder string, m Message, images []RemoteImage) {
 	s.write(remoteImageFile(folder, m), images)
 }
-func (s *Store) Warning() error { s.mu.Lock(); defer s.mu.Unlock(); return s.lastErr }
-func (s *Store) Clear() error   { s.mu.Lock(); defer s.mu.Unlock(); return os.RemoveAll(s.dir) }
+
+func (s *Store) Warning() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastErr
+}
+
+func (s *Store) Clear() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return os.RemoveAll(s.dir)
+}
 
 func (s *Store) SetBudget(megabytes int) {
 	s.mu.Lock()
@@ -180,7 +218,7 @@ func (s *Store) SetBudget(megabytes int) {
 // correction must not become necessary again if an old in-flight fetch lands.
 func (s *Store) ProjectionFloor() (time.Time, error) {
 	var floor time.Time
-	data, err := os.ReadFile(s.dir + ".projection-floor")
+	data, err := os.ReadFile(s.projectionFloorFile())
 	if os.IsNotExist(err) {
 		return floor, nil
 	}
@@ -190,6 +228,8 @@ func (s *Store) ProjectionFloor() (time.Time, error) {
 	err = json.Unmarshal(data, &floor)
 	return floor, err
 }
+
+func (s *Store) projectionFloorFile() string { return s.dir + ".projection-floor" }
 
 // AdvanceProjectionFloor is serialized by the account operation-journal lock.
 // Sync the fence before dropping receipts; losing only the cache is recoverable.
@@ -205,33 +245,5 @@ func (s *Store) AdvanceProjectionFloor(floor time.Time) error {
 	if err != nil {
 		return err
 	}
-	directory := filepath.Dir(s.dir)
-	if err := os.MkdirAll(directory, 0700); err != nil {
-		return err
-	}
-	file, err := os.CreateTemp(directory, ".projection-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	if _, err := file.Write(data); err != nil {
-		file.Close()
-		return err
-	}
-	if err := file.Sync(); err != nil {
-		file.Close()
-		return err
-	}
-	if err := file.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(file.Name(), s.dir+".projection-floor"); err != nil {
-		return err
-	}
-	dir, err := os.Open(directory)
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.Sync()
+	return replaceFile(filepath.Dir(s.dir), ".projection-*", s.projectionFloorFile(), data, true)
 }

@@ -33,7 +33,7 @@ var ErrUndoConflict = fmt.Errorf("message changed since this action; refresh bef
 var ErrMessageGone = fmt.Errorf("message is no longer in this mailbox")
 
 func Apply(s Service, change Mutation) (Receipt, error) {
-	if r, ok := s.(Reversible); ok {
+	if r, ok := As[Reversible](s); ok {
 		return r.Apply(change)
 	}
 	var err error
@@ -47,16 +47,13 @@ func Apply(s Service, change Mutation) (Receipt, error) {
 	}
 	return Receipt{Mutation: change}, err
 }
+
 func Undo(s Service, r Receipt) error {
-	if u, ok := s.(Reversible); ok && r.Undoable {
+	if u, ok := As[Reversible](s); ok && r.Undoable {
 		return u.Undo(r)
 	}
 	return ErrUndoUnavailable
 }
-func (c *Cached) Apply(m Mutation) (Receipt, error)     { return Apply(c.Service, m) }
-func (c *Cached) Undo(r Receipt) error                  { return Undo(c.Service, r) }
-func (p *Persistent) Apply(m Mutation) (Receipt, error) { return Apply(p.Service, m) }
-func (p *Persistent) Undo(r Receipt) error              { return Undo(p.Service, r) }
 
 func flagValue(m Message, flag string) bool {
 	if flag == `\Seen` {

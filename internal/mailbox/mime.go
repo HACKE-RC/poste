@@ -25,6 +25,7 @@ func Clean(s string) string {
 		return r
 	}, ansi.Strip(s))
 }
+
 func Parse(r io.Reader, msg Message) (Letter, error) {
 	data, err := io.ReadAll(io.LimitReader(r, maxMessage+1))
 	if err != nil {
@@ -38,11 +39,7 @@ func Parse(r io.Reader, msg Message) (Letter, error) {
 		return Letter{}, fmt.Errorf("decode mail: %w", err)
 	}
 	defer mr.Close()
-	out := Letter{Message: msg, HTMLKnown: true}
-	if out.Size == 0 {
-		out.Size = uint32(len(data))
-	}
-	var plain, htmlBody []string
+	var content mailContent
 	for {
 		p, err := mr.NextPart()
 		if err == io.EOF {
@@ -51,40 +48,16 @@ func Parse(r io.Reader, msg Message) (Letter, error) {
 		if err != nil {
 			return Letter{}, fmt.Errorf("decode mail part: %w", err)
 		}
-		switch h := p.Header.(type) {
-		case *mail.InlineHeader:
-			kind, _, _ := h.ContentType()
-			b, err := io.ReadAll(p.Body)
-			if err != nil {
-				return Letter{}, err
-			}
-			if kind == "text/plain" {
-				plain = append(plain, Clean(string(b)))
-			} else if kind == "text/html" {
-				htmlBody = append(htmlBody, string(b))
-			} else if strings.HasPrefix(kind, "image/") {
-				_, params, _ := h.ContentType()
-				name := params["name"]
-				if name == "" {
-					name = "embedded-image." + strings.TrimPrefix(kind, "image/")
-				}
-				out.Attachments = append(out.Attachments, Attachment{Name: Clean(name), Data: b, ContentID: strings.Trim(h.Get("Content-ID"), "<> "), ContentType: kind})
-			}
-		case *mail.AttachmentHeader:
-			name, _ := h.Filename()
-			if name == "" {
-				name = "attachment"
-			}
-			b, err := io.ReadAll(p.Body)
-			if err != nil {
-				return Letter{}, err
-			}
-			kind, _, _ := h.ContentType()
-			out.Attachments = append(out.Attachments, Attachment{Name: Clean(name), Data: b, ContentID: strings.Trim(h.Get("Content-ID"), "<> "), ContentType: kind})
+		if err = content.add(p); err != nil {
+			return Letter{}, err
 		}
 	}
-	out.Body = strings.TrimSpace(strings.Join(plain, "\n\n"))
-	out.HTML = strings.TrimSpace(strings.Join(htmlBody, "\n"))
+	out := Letter{Message: msg, HTMLKnown: true, Attachments: content.attachments}
+	if out.Size == 0 {
+		out.Size = uint32(len(data))
+	}
+	out.Body = strings.TrimSpace(strings.Join(content.plain, "\n\n"))
+	out.HTML = strings.TrimSpace(strings.Join(content.html, "\n"))
 	if out.Body == "" {
 		out.Body = strings.TrimSpace(htmlText(out.HTML))
 	}
@@ -94,6 +67,52 @@ func Parse(r io.Reader, msg Message) (Letter, error) {
 	out.Body = readableText(out.Body)
 	return out, nil
 }
+
+// mailContent gathers a message's parts in MIME order.
+type mailContent struct {
+	plain, html []string
+	attachments []Attachment
+}
+
+func (m *mailContent) add(p *mail.Part) error {
+	switch h := p.Header.(type) {
+	case *mail.InlineHeader:
+		kind, params, _ := h.ContentType()
+		data, err := io.ReadAll(p.Body)
+		if err != nil {
+			return err
+		}
+		switch {
+		case kind == "text/plain":
+			m.plain = append(m.plain, Clean(string(data)))
+		case kind == "text/html":
+			m.html = append(m.html, string(data))
+		case strings.HasPrefix(kind, "image/"):
+			name := params["name"]
+			if name == "" {
+				name = "embedded-image." + strings.TrimPrefix(kind, "image/")
+			}
+			m.attachments = append(m.attachments, receivedAttachment(name, data, kind, h.Get("Content-ID")))
+		}
+	case *mail.AttachmentHeader:
+		name, _ := h.Filename()
+		if name == "" {
+			name = "attachment"
+		}
+		data, err := io.ReadAll(p.Body)
+		if err != nil {
+			return err
+		}
+		kind, _, _ := h.ContentType()
+		m.attachments = append(m.attachments, receivedAttachment(name, data, kind, h.Get("Content-ID")))
+	}
+	return nil
+}
+
+func receivedAttachment(name string, data []byte, kind, contentID string) Attachment {
+	return Attachment{Name: Clean(name), Data: data, ContentID: strings.Trim(contentID, "<> "), ContentType: kind}
+}
+
 func htmlText(raw string) string {
 	root, err := html.Parse(strings.NewReader(raw))
 	if err != nil {

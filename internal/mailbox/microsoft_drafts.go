@@ -21,6 +21,9 @@ type graphDraftTextKey struct{}
 
 const graphDraftProperty = "String {5bd33a42-d0ab-42ae-934a-2fd00d1b8908} Name PosteDraft"
 const graphOperationProperty = "String {5bd33a42-d0ab-42ae-934a-2fd00d1b8908} Name PosteOperation"
+
+// MAPI PidTagInReplyToId, where a Graph draft keeps its In-Reply-To.
+const graphInReplyToProperty = "String 0x1042"
 const graphDraftSelect = "id,changeKey,isDraft,subject,body,toRecipients,ccRecipients,bccRecipients,replyTo,lastModifiedDateTime,internetMessageHeaders"
 
 type graphDraftMessage struct {
@@ -35,11 +38,15 @@ type graphDraftMessage struct {
 }
 
 func graphDraftQuery() url.Values {
-	return url.Values{"$select": {graphDraftSelect}, "$expand": {"singleValueExtendedProperties($filter=id eq '" + graphDraftProperty + "' or id eq '" + graphOperationProperty + "' or id eq 'String 0x1042')"}}
+	properties := "id eq '" + graphDraftProperty + "' or id eq '" + graphOperationProperty + "' or id eq '" + graphInReplyToProperty + "'"
+	return url.Values{
+		"$select": {graphDraftSelect},
+		"$expand": {"singleValueExtendedProperties($filter=" + properties + ")"},
+	}
 }
 
 func (g *Microsoft) draftJSON(path string, out any) error {
-	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), graphDraftTextKey{}, true), 90*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), graphDraftTextKey{}, true), graphTimeout)
 	defer cancel()
 	data, err := g.request(ctx, http.MethodGet, path, "application/json", nil)
 	if err != nil {
@@ -66,11 +73,18 @@ func (v graphDraftMessage) remote() RemoteDraft {
 	if revision == "" && v.ChangeKey != "" {
 		revision = "W/\"" + v.ChangeKey + "\""
 	}
-	d := Draft{To: graphAddresses(v.ToRecipients), CC: graphAddresses(v.CCRecipients), BCC: graphAddresses(v.BCCRecipients), ReplyTo: graphAddresses(v.ReplyTo), Subject: v.Subject, Body: v.Body.Content}
+	d := Draft{
+		To:      graphAddresses(v.ToRecipients),
+		CC:      graphAddresses(v.CCRecipients),
+		BCC:     graphAddresses(v.BCCRecipients),
+		ReplyTo: graphAddresses(v.ReplyTo),
+		Subject: v.Subject,
+		Body:    v.Body.Content,
+	}
 	warning := ""
 	if strings.EqualFold(v.Body.ContentType, "html") {
 		d.Body = htmlText(d.Body)
-		warning = "HTML draft converted to plain text; original formatting is not preserved when saved"
+		warning = htmlDraftWarning
 	}
 	for _, h := range v.InternetMessageHeaders {
 		if strings.EqualFold(h.Name, "In-Reply-To") {
@@ -79,12 +93,18 @@ func (v graphDraftMessage) remote() RemoteDraft {
 	}
 	if d.InReplyTo == "" {
 		for _, p := range v.SingleValueExtendedProperties {
-			if p.ID == "String 0x1042" {
+			if p.ID == graphInReplyToProperty {
 				d.InReplyTo = p.Value
 			}
 		}
 	}
-	return RemoteDraft{Ref: DraftRef{Provider: "microsoft", ID: v.ID, Folder: "drafts", Key: key, Revision: revision}, Draft: d, Updated: v.LastModifiedDateTime, Operation: op, Warning: warning}
+	return RemoteDraft{
+		Ref:       DraftRef{Provider: "microsoft", ID: v.ID, Folder: "drafts", Key: key, Revision: revision},
+		Draft:     d,
+		Updated:   v.LastModifiedDateTime,
+		Operation: op,
+		Warning:   warning,
+	}
 }
 
 func graphDraftError(err error) error {
@@ -172,9 +192,7 @@ func (g *Microsoft) readDraftAttachments(id string) ([]Attachment, error) {
 			if a.ID == "" || a.Size < 0 || a.Size > maxMessage-total {
 				return nil, fmt.Errorf("draft attachments exceed 25 MiB or have invalid metadata; open it in Outlook")
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-			data, err := g.request(ctx, http.MethodGet, "/me/messages/"+url.PathEscape(id)+"/attachments/"+url.PathEscape(a.ID)+"/$value", "", nil)
-			cancel()
+			data, err := g.call(http.MethodGet, "/me/messages/"+url.PathEscape(id)+"/attachments/"+url.PathEscape(a.ID)+"/$value", "", nil)
 			if err != nil {
 				return nil, err
 			}
@@ -217,10 +235,10 @@ func (g *Microsoft) DeleteDraft(r DraftRef) error {
 	if err != nil {
 		return err
 	}
-	if r.Revision == "" || current.Ref.Revision != r.Revision {
+	if draftRevisionChanged(r, current) {
 		return ErrDraftConflict
 	}
-	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), graphDraftMatchKey{}, r.Revision), 90*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), graphDraftMatchKey{}, r.Revision), graphTimeout)
 	defer cancel()
 	_, err = g.request(ctx, http.MethodDelete, "/me/mailFolders/drafts/messages/"+url.PathEscape(r.ID), "", nil)
 	err = graphDraftError(err)
@@ -270,24 +288,7 @@ func (g *Microsoft) SaveDraft(w DraftWrite) (RemoteDraft, error) {
 	}
 	found, err := g.findDraftOperation(w.Operation)
 	if err == nil {
-		if found.Ref.Key != w.Key {
-			return found, ErrDraftConflict
-		}
-		loaded, e := g.LoadDraft(found.Ref)
-		if e != nil {
-			return found, e
-		}
-		// Never repeat an uncertain attachment POST. A complete matching payload
-		// is committed; partial uploads stay visible for review rather than duplicate.
-		if !sameRemoteDraft(loaded.Draft, w.Draft) {
-			return loaded, ErrDraftConflict
-		}
-		if w.Ref.ID != "" && w.Ref.ID != loaded.Ref.ID {
-			if e = g.DeleteDraft(w.Ref); e != nil {
-				return loaded, e
-			}
-		}
-		return loaded, nil
+		return g.confirmDraft(found, w)
 	}
 	if !errors.Is(err, ErrDraftGone) {
 		return RemoteDraft{}, err
@@ -295,37 +296,94 @@ func (g *Microsoft) SaveDraft(w DraftWrite) (RemoteDraft, error) {
 	if w.Retry {
 		return RemoteDraft{}, fmt.Errorf("%w: %w", ErrDraftUncertain, ErrDraftOperationMissing)
 	}
-	if err = validateAttachments(w.Draft.Attachments, AttachmentLimitsForProvider("microsoft")); err != nil {
+	return g.createDraft(w)
+}
+
+// confirmDraft settles a write whose operation Outlook already holds.
+func (g *Microsoft) confirmDraft(found RemoteDraft, w DraftWrite) (RemoteDraft, error) {
+	if found.Ref.Key != w.Key {
+		return found, ErrDraftConflict
+	}
+	loaded, err := g.LoadDraft(found.Ref)
+	if err != nil {
+		return found, err
+	}
+	// Never repeat an uncertain attachment POST. A complete matching payload
+	// is committed; partial uploads stay visible for review rather than duplicate.
+	if !sameRemoteDraft(loaded.Draft, w.Draft) {
+		return loaded, ErrDraftConflict
+	}
+	if w.Ref.ID != "" && w.Ref.ID != loaded.Ref.ID {
+		if err = g.DeleteDraft(w.Ref); err != nil {
+			return loaded, err
+		}
+	}
+	return loaded, nil
+}
+
+// checkReplaceable refuses a copy-on-write replacement unless the old copy is
+// still the revision that was edited.
+func (g *Microsoft) checkReplaceable(r DraftRef) error {
+	current, err := g.draftMetadata(r)
+	if errors.Is(err, ErrDraftGone) {
+		return ErrDraftConflict
+	}
+	if err != nil {
+		return err
+	}
+	if draftRevisionChanged(r, current) {
+		return ErrDraftConflict
+	}
+	return nil
+}
+
+func graphDraftBody(w DraftWrite) (map[string]any, error) {
+	body := map[string]any{
+		"subject": w.Draft.Subject,
+		"body":    map[string]string{"contentType": "Text", "content": w.Draft.Body},
+	}
+	headers := map[string]string{
+		"toRecipients":  w.Draft.To,
+		"ccRecipients":  w.Draft.CC,
+		"bccRecipients": w.Draft.BCC,
+		"replyTo":       w.Draft.ReplyTo,
+	}
+	for name, value := range headers {
+		recipients, err := draftGraphRecipients(value)
+		if err != nil {
+			return nil, err
+		}
+		body[name] = recipients
+	}
+	properties := []map[string]string{
+		{"id": graphDraftProperty, "value": w.Key},
+		{"id": graphOperationProperty, "value": w.Operation},
+	}
+	if w.Draft.InReplyTo != "" {
+		if strings.ContainsAny(w.Draft.InReplyTo, "\r\n\x00") {
+			return nil, fmt.Errorf("invalid reply header")
+		}
+		properties = append(properties, map[string]string{"id": graphInReplyToProperty, "value": w.Draft.InReplyTo})
+	}
+	body["singleValueExtendedProperties"] = properties
+	return body, nil
+}
+
+func (g *Microsoft) createDraft(w DraftWrite) (RemoteDraft, error) {
+	if err := validateAttachments(w.Draft.Attachments, AttachmentLimitsForProvider("microsoft")); err != nil {
 		return RemoteDraft{}, err
 	}
 	if len(w.Draft.Body) > maxMessage || strings.ContainsAny(w.Draft.Subject, "\r\n\x00") {
 		return RemoteDraft{}, fmt.Errorf("draft has an invalid subject or oversized body")
 	}
 	if w.Ref.ID != "" {
-		current, e := g.draftMetadata(w.Ref)
-		if errors.Is(e, ErrDraftGone) {
-			return RemoteDraft{}, ErrDraftConflict
-		}
-		if e != nil {
-			return RemoteDraft{}, e
-		}
-		if w.Ref.Revision == "" || current.Ref.Revision != w.Ref.Revision {
-			return RemoteDraft{}, ErrDraftConflict
+		if err := g.checkReplaceable(w.Ref); err != nil {
+			return RemoteDraft{}, err
 		}
 	}
-	body := map[string]any{"subject": w.Draft.Subject, "body": map[string]string{"contentType": "Text", "content": w.Draft.Body}, "singleValueExtendedProperties": []map[string]string{{"id": graphDraftProperty, "value": w.Key}, {"id": graphOperationProperty, "value": w.Operation}}}
-	for name, value := range map[string]string{"toRecipients": w.Draft.To, "ccRecipients": w.Draft.CC, "bccRecipients": w.Draft.BCC, "replyTo": w.Draft.ReplyTo} {
-		v, e := draftGraphRecipients(value)
-		if e != nil {
-			return RemoteDraft{}, e
-		}
-		body[name] = v
-	}
-	if w.Draft.InReplyTo != "" {
-		if strings.ContainsAny(w.Draft.InReplyTo, "\r\n\x00") {
-			return RemoteDraft{}, fmt.Errorf("invalid reply header")
-		}
-		body["singleValueExtendedProperties"] = append(body["singleValueExtendedProperties"].([]map[string]string), map[string]string{"id": "String 0x1042", "value": w.Draft.InReplyTo})
+	body, err := graphDraftBody(w)
+	if err != nil {
+		return RemoteDraft{}, err
 	}
 	var created graphDraftMessage
 	if err = g.json(http.MethodPost, "/me/messages", body, &created); err != nil {
@@ -380,7 +438,10 @@ func sameRemoteDraft(a, b Draft) bool {
 	}
 	a.Body = strings.ReplaceAll(a.Body, "\r\n", "\n")
 	b.Body = strings.ReplaceAll(b.Body, "\r\n", "\n")
-	if a.Body != b.Body || strings.Trim(a.Subject, " \t") != strings.Trim(b.Subject, " \t") || strings.Trim(a.InReplyTo, "<> ") != strings.Trim(b.InReplyTo, "<> ") || len(a.Attachments) != len(b.Attachments) {
+	if a.Body != b.Body ||
+		strings.Trim(a.Subject, " \t") != strings.Trim(b.Subject, " \t") ||
+		strings.Trim(a.InReplyTo, "<> ") != strings.Trim(b.InReplyTo, "<> ") ||
+		len(a.Attachments) != len(b.Attachments) {
 		return false
 	}
 	mediaType := func(value string) string {
@@ -398,7 +459,10 @@ func sameRemoteDraft(a, b Draft) bool {
 	}
 	for i, x := range a.Attachments {
 		y := b.Attachments[i]
-		if x.Name != y.Name || mediaType(x.ContentType) != mediaType(y.ContentType) || strings.Trim(x.ContentID, "<> ") != strings.Trim(y.ContentID, "<> ") || !bytes.Equal(x.Data, y.Data) {
+		if x.Name != y.Name ||
+			mediaType(x.ContentType) != mediaType(y.ContentType) ||
+			strings.Trim(x.ContentID, "<> ") != strings.Trim(y.ContentID, "<> ") ||
+			!bytes.Equal(x.Data, y.Data) {
 			return false
 		}
 	}

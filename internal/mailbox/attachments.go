@@ -36,7 +36,7 @@ func AttachmentLimitsForProvider(provider string) AttachmentLimits {
 }
 
 func AttachmentLimitsFor(service Service) AttachmentLimits {
-	if provider, ok := service.(interface{ AttachmentLimits() AttachmentLimits }); ok {
+	if provider, ok := As[interface{ AttachmentLimits() AttachmentLimits }](service); ok {
 		return provider.AttachmentLimits()
 	}
 	return AttachmentLimitsForProvider("")
@@ -45,7 +45,7 @@ func AttachmentLimitsFor(service Service) AttachmentLimits {
 // ValidateDraft performs the same local validation as sending, without creating
 // provider drafts or accessing the network. Call before confirmation and queueing.
 func ValidateDraft(service Service, from string, draft Draft) error {
-	if provider, ok := service.(interface{ ValidateDraft(string, Draft) error }); ok {
+	if provider, ok := As[interface{ ValidateDraft(string, Draft) error }](service); ok {
 		return provider.ValidateDraft(from, draft)
 	}
 	return ValidateDraftForProvider("", from, draft)
@@ -61,18 +61,17 @@ func ValidateDraftForProvider(provider, from string, draft Draft) error {
 func (g *Microsoft) AttachmentLimits() AttachmentLimits {
 	return AttachmentLimitsForProvider("microsoft")
 }
+
 func (g *Microsoft) ValidateDraft(from string, d Draft) error {
 	return ValidateDraftForProvider("microsoft", from, d)
 }
-func (c *Cached) AttachmentLimits() AttachmentLimits       { return AttachmentLimitsFor(c.Service) }
-func (c *Cached) ValidateDraft(from string, d Draft) error { return ValidateDraft(c.Service, from, d) }
-func (o Offline) AttachmentLimits() AttachmentLimits       { return AttachmentLimitsForProvider(o.Provider) }
+
+func (o Offline) AttachmentLimits() AttachmentLimits {
+	return AttachmentLimitsForProvider(o.Provider)
+}
+
 func (o Offline) ValidateDraft(from string, d Draft) error {
 	return ValidateDraftForProvider(o.Provider, from, d)
-}
-func (p *Persistent) AttachmentLimits() AttachmentLimits { return AttachmentLimitsFor(p.Service) }
-func (p *Persistent) ValidateDraft(from string, d Draft) error {
-	return ValidateDraft(p.Service, from, d)
 }
 
 func validateAttachments(attachments []Attachment, limits AttachmentLimits) error {
@@ -119,25 +118,35 @@ func validateDraftSize(provider, from string, draft Draft) (int64, error) {
 		limit = outlookMessageLimit
 	}
 	if size > limit {
-		return 0, fmt.Errorf("%s message exceeds %d MiB after MIME encoding; shorten the body, reduce attachments, or send a link", AttachmentLimitsForProvider(provider).Provider, limit>>20)
+		return 0, fmt.Errorf("%s message exceeds %d MiB after MIME encoding; shorten the body, reduce attachments, or send a link",
+			AttachmentLimitsForProvider(provider).Provider, limit>>20)
 	}
 	if microsoft && graphBase64Size(size) > graphRequestLimit {
-		withoutAttachments := draft
-		withoutAttachments.Attachments = nil
-		bodySize, err := mimeDraftSize(from, withoutAttachments, true)
-		if err != nil {
+		if err = validateGraphUpload(from, draft); err != nil {
 			return 0, err
-		}
-		if graphBase64Size(bodySize) > graphRequestLimit {
-			return 0, fmt.Errorf("Outlook message body and headers exceed the 4 MiB Graph request limit after MIME/base64 encoding; shorten the body or send it as an attachment")
-		}
-		for _, a := range draft.Attachments {
-			if len(a.Data) < graphSmallAttachmentLimit && graphAttachmentJSONSize(a) > graphRequestLimit {
-				return 0, fmt.Errorf("Outlook attachment metadata and base64 exceed the 4 MiB single-upload limit; shorten the filename or reduce the file slightly")
-			}
 		}
 	}
 	return size, nil
+}
+
+// A message too large for one Graph request is sent as a draft plus separate
+// attachment uploads, so each of those requests must fit the limit on its own.
+func validateGraphUpload(from string, draft Draft) error {
+	withoutAttachments := draft
+	withoutAttachments.Attachments = nil
+	bodySize, err := mimeDraftSize(from, withoutAttachments, true)
+	if err != nil {
+		return err
+	}
+	if graphBase64Size(bodySize) > graphRequestLimit {
+		return fmt.Errorf("Outlook message body and headers exceed the 4 MiB Graph request limit after MIME/base64 encoding; shorten the body or send it as an attachment")
+	}
+	for _, a := range draft.Attachments {
+		if len(a.Data) < graphSmallAttachmentLimit && graphAttachmentJSONSize(a) > graphRequestLimit {
+			return fmt.Errorf("Outlook attachment metadata and base64 exceed the 4 MiB single-upload limit; shorten the filename or reduce the file slightly")
+		}
+	}
+	return nil
 }
 
 func graphBase64Size(n int64) int64 { return (n + 2) / 3 * 4 }
@@ -146,12 +155,17 @@ func graphBase64Size(n int64) int64 { return (n + 2) / 3 * 4 }
 // copied or base64-encoded merely to count their encoded lines and padding.
 type mimeCounter struct{ n int64 }
 
-func (c *mimeCounter) Write(p []byte) (int, error) { c.n += int64(len(p)); return len(p), nil }
+func (c *mimeCounter) Write(p []byte) (int, error) {
+	c.n += int64(len(p))
+	return len(p), nil
+}
+
 func mimeDraftSize(from string, d Draft, includeBCC bool) (int64, error) {
 	var counter mimeCounter
 	_, err := encodeDraftMIME(&counter, from, d, includeBCC)
 	return counter.n, err
 }
+
 func mimeAttachmentSize(n int) int64 {
 	encoded := int64(base64.StdEncoding.EncodedLen(n))
 	return encoded + ((encoded+75)/76)*2

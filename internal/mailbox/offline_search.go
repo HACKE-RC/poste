@@ -22,6 +22,22 @@ type localTerm struct {
 }
 
 func localTerms(query string) ([]localTerm, error) {
+	tokens, err := localTokens(query)
+	if err != nil {
+		return nil, err
+	}
+	var terms []localTerm
+	for _, token := range tokens {
+		term, err := parseLocalTerm(token)
+		if err != nil {
+			return nil, err
+		}
+		terms = append(terms, term)
+	}
+	return terms, nil
+}
+
+func localTokens(query string) ([]string, error) {
 	var tokens []string
 	var word strings.Builder
 	quoted, escaped := false, false
@@ -57,42 +73,42 @@ func localTerms(query string) ([]localTerm, error) {
 	if word.Len() > 0 {
 		tokens = append(tokens, word.String())
 	}
-	var terms []localTerm
-	for _, token := range tokens {
-		term := localTerm{}
-		if strings.HasPrefix(token, "-") {
-			term.negate = true
-			token = token[1:]
-		}
-		if token == "OR" || token == "AND" || token == "NOT" {
-			return nil, fmt.Errorf("local search does not support %s; space-separated terms are combined with AND", token)
-		}
-		term.field, term.text, _ = strings.Cut(token, ":")
-		if !strings.Contains(token, ":") {
-			term.field, term.text = "text", token
-		}
-		term.field, term.text = strings.ToLower(term.field), strings.ToLower(term.text)
-		if term.text == "" {
-			return nil, fmt.Errorf("local search requires a value for %s", term.field)
-		}
-		switch term.field {
-		case "text", "from", "to", "subject":
-		case "is":
-			if term.text != "unread" && term.text != "read" && term.text != "starred" && term.text != "unstarred" {
-				return nil, fmt.Errorf("local search does not support is:%s", term.text)
-			}
-		case "before", "after", "date":
-			var err error
-			term.date, err = time.Parse("2006-01-02", strings.ReplaceAll(term.text, "/", "-"))
-			if err != nil {
-				return nil, fmt.Errorf("local search %s: requires YYYY-MM-DD", term.field)
-			}
-		default:
-			return nil, fmt.Errorf("local search does not support %s:; reconnect for provider search", term.field)
-		}
-		terms = append(terms, term)
+	return tokens, nil
+}
+
+func parseLocalTerm(token string) (localTerm, error) {
+	term := localTerm{}
+	if strings.HasPrefix(token, "-") {
+		term.negate = true
+		token = token[1:]
 	}
-	return terms, nil
+	if token == "OR" || token == "AND" || token == "NOT" {
+		return term, fmt.Errorf("local search does not support %s; space-separated terms are combined with AND", token)
+	}
+	term.field, term.text, _ = strings.Cut(token, ":")
+	if !strings.Contains(token, ":") {
+		term.field, term.text = "text", token
+	}
+	term.field, term.text = strings.ToLower(term.field), strings.ToLower(term.text)
+	if term.text == "" {
+		return term, fmt.Errorf("local search requires a value for %s", term.field)
+	}
+	switch term.field {
+	case "text", "from", "to", "subject":
+	case "is":
+		if term.text != "unread" && term.text != "read" && term.text != "starred" && term.text != "unstarred" {
+			return term, fmt.Errorf("local search does not support is:%s", term.text)
+		}
+	case "before", "after", "date":
+		var err error
+		term.date, err = time.Parse("2006-01-02", strings.ReplaceAll(term.text, "/", "-"))
+		if err != nil {
+			return term, fmt.Errorf("local search %s: requires YYYY-MM-DD", term.field)
+		}
+	default:
+		return term, fmt.Errorf("local search does not support %s:; reconnect for provider search", term.field)
+	}
+	return term, nil
 }
 
 func localMatch(msg Message, body string, terms []localTerm) bool {
@@ -101,7 +117,12 @@ func localMatch(msg Message, body string, terms []localTerm) bool {
 		matches := false
 		switch term.field {
 		case "text":
-			matches = contains(msg.Subject, term.text) || contains(msg.From, term.text) || contains(msg.Address, term.text) || contains(msg.To, term.text) || contains(msg.CC, term.text) || contains(body, term.text)
+			matches = contains(msg.Subject, term.text) ||
+				contains(msg.From, term.text) ||
+				contains(msg.Address, term.text) ||
+				contains(msg.To, term.text) ||
+				contains(msg.CC, term.text) ||
+				contains(body, term.text)
 		case "from":
 			matches = contains(msg.From, term.text) || contains(msg.Address, term.text)
 		case "to":
@@ -145,6 +166,27 @@ type localCandidate struct {
 	saved   time.Time
 }
 
+// candidateSet keeps the newest cached envelope of each message. Snapshots
+// at or before the projection floor predate a pruned journal and are ignored.
+type candidateSet struct {
+	floor time.Time
+	byKey map[string]localCandidate
+}
+
+func (c candidateSet) addPage(page Page, saved time.Time) {
+	if !c.floor.IsZero() && !saved.After(c.floor) {
+		return
+	}
+	for _, msg := range page.Messages {
+		key := localMessageKey(msg)
+		old := c.byKey[key]
+		if old.saved.IsZero() || saved.After(old.saved) {
+			old.message, old.saved = msg, saved
+		}
+		c.byKey[key] = old
+	}
+}
+
 // SearchCached evaluates a deliberately small search language against the bounded
 // account cache, never a provider. The count describes cached matches, not mail on
 // the server. Body-less cached rows can match headers but not unknown body text.
@@ -168,49 +210,74 @@ func (s *Store) searchCached(folder, query string, before, validity uint32, limi
 	if err != nil {
 		return Page{}, err
 	}
-	entries, err := os.ReadDir(s.dir)
-	if err != nil && !os.IsNotExist(err) {
+	candidates, err := s.localCandidates(folder, floor)
+	if err != nil {
 		return Page{}, err
 	}
-	candidates := map[string]localCandidate{}
-	addPage := func(page Page, saved time.Time) {
-		if !floor.IsZero() && !saved.After(floor) {
-			return
-		}
-		for _, msg := range page.Messages {
-			key := localMessageKey(msg)
-			old := candidates[key]
-			if old.saved.IsZero() || saved.After(old.saved) {
-				old.message, old.saved = msg, saved
-			}
-			candidates[key] = old
-		}
+	messages, err := localMatches(folder, candidates, terms, pending)
+	if err != nil {
+		return Page{}, err
 	}
-	// Legacy snapshots did not carry folder metadata. Recover their ordinary
-	// page chain; new snapshots are self-describing and include search pages.
+	page, err := localPage(folder, query, messages, before, validity, limit)
+	if err != nil {
+		return Page{}, err
+	}
+	latestFloor, err := s.ProjectionFloor()
+	if err != nil {
+		return Page{}, err
+	}
+	if latestFloor.After(floor) {
+		return Page{}, ErrMailboxChanged
+	}
+	return page, nil
+}
+
+func (s *Store) localCandidates(folder string, floor time.Time) (map[string]localCandidate, error) {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	candidates := candidateSet{floor: floor, byKey: map[string]localCandidate{}}
+	s.addPageChain(candidates, folder)
+	// Envelopes first: under a projection floor a letter may only supply the
+	// body of a row that a page snapshot already established.
+	s.addPageSnapshots(candidates, folder, entries)
+	s.addLetterBodies(candidates, folder, entries)
+	return candidates.byKey, nil
+}
+
+// Legacy snapshots did not carry folder metadata. Recover their ordinary
+// page chain; new snapshots are self-describing and include search pages.
+func (s *Store) addPageChain(candidates candidateSet, folder string) {
 	anchor := uint32(0)
 	seen := map[uint32]bool{}
 	for !seen[anchor] {
 		seen[anchor] = true
-		page, saved, e := s.Page(folder, "", anchor)
-		if e != nil {
-			break
+		page, saved, err := s.Page(folder, "", anchor)
+		if err != nil {
+			return
 		}
-		addPage(page, saved)
+		candidates.addPage(page, saved)
 		if page.NextBefore == 0 {
-			break
+			return
 		}
 		anchor = page.NextBefore
 	}
+}
+
+func (s *Store) addPageSnapshots(candidates candidateSet, folder string, entries []os.DirEntry) {
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "page-") {
 			continue
 		}
 		var snapshot searchablePage
 		if s.read(entry.Name(), &snapshot) == nil && snapshot.Folder == folder {
-			addPage(snapshot.Page, snapshot.Saved)
+			candidates.addPage(snapshot.Page, snapshot.Saved)
 		}
 	}
+}
+
+func (s *Store) addLetterBodies(candidates candidateSet, folder string, entries []os.DirEntry) {
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "letter-") {
 			continue
@@ -220,35 +287,41 @@ func (s *Store) searchCached(folder, query string, before, validity uint32, limi
 			Message
 			Body string
 		}
-		data, e := os.ReadFile(filepath.Join(s.dir, entry.Name()))
-		if e != nil || json.Unmarshal(data, &letter) != nil || entry.Name() != letterFile(folder, letter.Message) {
+		data, err := os.ReadFile(filepath.Join(s.dir, entry.Name()))
+		if err != nil || json.Unmarshal(data, &letter) != nil || entry.Name() != letterFile(folder, letter.Message) {
 			continue
 		}
 		key := localMessageKey(letter.Message)
-		old, exists := candidates[key]
+		old, exists := candidates.byKey[key]
 		if !exists {
 			// Letter envelopes may have been supplied by a cached row before
 			// a concurrent prune. With a fence, only refreshed page envelopes
 			// can establish searchable state; the body remains reusable.
-			if !floor.IsZero() {
+			if !candidates.floor.IsZero() {
 				continue
 			}
 			old.message = letter.Message
-			if info, e := entry.Info(); e == nil {
+			if info, err := entry.Info(); err == nil {
 				old.saved = info.ModTime()
 			}
 		}
 		old.body = letter.Body
-		candidates[key] = old
+		candidates.byKey[key] = old
 	}
+}
+
+// localMatches projects queued changes onto each candidate, asking the journal
+// once per snapshot time, and returns the visible matches newest first.
+func localMatches(folder string, candidates map[string]localCandidate, terms []localTerm, pending func(time.Time) ([]Mutation, error)) ([]Message, error) {
 	var messages []Message
 	bySnapshot := map[time.Time][]Mutation{}
 	for _, candidate := range candidates {
 		changes, known := bySnapshot[candidate.saved]
 		if !known && pending != nil {
+			var err error
 			changes, err = pending(candidate.saved)
 			if err != nil {
-				return Page{}, err
+				return nil, err
 			}
 			bySnapshot[candidate.saved] = changes
 		}
@@ -263,7 +336,11 @@ func (s *Store) searchCached(folder, query string, before, validity uint32, limi
 		}
 		return messages[i].Date.After(messages[j].Date)
 	})
-	// A fingerprint rejects pagination against a changed local result set.
+	return messages, nil
+}
+
+// A fingerprint rejects pagination against a changed local result set.
+func localFingerprint(folder, query string, messages []Message) uint32 {
 	hash := sha256.New()
 	fmt.Fprintf(hash, "%s\x00%s", folder, query)
 	for _, msg := range messages {
@@ -271,8 +348,13 @@ func (s *Store) searchCached(folder, query string, before, validity uint32, limi
 	}
 	fingerprint := binary.BigEndian.Uint32(hash.Sum(nil)[:4])
 	if fingerprint == 0 {
-		fingerprint = 1
+		return 1
 	}
+	return fingerprint
+}
+
+func localPage(folder, query string, messages []Message, before, validity uint32, limit int) (Page, error) {
+	fingerprint := localFingerprint(folder, query, messages)
 	if before != 0 && validity != fingerprint {
 		return Page{}, ErrMailboxChanged
 	}
@@ -287,13 +369,6 @@ func (s *Store) searchCached(folder, query string, before, validity uint32, limi
 	page := Page{Messages: messages[start:end], Total: len(messages), Validity: fingerprint, Notice: LocalCacheNotice}
 	if end < len(messages) {
 		page.NextBefore = uint32(end + 1)
-	}
-	latestFloor, err := s.ProjectionFloor()
-	if err != nil {
-		return Page{}, err
-	}
-	if latestFloor.After(floor) {
-		return Page{}, ErrMailboxChanged
 	}
 	return page, nil
 }

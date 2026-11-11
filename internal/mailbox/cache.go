@@ -21,6 +21,11 @@ type pendingRead struct {
 	isDraft bool
 }
 
+const (
+	cacheEntries = 32
+	cacheBytes   = 32 << 20
+)
+
 // Cached keeps at most 32 messages / 32 MiB in memory. No mail is written to disk.
 // Non-draft bodies are immutable for a mailbox UID; current metadata comes from List.
 type Cached struct {
@@ -33,11 +38,16 @@ type Cached struct {
 }
 
 func NewCache(s Service) *Cached {
-	return &Cached{Service: s, entries: make(map[messageKey]*list.Element), lru: list.New(), pending: make(map[messageKey]*pendingRead)}
+	return &Cached{
+		Service: s,
+		entries: make(map[messageKey]*list.Element),
+		lru:     list.New(),
+		pending: make(map[messageKey]*pendingRead),
+	}
 }
-func (c *Cached) ListPageBackground(folder, query string, before, validity uint32, limit int) (Page, error) {
-	return ListPageBackground(c.Service, folder, query, before, validity, limit)
-}
+
+func (c *Cached) Unwrap() Service { return c.Service }
+
 func (c *Cached) Read(folder string, msg Message) (Letter, error) {
 	key := messageKey{folder, msg.Validity, msg.UID}
 	c.mu.Lock()
@@ -54,9 +64,7 @@ func (c *Cached) Read(folder string, msg Message) (Letter, error) {
 			letter.Message = msg
 			return letter, nil
 		}
-		c.bytes -= e.Value.(cachedLetter).bytes
-		delete(c.entries, key)
-		c.lru.Remove(e)
+		c.evictLocked(e)
 	}
 	if p := c.pending[key]; p != nil {
 		c.mu.Unlock()
@@ -75,21 +83,29 @@ func (c *Cached) Read(folder string, msg Message) (Letter, error) {
 	delete(c.pending, key)
 	close(p.done)
 	if err == nil && letter.HTMLKnown && !msg.IsDraft {
-		size := len(letter.Body) + len(letter.HTML)
-		for _, a := range letter.Attachments {
-			size += len(a.Data)
-		}
-		if size <= 32<<20 {
-			c.entries[key] = c.lru.PushFront(cachedLetter{key, letter, size})
-			c.bytes += size
-			for c.lru.Len() > 32 || c.bytes > 32<<20 {
-				e := c.lru.Back()
-				entry := e.Value.(cachedLetter)
-				c.bytes -= entry.bytes
-				delete(c.entries, entry.key)
-				c.lru.Remove(e)
-			}
-		}
+		c.rememberLocked(key, letter)
 	}
 	return letter, err
+}
+
+func (c *Cached) rememberLocked(key messageKey, letter Letter) {
+	size := len(letter.Body) + len(letter.HTML)
+	for _, a := range letter.Attachments {
+		size += len(a.Data)
+	}
+	if size > cacheBytes {
+		return
+	}
+	c.entries[key] = c.lru.PushFront(cachedLetter{key, letter, size})
+	c.bytes += size
+	for c.lru.Len() > cacheEntries || c.bytes > cacheBytes {
+		c.evictLocked(c.lru.Back())
+	}
+}
+
+func (c *Cached) evictLocked(e *list.Element) {
+	entry := e.Value.(cachedLetter)
+	c.bytes -= entry.bytes
+	delete(c.entries, entry.key)
+	c.lru.Remove(e)
 }

@@ -54,14 +54,32 @@ type Service interface {
 	Send(Draft) error
 }
 
+// As returns the outermost layer of s that provides the optional capability T.
+// A decorator exposes the service it wraps through Unwrap and declares a
+// capability method only when it intercepts the call; everything else is found
+// on the layer beneath it, so wrappers never forward capabilities by hand.
+func As[T any](s Service) (T, bool) {
+	for {
+		if capability, ok := s.(T); ok {
+			return capability, true
+		}
+		wrapper, ok := s.(interface{ Unwrap() Service })
+		if !ok {
+			var none T
+			return none, false
+		}
+		s = wrapper.Unwrap()
+	}
+}
+
 // BackgroundPager lets speculative list work use resources that cannot delay
-// interactive reads. Wrappers should forward this optional capability.
+// interactive reads.
 type BackgroundPager interface {
 	ListPageBackground(folder, query string, before, validity uint32, limit int) (Page, error)
 }
 
 func ListPageBackground(service Service, folder, query string, before, validity uint32, limit int) (Page, error) {
-	if pager, ok := service.(BackgroundPager); ok {
+	if pager, ok := As[BackgroundPager](service); ok {
 		return pager.ListPageBackground(folder, query, before, validity, limit)
 	}
 	return service.ListPage(folder, query, before, validity, limit)

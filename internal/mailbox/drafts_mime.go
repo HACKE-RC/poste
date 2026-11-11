@@ -18,14 +18,10 @@ func validDraftToken(s string) bool {
 		return false
 	}
 	for _, c := range s {
-		if c < 'a' || c > 'z' {
-			if c < 'A' || c > 'Z' {
-				if c < '0' || c > '9' {
-					if c != '-' && c != '_' {
-						return false
-					}
-				}
-			}
+		letter := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+		digit := c >= '0' && c <= '9'
+		if !letter && !digit && c != '-' && c != '_' {
+			return false
 		}
 	}
 	return true
@@ -100,10 +96,7 @@ func EncodeDraft(from string, d Draft, key, operation string) ([]byte, error) {
 		if strings.ContainsAny(a.Name+a.ContentType+a.ContentID, "\r\n\x00") {
 			return nil, fmt.Errorf("invalid attachment header")
 		}
-		kind := a.ContentType
-		if kind == "" {
-			kind = "application/octet-stream"
-		}
+		kind := attachmentMediaType(a)
 		if _, _, err = mime.ParseMediaType(kind); err != nil {
 			return nil, err
 		}
@@ -197,7 +190,7 @@ func decodeDraft(data []byte) (Draft, string, string, string, error) {
 		converted := htmlText(strings.Join(html, "\n"))
 		if strings.TrimSpace(converted) != "" {
 			d.Body = converted
-			warning = "HTML draft converted to plain text; original formatting is not preserved when saved"
+			warning = htmlDraftWarning
 		}
 	}
 	return d, r.Header.Get("X-Poste-Draft"), r.Header.Get("X-Poste-Operation"), warning, nil

@@ -43,7 +43,7 @@ func runAccountWork(email string, service mailbox.Service, logger *log.Logger) {
 			logger.Printf("%s: drafts: %v", email, err)
 		}
 	}
-	if counter, ok := service.(mailbox.UnreadCounter); ok {
+	if counter, ok := mailbox.As[mailbox.UnreadCounter](service); ok {
 		if _, err := counter.UnreadCounts(); err != nil {
 			logger.Printf("%s: unread totals: %v", email, err)
 		}

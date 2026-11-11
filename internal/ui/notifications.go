@@ -90,9 +90,7 @@ func (m Model) checkNotificationPage(v loaded) tea.Cmd {
 			_, err := notify.CheckInbox(ctx, accountID, folder, root, &initial, account.NotificationOptions(prefs, accountID))
 			return notificationCheckResult{err: err}
 		}
-		unified, ok := root.(interface {
-			NativeOperationService(string) (mailbox.Service, error)
-		})
+		unified, ok := mailbox.As[mailbox.NativeOperationResolver](root)
 		if !ok {
 			return notificationCheckResult{err: errors.New("unified mailbox cannot resolve native notification accounts")}
 		}
