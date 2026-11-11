@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sync"
@@ -36,26 +37,35 @@ func (p *Persistent) Folders() ([]Folder, error) {
 	return f, e
 }
 func (p *Persistent) List(folder, query string, limit int) (Page, error) {
-	return p.ListPage(folder, query, 0, 0, limit)
+	return p.ListPage(context.Background(), folder, query, 0, 0, limit)
 }
 
-// pageLister is satisfied by both Service.ListPage and ListPageBackground.
-type pageLister func(s Service, folder, query string, before, validity uint32, limit int) (Page, error)
+// pageLister is either the interactive or the background listing of a service.
+type pageLister func(ctx context.Context, s Service, folder, query string, before, validity uint32, limit int) (Page, error)
 
-func (p *Persistent) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
-	return p.listPage(Service.ListPage, folder, query, before, validity, limit)
+func interactivePage(ctx context.Context, s Service, folder, query string, before, validity uint32, limit int) (Page, error) {
+	return s.ListPage(ctx, folder, query, before, validity, limit)
 }
 
-func (p *Persistent) ListPageBackground(folder, query string, before, validity uint32, limit int) (Page, error) {
-	return p.listPage(ListPageBackground, folder, query, before, validity, limit)
+func (p *Persistent) ListPage(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error) {
+	return p.listPage(ctx, interactivePage, folder, query, before, validity, limit)
 }
 
-func (p *Persistent) listPage(list pageLister, folder, query string, before, validity uint32, limit int) (Page, error) {
+func (p *Persistent) ListPageBackground(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error) {
+	return p.listPage(ctx, ListPageBackground, folder, query, before, validity, limit)
+}
+
+func (p *Persistent) listPage(ctx context.Context, list pageLister, folder, query string, before, validity uint32, limit int) (Page, error) {
 	if before != 0 && p.isLocalPage(folder, query, validity) {
 		return p.Store.searchCached(folder, query, before, validity, limit, p.PendingChanges)
 	}
 	started := time.Now()
-	result, err := list(p.Service, folder, query, before, validity, limit)
+	result, err := list(ctx, p.Service, folder, query, before, validity, limit)
+	if err != nil && ctx.Err() != nil {
+		// An abandoned listing is not a provider outage; nobody wants the
+		// cached page or the local search that would stand in for it.
+		return Page{}, ctx.Err()
+	}
 	return p.pageResult(folder, query, before, validity, limit, result, err, started)
 }
 
@@ -172,10 +182,12 @@ func (p *Persistent) Read(folder string, m Message) (Letter, error) {
 // Offline permits reading cached messages before the keyring or network is ready.
 type Offline struct{ Provider string }
 
-func (Offline) Folders() ([]Folder, error)                                 { return nil, ErrOffline }
-func (Offline) List(string, string, int) (Page, error)                     { return Page{}, ErrOffline }
-func (Offline) ListPage(string, string, uint32, uint32, int) (Page, error) { return Page{}, ErrOffline }
-func (Offline) Read(string, Message) (Letter, error)                       { return Letter{}, ErrOffline }
-func (Offline) Flag(string, Message, Flag, bool) error                     { return ErrOffline }
-func (Offline) Move(string, Message, string) error                         { return ErrOffline }
-func (Offline) Send(Draft) error                                           { return ErrOffline }
+func (Offline) Folders() ([]Folder, error)             { return nil, ErrOffline }
+func (Offline) List(string, string, int) (Page, error) { return Page{}, ErrOffline }
+func (Offline) ListPage(context.Context, string, string, uint32, uint32, int) (Page, error) {
+	return Page{}, ErrOffline
+}
+func (Offline) Read(string, Message) (Letter, error)   { return Letter{}, ErrOffline }
+func (Offline) Flag(string, Message, Flag, bool) error { return ErrOffline }
+func (Offline) Move(string, Message, string) error     { return ErrOffline }
+func (Offline) Send(Draft) error                       { return ErrOffline }

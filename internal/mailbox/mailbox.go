@@ -1,6 +1,9 @@
 package mailbox
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 type FolderRole string
 
@@ -73,8 +76,11 @@ type Page struct {
 }
 type Service interface {
 	Folders() ([]Folder, error)
+	// List is the first page of a listing its caller always waits for.
 	List(folder, query string, limit int) (Page, error)
-	ListPage(folder, query string, before, validity uint32, limit int) (Page, error)
+	// ListPage stops its provider work and returns ctx.Err() once ctx ends, so
+	// a caller can abandon a listing whose answer it no longer wants.
+	ListPage(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error)
 	Read(folder string, msg Message) (Letter, error)
 	Flag(folder string, msg Message, flag Flag, value bool) error
 	Move(folder string, msg Message, destination string) error
@@ -100,14 +106,14 @@ func As[T any](s Service) (T, bool) {
 }
 
 // BackgroundPager lets speculative list work use resources that cannot delay
-// interactive reads.
+// interactive reads. It honors ctx like Service.ListPage.
 type BackgroundPager interface {
-	ListPageBackground(folder, query string, before, validity uint32, limit int) (Page, error)
+	ListPageBackground(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error)
 }
 
-func ListPageBackground(service Service, folder, query string, before, validity uint32, limit int) (Page, error) {
+func ListPageBackground(ctx context.Context, service Service, folder, query string, before, validity uint32, limit int) (Page, error) {
 	if pager, ok := As[BackgroundPager](service); ok {
-		return pager.ListPageBackground(folder, query, before, validity, limit)
+		return pager.ListPageBackground(ctx, folder, query, before, validity, limit)
 	}
-	return service.ListPage(folder, query, before, validity, limit)
+	return service.ListPage(ctx, folder, query, before, validity, limit)
 }

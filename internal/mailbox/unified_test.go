@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -11,12 +12,20 @@ type mergedFixture struct {
 	Service
 	offset int
 	fail   bool
+	// stalled, when set, receives once a listing is in flight; that listing
+	// then waits for its caller to abandon it.
+	stalled chan struct{}
 }
 
 func (s *mergedFixture) Folders() ([]Folder, error) {
 	return []Folder{{"Inbox", "native-inbox", FolderInbox}}, nil
 }
-func (s *mergedFixture) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
+func (s *mergedFixture) ListPage(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error) {
+	if s.stalled != nil {
+		s.stalled <- struct{}{}
+		<-ctx.Done()
+		return Page{}, ctx.Err()
+	}
 	if s.fail {
 		return Page{}, errors.New("offline")
 	}
@@ -48,7 +57,7 @@ func TestUnifiedPaginationIdentityAndSearch(t *testing.T) {
 	seen := map[string]bool{}
 	last := time.Unix(10000, 0)
 	for page := 0; page < 7; page++ {
-		p, err := u.ListPage("inbox", "subject:test", cursor, validity, 20)
+		p, err := u.ListPage(context.Background(), "inbox", "subject:test", cursor, validity, 20)
 		if err != nil {
 			t.Fatal(err)
 		}

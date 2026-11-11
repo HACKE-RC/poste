@@ -1,6 +1,9 @@
 package mailbox
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestSplitPagesKeepsEveryCursor(t *testing.T) {
 	for _, count := range []int{0, 1, 20, 21, 59, 60} {
@@ -34,7 +37,7 @@ func TestPersistentBatchStoresThreeSeparatePages(t *testing.T) {
 		d.folders[uid] = "INBOX"
 	}
 	service := WithStore(d, store)
-	batch, err := service.ListPage("INBOX", "", 0, 0, 60)
+	batch, err := service.ListPage(context.Background(), "INBOX", "", 0, 0, 60)
 	if err != nil || len(batch.Messages) != 60 {
 		t.Fatal("batch fetch failed")
 	}

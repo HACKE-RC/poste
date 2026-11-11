@@ -15,7 +15,7 @@ type notificationReaderFixture struct {
 	letter mailbox.Letter
 }
 
-func (f notificationReaderFixture) ListPage(string, string, uint32, uint32, int) (mailbox.Page, error) {
+func (f notificationReaderFixture) ListPage(context.Context, string, string, uint32, uint32, int) (mailbox.Page, error) {
 	return mailbox.Page{Messages: []mailbox.Message{f.letter.Message}, Total: 1, Validity: f.letter.Validity}, nil
 }
 
@@ -99,9 +99,9 @@ func (f *notificationNativeFixture) Folders() ([]mailbox.Folder, error) {
 	return []mailbox.Folder{{Path: "INBOX", Role: mailbox.FolderInbox}}, nil
 }
 
-func (f *notificationNativeFixture) ListPage(folder, query string, before, validity uint32, limit int) (mailbox.Page, error) {
+func (f *notificationNativeFixture) ListPage(ctx context.Context, folder, query string, before, validity uint32, limit int) (mailbox.Page, error) {
 	f.pages++
-	return f.notificationReaderFixture.ListPage(folder, query, before, validity, limit)
+	return f.notificationReaderFixture.ListPage(ctx, folder, query, before, validity, limit)
 }
 
 func TestUnifiedNotificationCheckScansEveryNativeInbox(t *testing.T) {

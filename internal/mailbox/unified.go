@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -136,12 +137,17 @@ func (u *Unified) connect(account string) (Service, []Folder, error) {
 }
 
 func (u *Unified) List(folder, query string, limit int) (Page, error) {
-	return u.ListPage(folder, query, 0, 0, limit)
+	return u.ListPage(context.Background(), folder, query, 0, 0, limit)
 }
 
-func (u *Unified) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
+// ListPage holds listMu for the whole fan-out, so an abandoned listing must
+// stop every account's request or the listing that replaced it would wait.
+func (u *Unified) ListPage(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error) {
 	u.listMu.Lock()
 	defer u.listMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return Page{}, err
+	}
 	if limit <= 0 {
 		return Page{}, errors.New("invalid page size")
 	}
@@ -153,7 +159,10 @@ func (u *Unified) ListPage(folder, query string, before, validity uint32, limit 
 	if before > 0 {
 		offset = int(before) - 1
 	}
-	warnings := u.fillParts(state, before != 0, offset+limit)
+	warnings := u.fillParts(ctx, state, before != 0, offset+limit)
+	if err := ctx.Err(); err != nil {
+		return Page{}, err
+	}
 	var merged []Message
 	total := 0
 	more := false
@@ -212,7 +221,7 @@ func (u *Unified) snapshot(folder, query string, before, validity uint32) (*unif
 
 // fillParts buffers every account concurrently and reports, in account order,
 // which of them could not contribute.
-func (u *Unified) fillParts(state *unifiedPage, continuing bool, need int) []string {
+func (u *Unified) fillParts(ctx context.Context, state *unifiedPage, continuing bool, need int) []string {
 	notices := make([]string, len(u.sources))
 	var wg sync.WaitGroup
 	for i, src := range u.sources {
@@ -222,7 +231,7 @@ func (u *Unified) fillParts(state *unifiedPage, continuing bool, need int) []str
 				notices[i] = src.Key + ": refresh to retry this account"
 				return
 			}
-			if err := u.fillPart(src, part, state.role, state.query, need); err != nil {
+			if err := u.fillPart(ctx, src, part, state.role, state.query, need); err != nil {
 				notices[i] = src.Key + ": " + err.Error()
 			}
 		})
@@ -237,7 +246,7 @@ func (u *Unified) fillParts(state *unifiedPage, continuing bool, need int) []str
 	return warnings
 }
 
-func (u *Unified) fillPart(src *UnifiedSource, part *unifiedPart, role FolderRole, query string, need int) error {
+func (u *Unified) fillPart(ctx context.Context, src *UnifiedSource, part *unifiedPart, role FolderRole, query string, need int) error {
 	service, folders, err := src.connect()
 	if err != nil {
 		return err
@@ -247,7 +256,7 @@ func (u *Unified) fillPart(src *UnifiedSource, part *unifiedPart, role FolderRol
 		return err
 	}
 	for !part.started || (len(part.messages) < need && part.next != 0) {
-		page, err := ListPageBackground(service, path, query, part.next, part.validity, PageSize)
+		page, err := ListPageBackground(ctx, service, path, query, part.next, part.validity, PageSize)
 		if err != nil {
 			return err
 		}

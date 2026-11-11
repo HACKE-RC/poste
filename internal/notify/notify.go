@@ -138,7 +138,7 @@ func scanArrivalInterval(ctx context.Context, service mailbox.Service, folder st
 			page, initial = *initial, nil
 		} else {
 			var err error
-			page, err = service.ListPage(folder, "", before, validity, mailbox.PageSize)
+			page, err = service.ListPage(ctx, folder, "", before, validity, mailbox.PageSize)
 			if err != nil {
 				return nil, err
 			}

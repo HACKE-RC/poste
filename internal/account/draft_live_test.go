@@ -1,6 +1,7 @@
 package account
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -70,7 +71,7 @@ func TestLiveDraftInvariants(t *testing.T) {
 			if elapsed := time.Since(started); elapsed > 20*time.Second {
 				t.Errorf("listing %d drafts took %s; Enter would stall", len(remote), elapsed.Round(time.Second))
 			}
-			page, err := service.ListPage(folder, "", 0, 0, mailbox.PageSize)
+			page, err := service.ListPage(context.Background(), folder, "", 0, 0, mailbox.PageSize)
 			if err != nil {
 				t.Fatalf("list Drafts mailbox: %v", err)
 			}

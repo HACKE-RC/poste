@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -171,7 +172,7 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 		f, q, a := m.folderPath(), m.effectiveQuery(), m.anchor()
 		request := pageRequest{token: token, folder: f, query: q, key: m.pendingKey, anchor: a}
 		m.syncing = true
-		return tea.Batch(preview, fetchPage(m.service, request, false))
+		return tea.Batch(preview, fetchPage(m.listingContext(q), m.service, request, false))
 	}
 	if joiningPrefetch {
 		m.syncing = true
@@ -184,7 +185,21 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 	}
 	f, q, a := m.folderPath(), m.effectiveQuery(), m.anchor()
 	request := pageRequest{token: token, folder: f, query: q, key: m.pendingKey, anchor: a, background: len(m.messages) > 0}
-	return tea.Batch(preview, fetchPage(m.service, request, false))
+	return tea.Batch(preview, fetchPage(m.listingContext(q), m.service, request, false))
+}
+
+// listingContext is the context of the page requests for the current load. A
+// search can be abandoned: once superseded its answer is worthless, and on
+// Gmail it would hold the one interactive connection until it finished. A
+// plain mailbox page is always completed, because it refreshes the disk cache.
+func (m *Model) listingContext(query string) context.Context {
+	if query == "" {
+		return context.Background()
+	}
+	if m.searchListing.cancel == nil || m.searchListing.token != m.loadToken {
+		return m.searchListing.begin(m.loadToken)
+	}
+	return m.searchListing.ctx
 }
 
 // showPendingPage preserves the selection on refresh and replaces rows only
@@ -357,20 +372,20 @@ func (m *Model) prefetchAfter(page mailbox.Page, token, remaining int) tea.Cmd {
 		}
 		request := pageRequest{token: token, folder: folder, query: query, key: key, anchor: anchor, remaining: remaining}
 		m.prefetchingKey = key
-		return fetchPage(m.service, request, true)
+		return fetchPage(m.listingContext(query), m.service, request, true)
 	}
 	m.prefetchingKey = ""
 	return nil
 }
 
-func fetchPage(service mailbox.Service, request pageRequest, prefetch bool) tea.Cmd {
+func fetchPage(ctx context.Context, service mailbox.Service, request pageRequest, prefetch bool) tea.Cmd {
 	return func() tea.Msg {
 		var page mailbox.Page
 		var err error
 		if prefetch || request.background {
-			page, err = mailbox.ListPageBackground(service, request.folder, request.query, request.anchor.before, request.anchor.validity, pageSize)
+			page, err = mailbox.ListPageBackground(ctx, service, request.folder, request.query, request.anchor.before, request.anchor.validity, pageSize)
 		} else {
-			page, err = service.ListPage(request.folder, request.query, request.anchor.before, request.anchor.validity, pageSize)
+			page, err = service.ListPage(ctx, request.folder, request.query, request.anchor.before, request.anchor.validity, pageSize)
 		}
 		return loaded{token: request.token, page: page, err: err, prefetch: prefetch, request: request}
 	}
@@ -398,7 +413,7 @@ func (m *Model) resumePage(v pageRetry) tea.Cmd {
 	} else if request.key != m.pendingKey {
 		return nil
 	}
-	return fetchPage(m.service, request, v.prefetch)
+	return fetchPage(m.listingContext(request.query), m.service, request, v.prefetch)
 }
 
 func pageRetryDelay(retryCount int) time.Duration {

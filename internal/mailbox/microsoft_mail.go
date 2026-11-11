@@ -2,6 +2,8 @@ package mailbox
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/mail"
@@ -232,11 +234,11 @@ func graphQuery(query string) (search, filter string, err error) {
 }
 
 func (g *Microsoft) List(folder, query string, limit int) (Page, error) {
-	return g.ListPage(folder, query, 0, 0, limit)
+	return g.ListPage(context.Background(), folder, query, 0, 0, limit)
 }
 
-func (g *Microsoft) ListPageBackground(folder, query string, before, validity uint32, limit int) (Page, error) {
-	return g.ListPage(folder, query, before, validity, limit)
+func (g *Microsoft) ListPageBackground(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error) {
+	return g.ListPage(ctx, folder, query, before, validity, limit)
 }
 
 // graphListPath builds a listing's first request. Later pages replay the
@@ -272,7 +274,7 @@ func graphListPath(folder, query string, limit int) (string, error) {
 	return path + "?" + values.Encode(), nil
 }
 
-func (g *Microsoft) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
+func (g *Microsoft) ListPage(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error) {
 	scope := "list\x00" + folder + "\x00" + query
 	var path string
 	var err error
@@ -289,7 +291,14 @@ func (g *Microsoft) ListPage(folder, query string, before, validity uint32, limi
 		Next  string `json:"@odata.nextLink"`
 		Count *int   `json:"@odata.count"`
 	}
-	if err = g.json("GET", path, nil, &result); err != nil {
+	data, err := g.callContext(ctx, "GET", path, "application/json", nil)
+	if err == nil {
+		err = json.Unmarshal(data, &result)
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return Page{}, ctx.Err()
+		}
 		return Page{}, err
 	}
 	page := Page{Validity: g.validity, Total: len(result.Value)}

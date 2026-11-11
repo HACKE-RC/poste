@@ -57,7 +57,7 @@ func TestMicrosoftPagingIdentitySurvivesRestartAndMoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted.base = g.base
-	next, err := restarted.ListPage("inbox", "", first.NextBefore, first.Validity, 20)
+	next, err := restarted.ListPage(context.Background(), "inbox", "", first.NextBefore, first.Validity, 20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,10 +68,10 @@ func TestMicrosoftPagingIdentitySurvivesRestartAndMoves(t *testing.T) {
 	if err != nil || same.UID != first.Messages[0].UID {
 		t.Fatal("identity changed after restart")
 	}
-	if _, err = restarted.ListPage("sent", "", first.NextBefore, first.Validity, 20); err != ErrMailboxChanged {
+	if _, err = restarted.ListPage(context.Background(), "sent", "", first.NextBefore, first.Validity, 20); err != ErrMailboxChanged {
 		t.Fatal("cursor crossed folders")
 	}
-	if _, err = restarted.ListPage("inbox", "", first.NextBefore, first.Validity+1, 20); err != ErrMailboxChanged {
+	if _, err = restarted.ListPage(context.Background(), "inbox", "", first.NextBefore, first.Validity+1, 20); err != ErrMailboxChanged {
 		t.Fatal("stale validity accepted")
 	}
 }

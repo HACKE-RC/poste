@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/mailbox"
@@ -15,7 +16,7 @@ func cachedStartup(t *testing.T) Model {
 	store, _ := mailbox.OpenStore(m.email)
 	service := mailbox.NewDemo()
 	f, _ := service.Folders()
-	p, _ := service.ListPage("INBOX", "", 0, 0, 20)
+	p, _ := service.ListPage(context.Background(), "INBOX", "", 0, 0, 20)
 	l, _ := service.Read("INBOX", p.Messages[0])
 	store.SaveFolders(f)
 	store.SavePage("INBOX", "", 0, p)
@@ -276,12 +277,12 @@ type pageProbe struct {
 	failures         map[uint32]int
 }
 
-func (p *pageProbe) ListPageBackground(folder, query string, before, validity uint32, limit int) (mailbox.Page, error) {
+func (p *pageProbe) ListPageBackground(ctx context.Context, folder, query string, before, validity uint32, limit int) (mailbox.Page, error) {
 	p.backgroundCalls++
-	return p.ListPage(folder, query, before, validity, limit)
+	return p.ListPage(ctx, folder, query, before, validity, limit)
 }
 
-func (p *pageProbe) ListPage(folder, query string, before, validity uint32, limit int) (mailbox.Page, error) {
+func (p *pageProbe) ListPage(_ context.Context, folder, query string, before, validity uint32, limit int) (mailbox.Page, error) {
 	p.before = before
 	p.validity = validity
 	p.limit = limit

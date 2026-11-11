@@ -302,6 +302,19 @@ their cache behavior without forwarding stubs for every provider feature.
 Mutation kinds, flags, folder roles, and reply relationships use named string types.
 `MessageFlagValue` and `SetMessageFlag` own their shared local flag projection.
 
+`Service.ListPage` and `ListPageBackground` take a context. Ending it abandons the
+listing. A request still waiting for Gmail's serialized IMAP session never starts.
+One already in flight gets three seconds to finish: go-imap v1 can only cancel a
+command by closing its connection, and reconnecting costs Gmail 1.2 to 2.6 seconds,
+longer than an ordinary search needs. A command still running after that is cut
+off and the next request reconnects. A Graph request is cancelled at once, and the
+merged view stops every account. An abandoned listing is never answered from the
+cache. The UI
+abandons a search, including its speculative pages, as soon as another listing
+replaces it, and a notification's mailbox scan as soon as the reader moves on. Plain
+mailbox pages are always completed because they refresh the disk cache; reads and
+mail actions are never interrupted.
+
 ## Account persistence
 
 `internal/account/storage.go` owns account filenames, JSON persistence, and file-lock

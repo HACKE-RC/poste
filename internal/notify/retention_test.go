@@ -19,7 +19,7 @@ type inboxPages struct {
 	fail  uint32
 }
 
-func (p *inboxPages) ListPage(_ string, _ string, before, _ uint32, _ int) (mailbox.Page, error) {
+func (p *inboxPages) ListPage(_ context.Context, _ string, _ string, before, _ uint32, _ int) (mailbox.Page, error) {
 	p.calls = append(p.calls, before)
 	if before == p.fail && p.fail != 0 {
 		return mailbox.Page{}, errors.New("provider offline")

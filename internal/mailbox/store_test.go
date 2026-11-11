@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -93,7 +94,7 @@ func TestUIDPagesAreDisjointAndBounded(t *testing.T) {
 	var before uint32
 	seen := map[uint32]bool{}
 	for i := 0; i < 3; i++ {
-		p, e := d.ListPage("INBOX", "", before, 1, 20)
+		p, e := d.ListPage(context.Background(), "INBOX", "", before, 1, 20)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -127,7 +128,7 @@ func TestUnwritableCacheDoesNotHideProviderMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(store.dir, 0700) })
-	page, err := service.ListPage("INBOX", "", 0, 0, PageSize)
+	page, err := service.ListPage(context.Background(), "INBOX", "", 0, 0, PageSize)
 	if err != nil || len(page.Messages) == 0 {
 		t.Fatalf("provider page was lost with the cache write: %#v %v", page, err)
 	}
@@ -137,7 +138,7 @@ func TestUnwritableCacheDoesNotHideProviderMail(t *testing.T) {
 	if err := os.Chmod(store.dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.ListPage("INBOX", "", 0, 0, PageSize); err != nil || store.Warning() != nil {
+	if _, err := service.ListPage(context.Background(), "INBOX", "", 0, 0, PageSize); err != nil || store.Warning() != nil {
 		t.Fatalf("cache did not recover: %v %v", err, store.Warning())
 	}
 	if cached, _, err := store.Page("INBOX", "", 0); err != nil || len(cached.Messages) != len(page.Messages) {

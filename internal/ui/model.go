@@ -79,6 +79,7 @@ type Model struct {
 	restoreUID               uint32
 	preloaded                map[string]mailbox.Page
 	prefetchingKey           string
+	searchListing            abandonable // the page requests of the search for loadToken
 
 	// Mailbox search.
 	query             string
@@ -112,6 +113,7 @@ type Model struct {
 	imageContent, imageProtocol string
 	notificationTarget          *notify.Target
 	notificationOpening         bool
+	notificationLookup          abandonable // the mailbox scan locating a clicked notification's message
 
 	// Account setup form.
 	inputs           []textinput.Model
@@ -148,10 +150,12 @@ type Model struct {
 
 func (m Model) Init() tea.Cmd { return tea.Batch(m.initialCommands(), m.refreshTimer()) }
 
-// Update applies one message. Whichever handler ran, search result rows that
-// became visible get their excerpt read started here.
+// Update applies one message. Whichever handler ran, provider work it made
+// obsolete is abandoned here, and search result rows that became visible get
+// their excerpt read started.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
+	m.abandonSuperseded()
 	if excerpts := m.requestSearchExcerpts(); excerpts != nil {
 		cmd = tea.Batch(cmd, excerpts)
 	}

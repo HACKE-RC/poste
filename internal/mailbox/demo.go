@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"context"
 	_ "embed"
 	"fmt"
 	"slices"
@@ -225,7 +226,10 @@ func (d *Demo) Send(draft Draft) error {
 	return nil
 }
 
-func (d *Demo) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
+func (d *Demo) ListPage(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error) {
+	if err := ctx.Err(); err != nil {
+		return Page{}, err
+	}
 	if before != 0 && validity != 1 {
 		return Page{}, ErrMailboxChanged
 	}

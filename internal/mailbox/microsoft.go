@@ -268,7 +268,12 @@ const graphTimeout = 90 * time.Second
 
 // call is request under the deadline every ordinary Graph exchange uses.
 func (g *Microsoft) call(method, path, contentType string, body []byte) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), graphTimeout)
+	return g.callContext(context.Background(), method, path, contentType, body)
+}
+
+// callContext is call for an exchange the caller may abandon through ctx.
+func (g *Microsoft) callContext(ctx context.Context, method, path, contentType string, body []byte) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, graphTimeout)
 	defer cancel()
 	return g.request(ctx, method, path, contentType, body)
 }

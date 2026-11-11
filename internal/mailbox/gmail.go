@@ -23,12 +23,58 @@ var ErrMailboxChanged = errors.New("mailbox changed; return to the first page")
 
 var ErrAuthentication = errors.New("mail sign-in needs attention")
 
+// defaultAbandonGrace is how long an abandoned command may still finish by
+// itself. Cutting it off closes the connection, and the next request then pays
+// a TLS handshake and LOGIN, measured at 1.2 to 2.6 seconds against Gmail. An
+// ordinary search finishes sooner than that, so cutting it off would make the
+// next request slower; waiting as long as a reconnect costs before cutting
+// off bounds the delay at twice the better choice.
+const defaultAbandonGrace = 3 * time.Second
+
 type Gmail struct {
 	Email, Password          string
 	dialTLS                  func(string) (net.Conn, error)
+	abandonGrace             time.Duration // defaultAbandonGrace when zero
 	mu, backgroundMu         sync.Mutex
 	client, backgroundClient *client.Client
 	conn, backgroundConn     net.Conn
+}
+
+// cutoff closes the connection of a command that was abandoned and is still
+// running once the grace period is over.
+type cutoff struct {
+	mu    sync.Mutex
+	ended bool // the command returned
+	cut   bool // its connection was closed under it
+	timer *time.Timer
+}
+
+// abandoned starts the grace period; it runs when the command's context ends.
+func (c *cutoff) abandoned(conn net.Conn, grace time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ended {
+		return
+	}
+	c.timer = time.AfterFunc(grace, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if !c.ended {
+			c.cut = true
+			_ = conn.Close()
+		}
+	})
+}
+
+// end reports whether the command was cut off before it returned.
+func (c *cutoff) end() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ended = true
+	if c.timer != nil {
+		c.timer.Stop()
+	}
+	return c.cut
 }
 
 func (g *Gmail) connectLocked(slot **client.Client, connection *net.Conn) (*client.Client, error) {
@@ -72,23 +118,47 @@ func (g *Gmail) connectLocked(slot **client.Client, connection *net.Conn) (*clie
 // constraint. Any failed command drops the session so the next action gets a
 // clean connection.
 func (g *Gmail) withClient(run func(*client.Client) error) error {
-	return g.withSession(&g.mu, &g.client, &g.conn, run)
+	return g.withSession(context.Background(), &g.mu, &g.client, &g.conn, run)
 }
 
 // Speculative page warming has its own read-only connection. A slow Gmail
 // SEARCH/FETCH can then never sit ahead of an interactive message read.
 func (g *Gmail) withBackgroundClient(run func(*client.Client) error) error {
-	return g.withSession(&g.backgroundMu, &g.backgroundClient, &g.backgroundConn, run)
+	return g.withSession(context.Background(), &g.backgroundMu, &g.backgroundClient, &g.backgroundConn, run)
 }
 
-func (g *Gmail) withSession(mu *sync.Mutex, slot **client.Client, connection *net.Conn, run func(*client.Client) error) error {
+// withSession runs one command sequence on a session. A ctx that ends while
+// the request still waits for the session keeps it from starting. go-imap v1
+// cannot cancel a command already in flight, so one still running a grace
+// period after ctx ended has its connection closed: the blocked command fails
+// and the session is dropped, as after any other failure, for the next request
+// to reconnect. A command that finishes within the grace period returns its
+// result and keeps the session.
+func (g *Gmail) withSession(ctx context.Context, mu *sync.Mutex, slot **client.Client, connection *net.Conn, run func(*client.Client) error) error {
 	mu.Lock()
 	defer mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	c, err := g.connectLocked(slot, connection)
 	if err != nil {
 		return err
 	}
-	err = run(c)
+	if ctx.Done() == nil {
+		err = run(c)
+	} else {
+		conn, grace := *connection, g.abandonGrace
+		if grace == 0 {
+			grace = defaultAbandonGrace
+		}
+		var limit cutoff
+		stop := context.AfterFunc(ctx, func() { limit.abandoned(conn, grace) })
+		err = run(c)
+		stop()
+		if limit.end() {
+			err = ctx.Err()
+		}
+	}
 	if err == nil {
 		// go-imap v1 leaves the last command's socket deadline armed. Clear it
 		// while the session is unused; the next command sets its own deadline.
@@ -244,15 +314,19 @@ func (g *Gmail) Folders() ([]Folder, error) {
 }
 
 func (g *Gmail) List(folder, query string, limit int) (Page, error) {
-	return g.ListPage(folder, query, 0, 0, limit)
+	return g.ListPage(context.Background(), folder, query, 0, 0, limit)
 }
 
-func (g *Gmail) ListPage(folder, query string, before, validity uint32, limit int) (Page, error) {
-	return g.listPage(g.withClient, folder, query, before, validity, limit)
+func (g *Gmail) ListPage(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error) {
+	return g.listPage(func(run func(*client.Client) error) error {
+		return g.withSession(ctx, &g.mu, &g.client, &g.conn, run)
+	}, folder, query, before, validity, limit)
 }
 
-func (g *Gmail) ListPageBackground(folder, query string, before, validity uint32, limit int) (Page, error) {
-	return g.listPage(g.withBackgroundClient, folder, query, before, validity, limit)
+func (g *Gmail) ListPageBackground(ctx context.Context, folder, query string, before, validity uint32, limit int) (Page, error) {
+	return g.listPage(func(run func(*client.Client) error) error {
+		return g.withSession(ctx, &g.backgroundMu, &g.backgroundClient, &g.backgroundConn, run)
+	}, folder, query, before, validity, limit)
 }
 
 func (g *Gmail) listPage(run func(func(*client.Client) error) error, folder, query string, before, validity uint32, limit int) (Page, error) {

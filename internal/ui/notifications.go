@@ -184,9 +184,10 @@ func (m *Model) resumeNotificationTarget() tea.Cmd {
 	m.reading = true
 	m.resetImages()
 	service, token := m.service, m.previewToken
+	ctx := m.notificationLookup.begin(token)
 	copy := *target
 	return func() tea.Msg {
-		letter, err := readNotificationMessage(service, copy)
+		letter, err := readNotificationMessage(ctx, service, copy)
 		return notificationReadResult{accountID: copy.AccountID, folder: copy.Folder, token: token, letter: letter, err: err}
 	}
 }
@@ -194,11 +195,15 @@ func (m *Model) resumeNotificationTarget() tea.Cmd {
 // Read trusts its envelope argument; private activation tokens intentionally
 // contain IDs only. Resolve metadata first, never substituting a same-number UID
 // from a different UIDVALIDITY epoch or comparing provider-synthetic UID values.
-func readNotificationMessage(service mailbox.Service, target notify.Target) (mailbox.Letter, error) {
+// The scan has no page limit, so it ends as soon as ctx does.
+func readNotificationMessage(ctx context.Context, service mailbox.Service, target notify.Target) (mailbox.Letter, error) {
 	var before, validity uint32
 	seen := map[pageAnchor]bool{}
 	for {
-		page, err := service.ListPage(target.Folder, "", before, validity, mailbox.PageSize)
+		if err := ctx.Err(); err != nil {
+			return mailbox.Letter{}, err
+		}
+		page, err := service.ListPage(ctx, target.Folder, "", before, validity, mailbox.PageSize)
 		if err != nil {
 			return mailbox.Letter{}, err
 		}
@@ -234,6 +239,7 @@ func (m *Model) acceptNotificationRead(result notificationReadResult) tea.Cmd {
 		m.notificationOpening = false
 		return nil
 	}
+	m.notificationLookup.stop()
 	m.reading, m.notificationOpening = false, false
 	m.notificationTarget = nil
 	if result.err != nil {

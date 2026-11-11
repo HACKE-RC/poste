@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func TestMissingCapabilityKeepsItsFallbackBeneathWrappers(t *testing.T) {
 	if err := Undo(wrapped, Receipt{Undoable: true}); !errors.Is(err, ErrUndoUnavailable) {
 		t.Fatalf("Undo: %v", err)
 	}
-	if _, err := ListPageBackground(NewCache(bare), "INBOX", "", 0, 0, PageSize); !errors.Is(err, ErrOffline) {
+	if _, err := ListPageBackground(context.Background(), NewCache(bare), "INBOX", "", 0, 0, PageSize); !errors.Is(err, ErrOffline) {
 		t.Fatalf("ListPageBackground did not fall back to ListPage: %v", err)
 	}
 	threads, _ := As[Threader](wrapped)

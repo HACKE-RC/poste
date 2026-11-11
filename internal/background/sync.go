@@ -226,7 +226,7 @@ func syncInbox(service mailbox.Service, store *mailbox.Store, inbox string, body
 	var before, validity uint32
 	live := true
 	for range pageCount {
-		page, err := service.ListPage(inbox, "", before, validity, mailbox.PageSize)
+		page, err := service.ListPage(context.Background(), inbox, "", before, validity, mailbox.PageSize)
 		if err != nil {
 			return stats, err
 		}

@@ -93,7 +93,7 @@ func TestIMAPOverTLS(t *testing.T) {
 		t.Fatal(err)
 	}
 	wrapped := NewCache(WithStore(g, store))
-	if _, err = ListPageBackground(wrapped, "INBOX", "", 0, 0, 20); err != nil {
+	if _, err = ListPageBackground(context.Background(), wrapped, "INBOX", "", 0, 0, 20); err != nil {
 		t.Fatal(err)
 	}
 	if dials != 2 || g.backgroundClient == nil || g.backgroundClient == g.client {
@@ -145,7 +145,7 @@ func TestIMAPCursorPages(t *testing.T) {
 	seen := map[uint32]bool{}
 	var before, validity uint32
 	for _, want := range []int{20, 20, 5} {
-		p, err := g.ListPage("INBOX", "", before, validity, 20)
+		p, err := g.ListPage(context.Background(), "INBOX", "", before, validity, 20)
 		if err != nil || len(p.Messages) != want || p.Total != 45 {
 			t.Fatalf("page length=%d total=%d error=%v", len(p.Messages), p.Total, err)
 		}
@@ -160,10 +160,10 @@ func TestIMAPCursorPages(t *testing.T) {
 	if before != 0 || len(seen) != 45 {
 		t.Fatal("incomplete pagination")
 	}
-	if _, err := g.ListPage("INBOX", "", 10, validity+1, 20); !errors.Is(err, ErrMailboxChanged) {
+	if _, err := g.ListPage(context.Background(), "INBOX", "", 10, validity+1, 20); !errors.Is(err, ErrMailboxChanged) {
 		t.Fatal("stale page accepted")
 	}
-	if _, err := g.ListPage("INBOX", "", 0, 0, 0); err == nil {
+	if _, err := g.ListPage(context.Background(), "INBOX", "", 0, 0, 0); err == nil {
 		t.Fatal("invalid page size accepted")
 	}
 }
