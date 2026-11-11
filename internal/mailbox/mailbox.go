@@ -117,3 +117,16 @@ func ListPageBackground(ctx context.Context, service Service, folder, query stri
 	}
 	return service.ListPage(ctx, folder, query, before, validity, limit)
 }
+
+// Warmer opens, without waiting, a connection its first request would
+// otherwise have to open itself.
+type Warmer interface {
+	Warm()
+}
+
+// Warm starts opening service's connections, when it keeps any.
+func Warm(service Service) {
+	if warmer, ok := As[Warmer](service); ok {
+		warmer.Warm()
+	}
+}

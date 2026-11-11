@@ -9,6 +9,8 @@ import (
 // coalesce, successful bodies persist, and speculative failures remain silent.
 // No result enters the reader or marks a message seen. Leaving the listing
 // abandons them, so they do not sit ahead of the next mailbox's requests.
+// The messages go to the provider as one batch: Gmail fetches them with a
+// single command, and a provider without batches reads them side by side.
 func (m *Model) prefetchMessages() tea.Cmd {
 	if !m.online || m.service == nil || m.cursor < 0 || m.cursor >= len(m.messages) {
 		return nil
@@ -27,14 +29,13 @@ func (m *Model) prefetchMessages() tea.Cmd {
 		}
 		anchor = pageAnchor{before: page.NextBefore, validity: page.Validity}
 	}
+	if count == 0 {
+		return nil
+	}
 	service, folder := m.service, m.folderPath()
 	ctx := m.lookahead.during(m.mailView())
-	commands := make([]tea.Cmd, 0, count)
-	for _, message := range next[:count] {
-		commands = append(commands, func() tea.Msg {
-			_, _ = service.Read(ctx, folder, message)
-			return nil
-		})
+	return func() tea.Msg {
+		mailbox.ReadMany(ctx, service, folder, next[:count])
+		return nil
 	}
-	return tea.Batch(commands...)
 }

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/textproto"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -40,9 +41,9 @@ func TestIMAPOverTLS(t *testing.T) {
 	srv.ErrorLog = log.New(io.Discard, "", 0)
 	go func() { _ = srv.Serve(listener) }()
 	defer srv.Close()
-	dials := 0
+	var dials atomic.Int32
 	g := &Gmail{Email: "username", Password: "password", dialTLS: func(addr string) (net.Conn, error) {
-		dials++
+		dials.Add(1)
 		return dial(addr)
 	}}
 	folders, err := g.Folders()
@@ -84,8 +85,15 @@ func TestIMAPOverTLS(t *testing.T) {
 	if err != nil || missing.Total != 0 {
 		t.Fatalf("empty search: %#v %v", missing, err)
 	}
-	if dials != 1 {
-		t.Fatalf("IMAP session was recreated %d times", dials)
+	// The first read used the listing session while the reader signed in.
+	for deadline := time.Now().Add(5 * time.Second); !g.readerOpen.Load(); {
+		if time.Now().After(deadline) {
+			t.Fatal("reader session never opened")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	if dials.Load() != 2 || g.readerClient == g.client {
+		t.Fatalf("listing and reading did not each keep one IMAP session: %d connections", dials.Load())
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	store, err := OpenStore(g.Email)
@@ -96,11 +104,11 @@ func TestIMAPOverTLS(t *testing.T) {
 	if _, err = ListPageBackground(context.Background(), wrapped, "INBOX", "", 0, 0, 20); err != nil {
 		t.Fatal(err)
 	}
-	if dials != 2 || g.backgroundClient == nil || g.backgroundClient == g.client {
+	if dials.Load() != 3 || g.backgroundClient == nil || g.backgroundClient == g.client || g.backgroundClient == g.readerClient {
 		t.Fatal("background paging did not get an independent IMAP session")
 	}
-	if _, err = g.Read(context.Background(), "INBOX", page.Messages[0]); err != nil || dials != 2 {
-		t.Fatal("interactive read did not retain its original IMAP session")
+	if _, err = g.Read(context.Background(), "INBOX", page.Messages[0]); err != nil || dials.Load() != 3 {
+		t.Fatal("read did not retain its IMAP session")
 	}
 	stale := item
 	stale.Validity++

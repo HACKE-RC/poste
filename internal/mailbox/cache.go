@@ -28,6 +28,10 @@ type pendingRead struct {
 	wanted    int                // callers still waiting for the answer
 	stop      context.CancelFunc // ends the provider read
 	abandoned bool               // its last caller left before it answered
+
+	// unanswered is set before done closes: a batch gave the read up, so its
+	// error is the batch's and a caller that joined asks again.
+	unanswered bool
 }
 
 const (
@@ -97,7 +101,7 @@ func (c *Cached) Read(ctx context.Context, folder string, msg Message) (Letter, 
 			}
 			return Letter{}, ctx.Err()
 		}
-		if !answers {
+		if !answers || p.unanswered {
 			continue
 		}
 		letter := p.letter
@@ -138,6 +142,54 @@ func (c *Cached) leave(p *pendingRead) {
 		p.abandoned = true
 		p.stop()
 	}
+}
+
+// ReadMany reads the messages that are neither in memory nor already being
+// read with one batch, and joins the reads already running. A caller that
+// asks for one of the batch's messages meanwhile shares its answer.
+func (c *Cached) ReadMany(ctx context.Context, folder string, msgs []Message) []ReadResult {
+	results := make([]ReadResult, len(msgs))
+	var batch []Message
+	var at []int
+	var reads []*pendingRead
+	var elsewhere []int
+	c.mu.Lock()
+	for i, msg := range msgs {
+		key := messageKey{folder, msg.Validity, msg.UID}
+		if c.pending[key] != nil || (c.entries[key] != nil && !msg.IsDraft) {
+			elsewhere = append(elsewhere, i)
+			continue
+		}
+		if e := c.entries[key]; e != nil {
+			c.evictLocked(e)
+		}
+		// The batch itself counts as one caller, so nobody leaving stops it.
+		p := &pendingRead{done: make(chan struct{}), isDraft: msg.IsDraft, wanted: 1, stop: func() {}}
+		c.pending[key] = p
+		batch, at, reads = append(batch, msg), append(at, i), append(reads, p)
+	}
+	c.mu.Unlock()
+	if len(batch) > 0 {
+		fetched := ReadMany(ctx, c.Service, folder, batch)
+		c.mu.Lock()
+		for n, read := range fetched {
+			p, msg := reads[n], batch[n]
+			key := messageKey{folder, msg.Validity, msg.UID}
+			p.letter, p.err = read.Letter, read.Err
+			p.unanswered = read.Err != nil && ctx.Err() != nil
+			delete(c.pending, key)
+			if read.Err == nil && read.Letter.HTMLKnown && !msg.IsDraft {
+				c.rememberLocked(key, read.Letter)
+			}
+			close(p.done)
+			results[at[n]] = read
+		}
+		c.mu.Unlock()
+	}
+	for _, i := range elsewhere {
+		results[i].Letter, results[i].Err = c.Read(ctx, folder, msgs[i])
+	}
+	return results
 }
 
 func (c *Cached) rememberLocked(key messageKey, letter Letter) {

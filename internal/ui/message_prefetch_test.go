@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/mailbox"
 )
 
@@ -31,12 +30,12 @@ func TestMessageLookaheadRunsThreeReadsConcurrentlyAndCaches(t *testing.T) {
 	expected := []mailbox.Message{m.messages[m.cursor+1], {UID: 900, Validity: 1}, {UID: 901, Validity: 1}}
 	m.nextBefore, m.pageValidity = 800, 1
 	m.preloaded = map[string]mailbox.Page{pageKey(m.folderPath(), m.effectiveQuery(), pageAnchor{800, 1}): {Messages: expected[1:], Validity: 1}}
-	commands := m.prefetchMessages()().(tea.BatchMsg)
-	var wg sync.WaitGroup
-	for _, cmd := range commands {
-		wg.Add(1)
-		go func() { defer wg.Done(); cmd() }()
+	lookahead := m.prefetchMessages()
+	if lookahead == nil {
+		t.Fatal("no lookahead started")
 	}
+	var wg sync.WaitGroup
+	wg.Go(func() { lookahead() })
 	released := false
 	defer func() {
 		if !released {

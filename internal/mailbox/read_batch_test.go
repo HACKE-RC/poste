@@ -1,0 +1,294 @@
+package mailbox
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func fetchCommands(commands []string) []string {
+	var fetches []string
+	for _, command := range commands {
+		if strings.HasPrefix(command, "UID FETCH") {
+			fetches = append(fetches, command)
+		}
+	}
+	return fetches
+}
+
+// Gmail takes a third of a second per command however little it asks for.
+func TestGmailReadsABatchWithOneCommand(t *testing.T) {
+	g, _, sent := listingFixture(t, uidRun(1, 30, 1))
+	page, err := g.ListPage(context.Background(), "INBOX", "", 0, 0, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent.since()
+	results := g.ReadMany(context.Background(), "INBOX", page.Messages[:8])
+	for i, result := range results {
+		if result.Err != nil || !strings.Contains(result.Letter.Body, "Body") || result.Letter.UID != page.Messages[i].UID {
+			t.Fatalf("message %d of the batch: uid=%d %q %v", i, result.Letter.UID, result.Letter.Body, result.Err)
+		}
+	}
+	if fetches := fetchCommands(sent.since()); len(fetches) != 1 {
+		t.Fatalf("eight small messages took %d fetches: %q", len(fetches), fetches)
+	}
+}
+
+func TestGmailBatchAnswersEachMessageOnItsOwn(t *testing.T) {
+	g, _, sent := listingFixture(t, uidRun(1, 30, 1))
+	page, err := g.ListPage(context.Background(), "INBOX", "", 0, 0, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	present, twice := page.Messages[0], page.Messages[0]
+	gone := Message{UID: 9999, Validity: page.Validity}
+	stale := page.Messages[1]
+	stale.Validity++
+	oversized := page.Messages[2]
+	oversized.Size = maxMessage + 1
+	// The provider says this one is large; it must not hold up the small ones.
+	large := page.Messages[3]
+	large.Size = batchBodyLimit + 1
+	sent.since()
+	results := g.ReadMany(context.Background(), "INBOX", []Message{present, gone, stale, oversized, large, twice, page.Messages[4]})
+	if results[0].Err != nil || results[4].Err != nil || results[5].Err != nil || results[6].Err != nil {
+		t.Fatalf("readable messages failed: %v %v %v %v", results[0].Err, results[4].Err, results[5].Err, results[6].Err)
+	}
+	if results[5].Letter.UID != present.UID || results[5].Letter.Body != results[0].Letter.Body {
+		t.Fatal("a message asked for twice was answered once")
+	}
+	if results[1].Err == nil || !errors.Is(results[2].Err, ErrMailboxChanged) || results[3].Err == nil {
+		t.Fatalf("missing=%v stale=%v oversized=%v", results[1].Err, results[2].Err, results[3].Err)
+	}
+	if results[1].Letter.Body != "" || results[2].Letter.Body != "" {
+		t.Fatal("a failed message carries a letter")
+	}
+	fetches := fetchCommands(sent.since())
+	alone := false
+	for _, fetch := range fetches {
+		if strings.HasPrefix(fetch, "UID FETCH "+uidText(large.UID)+" ") {
+			alone = true
+		}
+	}
+	if !alone {
+		t.Fatalf("large message did not travel by itself: %q", fetches)
+	}
+	// The session survives the messages that could not be read.
+	if result := g.ReadMany(context.Background(), "INBOX", page.Messages[5:6]); result[0].Err != nil {
+		t.Fatal(result[0].Err)
+	}
+}
+
+func uidText(uid uint32) string {
+	digits := ""
+	for ; uid > 0; uid /= 10 {
+		digits = string(rune('0'+uid%10)) + digits
+	}
+	return digits
+}
+
+// A message opened while a listing is stuck must not wait for it.
+func TestGmailReadDoesNotWaitForAStuckListing(t *testing.T) {
+	g, conns, abandon, stuck := stalledSearch(t, time.Minute)
+	defer func() {
+		abandon()
+		(*conns)[0].resume()
+		<-stuck
+	}()
+	read := make(chan error, 1)
+	go func() {
+		letter, err := g.Read(context.Background(), "INBOX", Message{UID: 6, Validity: 1})
+		if err == nil && !strings.Contains(letter.Body, "Hi there") {
+			err = errors.New("wrong message")
+		}
+		read <- err
+	}()
+	select {
+	case err := <-read:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("read waited behind the stuck listing")
+	}
+}
+
+// batchProvider reads batches in one exchange and counts what it is asked.
+type batchProvider struct {
+	Service
+	mu       sync.Mutex
+	batches  [][]uint32
+	singles  []uint32
+	started  chan struct{}
+	release  chan struct{}
+	failures map[uint32]error
+}
+
+func newBatchProvider() *batchProvider {
+	return &batchProvider{started: make(chan struct{}, 8), release: make(chan struct{})}
+}
+
+func (p *batchProvider) ReadMany(ctx context.Context, _ string, msgs []Message) []ReadResult {
+	var uids []uint32
+	for _, msg := range msgs {
+		uids = append(uids, msg.UID)
+	}
+	p.mu.Lock()
+	p.batches = append(p.batches, uids)
+	p.mu.Unlock()
+	p.started <- struct{}{}
+	results := make([]ReadResult, len(msgs))
+	select {
+	case <-p.release:
+	case <-ctx.Done():
+		for i := range results {
+			results[i].Err = ctx.Err()
+		}
+		return results
+	}
+	for i, msg := range msgs {
+		if err := p.failures[msg.UID]; err != nil {
+			results[i].Err = err
+			continue
+		}
+		results[i].Letter = Letter{Message: msg, Body: "body", HTMLKnown: true}
+	}
+	return results
+}
+
+func (p *batchProvider) Read(_ context.Context, _ string, msg Message) (Letter, error) {
+	p.mu.Lock()
+	p.singles = append(p.singles, msg.UID)
+	p.mu.Unlock()
+	return Letter{Message: msg, Body: "body", HTMLKnown: true}, nil
+}
+
+func (p *batchProvider) asked() (batches [][]uint32, singles []uint32) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([][]uint32(nil), p.batches...), append([]uint32(nil), p.singles...)
+}
+
+func batchOf(uids ...uint32) []Message {
+	var msgs []Message
+	for _, uid := range uids {
+		msgs = append(msgs, Message{UID: uid, Validity: 1})
+	}
+	return msgs
+}
+
+// The reader opens a message whose speculative batch is already on its way.
+func TestMessageOpenedDuringABatchSharesItsAnswer(t *testing.T) {
+	provider := newBatchProvider()
+	cache := NewCache(provider)
+	batch := make(chan []ReadResult, 1)
+	go func() { batch <- cache.ReadMany(context.Background(), "INBOX", batchOf(1, 2, 3)) }()
+	<-provider.started
+	opened := readAsync(cache, context.Background(), Message{UID: 2, Validity: 1})
+	select {
+	case a := <-opened:
+		t.Fatalf("message answered before its batch: %v", a.err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(provider.release)
+	if a := requireAnswer(t, opened, "opened message"); a.err != nil || a.letter.Body != "body" {
+		t.Fatalf("opened message got %q, %v", a.letter.Body, a.err)
+	}
+	for i, result := range <-batch {
+		if result.Err != nil || result.Letter.UID != uint32(i+1) {
+			t.Fatalf("batch message %d: %v", i, result.Err)
+		}
+	}
+	if batches, singles := provider.asked(); len(batches) != 1 || len(singles) != 0 {
+		t.Fatalf("provider was asked %v and %v", batches, singles)
+	}
+	// What the batch read is now in memory.
+	results := cache.ReadMany(context.Background(), "INBOX", batchOf(1, 2, 3))
+	if batches, _ := provider.asked(); len(batches) != 1 || results[2].Letter.Body != "body" {
+		t.Fatal("cached batch was read again")
+	}
+}
+
+// Leaving the mailbox abandons its speculative batch; the message the reader
+// opened from it is still wanted.
+func TestMessageOpenedDuringAnAbandonedBatchIsReadAnyway(t *testing.T) {
+	provider := newBatchProvider()
+	cache := NewCache(provider)
+	speculative, abandon := context.WithCancel(context.Background())
+	batch := make(chan []ReadResult, 1)
+	go func() { batch <- cache.ReadMany(speculative, "INBOX", batchOf(1, 2, 3)) }()
+	<-provider.started
+	opened := readAsync(cache, context.Background(), Message{UID: 2, Validity: 1})
+	time.Sleep(20 * time.Millisecond) // let the read join the batch
+	abandon()
+	for _, result := range <-batch {
+		if !errors.Is(result.Err, context.Canceled) {
+			t.Fatalf("abandoned batch reported %v", result.Err)
+		}
+	}
+	if a := requireAnswer(t, opened, "opened message"); a.err != nil || a.letter.Body != "body" {
+		t.Fatalf("opened message got %q, %v", a.letter.Body, a.err)
+	}
+	if _, singles := provider.asked(); len(singles) != 1 || singles[0] != 2 {
+		t.Fatalf("opened message was read as %v", singles)
+	}
+}
+
+func TestBatchReadsOnlyWhatTheDiskCacheLacks(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	store, err := OpenStore("person@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.SaveLetter("INBOX", Letter{Message: Message{UID: 2, Validity: 1}, Body: "from disk", HTMLKnown: true})
+	store.SaveLetter("INBOX", Letter{Message: Message{UID: 4, Validity: 1}, Body: "older copy", HTMLKnown: true})
+	provider := newBatchProvider()
+	provider.failures = map[uint32]error{4: ErrOffline, 5: ErrOffline}
+	close(provider.release)
+	service := WithStore(provider, store)
+	msgs := batchOf(1, 2, 3, 4, 5)
+	msgs[3].IsDraft = true // a draft is always read again
+	results := ReadMany(context.Background(), service, "INBOX", msgs)
+	if batches, _ := provider.asked(); len(batches) != 1 || len(batches[0]) != 4 {
+		t.Fatalf("provider was asked for %v", batches)
+	}
+	if results[1].Letter.Body != "from disk" || results[0].Err != nil || results[2].Err != nil {
+		t.Fatalf("cached=%q fresh errors=%v %v", results[1].Letter.Body, results[0].Err, results[2].Err)
+	}
+	if results[3].Err != nil || results[3].Letter.Body != "older copy" {
+		t.Fatalf("draft the provider could not read lost its saved copy: %q %v", results[3].Letter.Body, results[3].Err)
+	}
+	if !errors.Is(results[4].Err, ErrOffline) {
+		t.Fatalf("message with no copy anywhere reported %v", results[4].Err)
+	}
+	if saved, err := store.Letter("INBOX", msgs[0]); err != nil || saved.Body != "body" {
+		t.Fatalf("fetched message was not saved: %v", err)
+	}
+}
+
+func TestProvidersWithoutBatchesReadAFewSideBySide(t *testing.T) {
+	provider := newSlowReader()
+	if BatchesReads(NewCache(provider)) || !BatchesReads(NewCache(newBatchProvider())) {
+		t.Fatal("batching provider misidentified")
+	}
+	done := make(chan []ReadResult, 1)
+	go func() { done <- ReadMany(context.Background(), NewCache(provider), "INBOX", batchOf(1, 2, 3, 4, 5)) }()
+	for range sideBySideReads {
+		requireStarted(t, provider)
+	}
+	select {
+	case <-provider.started:
+		t.Fatalf("more than %d reads ran at once", sideBySideReads)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(provider.release)
+	for i, result := range <-done {
+		if result.Err != nil || result.Letter.UID != uint32(i+1) {
+			t.Fatalf("message %d: %v", i, result.Err)
+		}
+	}
+}

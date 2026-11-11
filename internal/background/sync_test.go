@@ -172,3 +172,59 @@ func TestStoppingAbandonsTheInboxDownload(t *testing.T) {
 		t.Fatalf("sync started %d more downloads after it was told to stop", more)
 	}
 }
+
+// batchingProvider fetches a batch of bodies in one exchange, as Gmail does.
+type batchingProvider struct {
+	mailbox.Service
+	mu      sync.Mutex
+	batches []int
+	singles int
+}
+
+func (p *batchingProvider) ReadMany(ctx context.Context, folder string, msgs []mailbox.Message) []mailbox.ReadResult {
+	p.mu.Lock()
+	p.batches = append(p.batches, len(msgs))
+	p.mu.Unlock()
+	results := make([]mailbox.ReadResult, len(msgs))
+	for i, msg := range msgs {
+		results[i].Letter, results[i].Err = p.Service.Read(ctx, folder, msg)
+	}
+	return results
+}
+
+func (p *batchingProvider) Read(ctx context.Context, folder string, msg mailbox.Message) (mailbox.Letter, error) {
+	p.mu.Lock()
+	p.singles++
+	p.mu.Unlock()
+	return p.Service.Read(ctx, folder, msg)
+}
+
+// Each provider exchange costs Gmail a third of a second, so the bodies of a
+// sync travel in batches instead of one by one.
+func TestInboxDownloadTravelsInBatches(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	store, err := mailbox.OpenStore("demo@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &batchingProvider{Service: mailbox.NewDemo()}
+	service := mailbox.NewCache(mailbox.WithStore(provider, store))
+	stats, err := syncInbox(context.Background(), service, store, "INBOX", defaultBodyBudget, nil)
+	if err != nil || stats.Downloaded == 0 || stats.Failed != 0 {
+		t.Fatalf("sync=%#v err=%v", stats, err)
+	}
+	fetched := 0
+	for _, size := range provider.batches {
+		if size > downloadBatch {
+			t.Fatalf("a batch carried %d bodies", size)
+		}
+		fetched += size
+	}
+	if provider.singles != 0 || fetched != stats.Downloaded || len(provider.batches) != (stats.Downloaded+downloadBatch-1)/downloadBatch {
+		t.Fatalf("%d bodies took %d batches and %d single reads", stats.Downloaded, len(provider.batches), provider.singles)
+	}
+	again, err := syncInbox(context.Background(), service, store, "INBOX", defaultBodyBudget, nil)
+	if err != nil || again.Downloaded != 0 || again.Cached != again.Messages {
+		t.Fatalf("repeat sync=%#v err=%v", again, err)
+	}
+}

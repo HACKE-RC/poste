@@ -252,6 +252,10 @@ func closeService(service mailbox.Service) {
 	}
 }
 
+// downloadBatch is how many bodies one provider exchange carries when the
+// provider fetches batches. Others are read one at a time, as before.
+const downloadBatch = 10
+
 // syncInbox lists the recent Inbox pages and downloads bodies that are not yet
 // cached. arrived, when set, runs once the listing is known to be a live snapshot.
 // It stops with ctx.Err() as soon as ctx ends.
@@ -276,8 +280,37 @@ func syncInbox(ctx context.Context, service mailbox.Service, store *mailbox.Stor
 	if live && arrived != nil {
 		arrived()
 	}
-	var used int64
+	group := 1
+	if mailbox.BatchesReads(service) {
+		group = downloadBatch
+	}
+	// used counts what was downloaded; planned, the estimate for the batch
+	// being gathered, which its real sizes replace once it has been read.
+	var used, planned int64
+	var batch []mailbox.Message
+	var estimates []int64
 	consecutiveFailures := 0
+	download := func() error {
+		results := mailbox.ReadMany(ctx, service, inbox, batch)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		for n, read := range results {
+			if read.Err != nil {
+				stats.Failed++
+				consecutiveFailures++
+				if consecutiveFailures >= 3 {
+					return fmt.Errorf("three consecutive message fetches failed: %w", read.Err)
+				}
+				continue
+			}
+			consecutiveFailures = 0
+			used += max(estimates[n], int64(read.Letter.Size))
+			stats.Downloaded++
+		}
+		batch, estimates, planned = batch[:0], estimates[:0], 0
+		return nil
+	}
 	for _, message := range messages {
 		if cached, err := store.Letter(inbox, message); err == nil && cached.HTMLKnown {
 			stats.Cached++
@@ -287,25 +320,21 @@ func syncInbox(ctx context.Context, service mailbox.Service, store *mailbox.Stor
 		if size <= 0 {
 			size = 64 << 10
 		}
-		if size > maxBackgroundBody || used+size > bodyBudget {
+		if size > maxBackgroundBody || used+planned+size > bodyBudget {
 			stats.Skipped++
 			continue
 		}
-		letter, err := service.Read(ctx, inbox, message)
-		if ctx.Err() != nil {
-			return stats, ctx.Err()
-		}
-		if err != nil {
-			stats.Failed++
-			consecutiveFailures++
-			if consecutiveFailures >= 3 {
-				return stats, fmt.Errorf("three consecutive message fetches failed: %w", err)
+		batch, estimates, planned = append(batch, message), append(estimates, size), planned+size
+		if len(batch) == group {
+			if err := download(); err != nil {
+				return stats, err
 			}
-			continue
 		}
-		consecutiveFailures = 0
-		used += max(size, int64(letter.Size))
-		stats.Downloaded++
+	}
+	if len(batch) > 0 {
+		if err := download(); err != nil {
+			return stats, err
+		}
 	}
 	return stats, nil
 }

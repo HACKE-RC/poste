@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/emersion/go-imap"
@@ -32,13 +33,22 @@ var ErrAuthentication = errors.New("mail sign-in needs attention")
 const defaultAbandonGrace = 3 * time.Second
 
 type Gmail struct {
-	Email, Password          string
-	dialTLS                  func(string) (net.Conn, error)
-	abandonGrace             time.Duration // defaultAbandonGrace when zero
-	mu, backgroundMu         sync.Mutex
-	client, backgroundClient *client.Client
-	conn, backgroundConn     net.Conn
-	listings                 gmailListings
+	Email, Password string
+	dialTLS         func(string) (net.Conn, error)
+	abandonGrace    time.Duration // defaultAbandonGrace when zero
+
+	// Three sessions, each opened on first use. Gmail answers a command about
+	// a third of a second after it is sent and go-imap v1 runs one command at
+	// a time per connection, so work that must not wait for other work has
+	// its own: listings and mail actions, message bodies, and housekeeping
+	// (speculative pages, unread totals).
+	mu, readerMu, backgroundMu             sync.Mutex
+	client, readerClient, backgroundClient *client.Client
+	conn, readerConn, backgroundConn       net.Conn
+	readerOpen                             atomic.Bool // the reader session is signed in
+	readerOpening                          atomic.Bool // openReaderSoon is signing it in
+
+	listings gmailListings
 }
 
 // cutoff closes the connection of a command that was abandoned and is still
@@ -122,10 +132,56 @@ func (g *Gmail) withClient(run func(*client.Client) error) error {
 	return g.withSession(context.Background(), &g.mu, &g.client, &g.conn, run)
 }
 
-// Speculative page warming has its own read-only connection. A slow Gmail
-// SEARCH/FETCH can then never sit ahead of an interactive message read.
+// Message bodies have their own read-only connection. Opening a message then
+// never waits for a listing, a mail action or a draft save, and a listing in
+// another mailbox does not make the next read select its mailbox again.
+//
+// Signing that session in takes more than a second, sometimes several. Until
+// it is signed in, a read goes to the listing session when that one is open
+// and idle at this moment, and the reader is opened meanwhile.
+func (g *Gmail) withReader(ctx context.Context, run func(*client.Client) error) error {
+	if !g.readerOpen.Load() && g.mu.TryLock() {
+		if g.client != nil {
+			defer g.mu.Unlock()
+			g.openReaderSoon()
+			return g.runSession(ctx, &g.client, &g.conn, run)
+		}
+		g.mu.Unlock()
+	}
+	return g.withSession(ctx, &g.readerMu, &g.readerClient, &g.readerConn, run)
+}
+
+// openReaderSoon signs the reader session in, in the background, with the
+// Inbox selected. If that fails, the read that next needs the session opens
+// it and reports the failure.
+func (g *Gmail) openReaderSoon() {
+	if g.readerOpen.Load() || !g.readerOpening.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer g.readerOpening.Store(false)
+		_ = g.withSession(context.Background(), &g.readerMu, &g.readerClient, &g.readerConn, selectInbox)
+	}()
+}
+
+func selectInbox(c *client.Client) error {
+	_, err := selectMailbox(c, "INBOX", true)
+	return err
+}
+
+// Housekeeping has its own read-only connection too: speculative page warming
+// and unread totals. A slow Gmail SEARCH/FETCH can then never sit ahead of
+// what the reader asked for.
 func (g *Gmail) withBackgroundClient(run func(*client.Client) error) error {
 	return g.withSession(context.Background(), &g.backgroundMu, &g.backgroundClient, &g.backgroundConn, run)
+}
+
+// Warm signs the housekeeping session in, in the background, with the Inbox
+// selected. Started while the account's first command is still signing in, it
+// is ready for the refresh that follows instead of adding its own sign-in to
+// the wait. If it fails, the first refresh opens the session and reports why.
+func (g *Gmail) Warm() {
+	go func() { _ = g.withBackgroundClient(selectInbox) }()
 }
 
 // withSession runs one command sequence on a session. A ctx that ends while
@@ -138,6 +194,14 @@ func (g *Gmail) withBackgroundClient(run func(*client.Client) error) error {
 func (g *Gmail) withSession(ctx context.Context, mu *sync.Mutex, slot **client.Client, connection *net.Conn, run func(*client.Client) error) error {
 	mu.Lock()
 	defer mu.Unlock()
+	return g.runSession(ctx, slot, connection, run)
+}
+
+// runSession is withSession for a caller that already holds the session.
+func (g *Gmail) runSession(ctx context.Context, slot **client.Client, connection *net.Conn, run func(*client.Client) error) error {
+	if slot == &g.readerClient {
+		defer func() { g.readerOpen.Store(g.readerClient != nil) }()
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -177,6 +241,7 @@ func (g *Gmail) withSession(ctx context.Context, mu *sync.Mutex, slot **client.C
 
 func (g *Gmail) Close() {
 	g.closeSession(&g.mu, &g.client, &g.conn)
+	g.closeSession(&g.readerMu, &g.readerClient, &g.readerConn)
 	g.closeSession(&g.backgroundMu, &g.backgroundClient, &g.backgroundConn)
 }
 
@@ -187,6 +252,9 @@ func (g *Gmail) closeSession(mu *sync.Mutex, slot **client.Client, connection *n
 		_ = (*slot).Terminate()
 		*slot = nil
 		*connection = nil
+	}
+	if slot == &g.readerClient {
+		g.readerOpen.Store(false)
 	}
 }
 
@@ -487,43 +555,6 @@ func uidSet(uid uint32) *imap.SeqSet {
 	s := new(imap.SeqSet)
 	s.AddNum(uid)
 	return s
-}
-
-// Read fetches one message. A read abandoned through ctx is cut off as
-// withSession describes, which frees the session for the next request.
-func (g *Gmail) Read(ctx context.Context, folder string, msg Message) (Letter, error) {
-	if msg.Size > maxMessage {
-		return Letter{}, fmt.Errorf("message exceeds 25 MB; open it in Gmail")
-	}
-	var letter Letter
-	err := g.withSession(ctx, &g.mu, &g.client, &g.conn, func(c *client.Client) error {
-		if err := selectMessage(c, folder, msg, true); err != nil {
-			return err
-		}
-		section := &imap.BodySectionName{Peek: true, Partial: []int{0, maxMessage + 1}}
-		var parseErr error
-		found := false
-		err := uidFetch(c, uidSet(msg.UID), []imap.FetchItem{section.FetchItem()}, func(raw *imap.Message) {
-			if r := raw.GetBody(section); r != nil {
-				found = true
-				letter, parseErr = Parse(r, msg)
-			}
-		})
-		if err != nil {
-			return err
-		}
-		if parseErr != nil {
-			return parseErr
-		}
-		if !found {
-			return fmt.Errorf("message no longer exists; refresh your mailbox")
-		}
-		return nil
-	})
-	if err != nil {
-		return Letter{}, err
-	}
-	return letter, nil
 }
 
 func (g *Gmail) Flag(folder string, msg Message, flag Flag, value bool) error {

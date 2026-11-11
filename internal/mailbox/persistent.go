@@ -169,21 +169,60 @@ func (p *Persistent) isLocalPage(folder, query string, validity uint32) bool {
 // nobody is waiting for it, and a caller sharing the read must not take a
 // stale draft for the provider's answer.
 func (p *Persistent) Read(ctx context.Context, folder string, m Message) (Letter, error) {
-	cached, cacheErr := p.Store.Letter(folder, m)
-	if !m.IsDraft && cacheErr == nil && cached.HTMLKnown {
+	cached, have, complete := p.cachedCopy(folder, m)
+	if complete {
 		return cached, nil
 	}
-	l, e := p.Service.Read(ctx, folder, m)
-	if e == nil {
-		p.Store.SaveLetter(folder, l)
-	} else if ctx.Err() != nil {
-		return Letter{}, ctx.Err()
-	} else if cacheErr == nil {
-		// Keep draft snapshots and older cached bodies readable offline; refresh
-		// them on the next successful provider read.
-		return cached, nil
+	letter, err := p.Service.Read(ctx, folder, m)
+	read := p.settle(ctx, folder, ReadResult{letter, err}, cached, have)
+	return read.Letter, read.Err
+}
+
+// ReadMany answers what it can from the disk cache and reads the rest from
+// the provider together.
+func (p *Persistent) ReadMany(ctx context.Context, folder string, msgs []Message) []ReadResult {
+	results := make([]ReadResult, len(msgs))
+	type diskCopy struct {
+		letter Letter
+		have   bool
 	}
-	return l, e
+	var missing []Message
+	var at []int
+	var copies []diskCopy
+	for i, m := range msgs {
+		cached, have, complete := p.cachedCopy(folder, m)
+		if complete {
+			results[i].Letter = cached
+			continue
+		}
+		missing, at, copies = append(missing, m), append(at, i), append(copies, diskCopy{cached, have})
+	}
+	for n, read := range ReadMany(ctx, p.Service, folder, missing) {
+		results[at[n]] = p.settle(ctx, folder, read, copies[n].letter, copies[n].have)
+	}
+	return results
+}
+
+// cachedCopy returns the disk copy of m, whether there is one, and whether it
+// answers the read without the provider. A draft is always read again.
+func (p *Persistent) cachedCopy(folder string, m Message) (cached Letter, have, complete bool) {
+	cached, err := p.Store.Letter(folder, m)
+	return cached, err == nil, err == nil && !m.IsDraft && cached.HTMLKnown
+}
+
+// settle turns the provider's answer into the reader's: saved when it
+// succeeded, ctx.Err() when it was abandoned, and the older disk copy when
+// the provider failed, so drafts and cached bodies stay readable offline.
+func (p *Persistent) settle(ctx context.Context, folder string, read ReadResult, cached Letter, have bool) ReadResult {
+	switch {
+	case read.Err == nil:
+		p.Store.SaveLetter(folder, read.Letter)
+	case ctx.Err() != nil:
+		return ReadResult{Err: ctx.Err()}
+	case have:
+		return ReadResult{Letter: cached}
+	}
+	return read
 }
 
 // Offline permits reading cached messages before the keyring or network is ready.

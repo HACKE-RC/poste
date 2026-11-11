@@ -173,6 +173,9 @@ func restoreAccount(email string) tea.Cmd {
 		if err != nil {
 			return connected{email: email, signInRequired: true, err: err}
 		}
+		// The refresh that follows the sign-in gets its own connection, which
+		// opens beside this one instead of after it.
+		mailbox.Warm(g)
 		folders, err := g.Folders()
 		return connected{email: email, service: g, folders: folders, err: err, signInRequired: errors.Is(err, mailbox.ErrAuthentication)}
 	}

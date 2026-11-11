@@ -70,7 +70,7 @@ IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, a
 
 ## Background mail sync
 
-On Linux with systemd, open **Settings → Sync & storage → Background mail sync → Install**, or run `poste --install-background`. Poste installs a private user service that starts with your user session and watches every remembered account. It caches the newest three Inbox pages and fetches recent message bodies while the TUI is closed, so most first opens come from disk. Messages over 8 MiB and bodies beyond the per-pass cache budget stay on demand. The normal per-account cache limit still applies.
+On Linux with systemd, open **Settings → Sync & storage → Background mail sync → Install**, or run `poste --install-background`. Poste installs a private user service that starts with your user session and watches every remembered account. It caches the newest three Inbox pages and fetches recent message bodies while the TUI is closed, so most first opens come from disk. Gmail bodies are fetched ten per command. Messages over 8 MiB and bodies beyond the per-pass cache budget stay on demand. The normal per-account cache limit still applies.
 
 The worker uses Gmail's IMAP `IDLE` capability for push-style updates, checks durable local account work at least once a minute, reconnects before Gmail's approximate 24-hour IMAP session limit, and retries connection failures with capped exponential backoff. Outlook polls locally; no public webhook or Poste webmail server is needed. It uses existing credentials from the system keyring. Body prefetch never marks mail read; explicit queued read/unread actions are replayed separately. Check it with `poste --background-status` or `systemctl --user status poste-sync.service`; logs are available through `journalctl --user -u poste-sync.service`.
 
@@ -264,10 +264,10 @@ The attachment renderer previews up to three images per message, while the style
 - Account identities: `$XDG_CONFIG_HOME/poste/accounts.json` (normally `~/.config/poste/`), including active/default account and signatures. Passwords: separate OS keyring entries under service `poste`. A legacy `account.json` is read only until the first registry write.
 - Local drafts: account-specific files in that same folder, with mode `0600`. These contain plaintext mail and are not removed by logout.
 - Downloads: `~/Downloads/poste/mail-*/`, unique directories and filenames, files with mode `0600`. Files never open automatically.
-- Mailbox pages and opened messages are cached as plaintext under `$XDG_CACHE_HOME/poste/<account-hash>/` (normally `~/.cache/poste/`), with private `0700` directories and `0600` files. The disk cache defaults to 128 MiB / 512 files; the shared byte-budget setting is enforced independently for each account. Previously cached pages and opened messages remain readable offline. `poste --clear-cache` removes the last active account's disk cache without signing out; logout leaves it intact. Clearing disk cache in settings keeps the current in-memory view. A smaller in-memory cache coalesces concurrent reads. Refresh with R or the configurable timer. Each account serializes IMAP commands over one authenticated session with bounded command timeouts, and replaces that session after a command failure.
+- Mailbox pages and opened messages are cached as plaintext under `$XDG_CACHE_HOME/poste/<account-hash>/` (normally `~/.cache/poste/`), with private `0700` directories and `0600` files. The disk cache defaults to 128 MiB / 512 files; the shared byte-budget setting is enforced independently for each account. Previously cached pages and opened messages remain readable offline. `poste --clear-cache` removes the last active account's disk cache without signing out; logout leaves it intact. Clearing disk cache in settings keeps the current in-memory view. A smaller in-memory cache coalesces concurrent reads. Refresh with R or the configurable timer. Each Gmail account runs one IMAP command at a time on each of three authenticated sessions (listings and mail actions, message bodies, housekeeping) with bounded command timeouts, and replaces a session after a command failure.
 - Drafts, pending sends, operation journals, reminders, notification state, saved searches, and cached recipient suggestions are private files in the config directory. They contain plaintext local mail data and remain after logout. Only explicit **Queue until online** sends and queued mailbox actions resume automatically; ambiguous delivery and interrupted undo-send require review.
 - Preview fetches use PEEK; the optional mark-read preference sends a separate flag update. Enter marks read explicitly.
-- Opening a message schedules the next three message bodies together through the existing account cache, including across already-prefetched page boundaries. Overlapping reads share the same cache request. Prefetching never marks mail read, changes the reader, or surfaces speculative errors. Gmail's single IMAP connection still serializes network commands; cached bodies remain available offline.
+- Opening a message schedules the next three message bodies together through the existing account cache, including across already-prefetched page boundaries. Gmail fetches them with one command on the session reserved for message bodies; Outlook reads them side by side. Overlapping reads share the same cache request. Prefetching never marks mail read, changes the reader, or surfaces speculative errors. Cached bodies remain available offline.
 - Archive is available from Inbox. Trash is a reversible move, not permanent deletion. Mailbox names come from IMAP special-use flags, so translated Gmail folders work.
 - **Ctrl+A → All accounts** combines inboxes from signed-in Gmail and Outlook accounts, newest first. Cached inboxes appear immediately; accounts refresh concurrently, with 20 messages per page and the next two pages prefetched. The reader identifies the owning account. Mailbox actions and undo route to that account; replies and forwards open its composer. New messages use the default sender. Microsoft uses device OAuth; Gmail uses app passwords. Offline mutation journals retain native account/message identities rather than merged row IDs.
 - Search remembers the last 20 submitted queries per account (and a separate history for All accounts). Open mailbox search to see recent queries above operator suggestions; type to filter. **Enter** runs the highlighted recent query when you picked it with the arrows, when the field is empty, or when it begins with what you typed; one that only contains your text needs the arrows, **Tab** or a click, so a new query such as `report` is not replaced by `weekly report`. History is saved privately in the config directory and survives restarts; cancelled and empty searches are not recorded.
@@ -355,6 +355,26 @@ comes back with it. The mailbox total is the newest row's sequence number. In a
 mailbox that is already selected, a first listing takes two commands (0.8 to 1.0 s
 measured) and a repeated one takes one (0.4 to 0.6 s); both took 1.2 to 1.9 s
 before. Searches still ask for all their matches.
+
+Each Gmail account keeps three sessions, opened on first use: one for listings, mail
+actions and drafts, one for message bodies, and one for housekeeping (speculative
+pages and unread totals). Opening a message therefore never waits for a listing or
+a count, and a listing in another mailbox does not make the next read select its
+mailbox again. Signing a session in takes more than a second, so until the reader
+session is open a read uses the listing session when that one is idle at that
+moment. When the TUI restores an account, the housekeeping session signs in beside
+the first command, so the refresh that follows does not add a sign-in to the wait.
+
+`mailbox.ReadMany` reads several messages of one folder together. Gmail fetches up
+to ten bodies, 4 MiB in all, with one command (ten small messages in 0.7 to 1.3 s
+measured, against 0.4 s each); a message over 1 MiB travels alone so it cannot hold
+up the small ones, and every message gets its own result. The caches accept a
+batch: the disk cache answers what it holds, and a message opened while its batch
+is on the way shares the batch's answer, or is read by itself if the batch was
+abandoned. A provider without batches reads three messages side by side, which
+leaves one of the four concurrent requests Microsoft Graph allows per mailbox. The
+reader's lookahead and the background worker's Inbox download use it;
+`mailbox.BatchesReads` tells the worker whether to gather ten or read one at a time.
 
 ## Account persistence
 
