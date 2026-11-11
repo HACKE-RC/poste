@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -21,184 +22,193 @@ import (
 	"poste/internal/update"
 )
 
-func main() {
-	demo := flag.Bool("demo", false, "explore a sample inbox without connecting an account")
-	logout := flag.Bool("logout", false, "remove the last active account and its saved credentials")
-	clearCache := flag.Bool("clear-cache", false, "remove cached mail for the last active account")
-	version := flag.Bool("version", false, "print version")
-	versionJSON := flag.Bool("version-json", false, "print machine-readable release and Git build identity")
-	updateBuild := flag.Bool("update", false, "build and install the local checkout; restart an active daemon")
-	source := flag.String("source", "", "local Poste checkout to use with --update")
-	microsoftClientID := flag.String("microsoft-client-id", "", "save the public Microsoft Application (client) ID")
-	microsoftTenant := flag.String("microsoft-tenant", "", "save the Microsoft Directory (tenant) ID, or common")
-	addMicrosoft := flag.Bool("add-microsoft", false, "sign in to a Microsoft mailbox in your browser")
-	theme := flag.String("theme", "", "theme for this launch (T opens the saved theme picker)")
-	listThemes := flag.Bool("list-themes", false, "list built-in themes")
-	backgroundSync := flag.Bool("background-sync", false, "run the background mail cache worker")
-	installBackground := flag.Bool("install-background", false, "install and start background mail sync")
-	removeBackground := flag.Bool("remove-background", false, "stop and remove background mail sync")
-	backgroundStatus := flag.Bool("background-status", false, "show background mail sync status")
-	notificationListen := flag.String("notification-listen", "", "internal desktop notification listener")
-	openMessage := flag.String("open-message", "", "open a private notification target")
+type options struct {
+	demo               bool
+	logout             bool
+	clearCache         bool
+	version            bool
+	versionJSON        bool
+	update             bool
+	source             string
+	microsoftClientID  string
+	microsoftTenant    string
+	addMicrosoft       bool
+	theme              string
+	listThemes         bool
+	backgroundSync     bool
+	installBackground  bool
+	removeBackground   bool
+	backgroundStatus   bool
+	notificationListen string
+	openMessage        string
+}
+
+func parseOptions() options {
+	var o options
+	flag.BoolVar(&o.demo, "demo", false, "explore a sample inbox without connecting an account")
+	flag.BoolVar(&o.logout, "logout", false, "remove the last active account and its saved credentials")
+	flag.BoolVar(&o.clearCache, "clear-cache", false, "remove cached mail for the last active account")
+	flag.BoolVar(&o.version, "version", false, "print version")
+	flag.BoolVar(&o.versionJSON, "version-json", false, "print machine-readable release and Git build identity")
+	flag.BoolVar(&o.update, "update", false, "build and install the local checkout; restart an active daemon")
+	flag.StringVar(&o.source, "source", "", "local Poste checkout to use with --update")
+	flag.StringVar(&o.microsoftClientID, "microsoft-client-id", "", "save the public Microsoft Application (client) ID")
+	flag.StringVar(&o.microsoftTenant, "microsoft-tenant", "", "save the Microsoft Directory (tenant) ID, or common")
+	flag.BoolVar(&o.addMicrosoft, "add-microsoft", false, "sign in to a Microsoft mailbox in your browser")
+	flag.StringVar(&o.theme, "theme", "", "theme for this launch (T opens the saved theme picker)")
+	flag.BoolVar(&o.listThemes, "list-themes", false, "list built-in themes")
+	flag.BoolVar(&o.backgroundSync, "background-sync", false, "run the background mail cache worker")
+	flag.BoolVar(&o.installBackground, "install-background", false, "install and start background mail sync")
+	flag.BoolVar(&o.removeBackground, "remove-background", false, "stop and remove background mail sync")
+	flag.BoolVar(&o.backgroundStatus, "background-status", false, "show background mail sync status")
+	flag.StringVar(&o.notificationListen, "notification-listen", "", "internal desktop notification listener")
+	flag.StringVar(&o.openMessage, "open-message", "", "open a private notification target")
 	flag.Parse()
-	if *versionJSON {
-		if err := json.NewEncoder(os.Stdout).Encode(buildinfo.Current()); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
-	}
-	if *version {
-		fmt.Println(buildinfo.Current().String())
-		return
-	}
-	if *updateBuild {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		if err := update.Run(ctx, update.Options{Source: *source, Output: os.Stdout}); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
-	}
-	if *source != "" {
-		fmt.Fprintln(os.Stderr, "--source requires --update")
+	return o
+}
+
+func main() {
+	if err := run(parseOptions()); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if *notificationListen != "" {
-		if err := notify.Listen(context.Background(), *notificationListen); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
-	}
-	if *openMessage != "" {
-		running, err := notify.RequestOpen(context.Background(), *openMessage)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		if running {
-			return
-		}
-	}
-	if *microsoftTenant != "" {
-		if err := account.ConfigureMicrosoftTenant(*microsoftTenant); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		if *microsoftClientID == "" && !*addMicrosoft {
-			fmt.Println("Microsoft tenant configured.")
-			return
-		}
-	}
-	if *microsoftClientID != "" {
-		if err := account.ConfigureMicrosoft(*microsoftClientID); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		fmt.Println("Microsoft sign-in configured. In Poste, choose Ctrl+A → Add account → Microsoft Outlook.")
-		return
-	}
-	if *addMicrosoft {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+}
+
+// run executes the first requested command in precedence order; with none, it
+// starts the TUI.
+func run(o options) error {
+	switch {
+	case o.versionJSON:
+		return json.NewEncoder(os.Stdout).Encode(buildinfo.Current())
+	case o.version:
+		fmt.Println(buildinfo.Current().String())
+		return nil
+	case o.update:
+		ctx, stop := interruptible()
 		defer stop()
-		login, err := account.BeginMicrosoft(ctx)
-		if err == nil {
-			fmt.Printf("Open https://microsoft.com/devicelogin and enter: %s\nWaiting for sign-in…\n", login.Code.UserCode)
-			var result account.MicrosoftConnection
-			result, err = account.ConnectMicrosoft(ctx, login, true, "")
-			if err == nil {
-				fmt.Println("Microsoft account connected.")
-				if result.Notice != "" {
-					fmt.Println(result.Notice)
-				}
-			}
-		}
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
+		return update.Run(ctx, update.Options{Source: o.source, Output: os.Stdout})
+	case o.source != "":
+		return errors.New("--source requires --update")
+	case o.notificationListen != "":
+		// Must stay ahead of everything that touches accounts or the terminal.
+		return notify.Listen(context.Background(), o.notificationListen)
 	}
-	if *listThemes {
+
+	if o.openMessage != "" {
+		running, err := notify.RequestOpen(context.Background(), o.openMessage)
+		if err != nil || running {
+			return err
+		}
+		// No running instance took the request: this process becomes the TUI,
+		// unless another command below was also given.
+	}
+	if o.microsoftTenant != "" {
+		if err := account.ConfigureMicrosoftTenant(o.microsoftTenant); err != nil {
+			return err
+		}
+		if o.microsoftClientID == "" && !o.addMicrosoft {
+			fmt.Println("Microsoft tenant configured.")
+			return nil
+		}
+	}
+
+	switch {
+	case o.microsoftClientID != "":
+		return configureMicrosoft(o.microsoftClientID)
+	case o.addMicrosoft:
+		return addMicrosoft()
+	case o.listThemes:
 		for _, t := range ui.Themes() {
 			fmt.Printf("%-24s %s\n", t.ID, t.Name)
 		}
-		return
-	}
-	if *backgroundSync {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		return nil
+	case o.backgroundSync:
+		ctx, stop := interruptible()
 		defer stop()
 		fmt.Println("Starting background mail sync:", buildinfo.Current().String())
-		if err := background.Run(ctx, os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
+		return background.Run(ctx, os.Stdout)
+	case o.installBackground:
+		return announce(background.InstallCurrent(), "Background mail sync installed and started.")
+	case o.removeBackground:
+		return announce(background.Remove(), "Background mail sync removed.")
+	case o.backgroundStatus:
+		return printBackgroundStatus()
+	case o.clearCache:
+		return clearCache()
+	case o.logout:
+		return announce(account.Forget(), "Remembered account removed.")
 	}
-	if *installBackground {
-		if err := background.InstallCurrent(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		fmt.Println("Background mail sync installed and started.")
-		return
+	return runTUI(o.demo, o.theme)
+}
+
+func interruptible() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+}
+
+// announce prints the confirmation of a command that succeeded.
+func announce(err error, confirmation string) error {
+	if err != nil {
+		return err
 	}
-	if *removeBackground {
-		if err := background.Remove(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		fmt.Println("Background mail sync removed.")
-		return
+	fmt.Println(confirmation)
+	return nil
+}
+
+func configureMicrosoft(clientID string) error {
+	err := account.ConfigureMicrosoft(clientID)
+	return announce(err, "Microsoft sign-in configured. In Poste, choose Ctrl+A → Add account → Microsoft Outlook.")
+}
+
+func addMicrosoft() error {
+	ctx, stop := interruptible()
+	defer stop()
+	login, err := account.BeginMicrosoft(ctx)
+	if err != nil {
+		return err
 	}
-	if *backgroundStatus {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		status, err := background.DetailedStatus(ctx)
-		if status != "" {
-			fmt.Println("Background mail sync:", status)
-		}
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
+	fmt.Printf("Open https://microsoft.com/devicelogin and enter: %s\nWaiting for sign-in…\n", login.Code.UserCode)
+	result, err := account.ConnectMicrosoft(ctx, login, true, "")
+	if err != nil {
+		return err
 	}
-	if *clearCache {
-		c, err := account.Load()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "No remembered account")
-			os.Exit(1)
-		}
-		store, err := mailbox.OpenStore(c.AccountKey)
-		if err == nil {
-			err = store.Clear()
-		}
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		fmt.Println("Cached mail removed.")
-		return
+	fmt.Println("Microsoft account connected.")
+	if result.Notice != "" {
+		fmt.Println(result.Notice)
 	}
-	if *logout {
-		if err := account.Forget(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		fmt.Println("Remembered account removed.")
-		return
+	return nil
+}
+
+func printBackgroundStatus() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	// A failed inspection can still describe the service up to the failure.
+	status, err := background.DetailedStatus(ctx)
+	if status != "" {
+		fmt.Println("Background mail sync:", status)
 	}
-	prefs, err := account.LoadPreferences()
-	if err == nil {
+	return err
+}
+
+func clearCache() error {
+	c, err := account.Load()
+	if err != nil {
+		return errors.New("No remembered account")
+	}
+	store, err := mailbox.OpenStore(c.AccountKey)
+	if err != nil {
+		return err
+	}
+	return announce(store.Clear(), "Cached mail removed.")
+}
+
+func runTUI(demo bool, theme string) error {
+	// Unreadable preferences or an unknown saved theme leave the built-in theme.
+	if prefs, err := account.LoadPreferences(); err == nil {
 		_ = ui.SetTheme(prefs.Theme)
 	}
-	if *theme != "" {
-		if err := ui.SetTheme(*theme); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+	if theme != "" {
+		if err := ui.SetTheme(theme); err != nil {
+			return err
 		}
 	}
 	defer func() { fmt.Print(ui.ClearImages()) }()
@@ -207,12 +217,16 @@ func main() {
 	output := terminaltext.NewWriter(os.Stdout)
 	ui.SetClipboardOutput(output)
 	defer output.Flush()
-	final, err := tea.NewProgram(ui.NewApp(*demo), tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus()).Run()
+	program := tea.NewProgram(
+		ui.NewApp(demo),
+		tea.WithOutput(output),
+		tea.WithAltScreen(),
+		tea.WithMouseCellMotion(),
+		tea.WithReportFocus(),
+	)
+	final, err := program.Run()
 	if app, ok := final.(ui.App); ok {
 		app.CloseDictation()
 	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	return err
 }

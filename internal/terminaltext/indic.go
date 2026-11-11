@@ -21,8 +21,12 @@ const marker = "\x1b]777;poste-indic;"
 var enabled atomic.Bool
 
 func Enable(value bool) { enabled.Store(value) }
-func Enabled() bool     { return enabled.Load() }
-func indic(r rune) bool { return unicode.In(r, unicode.Devanagari) || r == '\u200c' || r == '\u200d' }
+
+func Enabled() bool { return enabled.Load() }
+
+func indic(r rune) bool {
+	return unicode.In(r, unicode.Devanagari) || r == '\u200c' || r == '\u200d'
+}
 
 func runEnd(s string) int {
 	n := 0
@@ -114,23 +118,9 @@ func Decode(s string) (seq string, width, n int, plain string) {
 	if seq, width, n, plain = decodeNativeHeading(s); n > 0 {
 		return
 	}
-	end := runEnd(s)
-	if end > 0 && strings.HasPrefix(s[end:], marker) {
-		rest := s[end+len(marker):]
-		if stop := strings.IndexByte(rest, '\a'); stop >= 0 {
-			fields := strings.Split(rest[:stop], ";")
-			if len(fields) == 2 {
-				w, e1 := strconv.Atoi(fields[0])
-				pad, e2 := strconv.Atoi(fields[1])
-				if e1 == nil && e2 == nil && w >= 1 && w <= 7 && pad >= 0 && pad <= 7 {
-					n = end + len(marker) + stop + 1
-					padding := strings.Repeat("\u00a0", pad)
-					if strings.HasPrefix(s[n:], padding) {
-						n += len(padding)
-						return s[:n], w, n, s[:end]
-					}
-				}
-			}
+	if end := runEnd(s); end > 0 {
+		if width, n = decodeShaped(s, end); n > 0 {
+			return s[:n], width, n, s[:end]
 		}
 	}
 	seq, width, n, _ = ansi.DecodeSequenceWc(s, 0, nil)
@@ -149,6 +139,35 @@ func Decode(s string) (seq string, width, n int, plain string) {
 		plain = seq
 	}
 	return
+}
+
+// decodeShaped measures the group Prepare builds from a Devanagari run of end
+// bytes: the run, its marker and the reserved padding. n is 0 when s does not
+// start with such a complete group.
+func decodeShaped(s string, end int) (width, n int) {
+	rest, found := strings.CutPrefix(s[end:], marker)
+	if !found {
+		return 0, 0
+	}
+	stop := strings.IndexByte(rest, '\a')
+	if stop < 0 {
+		return 0, 0
+	}
+	fields := strings.Split(rest[:stop], ";")
+	if len(fields) != 2 {
+		return 0, 0
+	}
+	width, widthErr := strconv.Atoi(fields[0])
+	pad, padErr := strconv.Atoi(fields[1])
+	if widthErr != nil || padErr != nil || width < 1 || width > 7 || pad < 0 || pad > 7 {
+		return 0, 0
+	}
+	padding := strings.Repeat("\u00a0", pad)
+	n = end + len(marker) + stop + 1
+	if !strings.HasPrefix(s[n:], padding) {
+		return 0, 0
+	}
+	return width, n + len(padding)
 }
 
 func Plain(s string) string {
@@ -194,104 +213,115 @@ type Writer struct {
 }
 
 func NewWriter(dst io.Writer) *Writer { return &Writer{dst: dst} }
+
 func (w *Writer) Read(p []byte) (int, error) {
 	if r, ok := w.dst.(io.Reader); ok {
 		return r.Read(p)
 	}
 	return 0, io.EOF
 }
+
 func (w *Writer) Close() error { return w.Flush() }
+
 func (w *Writer) Fd() uintptr {
 	if f, ok := w.dst.(interface{ Fd() uintptr }); ok {
 		return f.Fd()
 	}
 	return ^uintptr(0)
 }
+
 func (w *Writer) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.pending += string(p)
 	var out strings.Builder
 	for len(w.pending) > 0 {
-		s := w.pending
-		if strings.HasPrefix(s, headingMarker) {
-			_, width, n, plain := decodeHeading(s)
-			if n == 0 {
-				break
-			}
-			fmt.Fprintf(&out, "\x1b[1A\x1b]66;s=2:n=3:d=4:v=2:w=%d;%s\a\x1b[1B", width/2, plain)
-			w.pending = s[n:]
-			continue
-		}
-		if strings.HasPrefix(s, headingNativeMarker) {
-			_, _, n, plain := decodeNativeHeading(s)
-			if n == 0 {
-				break
-			}
-			// Large headings are laid out on a two-row band with the cursor on
-			// its lower row. Paint native-size emoji on the upper row so their
-			// cap height aligns with the surrounding enlarged text.
-			fmt.Fprintf(&out, "\x1b[1A%s\x1b[1B", plain)
-			w.pending = s[n:]
-			continue
-		}
-		end := runEnd(s)
-		if end == len(s) && end > 0 {
-			break
-		}
-		if end > 0 {
-			rest := s[end:]
-			if !utf8.FullRuneInString(rest) {
-				break
-			}
-			if strings.HasPrefix(marker, rest) || (strings.HasPrefix(rest, marker) && !strings.Contains(rest, "\a")) {
-				break
-			}
-			if strings.HasPrefix(rest, marker) {
-				stop := strings.IndexByte(rest, '\a')
-				if stop >= 0 {
-					fields := strings.Split(rest[len(marker):stop], ";")
-					if len(fields) == 2 {
-						pad, err := strconv.Atoi(fields[1])
-						if err == nil && pad >= 0 && pad <= 7 && len(rest) < stop+1+pad*len("\u00a0") {
-							break
-						}
-					}
-				}
-			}
-		}
-		if !utf8.FullRuneInString(s) {
-			break
-		}
-		seq, width, n, plain := Decode(s)
+		n := translateNext(&out, w.pending)
 		if n == 0 {
 			break
 		}
-		if end > 0 && strings.Contains(seq, marker) {
-			fmt.Fprintf(&out, "\x1b]66;w=%d;%s\a", width, plain)
-		} else {
-			// A split ANSI sequence must be completed before it is examined again.
-			_, _, _, state := ansi.DecodeSequence(s, 0, nil)
-			if state != ansi.NormalState {
-				break
-			}
-			if !strings.HasPrefix(seq, "\x1b]777;poste-redraw;") {
-				out.WriteString(seq)
-			}
-		}
-		w.pending = s[n:]
+		w.pending = w.pending[n:]
 	}
 	if _, err := io.WriteString(w.dst, out.String()); err != nil {
 		return 0, err
 	}
 	return len(p), nil
 }
+
 func (w *Writer) Flush() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	_, err := io.WriteString(w.dst, w.pending)
 	w.pending = ""
 	return err
+}
+
+// translateNext writes the terminal form of the first unit of s and returns
+// how many bytes it consumed. Zero means s may be the start of a longer unit,
+// so nothing can be emitted until more input arrives.
+func translateNext(out *strings.Builder, s string) int {
+	if strings.HasPrefix(s, headingMarker) {
+		_, width, n, plain := decodeHeading(s)
+		if n > 0 {
+			fmt.Fprintf(out, "\x1b[1A\x1b]66;s=2:n=3:d=4:v=2:w=%d;%s\a\x1b[1B", width/2, plain)
+		}
+		return n
+	}
+	if strings.HasPrefix(s, headingNativeMarker) {
+		_, _, n, plain := decodeNativeHeading(s)
+		if n > 0 {
+			// Large headings are laid out on a two-row band with the cursor on
+			// its lower row. Paint native-size emoji on the upper row so their
+			// cap height aligns with the surrounding enlarged text.
+			fmt.Fprintf(out, "\x1b[1A%s\x1b[1B", plain)
+		}
+		return n
+	}
+	end := runEnd(s)
+	if end > 0 && shapingIncomplete(s[end:]) {
+		return 0
+	}
+	if !utf8.FullRuneInString(s) {
+		return 0
+	}
+	seq, width, n, plain := Decode(s)
+	if n == 0 {
+		return 0
+	}
+	if end > 0 && strings.Contains(seq, marker) {
+		fmt.Fprintf(out, "\x1b]66;w=%d;%s\a", width, plain)
+		return n
+	}
+	// A split ANSI sequence must be completed before it is examined again.
+	if _, _, _, state := ansi.DecodeSequence(s, 0, nil); state != ansi.NormalState {
+		return 0
+	}
+	if !strings.HasPrefix(seq, "\x1b]777;poste-redraw;") {
+		out.WriteString(seq)
+	}
+	return n
+}
+
+// shapingIncomplete reports whether rest, the input after a Devanagari run,
+// could still grow into that run's shaping marker and padding: the run may
+// continue, the marker may be cut short, or its padding may not have arrived.
+func shapingIncomplete(rest string) bool {
+	if !utf8.FullRuneInString(rest) || strings.HasPrefix(marker, rest) {
+		return true
+	}
+	if !strings.HasPrefix(rest, marker) {
+		return false
+	}
+	stop := strings.IndexByte(rest, '\a')
+	if stop < 0 {
+		return true
+	}
+	fields := strings.Split(rest[len(marker):stop], ";")
+	if len(fields) != 2 {
+		return false
+	}
+	pad, err := strconv.Atoi(fields[1])
+	return err == nil && pad >= 0 && pad <= 7 && len(rest) < stop+1+pad*len("\u00a0")
 }
 
 func Width(s string) int {

@@ -2,6 +2,7 @@
 package buildinfo
 
 import (
+	"cmp"
 	gobuildinfo "debug/buildinfo"
 	"fmt"
 	"runtime/debug"
@@ -64,18 +65,9 @@ func fromBuildInfo(metadata *debug.BuildInfo) Info {
 
 // String renders the build identity, retaining the full revision when known.
 func (info Info) String() string {
-	version := info.Version
-	if version == "" {
-		version = "unknown"
-	}
-	revision := info.Revision
-	if revision == "" {
-		revision = "unknown"
-	}
-	goVersion := info.GoVersion
-	if goVersion == "" {
-		goVersion = "Go version unknown"
-	}
+	version := cmp.Or(info.Version, "unknown")
+	revision := cmp.Or(info.Revision, "unknown")
+	goVersion := cmp.Or(info.GoVersion, "Go version unknown")
 	details := ""
 	if info.Dirty {
 		details += "; dirty"

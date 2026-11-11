@@ -299,6 +299,13 @@ acquisition. Operation replay separates claiming durable intent, calling the pro
 and committing the result. The provider lock serializes replay; the journal lock is
 released during network calls so new local edits can still be saved.
 
+## Runtime services
+
+CLI command precedence lives in `main.go`'s `run`; TUI cleanup finishes before the
+process exits. Notification checking separates arrival history from batch delivery,
+and dictation separates recording acknowledgement, transcription, and cancellation.
+Updater preparation, installation, and rollback remain distinct stages.
+
 ## Verification
 
 ```sh

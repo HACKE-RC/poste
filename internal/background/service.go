@@ -1,6 +1,7 @@
 package background
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -84,22 +85,6 @@ func Remove() error {
 	return systemctl("daemon-reload")
 }
 
-func Status() string {
-	if !Installed() {
-		return "not installed"
-	}
-	cmd := exec.Command("systemctl", "--user", "is-active", ServiceName)
-	out, err := cmd.Output()
-	state := strings.TrimSpace(string(out))
-	if state == "" {
-		state = "inactive"
-	}
-	if err != nil && state == "active" {
-		state = "inactive"
-	}
-	return state
-}
-
 func servicePath() (string, error) {
 	config, err := os.UserConfigDir()
 	if err != nil {
@@ -163,14 +148,12 @@ func writeUnit(path string, data []byte) error {
 }
 
 func systemctl(args ...string) error {
-	command := append([]string{"--user"}, args...)
-	out, err := exec.Command("systemctl", command...).CombinedOutput()
-	if err != nil {
-		message := strings.TrimSpace(string(out))
-		if message == "" {
-			message = err.Error()
-		}
-		return fmt.Errorf("systemctl %s: %s", strings.Join(args, " "), message)
+	out, err := userSystemctl(context.Background(), runSystemctl, args...)
+	if err == nil {
+		return nil
 	}
-	return nil
+	if out == "" {
+		out = err.Error()
+	}
+	return fmt.Errorf("systemctl %s: %s", strings.Join(args, " "), out)
 }

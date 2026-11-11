@@ -42,6 +42,8 @@ func receiptPath() (string, error) {
 	return filepath.Join(root, "poste", "installation.json"), nil
 }
 
+// sourceDirectory prefers an explicit checkout, then the working directory,
+// then the checkout recorded by the previous installation.
 func sourceDirectory(explicit string) (string, error) {
 	source := explicit
 	if source == "" {
@@ -51,18 +53,8 @@ func sourceDirectory(explicit string) (string, error) {
 		}
 	}
 	if source == "" {
-		path, err := receiptPath()
-		if err != nil {
-			return "", err
-		}
-		data, err := os.ReadFile(path)
-		if err == nil {
-			var receipt Receipt
-			if err = json.Unmarshal(data, &receipt); err != nil {
-				return "", fmt.Errorf("read installation record: %w", err)
-			}
-			source = receipt.Source
-		} else if !os.IsNotExist(err) {
+		var err error
+		if source, err = recordedSource(); err != nil {
 			return "", err
 		}
 	}
@@ -81,6 +73,26 @@ func sourceDirectory(explicit string) (string, error) {
 		return "", fmt.Errorf("%s is not a Poste Git checkout (module poste required)", source)
 	}
 	return source, nil
+}
+
+// recordedSource returns "" when nothing has been installed yet.
+func recordedSource() (string, error) {
+	path, err := receiptPath()
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var receipt Receipt
+	if err = json.Unmarshal(data, &receipt); err != nil {
+		return "", fmt.Errorf("read installation record: %w", err)
+	}
+	return receipt.Source, nil
 }
 
 func isPosteCheckout(path string) bool {
@@ -105,27 +117,11 @@ func Run(ctx context.Context, options Options) error {
 	if err != nil {
 		return err
 	}
-	target := options.Target
-	if target == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		target = filepath.Join(home, ".local", "bin", "poste")
-	}
-	target, err = filepath.Abs(target)
+	target, err := installTarget(options.Target)
 	if err != nil {
 		return err
 	}
 	directory := filepath.Dir(target)
-	if err = os.MkdirAll(directory, 0755); err != nil {
-		return err
-	}
-	directory, err = filepath.EvalSymlinks(directory)
-	if err != nil {
-		return err
-	}
-	target = filepath.Join(directory, filepath.Base(target))
 	lock := flock.New(filepath.Join(directory, ".poste-update.lock"))
 	locked, err := lock.TryLock()
 	if err != nil {
@@ -135,60 +131,32 @@ func Run(ctx context.Context, options Options) error {
 		return errors.New("another Poste update is running")
 	}
 	defer lock.Unlock()
-	if info, err := os.Lstat(target); err == nil && !info.Mode().IsRegular() {
-		return errors.New("installation target must be a regular file, not a symlink or directory")
-	} else if err != nil && !os.IsNotExist(err) {
+	if err = requireReplaceable(target); err != nil {
 		return err
 	}
-	daemon, err := background.InspectDaemon(ctx)
+	daemon, err := daemonBeforeUpdate(ctx, target)
 	if err != nil {
-		return fmt.Errorf("inspect daemon before update: %w", err)
+		return err
 	}
 	active := daemon.State == "active"
-	if daemon.State == "activating" || daemon.State == "deactivating" {
-		return errors.New("daemon is changing state; wait for it to settle before updating")
-	}
-	if active && filepath.Clean(daemon.Executable) != target {
-		return fmt.Errorf("daemon runs %s, not installation target %s; update its service configuration first", daemon.Executable, target)
-	}
+
 	candidate, err := os.CreateTemp(directory, ".poste-build-*")
 	if err != nil {
 		return err
 	}
-	candidatePath := candidate.Name()
 	if err = candidate.Close(); err != nil {
 		return err
 	}
-	defer os.Remove(candidatePath)
+	defer os.Remove(candidate.Name())
 	fmt.Fprintf(out, "Building %s\n", source)
-	command := exec.CommandContext(ctx, "go", "build", "-buildvcs=true", "-trimpath", "-ldflags=-s -w", "-o", candidatePath, ".")
-	command.Dir = source
-	command.Stdout = out
-	command.Stderr = out
-	if err = command.Run(); err != nil {
-		return fmt.Errorf("build failed; installed version unchanged: %w", err)
-	}
-	if err = os.Chmod(candidatePath, 0755); err != nil {
+	if err = build(ctx, source, candidate.Name(), out); err != nil {
 		return err
 	}
-	embedded, err := buildinfo.ReadBinary(candidatePath)
+	info, err := verifyBuild(ctx, candidate.Name())
 	if err != nil {
-		return fmt.Errorf("validate built executable: %w", err)
+		return err
 	}
-	probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	data, err := exec.CommandContext(probeCtx, candidatePath, "--version-json").Output()
-	cancel()
-	if err != nil {
-		return fmt.Errorf("new build does not support --version-json; installed version unchanged: %w", err)
-	}
-	var info buildinfo.Info
-	if err = json.Unmarshal(data, &info); err != nil {
-		return fmt.Errorf("invalid version output: %w", err)
-	}
-	if info.Version == "" || info.Revision == "" || info.Revision != embedded.Revision || info.Dirty != embedded.Dirty {
-		return errors.New("built executable has missing or inconsistent version metadata")
-	}
-	checksum, err := fileHash(candidatePath)
+	checksum, err := fileHash(candidate.Name())
 	if err != nil {
 		return err
 	}
@@ -200,29 +168,9 @@ func Run(ctx context.Context, options Options) error {
 		if !active {
 			return nil
 		}
-		restartCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 120*time.Second)
-		defer cancel()
-		if err := background.RestartDaemon(restartCtx); err != nil {
-			return err
-		}
-		state, err := background.InspectDaemon(restartCtx)
-		if err != nil {
-			return err
-		}
-		loaded, err := fileHash(fmt.Sprintf("/proc/%d/exe", state.PID))
-		if err != nil {
-			return err
-		}
-		installed, err := fileHash(target)
-		if err != nil {
-			return err
-		}
-		if loaded != installed {
-			return errors.New("daemon is not running the installed executable")
-		}
-		return nil
+		return restartDaemon(ctx, target)
 	}
-	if err = install(candidatePath, target, restart, func() error { return saveReceipt(receipt) }); err != nil {
+	if err = install(candidate.Name(), target, restart, func() error { return saveReceipt(receipt) }); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "Installed %s\n  %s\n", target, info.String())
@@ -232,6 +180,122 @@ func Run(ctx context.Context, options Options) error {
 		fmt.Fprintf(out, "Daemon %s; left unchanged.\n", daemon.State)
 	}
 	fmt.Fprintln(out, "Restart any open Poste terminal sessions to use the new build.")
+	return nil
+}
+
+// installTarget resolves the executable path through its directory's symlinks,
+// creating the directory, so the path can be compared with a running daemon's.
+func installTarget(explicit string) (string, error) {
+	target := explicit
+	if target == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		target = filepath.Join(home, ".local", "bin", "poste")
+	}
+	target, err := filepath.Abs(target)
+	if err != nil {
+		return "", err
+	}
+	directory := filepath.Dir(target)
+	if err = os.MkdirAll(directory, 0755); err != nil {
+		return "", err
+	}
+	directory, err = filepath.EvalSymlinks(directory)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(directory, filepath.Base(target)), nil
+}
+
+func requireReplaceable(target string) error {
+	info, err := os.Lstat(target)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("installation target must be a regular file, not a symlink or directory")
+	}
+	return nil
+}
+
+// daemonBeforeUpdate refuses an update that could not restart the daemon into
+// the new build: one mid-transition, or one running some other executable.
+func daemonBeforeUpdate(ctx context.Context, target string) (background.DaemonState, error) {
+	daemon, err := background.InspectDaemon(ctx)
+	if err != nil {
+		return daemon, fmt.Errorf("inspect daemon before update: %w", err)
+	}
+	if daemon.State == "activating" || daemon.State == "deactivating" {
+		return daemon, errors.New("daemon is changing state; wait for it to settle before updating")
+	}
+	if daemon.State == "active" && filepath.Clean(daemon.Executable) != target {
+		return daemon, fmt.Errorf("daemon runs %s, not installation target %s; update its service configuration first", daemon.Executable, target)
+	}
+	return daemon, nil
+}
+
+func build(ctx context.Context, source, candidate string, out io.Writer) error {
+	command := exec.CommandContext(ctx, "go", "build", "-buildvcs=true", "-trimpath", "-ldflags=-s -w", "-o", candidate, ".")
+	command.Dir = source
+	command.Stdout = out
+	command.Stderr = out
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("build failed; installed version unchanged: %w", err)
+	}
+	return os.Chmod(candidate, 0755)
+}
+
+// verifyBuild requires the identity the candidate reports when run to match
+// the metadata embedded in its file.
+func verifyBuild(ctx context.Context, candidate string) (buildinfo.Info, error) {
+	embedded, err := buildinfo.ReadBinary(candidate)
+	if err != nil {
+		return buildinfo.Info{}, fmt.Errorf("validate built executable: %w", err)
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	data, err := exec.CommandContext(probeCtx, candidate, "--version-json").Output()
+	cancel()
+	if err != nil {
+		return buildinfo.Info{}, fmt.Errorf("new build does not support --version-json; installed version unchanged: %w", err)
+	}
+	var info buildinfo.Info
+	if err = json.Unmarshal(data, &info); err != nil {
+		return buildinfo.Info{}, fmt.Errorf("invalid version output: %w", err)
+	}
+	if info.Version == "" || info.Revision == "" || info.Revision != embedded.Revision || info.Dirty != embedded.Dirty {
+		return buildinfo.Info{}, errors.New("built executable has missing or inconsistent version metadata")
+	}
+	return info, nil
+}
+
+// restartDaemon outlives a cancelled update: once the executable is replaced,
+// the daemon must be brought to a verified state either way.
+func restartDaemon(ctx context.Context, target string) error {
+	restartCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 120*time.Second)
+	defer cancel()
+	if err := background.RestartDaemon(restartCtx); err != nil {
+		return err
+	}
+	state, err := background.InspectDaemon(restartCtx)
+	if err != nil {
+		return err
+	}
+	loaded, err := fileHash(fmt.Sprintf("/proc/%d/exe", state.PID))
+	if err != nil {
+		return err
+	}
+	installed, err := fileHash(target)
+	if err != nil {
+		return err
+	}
+	if loaded != installed {
+		return errors.New("daemon is not running the installed executable")
+	}
 	return nil
 }
 
@@ -252,19 +316,8 @@ func fileHash(path string) (string, error) {
 // process's inode. Retain the original until daemon verification and receipt save.
 func install(candidate, target string, restart, record func() error) error {
 	directory := filepath.Dir(target)
-	backup := ""
-	if _, err := os.Stat(target); err == nil {
-		file, err := os.CreateTemp(directory, ".poste-previous-*")
-		if err != nil {
-			return err
-		}
-		backup = file.Name()
-		file.Close()
-		os.Remove(backup)
-		if err = os.Link(target, backup); err != nil {
-			return fmt.Errorf("preserve installed executable: %w", err)
-		}
-	} else if !os.IsNotExist(err) {
+	backup, err := preserveInstalled(target)
+	if err != nil {
 		return err
 	}
 	// A failed rollback must retain the backup for manual recovery.
@@ -280,36 +333,62 @@ func install(candidate, target string, restart, record func() error) error {
 	if err := os.Rename(candidate, target); err != nil {
 		return err
 	}
-	complete := func() error {
-		if err := syncFile(directory); err != nil {
-			return err
-		}
-		if err := restart(); err != nil {
-			return err
-		}
-		return record()
+	err = commitInstall(directory, restart, record)
+	if err == nil {
+		return nil
 	}
-	if err := complete(); err != nil {
-		var rollback error
-		if backup != "" {
-			rollback = os.Rename(backup, target)
-		} else {
-			rollback = os.Remove(target)
-		}
-		if rollback != nil {
-			removeBackup = false
-			return fmt.Errorf("update failed (%v); rollback failed (previous binary at %s): %w", err, backup, rollback)
-		}
-		rollback = syncFile(directory)
-		if backup != "" {
-			rollback = errors.Join(rollback, restart())
-		}
-		if rollback != nil {
-			return fmt.Errorf("update failed (%v); old binary restored but daemon recovery failed: %w", err, rollback)
-		}
-		return fmt.Errorf("update failed; previous installation restored: %w", err)
+	var rollback error
+	if backup != "" {
+		rollback = os.Rename(backup, target)
+	} else {
+		rollback = os.Remove(target)
 	}
-	return nil
+	if rollback != nil {
+		removeBackup = false
+		return fmt.Errorf("update failed (%v); rollback failed (previous binary at %s): %w", err, backup, rollback)
+	}
+	rollback = syncFile(directory)
+	if backup != "" {
+		rollback = errors.Join(rollback, restart())
+	}
+	if rollback != nil {
+		return fmt.Errorf("update failed (%v); old binary restored but daemon recovery failed: %w", err, rollback)
+	}
+	return fmt.Errorf("update failed; previous installation restored: %w", err)
+}
+
+// preserveInstalled hard-links the current executable under a fresh name and
+// returns that name, or "" when nothing is installed yet.
+func preserveInstalled(target string) (string, error) {
+	_, err := os.Stat(target)
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	file, err := os.CreateTemp(filepath.Dir(target), ".poste-previous-*")
+	if err != nil {
+		return "", err
+	}
+	// CreateTemp only picks the unused name; a link cannot replace a file.
+	backup := file.Name()
+	file.Close()
+	os.Remove(backup)
+	if err = os.Link(target, backup); err != nil {
+		return "", fmt.Errorf("preserve installed executable: %w", err)
+	}
+	return backup, nil
+}
+
+func commitInstall(directory string, restart, record func() error) error {
+	if err := syncFile(directory); err != nil {
+		return err
+	}
+	if err := restart(); err != nil {
+		return err
+	}
+	return record()
 }
 
 func syncFile(path string) error {
@@ -319,6 +398,32 @@ func syncFile(path string) error {
 	}
 	defer file.Close()
 	return file.Sync()
+}
+
+// replaceFile renames a fully written temporary file over path, so readers see
+// the old or the new content and never a partial one. durable also flushes the
+// content to disk first; syncing the directory is left to the caller.
+func replaceFile(path, pattern string, data []byte, durable bool) error {
+	file, err := os.CreateTemp(filepath.Dir(path), pattern)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(data)
+	if err == nil && durable {
+		err = file.Sync()
+	}
+	closeErr := file.Close()
+	if !durable {
+		// Receipt rollback has always reported both write and close failures.
+		err = errors.Join(err, closeErr)
+	} else if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), path)
 }
 
 func saveReceipt(receipt Receipt) error {
@@ -338,41 +443,16 @@ func saveReceipt(receipt Receipt) error {
 	if err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(directory, ".installation-*")
-	if err != nil {
+	if err = replaceFile(path, ".installation-*", data, true); err != nil {
 		return err
 	}
-	defer os.Remove(file.Name())
-	if _, err = file.Write(data); err != nil {
-		file.Close()
-		return err
+	err = syncFile(directory)
+	if err == nil {
+		return nil
 	}
-	if err = file.Sync(); err != nil {
-		file.Close()
-		return err
+	// Never retain a receipt for a build whose transaction will roll back.
+	if os.IsNotExist(readErr) {
+		return errors.Join(err, os.Remove(path))
 	}
-	if err = file.Close(); err != nil {
-		return err
-	}
-	if err = os.Rename(file.Name(), path); err != nil {
-		return err
-	}
-	if err = syncFile(directory); err != nil {
-		// Never retain a receipt for a build whose transaction will roll back.
-		if os.IsNotExist(readErr) {
-			return errors.Join(err, os.Remove(path))
-		}
-		restore, restoreErr := os.CreateTemp(directory, ".installation-rollback-*")
-		if restoreErr != nil {
-			return errors.Join(err, restoreErr)
-		}
-		defer os.Remove(restore.Name())
-		_, restoreErr = restore.Write(previous)
-		restoreErr = errors.Join(restoreErr, restore.Close())
-		if restoreErr == nil {
-			restoreErr = os.Rename(restore.Name(), path)
-		}
-		return errors.Join(err, restoreErr)
-	}
-	return nil
+	return errors.Join(err, replaceFile(path, ".installation-rollback-*", previous, false))
 }

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -39,7 +40,7 @@ func (q QuietHours) Contains(now time.Time) (bool, error) {
 	if err != nil {
 		return false, errors.New("notification quiet end must be HH:MM")
 	}
-	a, b, current := start.Hour()*60+start.Minute(), end.Hour()*60+end.Minute(), now.Hour()*60+now.Minute()
+	a, b, current := minuteOfDay(start), minuteOfDay(end), minuteOfDay(now)
 	if a == b {
 		return true, nil
 	}
@@ -47,6 +48,10 @@ func (q QuietHours) Contains(now time.Time) (bool, error) {
 		return current >= a && current < b, nil
 	}
 	return current >= a || current < b, nil
+}
+
+func minuteOfDay(t time.Time) int {
+	return t.Hour()*60 + t.Minute()
 }
 
 type Options struct {
@@ -102,17 +107,6 @@ type arrivalState struct {
 	Ack         string          `json:"ack,omitempty"`
 }
 
-// Check accepts only a successful, unfiltered live Inbox envelope snapshot. Call
-// once with all fetched pages, even when notifications are disabled. Cached pages,
-// searches and body-download counts are not arrival evidence.
-func Check(ctx context.Context, accountID, folder string, messages []mailbox.Message, options Options) (Result, error) {
-	return (Checker{}).Check(ctx, accountID, folder, messages, options)
-}
-
-func (c Checker) Check(ctx context.Context, accountID, folder string, messages []mailbox.Message, options Options) (Result, error) {
-	return c.check(ctx, accountID, folder, options, func(arrivalState) ([]mailbox.Message, error) { return messages, nil })
-}
-
 // CheckInbox scans the whole interval since the persisted arrival boundary.
 // initial may supply a freshly fetched first page; nil fetches it here. No body
 // is downloaded, and an incomplete/offline scan never advances the boundary.
@@ -122,52 +116,58 @@ func CheckInbox(ctx context.Context, accountID, folder string, service mailbox.S
 
 func (c Checker) CheckInbox(ctx context.Context, accountID, folder string, service mailbox.Service, initial *mailbox.Page, options Options) (Result, error) {
 	return c.check(ctx, accountID, folder, options, func(state arrivalState) ([]mailbox.Message, error) {
-		var messages []mailbox.Message
-		var before, validity uint32
-		anchors := map[[2]uint32]bool{}
-		baselineLatest := state.Latest
-		for {
-			if err := ctx.Err(); err != nil {
+		return scanArrivalInterval(ctx, service, folder, initial, state)
+	})
+}
+
+// scanArrivalInterval pages back from the newest message until a page reaches
+// the persisted arrival boundary or the mailbox ends.
+func scanArrivalInterval(ctx context.Context, service mailbox.Service, folder string, initial *mailbox.Page, state arrivalState) ([]mailbox.Message, error) {
+	var messages []mailbox.Message
+	var before, validity uint32
+	anchors := map[[2]uint32]bool{}
+	baselineLatest := state.Latest
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		var page mailbox.Page
+		if initial != nil {
+			page, initial = *initial, nil
+		} else {
+			var err error
+			page, err = service.ListPage(folder, "", before, validity, mailbox.PageSize)
+			if err != nil {
 				return nil, err
 			}
-			var page mailbox.Page
-			if initial != nil {
-				page, initial = *initial, nil
-			} else {
-				var err error
-				page, err = service.ListPage(folder, "", before, validity, mailbox.PageSize)
-				if err != nil {
-					return nil, err
+		}
+		if page.Notice != "" {
+			return nil, errors.New("notification scan requires a complete live mailbox snapshot")
+		}
+		messages = append(messages, page.Messages...)
+		boundary := false
+		for _, message := range page.Messages {
+			if message.RemoteID != "" {
+				if !state.Initialized && message.Date.After(baselineLatest) {
+					baselineLatest = message.Date
 				}
-			}
-			if page.Notice != "" {
-				return nil, errors.New("notification scan requires a complete live mailbox snapshot")
-			}
-			messages = append(messages, page.Messages...)
-			boundary := false
-			for _, message := range page.Messages {
-				if message.RemoteID != "" {
-					if !state.Initialized && message.Date.After(baselineLatest) {
-						baselineLatest = message.Date
-					}
-					if message.Date.Before(baselineLatest) {
-						boundary = true
-					}
-				} else if !state.Initialized || (state.Validity != 0 && message.Validity != state.Validity) || message.UID <= state.MaxUID {
+				if message.Date.Before(baselineLatest) {
 					boundary = true
 				}
+			} else if !state.Initialized || (state.Validity != 0 && message.Validity != state.Validity) || message.UID <= state.MaxUID {
+				boundary = true
 			}
-			if boundary || page.NextBefore == 0 {
-				return messages, nil
-			}
-			anchor := [2]uint32{page.NextBefore, page.Validity}
-			if anchors[anchor] {
-				return nil, errors.New("mailbox repeated a page during notification scan")
-			}
-			anchors[anchor] = true
-			before, validity = page.NextBefore, page.Validity
 		}
-	})
+		if boundary || page.NextBefore == 0 {
+			return messages, nil
+		}
+		anchor := [2]uint32{page.NextBefore, page.Validity}
+		if anchors[anchor] {
+			return nil, errors.New("mailbox repeated a page during notification scan")
+		}
+		anchors[anchor] = true
+		before, validity = page.NextBefore, page.Validity
+	}
 }
 
 func (c Checker) check(ctx context.Context, accountID, folder string, options Options, collect func(arrivalState) ([]mailbox.Message, error)) (result Result, err error) {
@@ -183,145 +183,187 @@ func (c Checker) check(ctx context.Context, accountID, folder string, options Op
 	if err != nil {
 		return result, err
 	}
+	silent := !options.Enabled || options.Muted || quiet
 	directory, err := privateDirectory(c.Directory)
 	if err != nil {
 		return result, err
 	}
 	name := "arrivals-" + digest(strings.ToLower(accountID)+"\x00"+folder)
 	err = withLock(ctx, directory, name, func() error {
-		state := arrivalState{Seen: map[string]bool{}, Frontier: map[string]bool{}}
-		path := filepath.Join(directory, name+".json")
-		if err := readJSON(path, &state); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		if state.Seen == nil {
-			state.Seen = map[string]bool{}
-		}
-		if state.Frontier == nil {
-			state.Frontier = map[string]bool{}
-		}
-		messages, err := collect(state)
+		ledger, err := openArrivalLedger(directory, name)
 		if err != nil {
 			return err
 		}
-		result.Baseline = !state.Initialized
-		acknowledge := func() error {
-			if state.Ack == "" {
-				return nil
-			}
-			if err := acknowledgeReceipt(ctx, directory, state.Ack); err != nil {
-				return err
-			}
-			state.Ack = ""
-			return atomicJSON(path, state)
+		messages, err := collect(ledger.state)
+		if err != nil {
+			return err
 		}
-		finishBatch := func() error {
-			if state.Batch == nil {
-				return nil
-			}
-			batch := state.Batch
-			if !options.Enabled || options.Muted || quiet {
-				result.Suppressed = true
-			} else {
-				n := batch.Notification
-				n.Sound = options.Sound
-				if options.HideEmailAddresses {
-					n.Summary, n.Body = "New mail", "Open Poste to read your new mail."
-					if batch.Count > 1 {
-						n.Summary = fmt.Sprintf("%d new messages", batch.Count)
-					}
-				}
-				sender := c.Sender
-				if sender == nil {
-					sender = Deliver
-				}
-				if err := sender(ctx, n); err != nil {
-					return err
-				}
-				result.Delivered = true
-			}
-			result.New += batch.Count
-			for _, key := range batch.Keys {
-				state.remember(key)
-			}
-			state.Ack, state.Batch = batch.Notification.Key, nil
-			if err := atomicJSON(path, state); err != nil {
-				return err
-			}
-			return acknowledge()
-		}
+		result.Baseline = !ledger.state.Initialized
 		// Complete the exact persisted burst first. A newly arrived message must
 		// never change the idempotency key of a delivery already accepted by DBus.
-		if err := acknowledge(); err != nil {
+		if err := ledger.acknowledge(ctx); err != nil {
 			return err
 		}
-		if err := finishBatch(); err != nil {
+		if err := c.finishBatch(ctx, ledger, options, silent, &result); err != nil {
 			return err
 		}
-		var candidates []mailbox.Message
-		var keys []string
-		observed := map[string]bool{}
-		maxUID, validity, latest := state.MaxUID, state.Validity, state.Latest
-		frontier := make(map[string]bool, len(state.Frontier))
-		for key := range state.Frontier {
-			frontier[key] = true
+		arrivals, keys, err := ledger.state.observe(folder, messages)
+		if err != nil {
+			return err
 		}
-		for _, message := range messages {
-			if message.Source != nil {
-				return errors.New("notification snapshots must contain provider, not merged, message identities")
-			}
-			key, err := messageKey(folder, message)
-			if err != nil {
-				return err
-			}
-			if observed[key] {
-				continue
-			}
-			observed[key] = true
-			newer := false
-			if message.RemoteID != "" {
-				newer = !message.Date.IsZero() && (message.Date.After(state.Latest) || (message.Date.Equal(state.Latest) && !state.Frontier[key]))
-				if message.Date.After(latest) {
-					latest, frontier = message.Date, map[string]bool{}
-				}
-				if message.Date.Equal(latest) {
-					frontier[key] = true
-					if len(frontier) > maxArrivalIdentities {
-						return errors.New("too many notification identities share one arrival timestamp")
-					}
-				}
-			} else {
-				newer = (state.Validity == 0 || message.Validity == state.Validity) && message.UID > state.MaxUID
-				if validity != message.Validity {
-					validity, maxUID = message.Validity, 0
-				}
-				maxUID = max(maxUID, message.UID)
-			}
-			if state.Seen[key] {
-				continue
-			}
-			if state.Initialized && message.Unread && newer {
-				candidates = append(candidates, message)
-				keys = append(keys, key)
-			} else {
-				state.remember(key)
-			}
-		}
-		state.Initialized, state.MaxUID, state.Validity, state.Latest, state.Frontier = true, maxUID, validity, latest, frontier
 		if len(keys) > 0 {
 			sort.Strings(keys)
-			n := arrivalNotification(accountID, folder, candidates, options)
+			n := arrivalNotification(accountID, folder, arrivals, options)
 			n.Key = "mail:" + name + ":" + digest(strings.Join(keys, "\x00"))
 			// The watermark covers older IDs; retain only a bounded recent set
 			// while the exact burst key and count cover arbitrarily large intervals.
-			state.Batch = &arrivalBatch{Keys: keys[max(0, len(keys)-maxArrivalIdentities):], Count: len(keys), Notification: n}
+			ledger.state.Batch = &arrivalBatch{Keys: keys[max(0, len(keys)-maxArrivalIdentities):], Count: len(keys), Notification: n}
 		}
-		if err := atomicJSON(path, state); err != nil {
+		if err := ledger.save(); err != nil {
 			return err
 		}
-		return finishBatch()
+		return c.finishBatch(ctx, ledger, options, silent, &result)
 	})
 	return result, err
+}
+
+// arrivalLedger is one account folder's persisted arrival state. It may only
+// be opened and saved while that folder's lock is held.
+type arrivalLedger struct {
+	directory string
+	path      string
+	state     arrivalState
+}
+
+func openArrivalLedger(directory, name string) (*arrivalLedger, error) {
+	ledger := &arrivalLedger{directory: directory, path: filepath.Join(directory, name+".json")}
+	if err := readJSON(ledger.path, &ledger.state); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	if ledger.state.Seen == nil {
+		ledger.state.Seen = map[string]bool{}
+	}
+	if ledger.state.Frontier == nil {
+		ledger.state.Frontier = map[string]bool{}
+	}
+	return ledger, nil
+}
+
+func (l *arrivalLedger) save() error {
+	return atomicJSON(l.path, l.state)
+}
+
+// acknowledge releases the delivery receipt of the last finished burst.
+func (l *arrivalLedger) acknowledge(ctx context.Context) error {
+	if l.state.Ack == "" {
+		return nil
+	}
+	if err := acknowledgeReceipt(ctx, l.directory, l.state.Ack); err != nil {
+		return err
+	}
+	l.state.Ack = ""
+	return l.save()
+}
+
+// finishBatch delivers the persisted burst unless silent, then records its
+// messages as seen and releases its delivery receipt.
+func (c Checker) finishBatch(ctx context.Context, ledger *arrivalLedger, options Options, silent bool, result *Result) error {
+	batch := ledger.state.Batch
+	if batch == nil {
+		return nil
+	}
+	if silent {
+		result.Suppressed = true
+	} else {
+		sender := c.Sender
+		if sender == nil {
+			sender = Deliver
+		}
+		if err := sender(ctx, batch.display(options)); err != nil {
+			return err
+		}
+		result.Delivered = true
+	}
+	result.New += batch.Count
+	for _, key := range batch.Keys {
+		ledger.state.remember(key)
+	}
+	ledger.state.Ack, ledger.state.Batch = batch.Notification.Key, nil
+	if err := ledger.save(); err != nil {
+		return err
+	}
+	return ledger.acknowledge(ctx)
+}
+
+// display applies the current sound and privacy settings to a burst whose text
+// may have been persisted under earlier ones.
+func (b arrivalBatch) display(options Options) Notification {
+	n := b.Notification
+	n.Sound = options.Sound
+	if options.HideEmailAddresses {
+		n.Summary, n.Body = "New mail", "Open Poste to read your new mail."
+		if b.Count > 1 {
+			n.Summary = fmt.Sprintf("%d new messages", b.Count)
+		}
+	}
+	return n
+}
+
+// observe folds a live snapshot into the arrival watermarks and returns the
+// unread messages that are new since the previous snapshot, with their keys.
+// After an error the state is half updated and must not be saved.
+func (s *arrivalState) observe(folder string, messages []mailbox.Message) ([]mailbox.Message, []string, error) {
+	var arrivals []mailbox.Message
+	var keys []string
+	observed := map[string]bool{}
+	maxUID, validity, latest := s.MaxUID, s.Validity, s.Latest
+	frontier := make(map[string]bool, len(s.Frontier))
+	maps.Copy(frontier, s.Frontier)
+	for _, message := range messages {
+		if message.Source != nil {
+			return nil, nil, errors.New("notification snapshots must contain provider, not merged, message identities")
+		}
+		key, err := messageKey(folder, message)
+		if err != nil {
+			return nil, nil, err
+		}
+		if observed[key] {
+			continue
+		}
+		observed[key] = true
+		newer := false
+		if message.RemoteID != "" {
+			newer = !message.Date.IsZero() && (message.Date.After(s.Latest) || (message.Date.Equal(s.Latest) && !s.Frontier[key]))
+			if message.Date.After(latest) {
+				latest, frontier = message.Date, map[string]bool{}
+			}
+			if message.Date.Equal(latest) {
+				frontier[key] = true
+				if len(frontier) > maxArrivalIdentities {
+					return nil, nil, errors.New("too many notification identities share one arrival timestamp")
+				}
+			}
+		} else {
+			newer = (s.Validity == 0 || message.Validity == s.Validity) && message.UID > s.MaxUID
+			if validity != message.Validity {
+				validity, maxUID = message.Validity, 0
+			}
+			maxUID = max(maxUID, message.UID)
+		}
+		if s.Seen[key] {
+			continue
+		}
+		if s.Initialized && message.Unread && newer {
+			arrivals = append(arrivals, message)
+			keys = append(keys, key)
+		} else {
+			s.remember(key)
+		}
+	}
+	s.Initialized = true
+	s.MaxUID, s.Validity = maxUID, validity
+	s.Latest, s.Frontier = latest, frontier
+	return arrivals, keys, nil
 }
 
 func (s *arrivalState) remember(key string) {
@@ -343,7 +385,12 @@ func arrivalNotification(accountID, folder string, messages []mailbox.Message, o
 			latest = message
 		}
 	}
-	n := Notification{Summary: "New mail", Body: "You have a new message in Poste.", Sound: options.Sound, Action: &Target{AccountID: accountID, Folder: folder, Message: identityOnly(latest)}}
+	n := Notification{
+		Summary: "New mail",
+		Body:    "You have a new message in Poste.",
+		Sound:   options.Sound,
+		Action:  &Target{AccountID: accountID, Folder: folder, Message: identityOnly(latest)},
+	}
 	if len(messages) > 1 {
 		n.Summary = fmt.Sprintf("%d new messages", len(messages))
 		n.Body = "Open Poste to read your new mail."
@@ -371,7 +418,13 @@ func messageKey(folder string, message mailbox.Message) (string, error) {
 }
 
 func identityOnly(message mailbox.Message) mailbox.Message {
-	return mailbox.Message{UID: message.UID, Validity: message.Validity, GmailID: message.GmailID, RemoteID: message.RemoteID, MessageID: message.MessageID}
+	return mailbox.Message{
+		UID:       message.UID,
+		Validity:  message.Validity,
+		GmailID:   message.GmailID,
+		RemoteID:  message.RemoteID,
+		MessageID: message.MessageID,
+	}
 }
 
 func plain(value string) string {

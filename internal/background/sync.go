@@ -26,10 +26,6 @@ type SyncStats struct {
 	Messages, Cached, Downloaded, Skipped, Failed int
 }
 
-type accountWorker struct {
-	cancel context.CancelFunc
-}
-
 // Run keeps every remembered account's recent Inbox cache warm. Account
 // additions and removals are picked up without restarting the service.
 func Run(ctx context.Context, output io.Writer) error {
@@ -37,26 +33,18 @@ func Run(ctx context.Context, output io.Writer) error {
 		output = io.Discard
 	}
 	logger := log.New(output, "poste-sync: ", log.LstdFlags)
-	workers := map[string]accountWorker{}
+	workers := map[string]context.CancelFunc{}
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() { defer wg.Done(); runLocalReminders(ctx, logger) }()
+	wg.Go(func() { runLocalReminders(ctx, logger) })
 	reconcile := func() {
-		registry, err := account.Accounts()
+		wanted, err := rememberedAccounts()
 		if err != nil {
 			logger.Printf("accounts: %v", err)
 			return
 		}
-		wanted := make(map[string]string, len(registry.Accounts))
-		for _, identity := range registry.Accounts {
-			key := strings.ToLower(identity.Key())
-			if key != "" {
-				wanted[key] = identity.Key()
-			}
-		}
-		for key, worker := range workers {
+		for key, cancel := range workers {
 			if _, ok := wanted[key]; !ok {
-				worker.cancel()
+				cancel()
 				delete(workers, key)
 			}
 		}
@@ -65,12 +53,8 @@ func Run(ctx context.Context, output io.Writer) error {
 				continue
 			}
 			workerCtx, cancel := context.WithCancel(ctx)
-			workers[key] = accountWorker{cancel: cancel}
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				runAccount(workerCtx, email, logger)
-			}()
+			workers[key] = cancel
+			wg.Go(func() { runAccount(workerCtx, email, logger) })
 		}
 	}
 	reconcile()
@@ -79,8 +63,8 @@ func Run(ctx context.Context, output io.Writer) error {
 	for {
 		select {
 		case <-ctx.Done():
-			for _, worker := range workers {
-				worker.cancel()
+			for _, cancel := range workers {
+				cancel()
 			}
 			wg.Wait()
 			return nil
@@ -88,6 +72,21 @@ func Run(ctx context.Context, output io.Writer) error {
 			reconcile()
 		}
 	}
+}
+
+// rememberedAccounts maps each account's case-folded key to the key as saved.
+func rememberedAccounts() (map[string]string, error) {
+	registry, err := account.Accounts()
+	if err != nil {
+		return nil, err
+	}
+	accounts := make(map[string]string, len(registry.Accounts))
+	for _, identity := range registry.Accounts {
+		if key := identity.Key(); key != "" {
+			accounts[strings.ToLower(key)] = key
+		}
+	}
+	return accounts, nil
 }
 
 func runAccount(ctx context.Context, email string, logger *log.Logger) {
@@ -115,35 +114,64 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 	if err != nil {
 		return err
 	}
+	// The load error is ignored on purpose: whatever preferences came back,
+	// saved or zero, only tune the budgets below.
 	prefs, _ := account.LoadPreferences()
 	store.SetBudget(prefs.CacheMB)
 	service := mailbox.NewCache(mailbox.WithStore(syncer, store))
 	account.AttachOperationJournal(service, email)
 	runAccountWork(email, service, logger)
-	folders, err := service.Folders()
+	inbox, err := inboxPath(service)
 	if err != nil {
 		return err
-	}
-	inbox := ""
-	for _, folder := range folders {
-		if folder.Role == "inbox" {
-			inbox = folder.Path
-			break
-		}
-	}
-	if inbox == "" {
-		return fmt.Errorf("mail provider did not expose an Inbox")
 	}
 	bodyBudget := int64(defaultBodyBudget)
 	if prefs.CacheMB > 0 {
 		bodyBudget = min(bodyBudget, int64(prefs.CacheMB)<<19)
 	}
+	refresh := func() (SyncStats, error) {
+		return syncInbox(service, store, inbox, bodyBudget, func() { checkArrivals(ctx, email, inbox, service, logger) })
+	}
 	logger.Printf("%s: syncing recent Inbox mail", email)
-	stats, err := syncInboxObserved(service, store, inbox, bodyBudget, func([]mailbox.Message) { checkArrivals(ctx, email, inbox, service, logger) })
+	stats, err := refresh()
 	if err != nil {
 		return err
 	}
 	logger.Printf("%s: %s", email, stats.String())
+	return watchInbox(ctx, email, inbox, logger, func() error {
+		runAccountWork(email, service, logger)
+		stats, err := refresh()
+		if err != nil {
+			return err
+		}
+		if stats.Downloaded > 0 || stats.Failed > 0 {
+			logger.Printf("%s: %s", email, stats.String())
+		}
+		return nil
+	})
+}
+
+func inboxPath(service mailbox.Service) (string, error) {
+	folders, err := service.Folders()
+	if err != nil {
+		return "", err
+	}
+	for _, folder := range folders {
+		if folder.Role != "inbox" {
+			continue
+		}
+		if folder.Path == "" {
+			break
+		}
+		return folder.Path, nil
+	}
+	return "", fmt.Errorf("mail provider did not expose an Inbox")
+}
+
+// watchInbox blocks on a dedicated provider connection and calls changed after
+// every Inbox update it reports. The connection is replaced once it is older
+// than idleReconnectWindow.
+func watchInbox(ctx context.Context, email, inbox string, logger *log.Logger, changed func() error) error {
 	watcher, err := account.OpenService(email)
 	if err != nil {
 		return err
@@ -171,18 +199,15 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 			}
 			return fmt.Errorf("mail updates: %w", err)
 		}
-		runAccountWork(email, service, logger)
-		stats, err = syncInboxObserved(service, store, inbox, bodyBudget, func([]mailbox.Message) { checkArrivals(ctx, email, inbox, service, logger) })
-		if err != nil {
+		if err = changed(); err != nil {
 			return err
-		}
-		if stats.Downloaded > 0 || stats.Failed > 0 {
-			logger.Printf("%s: %s", email, stats.String())
 		}
 	}
 	return nil
 }
 
+// Gmail's Close reports nothing while Microsoft's returns an error, so neither
+// signature alone covers every provider.
 func closeService(service mailbox.Service) {
 	switch s := service.(type) {
 	case interface{ Close() }:
@@ -192,16 +217,14 @@ func closeService(service mailbox.Service) {
 	}
 }
 
-func syncInbox(service mailbox.Service, store *mailbox.Store, inbox string, bodyBudget int64) (SyncStats, error) {
-	return syncInboxObserved(service, store, inbox, bodyBudget, nil)
-}
-
-func syncInboxObserved(service mailbox.Service, store *mailbox.Store, inbox string, bodyBudget int64, arrived func([]mailbox.Message)) (SyncStats, error) {
+// syncInbox lists the recent Inbox pages and downloads bodies that are not yet
+// cached. arrived, when set, runs once the listing is known to be a live snapshot.
+func syncInbox(service mailbox.Service, store *mailbox.Store, inbox string, bodyBudget int64, arrived func()) (SyncStats, error) {
 	var stats SyncStats
 	var messages []mailbox.Message
 	var before, validity uint32
 	live := true
-	for pageIndex := 0; pageIndex < pageCount; pageIndex++ {
+	for range pageCount {
 		page, err := service.ListPage(inbox, "", before, validity, mailbox.PageSize)
 		if err != nil {
 			return stats, err
@@ -215,7 +238,7 @@ func syncInboxObserved(service mailbox.Service, store *mailbox.Store, inbox stri
 	}
 	stats.Messages = len(messages)
 	if live && arrived != nil {
-		arrived(messages)
+		arrived()
 	}
 	var used int64
 	consecutiveFailures := 0

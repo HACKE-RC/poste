@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -50,6 +51,40 @@ func tokenPath(directory, kind, token string) (string, error) {
 	return filepath.Join(directory, kind+"-"+token+".json"), nil
 }
 
+// removeTarget withdraws a click target. An invalid token resolves to no path,
+// so the removal itself reports that failure.
+func removeTarget(directory, token string) error {
+	path, _ := tokenPath(directory, "target", token)
+	return os.Remove(path)
+}
+
+// stateFile is one "<kind>-<id>.json" entry of a private state directory. The
+// id is whatever the name carries; callers validate it before trusting it.
+type stateFile struct {
+	id    string
+	path  string
+	entry os.DirEntry
+}
+
+func stateFiles(directory, kind string) ([]stateFile, error) {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		return nil, err
+	}
+	var files []stateFile
+	for _, entry := range entries {
+		id, ok := strings.CutPrefix(entry.Name(), kind+"-")
+		if !ok {
+			continue
+		}
+		if id, ok = strings.CutSuffix(id, ".json"); !ok {
+			continue
+		}
+		files = append(files, stateFile{id: id, path: filepath.Join(directory, entry.Name()), entry: entry})
+	}
+	return files, nil
+}
+
 func saveActivation(directory string, target Target) (string, error) {
 	if strings.TrimSpace(target.AccountID) == "" || target.Folder == "" || target.Message.Source != nil {
 		return "", errors.New("notification target requires an account and provider message")
@@ -67,26 +102,9 @@ func saveActivation(directory string, target Target) (string, error) {
 		return "", err
 	}
 	err = withLock(context.Background(), directory, "activation", func() error {
-		entries, err := os.ReadDir(filepath.Dir(path))
+		active, err := pruneActivations(directory)
 		if err != nil {
 			return err
-		}
-		active := 0
-		for _, entry := range entries {
-			if !strings.HasPrefix(entry.Name(), "target-") || !strings.HasSuffix(entry.Name(), ".json") {
-				continue
-			}
-			name := filepath.Join(filepath.Dir(path), entry.Name())
-			var saved activation
-			if readJSON(name, &saved) == nil && time.Now().Before(saved.Expires) {
-				active++
-			} else {
-				_ = os.Remove(name)
-				expired := strings.TrimSuffix(strings.TrimPrefix(entry.Name(), "target-"), ".json")
-				if request, err := tokenPath(directory, "request", expired); err == nil {
-					_ = os.Remove(request)
-				}
-			}
 		}
 		if active >= maxDeliveryReceipts {
 			return errors.New("too many active notification links")
@@ -94,6 +112,28 @@ func saveActivation(directory string, target Target) (string, error) {
 		return atomicJSON(path, activation{Target: target, Expires: time.Now().Add(activationLifetime)})
 	})
 	return token, err
+}
+
+// pruneActivations removes unreadable and expired targets together with any
+// request still queued for them, and counts the targets that remain.
+func pruneActivations(directory string) (int, error) {
+	files, err := stateFiles(filepath.Join(directory, "target"), "target")
+	if err != nil {
+		return 0, err
+	}
+	active := 0
+	for _, file := range files {
+		var saved activation
+		if readJSON(file.path, &saved) == nil && time.Now().Before(saved.Expires) {
+			active++
+			continue
+		}
+		_ = os.Remove(file.path)
+		if request, err := tokenPath(directory, "request", file.id); err == nil {
+			_ = os.Remove(request)
+		}
+	}
+	return active, nil
 }
 
 func loadActivation(directory, token string) (activation, error) {
@@ -158,14 +198,25 @@ func Pulse() error {
 	if err != nil {
 		return err
 	}
-	return atomicJSON(filepath.Join(directory, "ui-"+strconv.Itoa(os.Getpid())+".json"), presence{PID: os.Getpid(), Seen: time.Now()})
+	return atomicJSON(filepath.Join(directory, presenceFile()), presence{PID: os.Getpid(), Seen: time.Now()})
 }
 
 func ClearPresence() {
 	directory, err := privateDirectory("")
 	if err == nil {
-		_ = os.Remove(filepath.Join(directory, "ui", "ui-"+strconv.Itoa(os.Getpid())+".json"))
+		_ = os.Remove(filepath.Join(directory, "ui", presenceFile()))
 	}
+}
+
+func presenceFile() string {
+	return "ui-" + strconv.Itoa(os.Getpid()) + ".json"
+}
+
+// live reports whether the TUI behind p pulsed within the last five seconds
+// and its process still exists.
+func (p presence) live() bool {
+	age := time.Since(p.Seen)
+	return p.PID > 0 && age >= 0 && age < 5*time.Second && syscall.Kill(p.PID, 0) == nil
 }
 
 func activeUI(directory string) bool {
@@ -173,21 +224,17 @@ func activeUI(directory string) bool {
 	if err != nil {
 		return false
 	}
-	entries, err := os.ReadDir(directory)
+	files, err := stateFiles(directory, "ui")
 	if err != nil {
 		return false
 	}
 	active := false
-	for _, entry := range entries {
-		if !strings.HasPrefix(entry.Name(), "ui-") || !strings.HasSuffix(entry.Name(), ".json") {
-			continue
-		}
-		path := filepath.Join(directory, entry.Name())
+	for _, file := range files {
 		var p presence
-		if readJSON(path, &p) == nil && p.PID > 0 && time.Since(p.Seen) >= 0 && time.Since(p.Seen) < 5*time.Second && syscall.Kill(p.PID, 0) == nil {
+		if readJSON(file.path, &p) == nil && p.live() {
 			active = true
 		} else {
-			_ = os.Remove(path)
+			_ = os.Remove(file.path)
 		}
 	}
 	return active
@@ -210,49 +257,45 @@ func pollOpen(ctx context.Context, directory string, allowedAccounts []string) (
 		if err != nil {
 			return err
 		}
-		entries, err := os.ReadDir(requests)
+		files, err := stateFiles(requests, "request")
 		if err != nil {
 			return err
 		}
-		for _, entry := range entries {
-			name := entry.Name()
-			if !strings.HasPrefix(name, "request-") || !strings.HasSuffix(name, ".json") {
-				continue
-			}
-			token := strings.TrimSuffix(strings.TrimPrefix(name, "request-"), ".json")
-			path, err := tokenPath(directory, "request", token)
+		for _, file := range files {
+			path, err := tokenPath(directory, "request", file.id)
 			if err != nil {
 				continue
 			}
-			request, err := loadActivation(directory, token)
-			if err != nil {
-				_ = os.Remove(path)
-				return err
-			}
-			allowed := false
-			for _, account := range allowedAccounts {
-				if strings.EqualFold(account, request.Target.AccountID) {
-					allowed = true
-					break
-				}
-			}
-			if !allowed {
-				_ = os.Remove(path)
-				return errors.New("notification account is no longer available")
-			}
-			if err := os.Remove(path); err != nil {
-				return err
-			}
-			targetPath, _ := tokenPath(directory, "target", token)
-			if err := os.Remove(targetPath); err != nil {
-				return err
-			}
-			target = &request.Target
-			return nil
+			target, err = consumeRequest(directory, file.id, path, allowedAccounts)
+			return err
 		}
 		return nil
 	})
 	return target, err
+}
+
+// consumeRequest spends the queued request at path whether or not it is
+// honoured; the target itself is only spent by an allowed account.
+func consumeRequest(directory, token, path string, allowedAccounts []string) (*Target, error) {
+	request, err := loadActivation(directory, token)
+	if err != nil {
+		_ = os.Remove(path)
+		return nil, err
+	}
+	allowed := slices.ContainsFunc(allowedAccounts, func(account string) bool {
+		return strings.EqualFold(account, request.Target.AccountID)
+	})
+	if !allowed {
+		_ = os.Remove(path)
+		return nil, errors.New("notification account is no longer available")
+	}
+	if err := os.Remove(path); err != nil {
+		return nil, err
+	}
+	if err := removeTarget(directory, token); err != nil {
+		return nil, err
+	}
+	return &request.Target, nil
 }
 
 func activateClick(ctx context.Context, directory, token string) error {

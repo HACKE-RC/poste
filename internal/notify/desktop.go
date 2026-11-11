@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -68,8 +68,7 @@ func startListener(ctx context.Context, directory string, notification Notificat
 	}
 	defer func() {
 		if result != nil && job.ActionToken != "" {
-			targetPath, _ := tokenPath(directory, "target", job.ActionToken)
-			_ = os.Remove(targetPath)
+			_ = removeTarget(directory, job.ActionToken)
 		}
 	}()
 	token, err := newToken()
@@ -80,56 +79,80 @@ func startListener(ctx context.Context, directory string, notification Notificat
 	if err != nil {
 		return err
 	}
-	if err := withLock(ctx, directory, "listener-jobs", func() error {
-		entries, err := os.ReadDir(filepath.Dir(path))
-		if err != nil {
-			return err
-		}
-		active := 0
-		for _, entry := range entries {
-			if !strings.HasPrefix(entry.Name(), "delivery-") || !strings.HasSuffix(entry.Name(), ".json") {
-				continue
-			}
-			name := filepath.Join(filepath.Dir(path), entry.Name())
-			info, err := entry.Info()
-			if err != nil {
-				return err
-			}
-			if time.Since(info.ModTime()) > time.Minute {
-				_ = os.Remove(name)
-			} else {
-				active++
-			}
-		}
-		if active >= maxDeliveryReceipts {
-			return errors.New("too many pending notification listeners")
-		}
-		return atomicJSON(path, job)
-	}); err != nil {
+	err = withLock(ctx, directory, "listener-jobs", func() error { return queueListenerJob(path, job) })
+	if err != nil {
 		return err
 	}
 	defer os.Remove(path)
-	executable, err := os.Executable()
+	listener, acks, err := spawnListener(token)
 	if err != nil {
 		return err
+	}
+	defer acks.Close()
+	if err := awaitDeliveryAck(ctx, acks); err != nil {
+		_ = listener.Process.Kill()
+		_ = listener.Wait()
+		return err
+	}
+	go func() { _ = listener.Wait() }()
+	return nil
+}
+
+// queueListenerJob stores job for the listener about to be spawned, after
+// dropping jobs that no listener claimed within a minute.
+func queueListenerJob(path string, job listenerJob) error {
+	files, err := stateFiles(filepath.Dir(path), "delivery")
+	if err != nil {
+		return err
+	}
+	active := 0
+	for _, file := range files {
+		info, err := file.entry.Info()
+		if err != nil {
+			return err
+		}
+		if time.Since(info.ModTime()) > time.Minute {
+			_ = os.Remove(file.path)
+		} else {
+			active++
+		}
+	}
+	if active >= maxDeliveryReceipts {
+		return errors.New("too many pending notification listeners")
+	}
+	return atomicJSON(path, job)
+}
+
+// spawnListener starts the detached listener process and returns the read end
+// of the acknowledgement pipe that the child sees as FD 3.
+func spawnListener(token string) (*exec.Cmd, *os.File, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return nil, nil, err
 	}
 	read, write, err := os.Pipe()
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	defer read.Close()
+	// Only the child may keep the write end, or its exit would not end the read.
+	defer write.Close()
 	command := exec.Command(executable, "--notification-listen", token)
 	command.ExtraFiles = []*os.File{write}
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := command.Start(); err != nil {
-		write.Close()
-		return err
+		read.Close()
+		return nil, nil, err
 	}
-	write.Close()
+	return command, read, nil
+}
+
+// awaitDeliveryAck waits until the listener reports that the desktop accepted
+// the notification.
+func awaitDeliveryAck(ctx context.Context, pipe io.Reader) error {
 	acks := make(chan deliveryAck, 1)
 	go func() {
 		var ack deliveryAck
-		if err := json.NewDecoder(read).Decode(&ack); err != nil {
+		if err := json.NewDecoder(pipe).Decode(&ack); err != nil {
 			ack.Error = "desktop notification listener did not acknowledge delivery"
 		}
 		acks <- ack
@@ -139,37 +162,28 @@ func startListener(ctx context.Context, directory string, notification Notificat
 	select {
 	case ack := <-acks:
 		if ack.Error != "" {
-			result = errors.New(ack.Error)
-		} else if ack.ID == 0 {
-			result = errors.New("desktop returned an invalid notification ID")
+			return errors.New(ack.Error)
 		}
+		if ack.ID == 0 {
+			return errors.New("desktop returned an invalid notification ID")
+		}
+		return nil
 	case <-ctx.Done():
-		result = ctx.Err()
+		return ctx.Err()
 	case <-timer.C:
-		result = errors.New("desktop notification delivery timed out")
+		return errors.New("desktop notification delivery timed out")
 	}
-	if result != nil {
-		_ = command.Process.Kill()
-		_ = command.Wait()
-		return result
-	}
-	go func() { _ = command.Wait() }()
-	return nil
 }
 
 // Listen implements the internal --notification-listen TOKEN entrypoint. It must
 // be dispatched before the CLI accesses accounts or starts a Bubble Tea program.
 // FD 3 is a private acknowledgement pipe supplied by Deliver, never a log stream.
 func Listen(ctx context.Context, token string) (result error) {
-	ackPipe := os.NewFile(3, "notification-ack")
-	if ackPipe == nil {
-		return errors.New("notification listener requires its private acknowledgement pipe")
+	ackPipe, err := openAckPipe()
+	if err != nil {
+		return err
 	}
 	defer ackPipe.Close()
-	info, err := ackPipe.Stat()
-	if err != nil || info.Mode()&os.ModeNamedPipe == 0 {
-		return errors.New("notification listener requires its private acknowledgement pipe")
-	}
 	acknowledged := false
 	defer func() {
 		if !acknowledged && result != nil {
@@ -180,25 +194,14 @@ func Listen(ctx context.Context, token string) (result error) {
 	if err != nil {
 		return err
 	}
-	path, err := tokenPath(directory, "delivery", token)
+	job, err := claimListenerJob(directory, token)
 	if err != nil {
-		return err
-	}
-	var job listenerJob
-	if err := readJSON(path, &job); err != nil {
-		return err
-	}
-	if !time.Now().Before(job.Expires) || job.Expires.After(time.Now().Add(activationLifetime+time.Minute)) {
-		return errors.New("notification listener token has expired")
-	}
-	if err := os.Remove(path); err != nil {
 		return err
 	}
 	keepTarget := false
 	defer func() {
 		if !keepTarget && job.ActionToken != "" {
-			targetPath, _ := tokenPath(directory, "target", job.ActionToken)
-			_ = os.Remove(targetPath)
+			_ = removeTarget(directory, job.ActionToken)
 		}
 	}()
 	ctx, cancel := context.WithDeadline(ctx, job.Expires)
@@ -211,12 +214,71 @@ func Listen(ctx context.Context, token string) (result error) {
 	signals := make(chan *dbus.Signal, 16)
 	connection.Signal(signals)
 	defer connection.RemoveSignal(signals)
-	callCtx, callCancel := context.WithTimeout(ctx, 10*time.Second)
-	defer callCancel()
-	if err := connection.AddMatchSignalContext(callCtx, dbus.WithMatchSender(notificationBus), dbus.WithMatchInterface(notificationBus), dbus.WithMatchObjectPath(notificationPath)); err != nil {
+	id, owner, err := showNotification(ctx, connection, directory, job)
+	if err != nil {
 		return err
 	}
-	var id uint32
+	if job.Notification.Key != "" {
+		if err := completeReceipt(ctx, directory, job.Notification.Key, id); err != nil {
+			return err
+		}
+	}
+	if err := json.NewEncoder(ackPipe).Encode(deliveryAck{ID: id}); err != nil {
+		return err
+	}
+	acknowledged = true
+	_ = ackPipe.Close()
+	if !awaitDefaultAction(ctx, signals, id, owner, job.ActionToken != "") {
+		return nil
+	}
+	keepTarget = true
+	return activateClick(ctx, directory, job.ActionToken)
+}
+
+func openAckPipe() (*os.File, error) {
+	pipe := os.NewFile(3, "notification-ack")
+	if pipe == nil {
+		return nil, errors.New("notification listener requires its private acknowledgement pipe")
+	}
+	info, err := pipe.Stat()
+	if err != nil || info.Mode()&os.ModeNamedPipe == 0 {
+		pipe.Close()
+		return nil, errors.New("notification listener requires its private acknowledgement pipe")
+	}
+	return pipe, nil
+}
+
+// claimListenerJob loads the job Deliver queued under token and deletes it, so
+// the token cannot start a second listener.
+func claimListenerJob(directory, token string) (listenerJob, error) {
+	var job listenerJob
+	path, err := tokenPath(directory, "delivery", token)
+	if err != nil {
+		return job, err
+	}
+	if err := readJSON(path, &job); err != nil {
+		return job, err
+	}
+	if !time.Now().Before(job.Expires) || job.Expires.After(time.Now().Add(activationLifetime+time.Minute)) {
+		return job, errors.New("notification listener token has expired")
+	}
+	return job, os.Remove(path)
+}
+
+// showNotification asks the desktop to display job. It returns the desktop's
+// notification ID and the bus name that issued it, which together identify the
+// signals belonging to this notification.
+func showNotification(ctx context.Context, connection *dbus.Conn, directory string, job listenerJob) (uint32, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	err := connection.AddMatchSignalContext(ctx,
+		dbus.WithMatchSender(notificationBus),
+		dbus.WithMatchInterface(notificationBus),
+		dbus.WithMatchObjectPath(notificationPath),
+	)
+	if err != nil {
+		return 0, "", err
+	}
 	hints := map[string]dbus.Variant{
 		"category":       dbus.MakeVariant("email.arrived"),
 		"suppress-sound": dbus.MakeVariant(!job.Notification.Sound),
@@ -228,55 +290,55 @@ func Listen(ctx context.Context, token string) (result error) {
 	actions := []string{}
 	if job.ActionToken != "" {
 		if _, err := loadActivation(directory, job.ActionToken); err != nil {
-			return err
+			return 0, "", err
 		}
 		actions = []string{"default", "Open in Poste"}
 	}
-	object := connection.Object(notificationBus, notificationPath)
-	if err := object.CallWithContext(callCtx, notificationBus+".Notify", 0, "Poste", uint32(0), "mail-unread", plain(job.Notification.Summary), html.EscapeString(plain(job.Notification.Body)), actions, hints, int32(-1)).Store(&id); err != nil {
-		return fmt.Errorf("desktop notification: %w", err)
+	shown := connection.Object(notificationBus, notificationPath).CallWithContext(ctx, notificationBus+".Notify", 0,
+		"Poste", uint32(0), "mail-unread",
+		plain(job.Notification.Summary), html.EscapeString(plain(job.Notification.Body)),
+		actions, hints, int32(-1),
+	)
+	var id uint32
+	if err := shown.Store(&id); err != nil {
+		return 0, "", fmt.Errorf("desktop notification: %w", err)
 	}
 	if id == 0 {
-		return errors.New("desktop returned an invalid notification ID")
+		return 0, "", errors.New("desktop returned an invalid notification ID")
 	}
+	named := connection.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, notificationBus)
 	var owner string
-	if err := connection.BusObject().CallWithContext(callCtx, "org.freedesktop.DBus.GetNameOwner", 0, notificationBus).Store(&owner); err != nil {
-		return err
+	if err := named.Store(&owner); err != nil {
+		return 0, "", err
 	}
-	ack := deliveryAck{ID: id}
-	if job.Notification.Key != "" {
-		if err := completeReceipt(ctx, directory, job.Notification.Key, id); err != nil {
-			return err
-		}
-	}
-	if err := json.NewEncoder(ackPipe).Encode(ack); err != nil {
-		return err
-	}
-	acknowledged = true
-	_ = ackPipe.Close()
+	return id, owner, nil
+}
+
+// awaitDefaultAction reports whether the user clicked notification id before
+// it was closed or ctx expired. Without a click target the click is ignored
+// and only closing ends the wait.
+func awaitDefaultAction(ctx context.Context, signals <-chan *dbus.Signal, id uint32, owner string, clickable bool) bool {
 	for {
 		select {
 		case <-ctx.Done():
-			return nil
+			return false
 		case signal, ok := <-signals:
 			if !ok {
-				return nil
+				return false
 			}
 			if signal.Sender != owner || signal.Path != notificationPath || len(signal.Body) != 2 {
 				continue
 			}
-			messageID, ok := signal.Body[0].(uint32)
-			if !ok || messageID != id {
+			if messageID, ok := signal.Body[0].(uint32); !ok || messageID != id {
 				continue
 			}
 			switch signal.Name {
 			case notificationBus + ".ActionInvoked":
-				if action, ok := signal.Body[1].(string); ok && action == "default" && job.ActionToken != "" {
-					keepTarget = true
-					return activateClick(ctx, directory, job.ActionToken)
+				if action, ok := signal.Body[1].(string); ok && action == "default" && clickable {
+					return true
 				}
 			case notificationBus + ".NotificationClosed":
-				return nil
+				return false
 			}
 		}
 	}

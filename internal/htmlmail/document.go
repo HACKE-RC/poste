@@ -52,12 +52,50 @@ func Hidden(n *html.Node) bool {
 		}
 	}
 	style := strings.ReplaceAll(strings.ToLower(Attr(n, "style")), " ", "")
-	return strings.Contains(style, "display:none") || strings.Contains(style, "visibility:hidden") || strings.Contains(style, "mso-hide:all")
+	return strings.Contains(style, "display:none") ||
+		strings.Contains(style, "visibility:hidden") ||
+		strings.Contains(style, "mso-hide:all")
 }
 
 // Only passive document elements survive. CSP applies even to URLs hidden in CSS.
-const tags = " html head body title style p div span br hr h1 h2 h3 h4 h5 h6 strong b em i u s small sub sup pre code blockquote ul ol li dl dt dd table thead tbody tfoot tr td th caption col colgroup a img center section article header footer main font "
-const attributes = " class id style title lang dir align valign width height bgcolor color face size border cellpadding cellspacing colspan rowspan start type "
+var (
+	allowedTags = wordSet(`html head body title style
+		p div span br hr h1 h2 h3 h4 h5 h6
+		strong b em i u s small sub sup pre code blockquote
+		ul ol li dl dt dd
+		table thead tbody tfoot tr td th caption col colgroup
+		a img center section article header footer main font`)
+	allowedAttributes = wordSet(`class id style title lang dir align valign width height
+		bgcolor color face size border cellpadding cellspacing colspan rowspan start type`)
+)
+
+func wordSet(words string) map[string]bool {
+	set := make(map[string]bool)
+	for _, word := range strings.Fields(words) {
+		set[word] = true
+	}
+	return set
+}
+
+var contentSecurityPolicy = strings.Join([]string{
+	"default-src 'none'",
+	"script-src 'none'",
+	"style-src 'unsafe-inline'",
+	"img-src data:",
+	"font-src 'none'",
+	"connect-src 'none'",
+	"frame-src 'none'",
+	"object-src 'none'",
+	"base-uri 'none'",
+	"form-action 'none'",
+}, "; ")
+
+const baseStyle = `html{font:18px/1.5 sans-serif}` +
+	`body{margin:16px;overflow-wrap:anywhere}` +
+	`img{max-width:100%;height:auto}` +
+	`pre{white-space:pre-wrap}` +
+	`a{text-decoration:underline}` +
+	`*{animation:none!important;transition:none!important;caret-color:transparent!important}`
 
 type Colors struct {
 	Background, Foreground string
@@ -89,101 +127,144 @@ func Document(l mailbox.Letter, folded bool, colors Colors) (string, error) {
 			assets[strings.Trim(a.ContentID, "<> ")] = rasterURL(a.Data)
 		}
 	}
-	var clean func(*html.Node, int)
-	clean = func(n *html.Node, depth int) {
-		for child := n.FirstChild; child != nil; {
-			next := child.NextSibling
-			remove := depth > 100 || child.Type == html.CommentNode
-			if child.Type == html.ElementNode {
-				remove = remove || !strings.Contains(tags, " "+child.Data+" ") || (folded && Quoted(child))
-				if !remove {
-					var attrs []html.Attribute
-					for _, a := range child.Attr {
-						if a.Namespace == "" && strings.Contains(attributes, " "+a.Key+" ") {
-							attrs = append(attrs, a)
-						}
-					}
-					if child.Data == "img" {
-						src := Attr(child, "src")
-						imageURL := ""
-						if strings.HasPrefix(strings.ToLower(src), "cid:") {
-							cid, _ := url.PathUnescape(src[4:])
-							imageURL = assets[strings.Trim(cid, "<> ")]
-						} else if strings.HasPrefix(src, "data:image/") {
-							if parts := strings.SplitN(src, ",", 2); len(parts) == 2 && strings.HasSuffix(parts[0], ";base64") {
-								if data, e := base64.StdEncoding.DecodeString(parts[1]); e == nil {
-									imageURL = rasterURL(data)
-								}
-							}
-						}
-						alt := mailbox.Clean(Attr(child, "alt"))
-						if imageURL == "" && alt == "" {
-							alt = "[image blocked]"
-						}
-						attrs = append(attrs, html.Attribute{Key: "alt", Val: alt})
-						if imageURL != "" {
-							attrs = append(attrs, html.Attribute{Key: "src", Val: imageURL})
-						}
-					}
-					child.Attr = attrs
-					if child.Data != "head" && child.Data != "style" && child.Data != "title" {
-						// Email layouts commonly paint nested tables and cells white.
-						// Override every surface and its text together for contrast;
-						// embedded image pixels themselves remain untouched.
-						style := Attr(child, "style") + fmt.Sprintf(";background:%s!important;color:%s!important;-webkit-text-fill-color:%s!important", colors.Background, colors.Foreground, colors.Foreground)
-						for i := range child.Attr {
-							if child.Attr[i].Key == "style" {
-								child.Attr[i].Val = style
-								style = ""
-								break
-							}
-						}
-						if style != "" {
-							child.Attr = append(child.Attr, html.Attribute{Key: "style", Val: style})
-						}
-					}
-				}
-			}
-			if remove {
-				n.RemoveChild(child)
-			} else {
-				clean(child, depth+1)
-			}
-			child = next
-		}
-	}
-	clean(root, 0)
-	// Install the policy as the first head child, before any sender styles.
-	var head *html.Node
-	var find func(*html.Node)
-	find = func(n *html.Node) {
-		if n.Type == html.ElementNode && n.Data == "head" {
-			head = n
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			find(c)
-		}
-	}
-	find(root)
+	sanitizer{folded: folded, colors: colors, assets: assets}.clean(root, 0)
+	head := lastHead(root)
 	if head == nil {
 		return "", fmt.Errorf("HTML document has no head")
 	}
-	policy := &html.Node{Type: html.ElementNode, Data: "meta", Attr: []html.Attribute{
-		{Key: "http-equiv", Val: "Content-Security-Policy"},
-		{Key: "content", Val: "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"},
-	}}
-	head.InsertBefore(policy, head.FirstChild)
-	style := &html.Node{Type: html.ElementNode, Data: "style"}
-	style.AppendChild(&html.Node{Type: html.TextNode, Data: `html{font:18px/1.5 sans-serif}body{margin:16px;overflow-wrap:anywhere}img{max-width:100%;height:auto}pre{white-space:pre-wrap}a{text-decoration:underline}*{animation:none!important;transition:none!important;caret-color:transparent!important}`})
-	head.InsertBefore(style, policy.NextSibling)
+	installPolicy(head)
 	var out documentBuffer
 	err = html.Render(&out, root)
 	return out.String(), err
 }
 
+type sanitizer struct {
+	folded bool
+	colors Colors
+	// assets maps a Content-ID to the data: URL of that attached image.
+	assets map[string]string
+}
+
+func (s sanitizer) clean(n *html.Node, depth int) {
+	for child := n.FirstChild; child != nil; {
+		next := child.NextSibling
+		if s.unwanted(child, depth) {
+			n.RemoveChild(child)
+		} else {
+			if child.Type == html.ElementNode {
+				s.rewriteAttributes(child)
+			}
+			s.clean(child, depth+1)
+		}
+		child = next
+	}
+}
+
+func (s sanitizer) unwanted(n *html.Node, depth int) bool {
+	if depth > 100 || n.Type == html.CommentNode {
+		return true
+	}
+	if n.Type != html.ElementNode {
+		return false
+	}
+	return !allowedTags[n.Data] || (s.folded && Quoted(n))
+}
+
+func (s sanitizer) rewriteAttributes(element *html.Node) {
+	var attrs []html.Attribute
+	for _, a := range element.Attr {
+		if a.Namespace == "" && allowedAttributes[a.Key] {
+			attrs = append(attrs, a)
+		}
+	}
+	if element.Data == "img" {
+		attrs = append(attrs, s.imageAttributes(element)...)
+	}
+	element.Attr = attrs
+	if element.Data != "head" && element.Data != "style" && element.Data != "title" {
+		s.forceColors(element)
+	}
+}
+
+// imageAttributes shows an image only when its pixels already travelled with
+// the message; anything that would need a fetch is reduced to its alt text.
+func (s sanitizer) imageAttributes(img *html.Node) []html.Attribute {
+	imageURL := s.embeddedImage(Attr(img, "src"))
+	alt := mailbox.Clean(Attr(img, "alt"))
+	if imageURL == "" && alt == "" {
+		alt = "[image blocked]"
+	}
+	attrs := []html.Attribute{{Key: "alt", Val: alt}}
+	if imageURL != "" {
+		attrs = append(attrs, html.Attribute{Key: "src", Val: imageURL})
+	}
+	return attrs
+}
+
+func (s sanitizer) embeddedImage(src string) string {
+	if strings.HasPrefix(strings.ToLower(src), "cid:") {
+		// A malformed escape leaves an empty ID, which matches no attachment.
+		cid, _ := url.PathUnescape(src[4:])
+		return s.assets[strings.Trim(cid, "<> ")]
+	}
+	if !strings.HasPrefix(src, "data:image/") {
+		return ""
+	}
+	header, payload, found := strings.Cut(src, ",")
+	if !found || !strings.HasSuffix(header, ";base64") {
+		return ""
+	}
+	data, err := base64.StdEncoding.DecodeString(payload)
+	if err != nil {
+		return ""
+	}
+	return rasterURL(data)
+}
+
+// Email layouts commonly paint nested tables and cells white. Override every
+// surface and its text together for contrast; embedded image pixels themselves
+// remain untouched.
+func (s sanitizer) forceColors(element *html.Node) {
+	override := fmt.Sprintf(";background:%s!important;color:%s!important;-webkit-text-fill-color:%s!important",
+		s.colors.Background, s.colors.Foreground, s.colors.Foreground)
+	for i := range element.Attr {
+		if element.Attr[i].Key == "style" {
+			element.Attr[i].Val += override
+			return
+		}
+	}
+	element.Attr = append(element.Attr, html.Attribute{Key: "style", Val: override})
+}
+
+func lastHead(n *html.Node) *html.Node {
+	var head *html.Node
+	if n.Type == html.ElementNode && n.Data == "head" {
+		head = n
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if nested := lastHead(c); nested != nil {
+			head = nested
+		}
+	}
+	return head
+}
+
+// installPolicy puts the policy first in head, before any sender styles.
+func installPolicy(head *html.Node) {
+	policy := &html.Node{Type: html.ElementNode, Data: "meta", Attr: []html.Attribute{
+		{Key: "http-equiv", Val: "Content-Security-Policy"},
+		{Key: "content", Val: contentSecurityPolicy},
+	}}
+	head.InsertBefore(policy, head.FirstChild)
+	style := &html.Node{Type: html.ElementNode, Data: "style"}
+	style.AppendChild(&html.Node{Type: html.TextNode, Data: baseStyle})
+	head.InsertBefore(style, policy.NextSibling)
+}
+
 type documentBuffer struct{ b strings.Builder }
 
 func (b *documentBuffer) String() string { return b.b.String() }
+
 func (b *documentBuffer) Write(p []byte) (int, error) {
 	if b.b.Len()+len(p) > 16<<20 {
 		return 0, fmt.Errorf("Expanded HTML is too large to preview")

@@ -18,6 +18,12 @@ func imapMessage(uid uint32, unread bool) mailbox.Message {
 	return mailbox.Message{UID: uid, Validity: 7, GmailID: "gmail-" + string(rune('a'+uid)), Unread: unread, From: "Private Sender <private@example.test>", Subject: "Private subject"}
 }
 
+// Check feeds one complete live snapshot straight to the arrival state machine,
+// without the paging CheckInbox performs to collect it.
+func (c Checker) Check(ctx context.Context, accountID, folder string, messages []mailbox.Message, options Options) (Result, error) {
+	return c.check(ctx, accountID, folder, options, func(arrivalState) ([]mailbox.Message, error) { return messages, nil })
+}
+
 func TestBaselineOldUnreadAndNewBurst(t *testing.T) {
 	var sent []Notification
 	checker := Checker{Directory: t.TempDir(), Sender: func(_ context.Context, n Notification) error { sent = append(sent, n); return nil }}

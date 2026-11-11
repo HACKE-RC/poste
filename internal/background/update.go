@@ -21,6 +21,10 @@ type DaemonState struct {
 	Executable string
 }
 
+func (s DaemonState) running() bool {
+	return s.State == "active" && s.SubState == "running" && s.PID > 0
+}
+
 type systemctlRunner func(context.Context, ...string) ([]byte, error)
 
 // InspectDaemon reads systemd's runtime state rather than the configured ExecStart.
@@ -39,7 +43,7 @@ func inspectDaemon(ctx context.Context, run systemctlRunner) (DaemonState, error
 
 	var state DaemonState
 	var loadState, mainPID string
-	for line := range strings.Lines(string(out)) {
+	for line := range strings.Lines(out) {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
@@ -100,14 +104,15 @@ func restartDaemon(ctx context.Context, run systemctlRunner) error {
 	for {
 		state, err := inspectDaemon(ctx, run)
 		if err == nil {
-			if state.State != "active" || state.SubState != "running" || state.PID <= 0 {
+			if !state.running() {
 				return fmt.Errorf("background service is not running after restart: state=%s substate=%s pid=%d", state.State, state.SubState, state.PID)
 			}
 			return nil
 		}
 		// Type=simple can report running before the child has completed exec.
 		// During systemd's setup /proc/PID/exe may be absent or inaccessible.
-		if state.State != "active" || state.SubState != "running" || state.PID <= 0 || (!errors.Is(err, os.ErrPermission) && !errors.Is(err, os.ErrNotExist)) {
+		executablePending := errors.Is(err, os.ErrPermission) || errors.Is(err, os.ErrNotExist)
+		if !state.running() || !executablePending {
 			return fmt.Errorf("verify restarted background service: %w", err)
 		}
 		select {
@@ -160,24 +165,31 @@ func runSystemctl(ctx context.Context, args ...string) ([]byte, error) {
 	return exec.CommandContext(ctx, "systemctl", args...).CombinedOutput()
 }
 
-func daemonCommand(ctx context.Context, run systemctlRunner, args ...string) ([]byte, error) {
+// userSystemctl is the one place that addresses the user's service manager. It
+// returns systemctl's trimmed output even on failure, because Install/Remove and
+// the daemon operations word that failure differently.
+func userSystemctl(ctx context.Context, run systemctlRunner, args ...string) (string, error) {
+	out, err := run(ctx, append([]string{"--user"}, args...)...)
+	return strings.TrimSpace(string(out)), err
+}
+
+func daemonCommand(ctx context.Context, run systemctlRunner, args ...string) (string, error) {
 	if ctx == nil {
-		return nil, fmt.Errorf("background service operation requires a context")
+		return "", fmt.Errorf("background service operation requires a context")
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return "", err
 	}
-	args = append([]string{"--user"}, args...)
-	out, err := run(ctx, args...)
-	if err != nil {
-		if ctx.Err() != nil {
-			err = ctx.Err()
-		}
-		message := strings.TrimSpace(string(out))
-		if message != "" {
-			return nil, fmt.Errorf("systemctl %s: %s: %w", strings.Join(args, " "), message, err)
-		}
-		return nil, fmt.Errorf("systemctl %s: %w", strings.Join(args, " "), err)
+	out, err := userSystemctl(ctx, run, args...)
+	if err == nil {
+		return out, nil
 	}
-	return out, nil
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	command := "systemctl --user " + strings.Join(args, " ")
+	if out == "" {
+		return "", fmt.Errorf("%s: %w", command, err)
+	}
+	return "", fmt.Errorf("%s: %s: %w", command, out, err)
 }

@@ -23,7 +23,7 @@ func TestSyncInboxWarmsPagesAndBodiesOnce(t *testing.T) {
 			inbox = folder.Path
 		}
 	}
-	first, err := syncInbox(service, store, inbox, defaultBodyBudget)
+	first, err := syncInbox(service, store, inbox, defaultBodyBudget, nil)
 	if err != nil || first.Messages == 0 || first.Downloaded == 0 || first.Failed != 0 {
 		t.Fatalf("first sync=%#v err=%v", first, err)
 	}
@@ -35,7 +35,7 @@ func TestSyncInboxWarmsPagesAndBodiesOnce(t *testing.T) {
 	if err != nil || !letter.HTMLKnown {
 		t.Fatal("recent body was not cached")
 	}
-	second, err := syncInbox(service, store, inbox, defaultBodyBudget)
+	second, err := syncInbox(service, store, inbox, defaultBodyBudget, nil)
 	if err != nil || second.Downloaded != 0 || second.Cached != second.Messages {
 		t.Fatalf("repeat sync=%#v err=%v", second, err)
 	}
