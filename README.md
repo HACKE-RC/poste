@@ -401,7 +401,9 @@ has, or is read by itself if the batch was abandoned. A provider without batches
 reads three messages side by side, which leaves one of the four concurrent
 requests Microsoft Graph allows per mailbox. The reader's lookahead and the
 background worker's Inbox download use it; `mailbox.BatchesReads` tells the worker
-whether to gather ten or read one at a time.
+whether to gather ten or read one at a time. The worker gives an account up after
+three exchanges in a row from which nothing arrived, however many messages each
+carried.
 
 A Gmail draft operation takes the Drafts mailbox's path from the account's last
 folder listing instead of listing the folders again, which cost one more command

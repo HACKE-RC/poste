@@ -227,3 +227,70 @@ func TestInboxDownloadTravelsInBatches(t *testing.T) {
 		t.Fatalf("repeat sync=%#v err=%v", again, err)
 	}
 }
+
+// thirtyBodies is an Inbox of thirty small messages fetched in batches, whose
+// first failing exchanges answer for none of their messages.
+type thirtyBodies struct {
+	mailbox.Service
+	failing int
+}
+
+var errExchange = errors.New("connection reset")
+
+func (b *thirtyBodies) ListPage(_ context.Context, _, _ string, before, _ uint32, limit int) (mailbox.Page, error) {
+	page := mailbox.Page{Total: 30, Validity: 1}
+	uid := uint32(30)
+	if before != 0 {
+		uid = before - 1
+	}
+	for ; uid >= 1 && len(page.Messages) < limit; uid-- {
+		page.Messages = append(page.Messages, mailbox.Message{UID: uid, Validity: 1, Size: 100})
+	}
+	if uid >= 1 {
+		page.NextBefore = uid + 1
+	}
+	return page, nil
+}
+
+func (b *thirtyBodies) ReadEach(_ context.Context, _ string, msgs []mailbox.Message, each func(int, mailbox.ReadResult)) {
+	failed := b.failing > 0
+	if failed {
+		b.failing--
+	}
+	for i, msg := range msgs {
+		if failed {
+			each(i, mailbox.ReadResult{Err: errExchange})
+			continue
+		}
+		each(i, mailbox.ReadResult{Letter: mailbox.Letter{Message: msg, Body: "body", HTMLKnown: true}})
+	}
+}
+
+// One exchange that fails takes every message it carried with it. That is one
+// failure, not ten: the worker must not give the account up over it.
+func TestOneFailedBatchDoesNotEndTheInboxDownload(t *testing.T) {
+	for failing, want := range map[int]SyncStats{
+		1: {Messages: 30, Downloaded: 20, Failed: 10},
+		2: {Messages: 30, Downloaded: 10, Failed: 20},
+	} {
+		t.Setenv("XDG_CACHE_HOME", t.TempDir())
+		store, err := mailbox.OpenStore("demo@example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		service := mailbox.NewCache(mailbox.WithStore(&thirtyBodies{failing: failing}, store))
+		if stats, err := syncInbox(context.Background(), service, store, "INBOX", defaultBodyBudget, nil); err != nil || stats != want {
+			t.Fatalf("%d failed exchanges, then working ones: sync=%#v err=%v", failing, stats, err)
+		}
+	}
+	// Three in a row is an account that is not answering.
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	store, err := mailbox.OpenStore("demo@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := mailbox.NewCache(mailbox.WithStore(&thirtyBodies{failing: 3}, store))
+	if _, err := syncInbox(context.Background(), service, store, "INBOX", defaultBodyBudget, nil); !errors.Is(err, errExchange) {
+		t.Fatalf("three failed exchanges in a row: %v", err)
+	}
+}

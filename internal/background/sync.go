@@ -295,18 +295,27 @@ func syncInbox(ctx context.Context, service mailbox.Service, store *mailbox.Stor
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		// A failed exchange fails every message it carried, so what is
+		// counted is exchanges from which nothing arrived.
+		arrived := 0
+		var failure error
 		for n, read := range results {
 			if read.Err != nil {
 				stats.Failed++
-				consecutiveFailures++
-				if consecutiveFailures >= 3 {
-					return fmt.Errorf("three consecutive message fetches failed: %w", read.Err)
-				}
+				failure = read.Err
 				continue
 			}
-			consecutiveFailures = 0
+			arrived++
 			used += max(estimates[n], int64(read.Letter.Size))
 			stats.Downloaded++
+		}
+		if arrived > 0 {
+			consecutiveFailures = 0
+		} else if failure != nil {
+			consecutiveFailures++
+			if consecutiveFailures >= 3 {
+				return fmt.Errorf("three consecutive message fetches failed: %w", failure)
+			}
 		}
 		batch, estimates, planned = batch[:0], estimates[:0], 0
 		return nil
