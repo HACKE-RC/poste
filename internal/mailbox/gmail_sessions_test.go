@@ -174,3 +174,25 @@ func TestClosingDoesNotWaitForASessionStillSigningIn(t *testing.T) {
 		t.Fatal("a session stayed signed in after the account was closed")
 	}
 }
+
+// Closing is final. A request that comes afterwards used to sign the account
+// in again, and nothing closed that connection.
+func TestRequestsAfterClosingDoNotSignInAgain(t *testing.T) {
+	d := gatedGmail(t, false)
+	if _, err := d.g.Folders(); err != nil {
+		t.Fatal(err)
+	}
+	d.g.Close()
+	if _, err := d.g.Folders(); err == nil {
+		t.Fatal("a closed account listed its folders")
+	}
+	if err := refreshInbox(d.g); err == nil {
+		t.Fatal("a closed account listed its Inbox")
+	}
+	if err := readFirstMessage(d.g); err == nil {
+		t.Fatal("a closed account read a message")
+	}
+	if dialed := d.dialed.Load(); dialed != 1 {
+		t.Fatalf("a closed account opened %d more connections", dialed-1)
+	}
+}

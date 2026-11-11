@@ -119,6 +119,10 @@ func (g *Gmail) connectLocked(s *gmailSession) (*client.Client, error) {
 		_ = s.client.Terminate()
 		s.client, s.conn = nil, nil
 	}
+	if g.closed.Load() {
+		// A request that outlasted Close must not leave a connection behind.
+		return nil, errClosed
+	}
 	g.loginMu.Lock()
 	defer g.loginMu.Unlock()
 	conn, err := g.dial("imap.gmail.com:993", "imap.gmail.com")
@@ -207,6 +211,8 @@ func (g *Gmail) openSoon(s *gmailSession) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if g.closed.Load() {
+			// A request may have signed s in while this waited for it.
+			g.dropLocked(s)
 			return
 		}
 		_ = g.runSession(context.Background(), s, func(c *client.Client) error {
@@ -287,7 +293,10 @@ func (g *Gmail) runSession(ctx context.Context, s *gmailSession, run func(*clien
 	return err
 }
 
-// Close ends the account's sessions. It waits for a command in progress, but
+var errClosed = errors.New("this mail account has been closed")
+
+// Close ends the account's sessions for good: a request made afterwards
+// fails instead of signing in again. It waits for a command in progress, but
 // not for a session that is still signing in in the background, which can
 // take as long as its timeouts: that sign-in closes its own connection.
 func (g *Gmail) Close() {
