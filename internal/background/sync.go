@@ -20,24 +20,50 @@ const (
 	idleRefreshWindow   = 20 * time.Minute
 	idleReconnectWindow = 20 * time.Hour
 	accountScanInterval = 30 * time.Second
+	// shutdownGrace is how long Run waits for its workers once told to stop.
+	// A worker can be inside a provider or keyring exchange that cannot be
+	// interrupted. systemd kills the service 45 seconds after asking it to
+	// stop, so Run leaves such a worker behind well before that.
+	shutdownGrace = 10 * time.Second
 )
 
 type SyncStats struct {
 	Messages, Cached, Downloaded, Skipped, Failed int
 }
 
+// daemon is the background service's supervisor: one worker per remembered
+// account, plus the local reminder clock.
+type daemon struct {
+	accounts    func() (map[string]string, error)
+	runAccount  func(ctx context.Context, email string, logger *log.Logger)
+	reminders   func(ctx context.Context, logger *log.Logger)
+	scan, grace time.Duration
+}
+
 // Run keeps every remembered account's recent Inbox cache warm. Account
 // additions and removals are picked up without restarting the service.
 func Run(ctx context.Context, output io.Writer) error {
+	return daemon{
+		accounts:   rememberedAccounts,
+		runAccount: runAccount,
+		reminders:  runLocalReminders,
+		scan:       accountScanInterval,
+		grace:      shutdownGrace,
+	}.run(ctx, output)
+}
+
+// run returns once ctx ends and the workers have stopped, or after grace when
+// one of them cannot be interrupted.
+func (d daemon) run(ctx context.Context, output io.Writer) error {
 	if output == nil {
 		output = io.Discard
 	}
 	logger := log.New(output, "poste-sync: ", log.LstdFlags)
 	workers := map[string]context.CancelFunc{}
 	var wg sync.WaitGroup
-	wg.Go(func() { runLocalReminders(ctx, logger) })
+	wg.Go(func() { d.reminders(ctx, logger) })
 	reconcile := func() {
-		wanted, err := rememberedAccounts()
+		wanted, err := d.accounts()
 		if err != nil {
 			logger.Printf("accounts: %v", err)
 			return
@@ -54,11 +80,11 @@ func Run(ctx context.Context, output io.Writer) error {
 			}
 			workerCtx, cancel := context.WithCancel(ctx)
 			workers[key] = cancel
-			wg.Go(func() { runAccount(workerCtx, email, logger) })
+			wg.Go(func() { d.runAccount(workerCtx, email, logger) })
 		}
 	}
 	reconcile()
-	ticker := time.NewTicker(accountScanInterval)
+	ticker := time.NewTicker(d.scan)
 	defer ticker.Stop()
 	for {
 		select {
@@ -66,7 +92,15 @@ func Run(ctx context.Context, output io.Writer) error {
 			for _, cancel := range workers {
 				cancel()
 			}
-			wg.Wait()
+			stopped := make(chan struct{})
+			go func() { wg.Wait(); close(stopped) }()
+			grace := time.NewTimer(d.grace)
+			defer grace.Stop()
+			select {
+			case <-stopped:
+			case <-grace.C:
+				logger.Printf("stopping without work that did not end within %s", d.grace)
+			}
 			return nil
 		case <-ticker.C:
 			reconcile()
@@ -120,7 +154,7 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 	store.SetBudget(prefs.CacheMB)
 	service := mailbox.NewCache(mailbox.WithStore(syncer, store))
 	account.AttachOperationJournal(service, email)
-	runAccountWork(email, service, logger)
+	runAccountWork(ctx, email, service, logger)
 	inbox, err := inboxPath(service)
 	if err != nil {
 		return err
@@ -131,7 +165,7 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 		bodyBudget = min(bodyBudget, int64(prefs.CacheMB)<<19)
 	}
 	refresh := func() (SyncStats, error) {
-		return syncInbox(service, store, inbox, bodyBudget, func() { checkArrivals(ctx, email, inbox, service, logger) })
+		return syncInbox(ctx, service, store, inbox, bodyBudget, func() { checkArrivals(ctx, email, inbox, service, logger) })
 	}
 	logger.Printf("%s: syncing recent Inbox mail", email)
 	stats, err := refresh()
@@ -140,7 +174,7 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 	}
 	logger.Printf("%s: %s", email, stats.String())
 	return watchInbox(ctx, email, inbox, logger, func() error {
-		runAccountWork(email, service, logger)
+		runAccountWork(ctx, email, service, logger)
 		stats, err := refresh()
 		if err != nil {
 			return err
@@ -220,13 +254,14 @@ func closeService(service mailbox.Service) {
 
 // syncInbox lists the recent Inbox pages and downloads bodies that are not yet
 // cached. arrived, when set, runs once the listing is known to be a live snapshot.
-func syncInbox(service mailbox.Service, store *mailbox.Store, inbox string, bodyBudget int64, arrived func()) (SyncStats, error) {
+// It stops with ctx.Err() as soon as ctx ends.
+func syncInbox(ctx context.Context, service mailbox.Service, store *mailbox.Store, inbox string, bodyBudget int64, arrived func()) (SyncStats, error) {
 	var stats SyncStats
 	var messages []mailbox.Message
 	var before, validity uint32
 	live := true
 	for range pageCount {
-		page, err := service.ListPage(context.Background(), inbox, "", before, validity, mailbox.PageSize)
+		page, err := service.ListPage(ctx, inbox, "", before, validity, mailbox.PageSize)
 		if err != nil {
 			return stats, err
 		}
@@ -256,7 +291,10 @@ func syncInbox(service mailbox.Service, store *mailbox.Store, inbox string, body
 			stats.Skipped++
 			continue
 		}
-		letter, err := service.Read(context.Background(), inbox, message)
+		letter, err := service.Read(ctx, inbox, message)
+		if ctx.Err() != nil {
+			return stats, ctx.Err()
+		}
 		if err != nil {
 			stats.Failed++
 			consecutiveFailures++

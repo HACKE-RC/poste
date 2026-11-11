@@ -1,7 +1,14 @@
 package background
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"log"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"poste/internal/mailbox"
 )
@@ -23,7 +30,7 @@ func TestSyncInboxWarmsPagesAndBodiesOnce(t *testing.T) {
 			inbox = folder.Path
 		}
 	}
-	first, err := syncInbox(service, store, inbox, defaultBodyBudget, nil)
+	first, err := syncInbox(context.Background(), service, store, inbox, defaultBodyBudget, nil)
 	if err != nil || first.Messages == 0 || first.Downloaded == 0 || first.Failed != 0 {
 		t.Fatalf("first sync=%#v err=%v", first, err)
 	}
@@ -35,8 +42,133 @@ func TestSyncInboxWarmsPagesAndBodiesOnce(t *testing.T) {
 	if err != nil || !letter.HTMLKnown {
 		t.Fatal("recent body was not cached")
 	}
-	second, err := syncInbox(service, store, inbox, defaultBodyBudget, nil)
+	second, err := syncInbox(context.Background(), service, store, inbox, defaultBodyBudget, nil)
 	if err != nil || second.Downloaded != 0 || second.Cached != second.Messages {
 		t.Fatalf("repeat sync=%#v err=%v", second, err)
+	}
+}
+
+// lockedBuffer is a log sink a worker may still write to while the test reads it.
+type lockedBuffer struct {
+	mu   sync.Mutex
+	data bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.data.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.data.String()
+}
+
+func stopDaemon(t *testing.T, d daemon, output *lockedBuffer, running <-chan struct{}) time.Duration {
+	t.Helper()
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- d.run(ctx, output) }()
+	select {
+	case <-running:
+	case <-time.After(5 * time.Second):
+		t.Fatal("account worker never started")
+	}
+	asked := time.Now()
+	stop()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("daemon did not stop")
+	}
+	return time.Since(asked)
+}
+
+// A worker inside a provider or keyring exchange that cannot be interrupted
+// once kept the service from stopping until systemd killed it.
+func TestDaemonStopsWithoutAWorkerThatCannotBeInterrupted(t *testing.T) {
+	running := make(chan struct{})
+	stuck := make(chan struct{})
+	defer close(stuck)
+	d := daemon{
+		accounts: func() (map[string]string, error) {
+			return map[string]string{"person@example.com": "person@example.com"}, nil
+		},
+		runAccount: func(context.Context, string, *log.Logger) { close(running); <-stuck },
+		reminders:  func(ctx context.Context, _ *log.Logger) { <-ctx.Done() },
+		scan:       time.Hour,
+		grace:      50 * time.Millisecond,
+	}
+	var output lockedBuffer
+	stopDaemon(t, d, &output, running)
+	if !strings.Contains(output.String(), "did not end") {
+		t.Fatalf("leaving work behind was not logged: %q", output.String())
+	}
+}
+
+func TestDaemonStopsAsSoonAsItsWorkersDo(t *testing.T) {
+	running := make(chan struct{})
+	d := daemon{
+		accounts: func() (map[string]string, error) {
+			return map[string]string{"person@example.com": "person@example.com"}, nil
+		},
+		runAccount: func(ctx context.Context, _ string, _ *log.Logger) { close(running); <-ctx.Done() },
+		reminders:  func(ctx context.Context, _ *log.Logger) { <-ctx.Done() },
+		scan:       time.Hour,
+		grace:      time.Minute,
+	}
+	var output lockedBuffer
+	if took := stopDaemon(t, d, &output, running); took > 5*time.Second || output.String() != "" {
+		t.Fatalf("clean stop took %s and logged %q", took, output.String())
+	}
+}
+
+// waitingReads is an account whose message downloads never finish by themselves.
+type waitingReads struct {
+	mailbox.Service
+	started chan struct{}
+}
+
+func (w *waitingReads) Read(ctx context.Context, _ string, _ mailbox.Message) (mailbox.Letter, error) {
+	w.started <- struct{}{}
+	<-ctx.Done()
+	return mailbox.Letter{}, ctx.Err()
+}
+
+func TestStoppingAbandonsTheInboxDownload(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	store, err := mailbox.OpenStore("demo@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &waitingReads{Service: mailbox.NewDemo(), started: make(chan struct{}, 64)}
+	service := mailbox.NewCache(mailbox.WithStore(provider, store))
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := syncInbox(ctx, service, store, "INBOX", defaultBodyBudget, nil)
+		done <- err
+	}()
+	select {
+	case <-provider.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no message download started")
+	}
+	stop()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("stopped sync reported %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("sync kept downloading after it was told to stop")
+	}
+	if more := len(provider.started); more != 0 {
+		t.Fatalf("sync started %d more downloads after it was told to stop", more)
 	}
 }

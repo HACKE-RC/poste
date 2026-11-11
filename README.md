@@ -74,6 +74,8 @@ On Linux with systemd, open **Settings → Sync & storage → Background mail sy
 
 The worker uses Gmail's IMAP `IDLE` capability for push-style updates, checks durable local account work at least once a minute, reconnects before Gmail's approximate 24-hour IMAP session limit, and retries connection failures with capped exponential backoff. Outlook polls locally; no public webhook or Poste webmail server is needed. It uses existing credentials from the system keyring. Body prefetch never marks mail read; explicit queued read/unread actions are replayed separately. Check it with `poste --background-status` or `systemctl --user status poste-sync.service`; logs are available through `journalctl --user -u poste-sync.service`.
 
+Stopping the service abandons its Inbox listing and downloads, skips queued account work that has not begun, and lets a step already talking to the provider finish. The service exits within ten seconds even when a worker cannot be interrupted, well inside the 45 seconds systemd allows before killing it.
+
 The [Gmail API push mechanism](https://developers.google.com/workspace/gmail/api/guides/push) was considered, but `users.watch` requires OAuth, a Google Cloud project, a Cloud Pub/Sub topic and subscription, publish permissions, notification-history processing, and watch renewal. That would replace Poste's one-step app-password setup. IMAP `IDLE` is advertised directly by [Gmail's IMAP server](https://developers.google.com/workspace/gmail/imap/imap-extensions) and provides local push without a hosted webhook.
 
 ## Accounts and settings

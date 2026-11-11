@@ -26,27 +26,47 @@ func runLocalReminders(ctx context.Context, logger *log.Logger) {
 	}
 }
 
-func runAccountWork(email string, service mailbox.Service, logger *log.Logger) {
-	if _, err := account.ReplayOperations(email, service); err != nil {
-		logger.Printf("%s: queued actions: %v", email, err)
+// runAccountWork brings the account up to date: queued actions, waiting sends,
+// draft sync, unread totals. Each step runs to its end, because a change cut
+// off mid-exchange has an unknown outcome; once ctx has ended the steps not
+// yet begun are skipped.
+func runAccountWork(ctx context.Context, email string, service mailbox.Service, logger *log.Logger) {
+	steps := []func(){
+		func() {
+			if _, err := account.ReplayOperations(email, service); err != nil {
+				logger.Printf("%s: queued actions: %v", email, err)
+			}
+		},
+		func() {
+			if _, err := account.FlushWaitingSends(email, service); err != nil {
+				logger.Printf("%s: outbox: %v", email, err)
+			}
+		},
+		func() {
+			prefs, err := account.LoadPreferences()
+			if err != nil {
+				logger.Printf("settings: %v", err)
+				return
+			}
+			if prefs.SyncDrafts {
+				if err := account.SyncDrafts(service, email); err != nil {
+					logger.Printf("%s: drafts: %v", email, err)
+				}
+			}
+		},
+		func() {
+			if counter, ok := mailbox.As[mailbox.UnreadCounter](service); ok {
+				if _, err := counter.UnreadCounts(); err != nil {
+					logger.Printf("%s: unread totals: %v", email, err)
+				}
+			}
+		},
 	}
-	if _, err := account.FlushWaitingSends(email, service); err != nil {
-		logger.Printf("%s: outbox: %v", email, err)
-	}
-	prefs, err := account.LoadPreferences()
-	if err != nil {
-		logger.Printf("settings: %v", err)
-		return
-	}
-	if prefs.SyncDrafts {
-		if err := account.SyncDrafts(service, email); err != nil {
-			logger.Printf("%s: drafts: %v", email, err)
+	for _, step := range steps {
+		if ctx.Err() != nil {
+			return
 		}
-	}
-	if counter, ok := mailbox.As[mailbox.UnreadCounter](service); ok {
-		if _, err := counter.UnreadCounts(); err != nil {
-			logger.Printf("%s: unread totals: %v", email, err)
-		}
+		step()
 	}
 }
 
