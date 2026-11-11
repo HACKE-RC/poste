@@ -49,6 +49,9 @@ type Gmail struct {
 	readerOpening                          atomic.Bool // openReaderSoon is signing it in
 
 	listings gmailListings
+
+	folderMu sync.Mutex
+	drafts   string // the Drafts mailbox as of the last folder listing
 }
 
 // cutoff closes the connection of a command that was abandoned and is still
@@ -366,6 +369,15 @@ func (g *Gmail) Folders() ([]Folder, error) {
 	if err != nil {
 		return nil, err
 	}
+	drafts := ""
+	for _, folder := range folders {
+		if folder.Role == FolderDrafts {
+			drafts = folder.Path
+		}
+	}
+	g.folderMu.Lock()
+	g.drafts = drafts
+	g.folderMu.Unlock()
 	return folders, nil
 }
 

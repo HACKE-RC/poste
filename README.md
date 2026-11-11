@@ -376,6 +376,10 @@ leaves one of the four concurrent requests Microsoft Graph allows per mailbox. T
 reader's lookahead and the background worker's Inbox download use it;
 `mailbox.BatchesReads` tells the worker whether to gather ten or read one at a time.
 
+A Gmail draft operation takes the Drafts mailbox's path from the account's last
+folder listing instead of listing the folders again, which cost one more command
+per listing, save and sync.
+
 ## Account persistence
 
 `internal/account/storage.go` owns account filenames, JSON persistence, and file-lock

@@ -13,7 +13,16 @@ import (
 	messagemail "github.com/emersion/go-message/mail"
 )
 
+// draftFolder returns the Drafts mailbox. Its path is remembered from the
+// last folder listing of this account, so a draft operation does not spend a
+// LIST command, a third of a second on Gmail, to find it again.
 func (g *Gmail) draftFolder() (string, error) {
+	g.folderMu.Lock()
+	drafts := g.drafts
+	g.folderMu.Unlock()
+	if drafts != "" {
+		return drafts, nil
+	}
 	folders, err := g.Folders()
 	if err != nil {
 		return "", err

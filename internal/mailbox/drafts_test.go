@@ -574,3 +574,35 @@ func TestMicrosoftRejectedDraftCreateIsNotUncertain(t *testing.T) {
 		})
 	}
 }
+
+// Every command costs Gmail a third of a second; finding the Drafts mailbox
+// again for each draft operation doubled the cost of the short ones.
+func TestGmailDraftOperationsFindTheDraftsMailboxOnce(t *testing.T) {
+	script, g := serveScriptedIMAP(t, "IMAP4rev1 UIDPLUS", func(conn net.Conn, command string) bool {
+		switch {
+		case strings.HasPrefix(command, "LIST "):
+			fmt.Fprint(conn, "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n* LIST (\\Drafts) \"/\" \"[Gmail]/Drafts\"\r\n")
+		case strings.HasPrefix(command, "SELECT "):
+			fmt.Fprint(conn, "* FLAGS (\\Seen \\Draft \\Deleted)\r\n* 0 EXISTS\r\n* OK [UIDVALIDITY 1] stable\r\n")
+		case strings.HasPrefix(command, "UID SEARCH"):
+			fmt.Fprint(conn, "* SEARCH\r\n")
+		default:
+			return false
+		}
+		return true
+	})
+	for range 3 {
+		if drafts, err := g.ListDrafts(); err != nil || len(drafts) != 0 {
+			t.Fatalf("drafts: %v %v", drafts, err)
+		}
+	}
+	lists := 0
+	for _, command := range script.sent() {
+		if strings.HasPrefix(command, "LIST ") {
+			lists++
+		}
+	}
+	if lists != 1 {
+		t.Fatalf("three draft listings looked the Drafts mailbox up %d times", lists)
+	}
+}
