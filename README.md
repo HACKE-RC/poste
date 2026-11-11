@@ -353,7 +353,11 @@ remembers the UID where the page and ten spare rows ended, so listing the same p
 again, on a refresh or in the background worker's next pass, is one `UID FETCH`
 from that floor up; new mail and up to ten removed rows still come back with it. A
 remembered first page is used for ten minutes, since everything that arrived since
-comes back with it. The mailbox total is the newest row's sequence number. A mailbox
+comes back with it. A page that comes back exactly full, with none of the spare rows
+it remembered, searches once more for anything older, so it stops offering a next
+page when that mail is gone. The mailbox total is the newest row's sequence number;
+a page below the first asks for that row (`*`) along with its own, so its total
+follows mail that arrives or goes while it is on screen. A mailbox
 the listing has itself just selected needs no search at all: sequence numbers count
 its messages in UID order, so its newest rows are the last of them and come with one
 `FETCH` (go-imap v1 does not lower the count when a message goes, so a mailbox that

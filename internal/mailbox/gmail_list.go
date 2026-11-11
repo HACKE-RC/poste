@@ -136,6 +136,21 @@ func (l *gmailListings) listPlain(c *client.Client, box *imap.MailboxStatus, sel
 	// UIDs found below the page but not fetched. beyond says whether messages
 	// exist below floor; until something is known, assume they do.
 	floor, spare, beyond := before, 0, true
+	// A page below the first also asks for "*", the mailbox's newest message:
+	// its sequence number is how many messages there are now. Without it the
+	// total shown on such a page is the one its first page last saw.
+	var newest listedRow
+	keep := func(fetched []listedRow, low, top uint32) {
+		for _, row := range fetched {
+			if before != 0 && row.UID >= before && row.UID > newest.UID {
+				newest = row
+			}
+			// "low:*" names the newest message even when it lies below low.
+			if row.UID >= low && (top == 0 || row.UID < top) {
+				rows = append(rows, row)
+			}
+		}
+	}
 	memo, remembered := l.page(key, validity)
 	switch {
 	case remembered:
@@ -144,17 +159,13 @@ func (l *gmailListings) listPlain(c *client.Client, box *imap.MailboxStatus, sel
 			set.AddRange(memo.floor, 0)
 		} else {
 			set.AddRange(memo.floor, before-1)
+			set.AddNum(0)
 		}
 		fetched, err := fetchRows(c.UidFetch, set, items, validity)
 		if err != nil {
 			return Page{}, err
 		}
-		for _, row := range fetched {
-			// "floor:*" names the newest message even when it lies below floor.
-			if row.UID >= memo.floor && (before == 0 || row.UID < before) {
-				rows = append(rows, row)
-			}
-		}
+		keep(fetched, memo.floor, before)
 		floor, beyond = memo.floor, memo.more
 	case selected && before == 0:
 		// Sequence numbers count the messages in UID order, and the server
@@ -180,9 +191,11 @@ func (l *gmailListings) listPlain(c *client.Client, box *imap.MailboxStatus, sel
 			}
 		}
 	}
-	if len(rows) < limit && beyond {
-		// Nothing remembered, or more than pageSlack of the page's messages
-		// are gone: find the next UIDs down and fetch the rows still missing.
+	if len(rows) <= limit && beyond {
+		// Nothing remembered, or the messages remembered below the page are
+		// gone: find the next UIDs down and fetch the rows still missing. A
+		// page that is exactly full finds out here whether anything older is
+		// left, which what it remembered no longer says.
 		uids, more, err := newestUIDsBelow(c, box, floor, limit+pageSlack-len(rows))
 		if err != nil {
 			return Page{}, err
@@ -190,13 +203,18 @@ func (l *gmailListings) listPlain(c *client.Client, box *imap.MailboxStatus, sel
 		beyond = more
 		if len(uids) > 0 {
 			missing := uids[:min(len(uids), limit-len(rows))]
-			set := new(imap.SeqSet)
-			set.AddNum(missing...)
-			fetched, err := fetchRows(c.UidFetch, set, items, validity)
-			if err != nil {
-				return Page{}, err
+			if len(missing) > 0 {
+				set := new(imap.SeqSet)
+				set.AddNum(missing...)
+				if before != 0 {
+					set.AddNum(0)
+				}
+				fetched, err := fetchRows(c.UidFetch, set, items, validity)
+				if err != nil {
+					return Page{}, err
+				}
+				keep(fetched, 0, floor)
 			}
-			rows = append(rows, fetched...)
 			floor, spare = uids[len(uids)-1], len(uids)-len(missing)
 		}
 	}
@@ -211,15 +229,21 @@ func (l *gmailListings) listPlain(c *client.Client, box *imap.MailboxStatus, sel
 	l.rememberPage(key, pageMemo{validity: validity, floor: floor, more: beyond})
 
 	page := Page{Validity: validity}
-	if before == 0 {
+	switch {
+	case before == 0:
 		if len(rows) > 0 {
 			page.Total = int(rows[0].seq)
 		}
 		l.rememberTotal(folder, validity, page.Total)
-	} else if total, known := l.total(folder, validity); known {
-		page.Total = total
-	} else {
-		page.Total = int(box.Messages)
+	case newest.seq != 0:
+		page.Total = int(newest.seq)
+		l.rememberTotal(folder, validity, page.Total)
+	default:
+		if total, known := l.total(folder, validity); known {
+			page.Total = total
+		} else {
+			page.Total = int(box.Messages)
+		}
 	}
 	older := len(rows) > limit || spare > 0 || beyond
 	rows = rows[:min(len(rows), limit)]

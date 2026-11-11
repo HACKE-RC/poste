@@ -327,6 +327,75 @@ func TestListingAPageAgainTakesOneCommand(t *testing.T) {
 	}
 }
 
+// A page remembers that older mail existed below it. Once all of that is
+// gone, a page that is still full must stop offering a next page.
+func TestAFullPageStopsOfferingOlderMailOnceItIsGone(t *testing.T) {
+	g, inbox, sent := listingFixture(t, uidRun(1, 40, 1))
+	first, err := g.ListPage(context.Background(), "INBOX", "", 0, 0, 20)
+	if err != nil || first.NextBefore != 21 {
+		t.Fatalf("first listing: next=%d %v", first.NextBefore, err)
+	}
+	inbox.set(uidRun(21, 40, 1))
+	sent.since()
+	again, err := g.ListPage(context.Background(), "INBOX", "", 0, first.Validity, 20)
+	if err != nil || len(again.Messages) != 20 || again.Total != 20 || again.NextBefore != 0 {
+		t.Fatalf("after the older mail went: %d rows, total %d, next %d, %v", len(again.Messages), again.Total, again.NextBefore, err)
+	}
+	if commands := sent.since(); len(commands) > 2 {
+		t.Fatalf("finding that out sent %q", commands)
+	}
+	// It has to find out only once.
+	if page, err := g.ListPage(context.Background(), "INBOX", "", 0, first.Validity, 20); err != nil || page.NextBefore != 0 {
+		t.Fatalf("listed again: next=%d %v", page.NextBefore, err)
+	}
+	if commands := sent.since(); len(commands) != 1 {
+		t.Fatalf("listing it again sent %q", commands)
+	}
+}
+
+// envelopeRow is the FETCH response of a message with nothing but a subject.
+func envelopeRow(seq, uid uint32) string {
+	return fmt.Sprintf("* %d FETCH (UID %d ENVELOPE (NIL \"Sample\" NIL NIL NIL NIL NIL NIL NIL NIL) FLAGS () RFC822.SIZE 10)\r\n", seq, uid)
+}
+
+// A page below the first sees nothing of the mailbox above it. The count it
+// shows must still follow mail that arrives or goes while it is on screen: it
+// asks for the newest message along with its rows, whose sequence number is
+// the count. (The go-imap test server does not answer "*"; this one does.)
+func TestALowerPageCountsTheMailboxAsItIsNow(t *testing.T) {
+	count, newestUID := uint32(41), uint32(60)
+	script, g := serveScriptedIMAP(t, "IMAP4rev1", func(conn net.Conn, command string) bool {
+		switch {
+		case strings.HasPrefix(command, "EXAMINE "):
+			fmt.Fprintf(conn, "* %d EXISTS\r\n* OK [UIDVALIDITY 1] stable\r\n* OK [UIDNEXT %d] next\r\n", count, newestUID+1)
+		case strings.HasPrefix(command, "UID SEARCH "):
+			fmt.Fprint(conn, "* SEARCH 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20\r\n")
+		case strings.HasPrefix(command, "UID FETCH "):
+			for uid := uint32(1); uid <= 20; uid++ {
+				fmt.Fprint(conn, envelopeRow(uid, uid))
+			}
+			if strings.Contains(command, "*") {
+				fmt.Fprint(conn, envelopeRow(count, newestUID))
+			}
+		default:
+			return false
+		}
+		return true
+	})
+	for range 2 {
+		page, err := g.ListPage(context.Background(), "INBOX", "", 21, 1, 20)
+		if err != nil || len(page.Messages) != 20 || page.Messages[0].UID != 20 {
+			t.Fatalf("page below 21: %d rows, %v", len(page.Messages), err)
+		}
+		if page.Total != int(count) {
+			t.Fatalf("the page counted %d messages of %d; commands %q", page.Total, count, script.sent())
+		}
+		// Two messages arrive and one above the page goes before the page
+		// is listed again, from what it remembers this time.
+		count, newestUID = count+1, newestUID+2
+	}
+}
+
 func TestPlainPagesStayCorrectWhileTheMailboxChanges(t *testing.T) {
 	random := rand.New(rand.NewPCG(7, 11))
 	uids := uidRun(5, 2000, 5)
