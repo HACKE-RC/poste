@@ -82,7 +82,8 @@ type Model struct {
 	preloaded                map[string]mailbox.Page
 	prefetchingKey           string
 	searchListing            abandonable[int]      // the page requests of the search for loadToken
-	lookahead                abandonable[mailView] // speculative reads of the messages after the cursor
+	lookahead                abandonable[mailView] // speculative reads ahead in the direction of travel
+	lookaheadDirection       int                   // -1 for upward movement; otherwise downward
 
 	// Mailbox search.
 	query             string

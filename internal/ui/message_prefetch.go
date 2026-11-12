@@ -5,6 +5,22 @@ import (
 	"poste/internal/mailbox"
 )
 
+// Reversing direction abandons speculative work behind the reader so it does
+// not hold the provider connection ahead of the newly useful reads.
+func (m *Model) setLookaheadDirection(delta int) {
+	if delta == 0 {
+		return
+	}
+	direction := 1
+	if delta < 0 {
+		direction = -1
+	}
+	if (m.lookaheadDirection < 0) != (direction < 0) {
+		m.lookahead.stop()
+	}
+	m.lookaheadDirection = direction
+}
+
 // Reads run through the account's normal cache: overlapping foreground reads
 // coalesce, successful bodies persist, and speculative failures remain silent.
 // No result enters the reader or marks a message seen. Leaving the listing
@@ -16,18 +32,37 @@ func (m *Model) prefetchMessages() tea.Cmd {
 		return nil
 	}
 	var next [3]mailbox.Message
-	count := copy(next[:], m.messages[m.cursor+1:])
-	anchor := pageAnchor{before: m.nextBefore, validity: m.pageValidity}
-	for count < len(next) && anchor.before != 0 {
-		page, ok := m.preloaded[pageKey(m.folderPath(), m.effectiveQuery(), anchor)]
-		if !ok || (anchor.validity != 0 && page.Validity != anchor.validity) {
-			break
+	count := 0
+	if m.lookaheadDirection < 0 {
+		for i := m.cursor - 1; i >= 0 && count < len(next); i-- {
+			next[count] = m.messages[i]
+			count++
 		}
-		count += copy(next[count:], page.Messages)
-		if page.NextBefore == anchor.before {
-			break
+		for previous := m.pageIndex - 1; count < len(next) && previous >= 0 && previous < len(m.anchors); previous-- {
+			anchor := m.anchors[previous]
+			page, ok := m.preloaded[pageKey(m.folderPath(), m.effectiveQuery(), anchor)]
+			if !ok || page.Validity != m.pageValidity {
+				break
+			}
+			for i := len(page.Messages) - 1; i >= 0 && count < len(next); i-- {
+				next[count] = page.Messages[i]
+				count++
+			}
 		}
-		anchor = pageAnchor{before: page.NextBefore, validity: page.Validity}
+	} else {
+		count = copy(next[:], m.messages[m.cursor+1:])
+		anchor := pageAnchor{before: m.nextBefore, validity: m.pageValidity}
+		for count < len(next) && anchor.before != 0 {
+			page, ok := m.preloaded[pageKey(m.folderPath(), m.effectiveQuery(), anchor)]
+			if !ok || (anchor.validity != 0 && page.Validity != anchor.validity) {
+				break
+			}
+			count += copy(next[count:], page.Messages)
+			if page.NextBefore == anchor.before {
+				break
+			}
+			anchor = pageAnchor{before: page.NextBefore, validity: page.Validity}
+		}
 	}
 	if count == 0 {
 		return nil

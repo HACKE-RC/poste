@@ -59,6 +59,7 @@ func (m *Model) selectMessage(index int) tea.Cmd {
 	if index == m.cursor {
 		return nil
 	}
+	m.setLookaheadDirection(index - m.cursor)
 	m.cursor = index
 	m.ensureVisible()
 	return m.preview()
@@ -67,6 +68,7 @@ func (m *Model) selectMessage(index int) tea.Cmd {
 // jumpToMessage is g and G: it previews its target even when the cursor is
 // already there.
 func (m *Model) jumpToMessage(index int) tea.Cmd {
+	m.setLookaheadDirection(index - m.cursor)
 	m.cursor = max(0, index)
 	m.ensureVisible()
 	return m.preview()

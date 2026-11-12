@@ -49,6 +49,7 @@ func (m *Model) resetPages() {
 	m.nextBefore = 0
 	m.pageValidity = 0
 	m.prefetchingKey = ""
+	m.setLookaheadDirection(1)
 	m.cursor = 0
 	m.offset = 0
 }
@@ -443,6 +444,7 @@ func (m *Model) turnPage(delta int) tea.Cmd {
 		}
 		m.pageIndex--
 	}
+	m.setLookaheadDirection(delta)
 	m.cursor = 0
 	m.offset = 0
 	m.nextBefore = 0
