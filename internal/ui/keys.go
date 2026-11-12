@@ -84,6 +84,15 @@ func (m *Model) mailScreenKey(v tea.KeyMsg) tea.Cmd {
 	if m.searching {
 		return m.searchKey(v)
 	}
+	if m.searchControlsActive() && (key == "ctrl+s" || key == "ctrl+f") {
+		cmd := m.startSearch()
+		if key == "ctrl+s" {
+			m.toggleSearchScope()
+		} else {
+			m.focusSearchFilter()
+		}
+		return cmd
+	}
 	if cmd, handled := m.mailShortcut(key); handled {
 		return cmd
 	}

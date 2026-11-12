@@ -55,9 +55,24 @@ func (p *Persistent) ListPageBackground(ctx context.Context, folder, query strin
 	return p.listPage(ctx, ListPageBackground, folder, query, before, validity, limit)
 }
 
+// SearchPreview searches only this account's cache. It never consults Service,
+// so it remains usable while a provider is connecting or a live query is pending.
+func (p *Persistent) SearchPreview(ctx context.Context, folder, query string, limit int) (Page, error) {
+	if p.Store == nil {
+		return Page{}, ErrOffline
+	}
+	page, err := p.Store.searchCached(ctx, folder, query, 0, 0, limit, p.PendingChanges, true)
+	if err != nil {
+		return Page{}, err
+	}
+	page.NextBefore, page.Validity = 0, 0
+	page.Notice = "Incomplete local preview · " + page.Notice
+	return page, nil
+}
+
 func (p *Persistent) listPage(ctx context.Context, list pageLister, folder, query string, before, validity uint32, limit int) (Page, error) {
 	if before != 0 && p.isLocalPage(folder, query, validity) {
-		return p.Store.searchCached(folder, query, before, validity, limit, p.PendingChanges)
+		return p.Store.searchCached(ctx, folder, query, before, validity, limit, p.PendingChanges, false)
 	}
 	started := time.Now()
 	result, err := list(ctx, p.Service, folder, query, before, validity, limit)
@@ -66,10 +81,10 @@ func (p *Persistent) listPage(ctx context.Context, list pageLister, folder, quer
 		// cached page or the local search that would stand in for it.
 		return Page{}, ctx.Err()
 	}
-	return p.pageResult(folder, query, before, validity, limit, result, err, started)
+	return p.pageResult(ctx, folder, query, before, validity, limit, result, err, started)
 }
 
-func (p *Persistent) pageResult(folder, query string, before, validity uint32, limit int, result Page, err error, started time.Time) (Page, error) {
+func (p *Persistent) pageResult(ctx context.Context, folder, query string, before, validity uint32, limit int, result Page, err error, started time.Time) (Page, error) {
 	if err == nil {
 		p.savePages(folder, query, before, result, started)
 		return p.projectPage(folder, result, started)
@@ -86,7 +101,7 @@ func (p *Persistent) pageResult(folder, query string, before, validity uint32, l
 			return p.projectPage(folder, cached, saved)
 		}
 	}
-	local, localErr := p.Store.searchCached(folder, query, before, validity, limit, p.PendingChanges)
+	local, localErr := p.Store.searchCached(ctx, folder, query, before, validity, limit, p.PendingChanges, false)
 	if localErr == nil {
 		p.rememberLocalPage(folder, query, local.Validity)
 	}

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"html"
 	"regexp"
@@ -26,18 +27,36 @@ type searchExcerpt struct {
 }
 
 type searchExcerptResult struct {
-	query, key string
-	excerpt    searchExcerpt
-	// abandoned marks a read given up because its results left the screen. It
-	// says nothing about the message, which is asked for again when needed.
+	batch     *searchExcerptBatch
+	rows      []searchExcerptAnswer
 	abandoned bool
+}
+
+type searchExcerptAnswer struct {
+	key     string
+	excerpt searchExcerpt
+}
+
+type searchExcerptTarget struct {
+	key     string
+	message mailbox.Message
+}
+
+type searchExcerptBatch struct {
+	ctx     context.Context
+	targets []searchExcerptTarget
 }
 
 type searchExcerptState struct {
 	query   string
+	view    mailView
 	rows    map[string]searchExcerpt
-	pending string
+	pending *searchExcerptBatch
 }
+
+// Keep speculative work shorter than a reader interaction. ReadMany retains
+// the provider's byte bounds and leaves its normal foreground concurrency free.
+const searchExcerptBatchSize = 3
 
 var (
 	htmlTag       = regexp.MustCompile(`(?s)<(script|style)\b.*?</(script|style)>|<[^>]*>`)
@@ -50,64 +69,166 @@ func (m Model) searchExcerptsActive() bool {
 }
 
 func (m Model) searchExcerptKey(msg mailbox.Message) string {
-	source := ""
+	account, folder := m.email, m.folderPath()
 	if msg.Source != nil {
-		source = msg.Source.Account
+		account, folder, msg = msg.Source.Account, msg.Source.Folder, msg.Source.Message
 	}
-	return fmt.Sprintf("%s\x00%s\x00%s\x00%d\x00%d\x00%s", m.email, source, m.folderPath(), msg.Validity, msg.UID, msg.RemoteID)
+	return fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%s\x00%s\x00%t", account, folder, msg.Validity, msg.UID, msg.RemoteID, msg.GmailID, msg.IsDraft)
 }
 
-// requestSearchExcerpts starts the next missing excerpt. Its completion starts
-// the next read through Update, keeping each command account-scoped without
-// hiding Bubble Tea's internal sequence message inside a scoped response.
+func (m *Model) stopSearchExcerptBatch() {
+	m.excerptRead.stop()
+	m.searchExcerpts.pending = nil
+}
+
+// requestSearchExcerpts reevaluates the viewport after every interaction, not
+// after draining a page-long queue. The selection gets its own read first;
+// subsequent batches contain only rows the list actually displays.
 func (m *Model) requestSearchExcerpts() tea.Cmd {
-	if !m.searchExcerptsActive() || m.service == nil {
+	if !m.searchExcerptsActive() || m.service == nil || m.mode != modeMail {
+		m.stopSearchExcerptBatch()
 		return nil
 	}
-	if m.searchExcerpts.query != m.query || m.searchExcerpts.rows == nil {
-		m.searchExcerpts = searchExcerptState{query: m.query, rows: make(map[string]searchExcerpt)}
+	view := m.mailView()
+	if m.searchExcerpts.query != m.query || m.searchExcerpts.view != view || m.searchExcerpts.rows == nil {
+		m.stopSearchExcerptBatch()
+		m.searchExcerpts = searchExcerptState{query: m.query, view: view, rows: make(map[string]searchExcerpt)}
 	}
-	if m.searchExcerpts.pending != "" {
-		return nil
+	capacity := m.listCapacity()
+	start := max(0, min(m.offset, max(0, len(m.messages)-capacity)))
+	end := min(len(m.messages), start+capacity)
+	var visible [pageSize + 1]searchExcerptTarget
+	targets := visible[:0]
+	selected, haveSelected := m.selected()
+	if haveSelected {
+		targets = append(targets, searchExcerptTarget{m.searchExcerptKey(selected), selected})
 	}
-	pattern := searchHighlightsFor(m.query).body
-	service, folder, query := m.service, m.folderPath(), m.query
-	for _, msg := range m.messages {
-		key := m.searchExcerptKey(msg)
-		if _, requested := m.searchExcerpts.rows[key]; requested {
+	for i := start; i < end; i++ {
+		if i == m.cursor {
 			continue
 		}
-		m.searchExcerpts.rows[key] = searchExcerpt{}
-		m.searchExcerpts.pending = key
-		ctx := m.excerptRead.during(m.mailView())
-		return func() tea.Msg {
-			letter, err := service.Read(ctx, folder, msg)
-			if ctx.Err() != nil {
-				return searchExcerptResult{query: query, key: key, abandoned: true}
+		key := m.searchExcerptKey(m.messages[i])
+		duplicate := false
+		for _, target := range targets {
+			if target.key == key {
+				duplicate = true
+				break
 			}
-			if err != nil {
-				return searchExcerptResult{query: query, key: key, excerpt: searchExcerpt{done: true}}
-			}
-			excerpt := findSearchExcerpt(letter, pattern)
-			excerpt.done, excerpt.downloadOK = true, true
-			return searchExcerptResult{query: query, key: key, excerpt: excerpt}
+		}
+		if !duplicate {
+			targets = append(targets, searchExcerptTarget{key, m.messages[i]})
 		}
 	}
-	return nil
+	provisional := m.localSearchPreviewVisible()
+	if pending := m.searchExcerpts.pending; pending != nil {
+		allVisible, selectedPending := true, false
+		for _, queued := range pending.targets {
+			visible := false
+			for _, target := range targets {
+				if target.key == queued.key {
+					visible = true
+					if haveSelected && target.key == targets[0].key {
+						selectedPending = true
+					}
+					break
+				}
+			}
+			allVisible = allVisible && visible
+		}
+		selectedMissing := haveSelected && !m.searchExcerpts.rows[targets[0].key].done
+		if pending.ctx.Err() == nil && !provisional && allVisible && (!selectedMissing || selectedPending) {
+			return nil
+		}
+		// A newly selected row must not wait behind an obsolete batch. Only
+		// this speculative caller leaves; normal cache readers stay attached.
+		m.stopSearchExcerptBatch()
+	}
+	pattern := searchHighlightsFor(m.query).body
+	for _, target := range targets {
+		if m.searchExcerpts.rows[target.key].done || m.demo {
+			continue
+		}
+		// cachedLetter never connects an account. Skip its demo-only Read
+		// shortcut here: provisional results must remain strictly local.
+		if letter, ok := m.cachedLetter(target.message); ok {
+			excerpt := findSearchExcerpt(letter, pattern)
+			excerpt.done, excerpt.downloadOK = true, true
+			m.searchExcerpts.rows[target.key] = excerpt
+		}
+	}
+	if provisional {
+		return nil
+	}
+	selectedMissing := haveSelected && !m.searchExcerpts.rows[targets[0].key].done
+	limit := searchExcerptBatchSize
+	if selectedMissing {
+		limit = 1
+	}
+	waiting := targets[:0]
+	for _, target := range targets {
+		if !m.searchExcerpts.rows[target.key].done {
+			waiting = append(waiting, target)
+			if len(waiting) == limit {
+				break
+			}
+		}
+	}
+	if len(waiting) == 0 {
+		return nil
+	}
+	batch := &searchExcerptBatch{
+		ctx:     m.excerptRead.begin(view),
+		targets: append([]searchExcerptTarget(nil), waiting...),
+	}
+	m.searchExcerpts.pending = batch
+	service, folder := m.service, m.folderPath()
+	return func() tea.Msg {
+		result := searchExcerptResult{batch: batch}
+		if batch.ctx.Err() != nil {
+			result.abandoned = true
+			return result
+		}
+		var reads []mailbox.ReadResult
+		if selectedMissing {
+			// A foreground reader can join this cache-owned single read
+			// without losing it if the snippet caller is later canceled.
+			letter, err := service.Read(batch.ctx, folder, batch.targets[0].message)
+			reads = []mailbox.ReadResult{{Letter: letter, Err: err}}
+		} else {
+			messages := make([]mailbox.Message, len(batch.targets))
+			for i, target := range batch.targets {
+				messages[i] = target.message
+			}
+			reads = mailbox.ReadMany(batch.ctx, service, folder, messages)
+		}
+		if batch.ctx.Err() != nil {
+			result.abandoned = true
+			return result
+		}
+		result.rows = make([]searchExcerptAnswer, len(reads))
+		for i, read := range reads {
+			excerpt := searchExcerpt{done: true}
+			if read.Err == nil {
+				excerpt = findSearchExcerpt(read.Letter, pattern)
+				excerpt.done, excerpt.downloadOK = true, true
+			}
+			result.rows[i] = searchExcerptAnswer{batch.targets[i].key, excerpt}
+		}
+		return result
+	}
 }
 
 func (m *Model) acceptSearchExcerpt(v searchExcerptResult) {
-	if m.searchExcerpts.query != v.query || m.searchExcerpts.pending != v.key || m.searchExcerpts.rows == nil {
+	if v.batch == nil || m.searchExcerpts.pending != v.batch {
 		return
 	}
-	// Release a completed read even if the user cleared the search meanwhile.
-	// Only the current results can schedule more work or display this excerpt.
-	m.searchExcerpts.pending = ""
-	if v.abandoned {
-		delete(m.searchExcerpts.rows, v.key)
+	m.searchExcerpts.pending = nil
+	if v.abandoned || v.batch.ctx.Err() != nil || m.searchExcerpts.query != m.query || m.searchExcerpts.view != m.mailView() || m.mode != modeMail {
 		return
 	}
-	m.searchExcerpts.rows[v.key] = v.excerpt
+	for _, row := range v.rows {
+		m.searchExcerpts.rows[row.key] = row.excerpt
+	}
 }
 
 // findSearchExcerpt looks where a reader would: the text body first, then
@@ -189,6 +310,8 @@ func collapseSpace(s string) string {
 func (m Model) searchExcerptRow(msg mailbox.Message, width int, base, quiet func(string) string) string {
 	excerpt, requested := m.searchExcerpts.rows[m.searchExcerptKey(msg)]
 	switch {
+	case m.localSearchPreviewVisible() && (m.searchExcerpts.query != m.query || !requested || !excerpt.done):
+		return quiet("match not cached · waiting for live results")
 	case m.searchExcerpts.query != m.query || !requested || !excerpt.done:
 		return quiet("finding the match…")
 	case !excerpt.downloadOK:

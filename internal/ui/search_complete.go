@@ -150,19 +150,16 @@ func (m *Model) refreshSearchCompletions() {
 }
 
 func (m Model) searchChoiceRange() (int, int) {
-	if !m.searching {
+	if !m.searching || m.searchUI.filterFocus {
 		return 0, 0
 	}
-	count := min(len(m.searchChoices), min(5, max(0, m.contentHeight()-8)))
+	count := min(len(m.searchChoices), min(5, max(0, m.contentHeight()-8-len(m.searchControlLines()))))
 	start := max(0, min(m.searchChoice-count+1, len(m.searchChoices)-count))
 	return start, start + count
 }
 
-// enterRecentSearch returns the highlighted recent search that Enter should
-// run: one picked with ↑/↓, the top entry of an empty field, or one the typed
-// text begins. A recent search that merely contains the text needs ↑/↓ or Tab,
-// so a new query such as "report" is not replaced by "weekly report", and an
-// unedited, prefilled applied query re-runs as itself.
+// Enter only accepts a recent query deliberately selected with the arrows.
+// Merely painting a suggestion never changes the literal submitted input.
 func (m Model) enterRecentSearch() (string, bool) {
 	if len(m.searchChoices) == 0 {
 		return "", false
@@ -171,9 +168,7 @@ func (m Model) enterRecentSearch() (string, bool) {
 	if item.description != "Recent search" {
 		return "", false
 	}
-	typed := strings.ToLower(strings.TrimSpace(m.search.Value()))
-	edited := typed != strings.ToLower(m.query)
-	if m.searchChoiceMoved || typed == "" || (edited && strings.HasPrefix(strings.ToLower(item.value), typed)) {
+	if m.searchChoiceMoved {
 		return item.value, true
 	}
 	return "", false
@@ -244,7 +239,7 @@ func (m *Model) searchCompletionMouse(v tea.MouseMsg) {
 		return
 	}
 	start, end := m.searchChoiceRange()
-	index := v.Y - mailTopPadding - 2 + start
+	index := v.Y - mailTopPadding - 2 - len(m.searchControlLines()) + start
 	if index < start || index >= end {
 		return
 	}

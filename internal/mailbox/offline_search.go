@@ -1,12 +1,10 @@
 package mailbox
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -14,6 +12,21 @@ import (
 )
 
 const LocalCacheNotice = "Local cached mail only · uncached messages and bodies are not searched"
+
+const localPreviewNotice = "Incomplete local preview · " + LocalCacheNotice
+
+// Fold text once when a cache file changes, not for every submitted query.
+type localSearchText struct {
+	subject, from, address, to, cc, body string
+}
+
+func searchText(msg Message, body string) localSearchText {
+	return localSearchText{
+		subject: strings.ToLower(msg.Subject), from: strings.ToLower(msg.From),
+		address: strings.ToLower(msg.Address), to: strings.ToLower(msg.To),
+		cc: strings.ToLower(msg.CC), body: strings.ToLower(body),
+	}
+}
 
 type localTerm struct {
 	field, text string
@@ -111,24 +124,24 @@ func parseLocalTerm(token string) (localTerm, error) {
 	return term, nil
 }
 
-func localMatch(msg Message, body string, terms []localTerm) bool {
-	contains := func(value, query string) bool { return strings.Contains(strings.ToLower(value), query) }
+func localMatch(msg Message, text localSearchText, terms []localTerm) bool {
+	contains := strings.Contains
 	for _, term := range terms {
 		matches := false
 		switch term.field {
 		case "text":
-			matches = contains(msg.Subject, term.text) ||
-				contains(msg.From, term.text) ||
-				contains(msg.Address, term.text) ||
-				contains(msg.To, term.text) ||
-				contains(msg.CC, term.text) ||
-				contains(body, term.text)
+			matches = contains(text.subject, term.text) ||
+				contains(text.from, term.text) ||
+				contains(text.address, term.text) ||
+				contains(text.to, term.text) ||
+				contains(text.cc, term.text) ||
+				contains(text.body, term.text)
 		case "from":
-			matches = contains(msg.From, term.text) || contains(msg.Address, term.text)
+			matches = contains(text.from, term.text) || contains(text.address, term.text)
 		case "to":
-			matches = contains(msg.To, term.text)
+			matches = contains(text.to, term.text)
 		case "subject":
-			matches = contains(msg.Subject, term.text)
+			matches = contains(text.subject, term.text)
 		case "is":
 			switch term.text {
 			case "unread":
@@ -162,43 +175,25 @@ type searchablePage struct {
 
 type localCandidate struct {
 	message Message
-	body    string
+	text    localSearchText
 	saved   time.Time
-}
-
-// candidateSet keeps the newest cached envelope of each message. Snapshots
-// at or before the projection floor predate a pruned journal and are ignored.
-type candidateSet struct {
-	floor time.Time
-	byKey map[string]localCandidate
-}
-
-func (c candidateSet) addPage(page Page, saved time.Time) {
-	if !c.floor.IsZero() && !saved.After(c.floor) {
-		return
-	}
-	for _, msg := range page.Messages {
-		key := localMessageKey(msg)
-		old := c.byKey[key]
-		if old.saved.IsZero() || saved.After(old.saved) {
-			old.message, old.saved = msg, saved
-		}
-		c.byKey[key] = old
-	}
 }
 
 // SearchCached evaluates a deliberately small search language against the bounded
 // account cache, never a provider. The count describes cached matches, not mail on
 // the server. Body-less cached rows can match headers but not unknown body text.
 func (s *Store) SearchCached(folder, query string, before, validity uint32, limit int) (Page, error) {
-	return s.searchCached(folder, query, before, validity, limit, nil)
+	return s.searchCached(context.Background(), folder, query, before, validity, limit, nil, false)
 }
 
 func localMessageKey(msg Message) string {
 	return fmt.Sprintf("%d:%d:%s:%s", msg.Validity, msg.UID, msg.GmailID, msg.RemoteID)
 }
 
-func (s *Store) searchCached(folder, query string, before, validity uint32, limit int, pending func(time.Time) ([]Mutation, error)) (Page, error) {
+func (s *Store) searchCached(ctx context.Context, folder, query string, before, validity uint32, limit int, pending func(time.Time) ([]Mutation, error), preview bool) (Page, error) {
+	if err := ctx.Err(); err != nil {
+		return Page{}, err
+	}
 	terms, err := localTerms(query)
 	if err != nil {
 		return Page{}, err
@@ -210,16 +205,22 @@ func (s *Store) searchCached(folder, query string, before, validity uint32, limi
 	if err != nil {
 		return Page{}, err
 	}
-	candidates, err := s.localCandidates(folder, floor)
+	candidates, limited, err := s.localCandidates(ctx, folder, floor, preview)
 	if err != nil {
 		return Page{}, err
 	}
-	messages, err := localMatches(folder, candidates, terms, pending)
+	messages, err := localMatches(ctx, folder, candidates, terms, pending)
 	if err != nil {
 		return Page{}, err
 	}
 	page, err := localPage(folder, query, messages, before, validity, limit)
 	if err != nil {
+		return Page{}, err
+	}
+	if limited {
+		page.Notice += " · search index limits reached; some cached text is omitted"
+	}
+	if err := ctx.Err(); err != nil {
 		return Page{}, err
 	}
 	latestFloor, err := s.ProjectionFloor()
@@ -232,90 +233,15 @@ func (s *Store) searchCached(folder, query string, before, validity uint32, limi
 	return page, nil
 }
 
-func (s *Store) localCandidates(folder string, floor time.Time) (map[string]localCandidate, error) {
-	entries, err := os.ReadDir(s.dir)
-	if err != nil && !os.IsNotExist(err) {
-		return nil, err
-	}
-	candidates := candidateSet{floor: floor, byKey: map[string]localCandidate{}}
-	s.addPageChain(candidates, folder)
-	// Envelopes first: under a projection floor a letter may only supply the
-	// body of a row that a page snapshot already established.
-	s.addPageSnapshots(candidates, folder, entries)
-	s.addLetterBodies(candidates, folder, entries)
-	return candidates.byKey, nil
-}
-
-// Legacy snapshots did not carry folder metadata. Recover their ordinary
-// page chain; new snapshots are self-describing and include search pages.
-func (s *Store) addPageChain(candidates candidateSet, folder string) {
-	anchor := uint32(0)
-	seen := map[uint32]bool{}
-	for !seen[anchor] {
-		seen[anchor] = true
-		page, saved, err := s.Page(folder, "", anchor)
-		if err != nil {
-			return
-		}
-		candidates.addPage(page, saved)
-		if page.NextBefore == 0 {
-			return
-		}
-		anchor = page.NextBefore
-	}
-}
-
-func (s *Store) addPageSnapshots(candidates candidateSet, folder string, entries []os.DirEntry) {
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "page-") {
-			continue
-		}
-		var snapshot searchablePage
-		if s.read(entry.Name(), &snapshot) == nil && snapshot.Folder == folder {
-			candidates.addPage(snapshot.Page, snapshot.Saved)
-		}
-	}
-}
-
-func (s *Store) addLetterBodies(candidates candidateSet, folder string, entries []os.DirEntry) {
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "letter-") {
-			continue
-		}
-		// Do not decode attachment blobs or HTML merely to search text.
-		var letter struct {
-			Message
-			Body string
-		}
-		data, err := os.ReadFile(filepath.Join(s.dir, entry.Name()))
-		if err != nil || json.Unmarshal(data, &letter) != nil || entry.Name() != letterFile(folder, letter.Message) {
-			continue
-		}
-		key := localMessageKey(letter.Message)
-		old, exists := candidates.byKey[key]
-		if !exists {
-			// Letter envelopes may have been supplied by a cached row before
-			// a concurrent prune. With a fence, only refreshed page envelopes
-			// can establish searchable state; the body remains reusable.
-			if !candidates.floor.IsZero() {
-				continue
-			}
-			old.message = letter.Message
-			if info, err := entry.Info(); err == nil {
-				old.saved = info.ModTime()
-			}
-		}
-		old.body = letter.Body
-		candidates.byKey[key] = old
-	}
-}
-
 // localMatches projects queued changes onto each candidate, asking the journal
 // once per snapshot time, and returns the visible matches newest first.
-func localMatches(folder string, candidates map[string]localCandidate, terms []localTerm, pending func(time.Time) ([]Mutation, error)) ([]Message, error) {
+func localMatches(ctx context.Context, folder string, candidates map[string]localCandidate, terms []localTerm, pending func(time.Time) ([]Mutation, error)) ([]Message, error) {
 	var messages []Message
 	bySnapshot := map[time.Time][]Mutation{}
 	for _, candidate := range candidates {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		changes, known := bySnapshot[candidate.saved]
 		if !known && pending != nil {
 			var err error
@@ -326,7 +252,7 @@ func localMatches(folder string, candidates map[string]localCandidate, terms []l
 			bySnapshot[candidate.saved] = changes
 		}
 		msg, visible := ProjectMessage(folder, candidate.message, changes)
-		if visible && localMatch(msg, candidate.body, terms) {
+		if visible && localMatch(msg, candidate.text, terms) {
 			messages = append(messages, msg)
 		}
 	}
@@ -365,7 +291,7 @@ func localPage(folder, query string, messages []Message, before, validity uint32
 	if start > len(messages) {
 		return Page{}, ErrMailboxChanged
 	}
-	end := min(start+limit, len(messages))
+	end := start + min(limit, len(messages)-start)
 	page := Page{Messages: messages[start:end], Total: len(messages), Validity: fingerprint, Notice: LocalCacheNotice}
 	if end < len(messages) {
 		page.NextBefore = uint32(end + 1)

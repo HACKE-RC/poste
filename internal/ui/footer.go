@@ -195,7 +195,10 @@ func (f *footer) searching(m *Model) {
 		f.prepend(hintGroup{"MATCH", []keyHint{{"n/N", "matches"}, {"^N/^P", "page"}}})
 	}
 	if m.searching {
-		f.groups = []hintGroup{{"SEARCH", []keyHint{{"↑/↓", "choose"}, {"Tab", "complete"}, {"Enter", "search"}, {"Esc", "cancel"}}}}
+		f.groups = []hintGroup{{"SEARCH", []keyHint{{"Enter", "search"}, {"^S", "scope"}, {"^F", "filters"}, {"Tab", "complete"}, {"↑/↓", "choose"}, {"^A", "account"}, {"Esc", "cancel"}}}}
+		if m.searchUI.filterFocus {
+			f.groups = []hintGroup{{"FILTER", []keyHint{{"←/→", "choose"}, {"Enter", "edit"}, {"Del", "remove"}, {"Esc", "query"}}}}
+		}
 	}
 	switch {
 	case m.readerFind.editing:

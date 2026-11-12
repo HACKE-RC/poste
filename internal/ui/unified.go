@@ -6,6 +6,7 @@ import (
 	"poste/internal/mailbox"
 	"sort"
 	"strings"
+	"time"
 )
 
 const allAccountsKey = "all-accounts"
@@ -86,7 +87,12 @@ func (m *Model) unifiedAccountSources() ([]*mailbox.UnifiedSource, []unifiedInbo
 			view = &fresh
 			m.accountViews[strings.ToLower(key)] = view
 		}
-		src := &mailbox.UnifiedSource{Key: key, Store: view.store}
+		src := &mailbox.UnifiedSource{
+			Key: key, Store: view.store,
+			PendingChanges: func(since time.Time) ([]mailbox.Mutation, error) {
+				return account.OperationChanges(key, since)
+			},
+		}
 		if view.online {
 			src.Service = view.service
 		}

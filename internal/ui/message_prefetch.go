@@ -28,7 +28,7 @@ func (m *Model) setLookaheadDirection(delta int) {
 // The messages go to the provider as one batch: Gmail fetches them with a
 // single command, and a provider without batches reads them side by side.
 func (m *Model) prefetchMessages() tea.Cmd {
-	if !m.online || m.service == nil || m.cursor < 0 || m.cursor >= len(m.messages) {
+	if !m.online || m.service == nil || m.localSearchPreviewVisible() || m.cursor < 0 || m.cursor >= len(m.messages) {
 		return nil
 	}
 	var next [3]mailbox.Message

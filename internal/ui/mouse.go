@@ -14,6 +14,12 @@ func (m *Model) mouseEvent(v tea.MouseMsg) (tea.Cmd, bool) {
 		return nil, true
 	}
 	if m.mode == modeMail && m.searching && m.menu.kind == menuNone {
+		if cmd, handled := m.searchControlsMouse(v); handled {
+			return cmd, true
+		}
+		if v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress && v.Y == mailTopPadding+m.contentHeight()-1 {
+			return m.frameClick(v)
+		}
 		m.searchCompletionMouse(v)
 		return nil, true
 	}
@@ -99,6 +105,9 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 // frameClick handles a click on the rows that frame the panes: the account
 // switcher, the find bar, the list header and conversation links.
 func (m *Model) frameClick(v tea.MouseMsg) (tea.Cmd, bool) {
+	if cmd, handled := m.searchControlsMouse(v); handled {
+		return cmd, true
+	}
 	reader := m.readerLeft()
 	switcherWidth := mailboxRailWidth
 	if !m.mailboxRailVisible() {

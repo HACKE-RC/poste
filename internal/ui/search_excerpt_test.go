@@ -42,6 +42,10 @@ func TestSearchResultRowShowsExcerptAndStaysClickable(t *testing.T) {
 	m.query = "headshot"
 	m.messages = []mailbox.Message{{UID: 1, From: "Figma", Subject: "Config is next month"}, {UID: 2, From: "Readwise", Subject: "Wisereads"}}
 	m.cursor = 0
+	m.query = "older query"
+	m.requestSearchExcerpts()
+	oldBatch := m.searchExcerpts.pending
+	m.query = "headshot"
 	if m.requestSearchExcerpts() == nil {
 		t.Fatal("results did not start excerpt reads")
 	}
@@ -51,12 +55,12 @@ func TestSearchResultRowShowsExcerptAndStaysClickable(t *testing.T) {
 	key := m.searchExcerptKey(m.messages[0])
 	image := findSearchExcerpt(mailbox.Letter{HTML: `<img alt="Dylan headshot">`}, searchHighlightsFor(m.query).body)
 	image.done, image.downloadOK = true, true
-	next, _ := m.Update(searchExcerptResult{query: "older query", key: key, excerpt: image})
+	next, _ := m.Update(searchExcerptResult{batch: oldBatch, rows: []searchExcerptAnswer{{key, image}}})
 	m = next.(Model)
 	if strings.Contains(ansi.Strip(m.messageList(m.listWidth(), m.contentHeight())), "Dylan") {
 		t.Fatal("an excerpt for an older query was shown")
 	}
-	next, _ = m.Update(searchExcerptResult{query: m.query, key: key, excerpt: image})
+	next, _ = m.Update(searchExcerptResult{batch: m.searchExcerpts.pending, rows: []searchExcerptAnswer{{key, image}}})
 	m = next.(Model)
 	list := ansi.Strip(m.messageList(m.listWidth(), m.contentHeight()))
 	if !strings.Contains(list, "image: Dylan headshot") || !strings.Contains(list, "finding the match…") {
@@ -92,7 +96,7 @@ func TestReaderSearchNoteTracksOpenedMessage(t *testing.T) {
 	complete := func(letter mailbox.Letter) {
 		excerpt := findSearchExcerpt(letter, searchHighlightsFor(m.query).body)
 		excerpt.done, excerpt.downloadOK = true, true
-		next, _ := m.Update(searchExcerptResult{query: m.query, key: m.searchExcerptKey(letter.Message), excerpt: excerpt})
+		next, _ := m.Update(searchExcerptResult{batch: m.searchExcerpts.pending, rows: []searchExcerptAnswer{{m.searchExcerptKey(letter.Message), excerpt}}})
 		m = next.(Model)
 	}
 	complete(first)

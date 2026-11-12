@@ -164,6 +164,7 @@ func (m Model) messageList(w, h int) string {
 	} else {
 		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+m.clip(title, w-13))+themeStyles().quiet.Render("  / Search"))
 	}
+	rows = append(rows, m.searchControlRows(w)...)
 	divider := m.focusDivider(w-5, m.focus == paneList, 0)
 	if m.searching {
 		divider = themeStyles().accent.Render(strings.Repeat("─", max(0, w-5)))
@@ -177,10 +178,21 @@ func (m Model) messageList(w, h int) string {
 		text := "Nothing here.\n\n  Enjoy a little quiet."
 		if m.busy || m.syncing {
 			text = "Fetching 20 messages…"
-		} else if m.query != "" {
-			text = "No matching messages.\n\n  Esc to clear search."
+		} else if m.searching {
+			text = "Edit query, then Enter to search."
+		} else if m.query != "" || m.unreadFilter {
+			if m.failure {
+				text = "Search could not finish.\n\n  R retries."
+			} else {
+				text = "Try fewer words or filters.\n\n  ^F edits filters."
+				if broad, ok := m.broadSearchFolder(); ok && broad.Path != m.folderPath() {
+					text += "\n  ^S searches " + m.clip(broad.Name, w-16) + "."
+				}
+			}
 		}
-		rows = append(rows, themeStyles().quiet.Render("  "+text))
+		for _, line := range strings.Split(text, "\n") {
+			rows = append(rows, themeStyles().quiet.Render("  "+m.clip(line, w-4)))
+		}
 	}
 	highlights := searchHighlightsFor(m.query)
 	excerpts := m.searchExcerptsActive()
@@ -323,7 +335,7 @@ func (m Model) contentHeight() int         { return m.height - 3 - mailTopPaddin
 func (m Model) sidebarFolderCapacity() int { return max(1, m.contentHeight()-8) }
 func (m Model) listHeaderHeight() int {
 	start, end := m.searchChoiceRange()
-	return 3 + end - start
+	return 3 + len(m.searchControlLines()) + end - start
 }
 func (m Model) accountSwitcher(w int) string {
 	return themeStyles().quiet.Render("  " + m.clip(m.accountAddressLabel(), w-6) + " ▾")

@@ -38,8 +38,8 @@ func TestEnterRunsHighlightedRecentSearch(t *testing.T) {
 		arrow                bool
 		want                 string
 	}{
-		{"typed prefix", "", "wee", false, "weekly report"},
-		{"empty field", "", "", false, "weekly report"},
+		{"typed prefix stays literal", "", "wee", false, "wee"},
+		{"empty field stays literal", "", "", false, ""},
 		{"substring stays literal", "", "report", false, "report"},
 		{"arrow picks substring match", "", "report", true, "weekly report"},
 		{"unedited applied query", "weekly", "", false, "weekly"},

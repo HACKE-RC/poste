@@ -118,6 +118,14 @@ func ListPageBackground(ctx context.Context, service Service, folder, query stri
 	return service.ListPage(ctx, folder, query, before, validity, limit)
 }
 
+// SearchPreviewer returns incomplete, cached-only matches with native message
+// identities. It must not contact providers or sign in, and unsupported local
+// syntax is an error rather than an interpretation of provider-only grammar.
+// Preview pages have no continuation cursor and their Total is only local.
+type SearchPreviewer interface {
+	SearchPreview(ctx context.Context, folder, query string, limit int) (Page, error)
+}
+
 // Resumer is a provider that can go online from the folders remembered from
 // an earlier session, without listing them first.
 type Resumer interface {

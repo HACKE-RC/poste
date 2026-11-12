@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Source preserves the provider's identity independently of the merged row UID.
@@ -21,8 +22,10 @@ type UnifiedSource struct {
 	Service Service
 	Store   *Store
 	Open    func() (Service, error)
-	mu      sync.Mutex
-	folders []Folder
+	// PendingChanges permits journal projection before Open has connected.
+	PendingChanges func(time.Time) ([]Mutation, error)
+	mu             sync.Mutex
+	folders        []Folder
 }
 
 func (s *UnifiedSource) connect() (Service, []Folder, error) {
@@ -138,6 +141,101 @@ func (u *Unified) connect(account string) (Service, []Folder, error) {
 
 func (u *Unified) List(folder, query string, limit int) (Page, error) {
 	return u.ListPage(context.Background(), folder, query, 0, 0, limit)
+}
+
+// SearchPreview merges only sources with a cached role mapping. In particular,
+// it never calls connect, Open, Folders on a provider, or the live page machinery.
+func (u *Unified) SearchPreview(ctx context.Context, folder, query string, limit int) (Page, error) {
+	if err := ctx.Err(); err != nil {
+		return Page{}, err
+	}
+	if limit <= 0 {
+		return Page{}, errors.New("invalid local page size")
+	}
+	limit = min(limit, searchIndexRows)
+	if _, err := localTerms(query); err != nil {
+		return Page{}, err
+	}
+	type cachedRow struct {
+		message         Message
+		account, folder string
+	}
+	var rows []cachedRow
+	result := Page{Notice: localPreviewNotice}
+	var unavailable bool
+	for _, src := range u.sources {
+		if err := ctx.Err(); err != nil {
+			return Page{}, err
+		}
+		store, pending := src.Store, src.PendingChanges
+		// connect holds mu during sign-in. A preview must never wait for it.
+		// The explicitly supplied journal is usable even during that interval.
+		if src.mu.TryLock() {
+			service := src.Service
+			src.mu.Unlock()
+			if persistent, ok := As[*Persistent](service); ok {
+				if store == nil {
+					store = persistent.Store
+				}
+				if pending == nil {
+					pending = persistent.PendingChanges
+				}
+			}
+		} else if pending == nil {
+			unavailable = true
+			continue
+		}
+		if store == nil {
+			unavailable = true
+			continue
+		}
+		folders, err := store.Folders()
+		if err != nil {
+			unavailable = true
+			continue
+		}
+		path, err := sourceFolder(folders, FolderRole(folder))
+		if err != nil {
+			unavailable = true
+			continue
+		}
+		page, err := store.searchCached(ctx, path, query, 0, 0, limit, pending, true)
+		if err != nil {
+			if ctx.Err() != nil {
+				return Page{}, ctx.Err()
+			}
+			unavailable = true
+			continue
+		}
+		result.Total += page.Total
+		if page.Notice != LocalCacheNotice {
+			result.Notice = "Incomplete local preview · " + page.Notice
+		}
+		for _, msg := range page.Messages {
+			rows = append(rows, cachedRow{msg, src.Key, path})
+		}
+		sort.Slice(rows, func(i, j int) bool {
+			if !rows[i].message.Date.Equal(rows[j].message.Date) {
+				return rows[i].message.Date.After(rows[j].message.Date)
+			}
+			if rows[i].account != rows[j].account {
+				return rows[i].account < rows[j].account
+			}
+			return localMessageKey(rows[i].message) < localMessageKey(rows[j].message)
+		})
+		// Keep at most one page between sources, not all account matches.
+		rows = rows[:min(len(rows), limit)]
+	}
+	if err := ctx.Err(); err != nil {
+		return Page{}, err
+	}
+	if unavailable {
+		result.Notice += " · some account caches or mailbox mappings unavailable"
+	}
+	for _, row := range rows {
+		result.Messages = append(result.Messages, u.Wrap(row.account, row.folder, row.message))
+	}
+	return result, nil
 }
 
 // ListPage holds listMu for the whole fan-out, so an abandoned listing must

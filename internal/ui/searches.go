@@ -14,6 +14,9 @@ func (m Model) effectiveQuery() string {
 	return m.query
 }
 func (m *Model) applySearch(query string) tea.Cmd {
+	m.searching = false
+	m.searchUI.filterFocus = false
+	m.search.Blur()
 	m.query = query
 	m.rememberSearch(query)
 	m.unreadFilter = false

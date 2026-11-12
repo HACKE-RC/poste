@@ -139,7 +139,7 @@ Deleting a draft is its own action, shown in the footer: **x** on a row in the d
 
 Read/unread, star, archive, trash, move and label actions enter a private durable journal, even while online. **Queued locally** acknowledges the disk commit; provider confirmation runs separately in the background. Network replay and undo do not hold the local journal lock, so another local action can save while the provider is slow. **Recent actions** shows pending/confirmed work; Enter cancels an unattempted action or undoes a confirmed action. Ambiguous moves require provider inspection; **r** acknowledges reviewed state without repeating the operation. The bounded journal retains recent undo receipts; retiring old history can invalidate older cache snapshots, which refill on refresh.
 
-Offline search scans cached headers and bodies with text, quoted phrases, negation, `from:`, `to:`, `subject:`, `is:unread`, `is:read`, `is:starred`, `before:`, `after:` and `date:`. Results are labeled **Local cached mail only**; they are not a complete server mailbox search. Unsupported operators produce an explicit error. Press **R** to reconnect.
+Offline search covers cached headers and bodies with text, quoted phrases, negation, `from:`, `to:`, `subject:`, `is:unread`, `is:read`, `is:starred`, `before:`, `after:` and `date:`. Results are labeled **Local cached mail only**; they are not a complete server mailbox search. Unsupported operators produce an explicit error. Searches reuse an in-memory index; files or long bodies omitted from the bounded preview index are still scanned for full offline searches. Press **R** to reconnect.
 
 When sending offline, confirmation explicitly offers **Queue until online**. These user-approved waiting messages survive restart and send once an account connection is available. The ordinary short undo-send queue retains its review-after-restart policy. A process interrupted during delivery is marked uncertain and is never automatically resent; inspect Sent before retrying. Review or cancel waiting messages in Outbox.
 
@@ -226,7 +226,24 @@ Conversation headers and opened replies are cached locally for offline revisits.
 
 At widths below 110 columns, the mailbox rail hides to preserve the left/right reading layout. Use `b` to pick a folder, or focus folders with Shift+Tab from the message list and use arrows; the list title shows the selected folder. The app needs at least 60 × 18 cells; 110 × 32 or larger is more comfortable.
 
-While editing mailbox search, filter suggestions appear below the field. Use **↑/↓** to choose, **Tab** or a click to complete, and **Enter** to search. Suggestions include Gmail operators, status and attachment filters, mailbox names, your account's labels, and known sender/recipient addresses. Completing one filter preserves the rest of the query, including quoted label names and excluded filters.
+While editing mailbox search, filter suggestions appear below the field. Use **↑/↓** to choose, **Tab** or a click to complete, and **Enter** to submit the literal query. Enter runs a recent search only after you explicitly select it with the arrows; an empty field or matching prefix never silently substitutes history. Suggestions use cached labels and contacts, without network requests while typing.
+
+The search header shows the account and mailbox scope. **Ctrl+A** or clicking the account opens the existing account picker. **Ctrl+S** switches the proposed scope between the current mailbox and All mail; Outlook's All mail searches across folders rather than only Archive. Query and mailbox-scope edits apply on Enter; **Esc** cancels them. Empty results offer scope and filter recovery instead of appearing while a search is still loading.
+
+**Ctrl+F** selects individual query filters. Use **←/→** to choose one, **Delete/Backspace** to remove it, and **Enter/Tab** to edit its original text; **Esc** returns to query editing. Quoted values and grouped expressions remain intact. Outlook-specific query limitations appear before submission; All accounts shows these as advisory because other providers may support the query.
+
+Submitting a new online query can show an **Incomplete local preview** while the provider searches. These are cached-only matches, not complete or authoritative results; the provider replaces them while preserving the selected message's native identity when possible. Unsupported local syntax skips the preview without restricting provider search. The retained index is capped at 16 MiB, 16,384 rows and 4,096 files, with up to 64 KiB of text per body. Unchanged warm queries do not reread cached message contents; cache writes, evictions and mailbox-validity changes invalidate the affected entries.
+
+Search explanations prioritize the selected message, then visible rows, reuse cached bodies and fetch remaining visible excerpts in batches of up to three. Provisional local rows never trigger automatic provider body fetches or mark-read actions.
+
+Synthetic local lookup measurement under a 75%-of-one-CPU quota, using 512 cached messages (not provider latency):
+
+| Index state | Query time | Cached-message content reads |
+| --- | ---: | ---: |
+| Cold | 41.8 ms | 512 |
+| Warm | 3.11 ms | 0 |
+
+Warm queries were about **13.4× faster** in this fixture.
 
 After opening a search result, press **n** to jump to its first visible text match and again to advance; **N** goes backward. Matches wrap within the same email, using the applied search's text terms and phrases, not its filter syntax. An explicit find-in-message query takes priority. Hidden-only matches keep their explanation note and do not turn the mailbox page. Use **Ctrl+N** / **Ctrl+P** for next / previous mailbox pages. In the composer, **Ctrl+N** still suggests recipients; PDF attachment paging keeps its own **n/p** shortcuts.
 

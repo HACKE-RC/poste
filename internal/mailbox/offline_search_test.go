@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -109,13 +110,13 @@ func TestProjectionFloorRejectsFetchStartedBeforeHistoryPrune(t *testing.T) {
 	}
 	service := WithStore(Offline{}, store).(*Persistent)
 	page := Page{Messages: []Message{{UID: 1, Validity: 1, Unread: true}}, Total: 1, Validity: 1}
-	if _, err := service.pageResult("INBOX", "", 0, 0, 20, page, nil, started); err != ErrMailboxChanged {
+	if _, err := service.pageResult(context.Background(), "INBOX", "", 0, 0, 20, page, nil, started); err != ErrMailboxChanged {
 		t.Fatalf("in-flight stale page escaped journal fence: %v", err)
 	}
 	if _, _, err := store.Page("INBOX", "", 0); err == nil {
 		t.Fatal("stale in-flight page became a valid disk baseline")
 	}
-	if _, err := service.pageResult("INBOX", "", 0, 0, 20, page, nil, time.Now()); err != nil {
+	if _, err := service.pageResult(context.Background(), "INBOX", "", 0, 0, 20, page, nil, time.Now()); err != nil {
 		t.Fatalf("fresh page rejected after cache rebuild: %v", err)
 	}
 }

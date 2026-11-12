@@ -97,6 +97,8 @@ type Model struct {
 	excerptRead       abandonable[mailView] // the message reads behind the visible search excerpts
 	searchAddresses   []string
 	recentSearches    []string
+	searchUI          searchUIState
+	searchPreview     localSearchPreviewState
 
 	// Reader.
 	letter                      *mailbox.Letter
@@ -160,8 +162,15 @@ func (m Model) Init() tea.Cmd { return tea.Batch(m.initialCommands(), m.refreshT
 // obsolete is abandoned here, and search result rows that became visible get
 // their excerpt read started.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	priorGeneration, priorEmail := m.generation, m.email
+	priorExcerpts, priorLocalSearch := m.excerptRead, m.searchPreview.work
 	cmd := m.update(msg)
+	if priorGeneration != m.generation || priorEmail != m.email {
+		priorExcerpts.stop()
+		priorLocalSearch.stop()
+	}
 	m.abandonSuperseded()
+	m.abandonSearchPreview()
 	if excerpts := m.requestSearchExcerpts(); excerpts != nil {
 		cmd = tea.Batch(cmd, excerpts)
 	}
@@ -212,6 +221,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.acceptUnread(v)
 	case searchExcerptResult:
 		m.acceptSearchExcerpt(v)
+		return nil
+	case localSearchPreviewResult:
+		m.acceptLocalSearchPreview(v)
 		return nil
 	case labelsResult:
 		return m.acceptLabels(v)

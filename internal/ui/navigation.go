@@ -134,18 +134,22 @@ func (m Model) folderView() string {
 }
 
 func (m *Model) startSearch() tea.Cmd {
+	if m.searching && m.searchUI.account == m.email {
+		return m.search.Focus()
+	}
 	var resize tea.Cmd
 	m.clearReaderFind()
 	if m.readerFullscreen {
 		resize = m.toggleReaderFullscreen()
 	}
+	m.beginSearchControls()
 	m.searching = true
 	if !m.demo {
 		m.recentSearches = account.RecentSearches(m.email)
 	}
 	m.selection = readerSelection{}
 	m.search.Width = max(1, m.listWidth()-7)
-	m.search.SetValue(m.query)
+	m.search.SetValue(m.effectiveQuery())
 	m.search.CursorEnd()
 	m.search.Focus()
 	m.searchAddresses = m.recipientCandidates()
@@ -156,7 +160,16 @@ func (m *Model) startSearch() tea.Cmd {
 
 // searchKey edits the mailbox search field and runs the search on Enter.
 func (m *Model) searchKey(v tea.KeyMsg) tea.Cmd {
+	if cmd, handled := m.searchFilterKey(v); handled {
+		return cmd
+	}
 	switch v.String() {
+	case "ctrl+s":
+		m.toggleSearchScope()
+		return nil
+	case "ctrl+f":
+		m.focusSearchFilter()
+		return nil
 	case "tab":
 		m.completeSearch()
 		return nil
@@ -172,21 +185,39 @@ func (m *Model) searchKey(v tea.KeyMsg) tea.Cmd {
 		return nil
 	case "esc":
 		m.searching = false
+		m.searchUI.scopePath = m.folderPath()
+		m.searchUI.filterFocus = false
+		m.search.SetValue(m.effectiveQuery())
 		m.search.Blur()
+		m.ensureVisible()
 		return nil
 	case "enter":
-		if query, ok := m.enterRecentSearch(); ok {
-			m.search.SetValue(query)
+		query := strings.TrimSpace(m.search.Value())
+		if recent, ok := m.enterRecentSearch(); ok {
+			query = recent
 		}
-		m.searching = false
-		m.search.Blur()
-		m.query = strings.TrimSpace(m.search.Value())
-		m.rememberSearch(m.query)
-		m.cursor = 0
-		m.resetPages()
-		return m.load()
+		if feedback, blocked := m.searchProviderFeedback(query, m.searchScopePath()); blocked {
+			m.setStatus(feedback, false)
+			return nil
+		}
+		found := false
+		for i, folder := range m.folders {
+			if folder.Path == m.searchScopePath() {
+				m.folder = i
+				found = true
+				break
+			}
+		}
+		if !found {
+			m.setStatus("Search mailbox is no longer available; cancel and choose a mailbox", true)
+			return nil
+		}
+		return m.applySearch(query)
 	case "ctrl+c":
 		return tea.Quit
+	}
+	if m.searchUI.filterFocus {
+		m.editSearchFilter()
 	}
 	var cmd tea.Cmd
 	m.search, cmd = m.search.Update(v)

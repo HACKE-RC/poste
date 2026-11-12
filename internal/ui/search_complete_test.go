@@ -74,7 +74,7 @@ func TestSearchDropdownGeometryAndMouse(t *testing.T) {
 		m.width = width
 		m.startSearch()
 		start, end := m.searchChoiceRange()
-		if m.listHeaderHeight() != 3+end-start || end <= start {
+		if m.listHeaderHeight() != 3+len(m.searchControlLines())+end-start || end <= start {
 			t.Fatal("suggestions did not reserve list space")
 		}
 		for _, row := range strings.Split(ansi.Strip(m.messageList(m.listWidth(), m.contentHeight())), "\n") {
@@ -86,7 +86,7 @@ func TestSearchDropdownGeometryAndMouse(t *testing.T) {
 		if m.mailboxRailVisible() {
 			left = 22
 		}
-		n, _ := m.Update(tea.MouseMsg{X: left + 3, Y: mailTopPadding + 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		n, _ := m.Update(tea.MouseMsg{X: left + 3, Y: mailTopPadding + 3 + len(m.searchControlLines()), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 		m = n.(Model)
 		if m.search.Value() != "is:starred " {
 			t.Fatalf("clicked wrong row: %q", m.search.Value())

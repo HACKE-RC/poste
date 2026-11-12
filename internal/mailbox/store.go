@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -49,6 +50,13 @@ type Store struct {
 	measured     bool
 	writes       int
 	writtenBytes int64
+
+	// Search holds only bounded envelope/text projections, never attachments.
+	// Its gate is separate from disk writes and can be acquired with context.
+	searchOnce     sync.Once
+	searchGate     chan struct{}
+	search         *cacheSearchIndex
+	searchRevision atomic.Uint64
 }
 type pageSnapshot struct {
 	Page  Page
@@ -102,6 +110,7 @@ func (s *Store) writeLocked(name string, value any) error {
 	if err = localfs.AtomicWrite(filepath.Join(s.dir, name), writeTemp, data, 0); err != nil {
 		return err
 	}
+	s.searchRevision.Add(1)
 	if !s.budgeted {
 		return nil
 	}
@@ -184,7 +193,7 @@ func (s *Store) Page(folder, query string, before uint32) (Page, time.Time, erro
 	return snap.Page, snap.Saved, err
 }
 func (s *Store) SavePage(folder, query string, before uint32, p Page) {
-	s.write(pageFile(folder, query, before), pageSnapshot{p, time.Now()})
+	s.write(pageFile(folder, query, before), searchablePage{pageSnapshot{p, time.Now()}, folder, query})
 }
 func (s *Store) Letter(folder string, m Message) (Letter, error) {
 	var l Letter
@@ -194,7 +203,12 @@ func (s *Store) Letter(folder string, m Message) (Letter, error) {
 	}
 	return l, err
 }
-func (s *Store) SaveLetter(folder string, l Letter) { s.write(letterFile(folder, l.Message), l) }
+func (s *Store) SaveLetter(folder string, l Letter) {
+	s.write(letterFile(folder, l.Message), struct {
+		Letter
+		Folder string
+	}{l, folder})
+}
 func (s *Store) RemoteImages(folder string, m Message) ([]RemoteImage, error) {
 	var images []RemoteImage
 	err := s.read(remoteImageFile(folder, m), &images)
@@ -213,6 +227,7 @@ func (s *Store) Warning() error {
 func (s *Store) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.searchRevision.Add(1)
 	return os.RemoveAll(s.dir)
 }
 

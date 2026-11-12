@@ -311,12 +311,17 @@ func (g *Microsoft) ListPageBackground(ctx context.Context, folder, query string
 	return g.ListPage(ctx, folder, query, before, validity, limit)
 }
 
-// graphListPath builds a listing's first request. Later pages replay the
-// nextLink Graph returned, which already carries these parameters.
-func graphListPath(folder, query string, limit int) (string, error) {
+// ValidateMicrosoftSearch reports unsupported Outlook query/scope combinations
+// without making a request. Keep pre-submit feedback identical to ListPage.
+func ValidateMicrosoftSearch(folder, query string) error {
+	_, _, err := graphSearchParts(folder, query)
+	return err
+}
+
+func graphSearchParts(folder, query string) (string, string, error) {
 	search, filter, err := graphQuery(query)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if folder == "graph:starred" {
 		if filter != "" {
@@ -325,7 +330,17 @@ func graphListPath(folder, query string, limit int) (string, error) {
 		filter += "flag/flagStatus eq 'flagged'"
 	}
 	if search != "" && filter != "" {
-		return "", fmt.Errorf("Outlook text search is unavailable inside Starred; search All folders instead")
+		return "", "", fmt.Errorf("Outlook text search is unavailable inside Starred; search All folders instead")
+	}
+	return search, filter, nil
+}
+
+// graphListPath builds a listing's first request. Later pages replay the
+// nextLink Graph returned, which already carries these parameters.
+func graphListPath(folder, query string, limit int) (string, error) {
+	search, filter, err := graphSearchParts(folder, query)
+	if err != nil {
+		return "", err
 	}
 	values := url.Values{"$top": {strconv.Itoa(max(1, min(limit, 1000)))}, "$select": {graphFields}, "$count": {"true"}}
 	if search != "" {

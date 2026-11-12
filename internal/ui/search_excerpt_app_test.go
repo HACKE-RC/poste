@@ -49,6 +49,13 @@ func (s *excerptMailbox) Read(_ context.Context, _ string, message mailbox.Messa
 	}, nil
 }
 
+func (s *excerptMailbox) ReadEach(ctx context.Context, folder string, messages []mailbox.Message, each func(int, mailbox.ReadResult)) {
+	for i, message := range messages {
+		letter, err := s.Read(ctx, folder, message)
+		each(i, mailbox.ReadResult{Letter: letter, Err: err})
+	}
+}
+
 func TestSearchExcerptsFinishThroughAppRuntime(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -109,7 +116,7 @@ func TestClearedSearchStopsFurtherExcerptReads(t *testing.T) {
 	app := App{m}
 	next, cmd := app.Update(read())
 	app = next.(App)
-	if cmd != nil || len(service.reads) != 1 || app.searchExcerpts.pending != "" {
+	if cmd != nil || len(service.reads) != 1 || app.searchExcerpts.pending != nil {
 		t.Fatal("clearing search did not stop the queue after its in-flight read")
 	}
 	if strings.Contains(ansi.Strip(app.messageList(app.listWidth(), app.contentHeight())), "image:") {
@@ -130,7 +137,7 @@ func TestInactiveAccountExcerptFinishesWithoutStartingMoreReads(t *testing.T) {
 	app := App{active}
 	next, cmd := app.Update(read())
 	app = next.(App)
-	if cmd != nil || len(service.reads) != 1 || saved.searchExcerpts.pending != "" {
+	if cmd != nil || len(service.reads) != 1 || saved.searchExcerpts.pending != nil {
 		t.Fatal("inactive account did not finish its read and pause remaining work")
 	}
 	if !saved.searchExcerpts.rows[saved.searchExcerptKey(saved.messages[0])].done || app.searchExcerpts.rows != nil {
@@ -141,8 +148,8 @@ func TestInactiveAccountExcerptFinishesWithoutStartingMoreReads(t *testing.T) {
 	read = app.Model.requestSearchExcerpts()
 	next, _ = app.Update(scopeCommand(saved.generation, read)())
 	app = next.(App)
-	if len(service.reads) != 2 || !app.searchExcerpts.rows[app.searchExcerptKey(app.messages[1])].done {
-		t.Fatal("returning to the saved account did not resume excerpt reads")
+	if len(service.reads) != 3 || !app.searchExcerpts.rows[app.searchExcerptKey(app.messages[1])].done || !app.searchExcerpts.rows[app.searchExcerptKey(app.messages[2])].done {
+		t.Fatal("returning to the saved account did not resume visible excerpt reads together")
 	}
 }
 

@@ -149,6 +149,7 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 	}
 	token := m.loadToken
 	m.pendingKey = targetKey
+	m.prepareLocalSearchPreview()
 
 	fresh, prefetched := m.preloaded[m.pendingKey]
 	var cached *mailbox.Page
@@ -186,7 +187,7 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 	}
 	f, q, a := m.folderPath(), m.effectiveQuery(), m.anchor()
 	request := pageRequest{token: token, folder: f, query: q, key: m.pendingKey, anchor: a, background: len(m.messages) > 0}
-	return tea.Batch(preview, fetchPage(m.listingContext(q), m.service, request, false))
+	return tea.Batch(preview, m.requestLocalSearchPreview(), fetchPage(m.listingContext(q), m.service, request, false))
 }
 
 // listingContext is the context of the page requests for the current load. A
@@ -281,11 +282,14 @@ func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
 		m.setStatus("Refresh failed · "+v.err.Error()+" · R retry", true)
 		return nil
 	}
-	if m.pendingKey == m.displayedKey {
+	if m.localSearchPreviewVisible() {
+		m.restoreLocalSearchSelection(v.page)
+	} else if m.pendingKey == m.displayedKey {
 		if item, ok := m.selected(); ok {
 			m.restoreUID = item.UID
 		}
 	}
+	m.finishSearchPreview(v.page)
 	page := firstPage(v.page)
 	if m.preloaded == nil {
 		m.preloaded = make(map[string]mailbox.Page)

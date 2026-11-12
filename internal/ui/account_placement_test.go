@@ -60,11 +60,13 @@ func TestFirstMessageClickAfterHeaderRemoval(t *testing.T) {
 		if filtered {
 			m.query = "example"
 		}
+		// Locate the list row, not the same sender repeated in the reader.
+		m.messages[0].From = "First list sender"
 		m.cursor = 1
 		point := textPoint(t, m, m.messages[0].From)
 		next, _ := m.Update(tea.MouseMsg{X: point.x, Y: point.y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 		if next.(Model).cursor != 0 || next.(Model).menu.kind != menuNone {
-			t.Fatal("message click hit the old header")
+			t.Fatal("click did not select the first rendered message")
 		}
 	}
 }
