@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -15,6 +16,9 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/dom"
+	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 	"poste/internal/mailbox"
@@ -210,9 +214,9 @@ func running(r *Renderer) context.Context {
 
 // Starting Chromium took 0.3 to 0.8 s of every preview. One browser serves the
 // previews that follow one another, each in a private context that is gone
-// when its preview is done; the browser itself goes when nothing has needed
-// it for a while, taking what it kept on disk with it, and comes back for the
-// next preview.
+// when its preview is done. Only an unused blank page may be kept ready. The
+// browser itself goes when nothing has needed it for a while, taking what it
+// kept on disk with it, and comes back for the next preview.
 func TestPreviewsShareOneBrowserAndLeaveNothingBehind(t *testing.T) {
 	requireChromium(t)
 	// The name of a test makes a path too long for the browser's sockets.
@@ -242,7 +246,7 @@ func TestPreviewsShareOneBrowserAndLeaveNothingBehind(t *testing.T) {
 	if r.started != 1 {
 		t.Fatalf("three previews started %d browsers", r.started)
 	}
-	if pages, contexts := openPages(t, r); pages > 1 || contexts != 0 {
+	if pages, contexts := openPages(t, r); pages > 2 || contexts > 1 {
 		t.Fatalf("three previews left %d pages and %d private contexts open", pages, contexts)
 	}
 	// Left alone, the browser stops.
@@ -334,7 +338,7 @@ func TestAbandonedPreviewLeavesTheBrowserUsable(t *testing.T) {
 	if r.started != 1 {
 		t.Fatalf("an abandoned preview cost a browser: %d started", r.started)
 	}
-	if pages, contexts := openPages(t, r); pages > 1 || contexts != 0 {
+	if pages, contexts := openPages(t, r); pages > 2 || contexts > 1 {
 		t.Fatalf("%d pages and %d private contexts left open", pages, contexts)
 	}
 }
@@ -360,5 +364,315 @@ func TestBrowserThatDiedIsReplaced(t *testing.T) {
 	}
 	if _, err := r.Render(ctx, mailbox.Letter{HTML: "<p>After</p>"}, sixty, false, previewColors); err != nil || r.started != 2 {
 		t.Fatalf("preview after the browser died: %v, %d browsers started", err, r.started)
+	}
+}
+
+func readySpare(t *testing.T, r *Renderer) *previewPage {
+	t.Helper()
+	r.mu.Lock()
+	spare := r.spare
+	r.mu.Unlock()
+	if spare == nil {
+		t.Fatal("no unused page was prepared")
+	}
+	select {
+	case <-spare.ready:
+	case <-time.After(25 * time.Second):
+		t.Fatal("preparing an unused page did not finish")
+	}
+	if spare.err != nil {
+		t.Fatal(spare.err)
+	}
+	return spare.page
+}
+
+func TestPreparedPageIsBlankAndConsumedOnlyOnce(t *testing.T) {
+	requireChromium(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	r := &Renderer{}
+	defer r.Close()
+	first := mailbox.Letter{HTML: "<p>Only the first preview may contain this.</p>"}
+	if _, err := r.Render(ctx, first, sixty, false, previewColors); err != nil {
+		t.Fatal(err)
+	}
+	spare := readySpare(t, r)
+	inspect, stop := context.WithTimeout(spare.ctx, 5*time.Second)
+	defer stop()
+	var document string
+	err := chromedp.Run(inspect, chromedp.ActionFunc(func(ctx context.Context) error {
+		root, err := dom.GetDocument().Do(ctx)
+		if err != nil {
+			return err
+		}
+		document, err = dom.GetOuterHTML().WithNodeID(root.NodeID).Do(ctx)
+		return err
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if document != "<html><head></head><body></body></html>" {
+		t.Fatalf("the prepared page was not blank: %q", document)
+	}
+	second := mailbox.Letter{HTML: "<p>A different preview.</p>"}
+	if _, err := r.Render(ctx, second, sixty, false, previewColors); err != nil {
+		t.Fatal(err)
+	}
+	next := readySpare(t, r)
+	if next == spare || next.private == spare.private {
+		t.Fatal("a page or private context that held mail was reused")
+	}
+	browser := running(r)
+	ids, _, err := target.GetBrowserContexts().Do(cdp.WithExecutor(browser, chromedp.FromContext(browser).Browser))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 || ids[0] != next.private {
+		t.Fatalf("used mail contexts survived rendering: %v", ids)
+	}
+	r.Close()
+	if spare.ctx.Err() == nil || next.ctx.Err() == nil {
+		t.Fatal("a consumed or unused page survived closing")
+	}
+	// A cached picture must not restart Chromium, even after Close.
+	if _, err := r.Render(ctx, second, sixty, false, previewColors); err != nil {
+		t.Fatal(err)
+	}
+	if running(r) != nil {
+		t.Fatal("a cache hit restarted the browser")
+	}
+}
+
+func TestConcurrentPreviewsCannotShareAPreparedContext(t *testing.T) {
+	requireChromium(t)
+	r := &Renderer{}
+	defer r.Close()
+	browser, err := r.acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.release()
+	r.preparePage(browser)
+	spare := readySpare(t, r)
+	type result struct {
+		page *previewPage
+		err  error
+	}
+	results := make(chan result, 2)
+	start := make(chan struct{})
+	deadline := time.Now().Add(20 * time.Second)
+	for range 2 {
+		go func() {
+			<-start
+			page, err := r.takePage(browser, deadline)
+			results <- result{page, err}
+		}()
+	}
+	close(start)
+	var pages []*previewPage
+	for range 2 {
+		got := <-results
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		defer got.page.close()
+		pages = append(pages, got.page)
+	}
+	if pages[0] == pages[1] || pages[0].private == pages[1].private {
+		t.Fatal("concurrent previews shared a page or private context")
+	}
+	if pages[0] != spare && pages[1] != spare {
+		t.Fatal("neither preview consumed the prepared page")
+	}
+	const origin = "https://preview.invalid/"
+	first, stopFirst := context.WithDeadline(pages[0].ctx, deadline)
+	defer stopFirst()
+	if err := chromedp.Run(first, network.SetCookie("previous-preview", "private").WithURL(origin)); err != nil {
+		t.Fatal(err)
+	}
+	second, stopSecond := context.WithDeadline(pages[1].ctx, deadline)
+	defer stopSecond()
+	err = chromedp.Run(second, chromedp.ActionFunc(func(ctx context.Context) error {
+		cookies, err := network.GetCookies().WithURLs([]string{origin}).Do(ctx)
+		if err == nil && len(cookies) != 0 {
+			return fmt.Errorf("another preview's cookies reached this page")
+		}
+		return err
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClosingWhilePreparingDiscardsTheUnusedPage(t *testing.T) {
+	requireChromium(t)
+	r := &Renderer{}
+	defer r.Close()
+	browser, err := r.acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.release()
+	r.preparePage(browser)
+	r.mu.Lock()
+	spare := r.spare
+	r.mu.Unlock()
+	r.Close()
+	select {
+	case <-spare.ready:
+	default:
+		t.Fatal("page preparation outlived Close")
+	}
+	if spare.page != nil && spare.page.ctx.Err() == nil {
+		t.Fatal("an unused page survived Close")
+	}
+	r.preparePage(browser)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.spare != nil || r.browser != nil {
+		t.Fatal("preparation restarted after Close")
+	}
+}
+
+func TestCancellingOneConcurrentRenderLeavesTheOtherIsolated(t *testing.T) {
+	requireChromium(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	r := &Renderer{}
+	defer r.Close()
+	if _, err := r.Render(ctx, mailbox.Letter{HTML: "<p>Warmup</p>"}, sixty, false, previewColors); err != nil {
+		t.Fatal(err)
+	}
+	browser := running(r)
+	// Hold each target's document-open event before its command response can
+	// be delivered. This is deliberately a test-only blocking listener: it
+	// issues no CDP commands, and either disposal or the test deadline frees
+	// it. Both Render calls can then be kept active without timing sleeps.
+	holdDocument := func(tab *previewPage) (<-chan struct{}, context.CancelFunc) {
+		gate, release := context.WithCancel(ctx)
+		opened := make(chan struct{})
+		seen := false
+		chromedp.ListenTarget(tab.ctx, func(event any) {
+			if _, ok := event.(*page.EventDocumentOpened); !ok || seen {
+				return
+			}
+			seen = true
+			close(opened)
+			select {
+			case <-gate.Done():
+			case <-tab.ctx.Done():
+			}
+		})
+		return opened, release
+	}
+	await := func(ready <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-ready:
+		case <-ctx.Done():
+			t.Fatal("a concurrent render never opened its document")
+		}
+	}
+	type result struct {
+		snap Snapshot
+		err  error
+	}
+	abandoned, abandon := context.WithCancel(ctx)
+	defer abandon()
+	first := readySpare(t, r)
+	firstOpened, releaseFirst := holdDocument(first)
+	defer releaseFirst()
+	cancelled := make(chan result, 1)
+	go func() {
+		snap, err := r.Render(abandoned, mailbox.Letter{HTML: "<p>This preview is abandoned.</p>"}, sixty, false, previewColors)
+		cancelled <- result{snap, err}
+	}()
+	await(firstOpened)
+
+	// Prepare the second page while the first is held before layout. Normal
+	// preparation happens later, but this lets the test arm both listeners
+	// before either page receives mail, without a production testing hook.
+	r.preparePage(browser)
+	second := readySpare(t, r)
+	secondOpened, releaseSecond := holdDocument(second)
+	defer releaseSecond()
+	wanted := make(chan result, 1)
+	const height = 1000
+	letter := ruler(height)
+	go func() {
+		snap, err := r.Render(ctx, letter, sixty, false, previewColors)
+		wanted <- result{snap, err}
+	}()
+	await(secondOpened)
+	r.mu.Lock()
+	active := r.previews
+	r.mu.Unlock()
+	if active != 2 {
+		t.Fatalf("expected two active Render calls, got %d", active)
+	}
+	abandon()
+	select {
+	case got := <-cancelled:
+		if !errors.Is(got.err, context.Canceled) || len(got.snap.Tiles) != 0 {
+			t.Fatalf("cancelled render returned %d tiles and %v", len(got.snap.Tiles), got.err)
+		}
+	case <-ctx.Done():
+		t.Fatal("the cancelled render did not stop")
+	}
+	if second.ctx.Err() != nil {
+		t.Fatal("cancelling one render stopped the other's page")
+	}
+	releaseSecond()
+	var snap Snapshot
+	select {
+	case got := <-wanted:
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		snap = got.snap
+	case <-ctx.Done():
+		t.Fatal("the surviving render did not finish")
+	}
+	if snap.Width != 600 || len(snap.Tiles) != 1 || snap.Truncated {
+		t.Fatalf("surviving render: width %d, %d tiles, truncated=%v", snap.Width, len(snap.Tiles), snap.Truncated)
+	}
+	picture, err := png.Decode(bytes.NewReader(snap.Tiles[0].PNG))
+	if err != nil {
+		t.Fatal(err)
+	}
+	top := -1
+	for y := range picture.Bounds().Dy() {
+		if color.NRGBAModel.Convert(picture.At(20, y)).(color.NRGBA) == rowColor(0) {
+			top = y
+			break
+		}
+	}
+	if top < 0 || top+height > picture.Bounds().Dy() {
+		t.Fatal("the surviving render lost its synthetic image")
+	}
+	for y := range height {
+		if got := color.NRGBAModel.Convert(picture.At(20, top+y)).(color.NRGBA); got != rowColor(y) {
+			t.Fatalf("surviving image row %d = %v, want %v", y, got, rowColor(y))
+		}
+	}
+	spare := readySpare(t, r)
+	if pages, contexts := openPages(t, r); pages != 2 || contexts != 1 {
+		t.Fatalf("completed renders left %d pages and %d private contexts", pages, contexts)
+	}
+	inspect, stop := context.WithTimeout(spare.ctx, 5*time.Second)
+	defer stop()
+	err = chromedp.Run(inspect, chromedp.ActionFunc(func(ctx context.Context) error {
+		root, err := dom.GetDocument().Do(ctx)
+		if err != nil {
+			return err
+		}
+		document, err := dom.GetOuterHTML().WithNodeID(root.NodeID).Do(ctx)
+		if err == nil && document != "<html><head></head><body></body></html>" {
+			return fmt.Errorf("the only unused page retained mail: %q", document)
+		}
+		return err
+	}))
+	if err != nil {
+		t.Fatal(err)
 	}
 }

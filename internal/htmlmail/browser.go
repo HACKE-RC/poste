@@ -99,7 +99,8 @@ func (g grid) edge(row int) int { return int(math.Round(float64(row) * g.row)) }
 // It runs on a temporary profile, apart from the user's own browsing, which
 // is removed when it stops: after idleBrowser without a preview, or on Close.
 // Every preview gets a private browser context of its own, disposed of with
-// its page, so nothing one mail leaves behind can reach the next.
+// its page. At most one unused, isolated blank page is prepared ahead of time;
+// a page that has held mail is never reused or kept for the next preview.
 type Renderer struct {
 	// remembered guards the cache alone, so that a preview already drawn is
 	// never kept waiting by a browser that is slow to start.
@@ -112,6 +113,7 @@ type Renderer struct {
 
 	browser   context.Context // nil while none runs
 	stop      func()          // ends the browser and removes its profile
+	spare     *preparedPage   // at most one unused private page, possibly still starting
 	previews  int             // being rendered now
 	idle      *time.Timer     // stops a browser nothing has needed for a while
 	idleAfter time.Duration   // idleBrowser when zero
@@ -124,6 +126,23 @@ const (
 	maxCachedBytes     = 32 << 20
 	idleBrowser        = 2 * time.Minute
 )
+
+// A prepared page is transferred to exactly one preview under Renderer.mu.
+// Closing ready publishes the result without needing that lock, so stopping
+// the browser can wait for preparation without blocking its completion.
+type preparedPage struct {
+	ready chan struct{}
+	page  *previewPage
+	err   error
+}
+
+type previewPage struct {
+	browser  context.Context
+	ctx      context.Context
+	private  cdp.BrowserContextID
+	cancel   context.CancelFunc
+	closeTab context.CancelFunc
+}
 
 func (r *Renderer) Render(ctx context.Context, l mailbox.Letter, cells Cells, folded bool, colors Colors) (Snapshot, error) {
 	doc, err := Document(l, folded, colors)
@@ -291,8 +310,16 @@ func (r *Renderer) stopLocked() {
 		r.idle.Stop()
 		r.idle = nil
 	}
+	spare := r.spare
+	r.spare = nil
 	if r.stop != nil {
 		r.stop()
+	}
+	if spare != nil {
+		<-spare.ready
+		if spare.page != nil {
+			spare.page.close()
+		}
 	}
 	r.browser, r.stop = nil, nil
 }
@@ -317,7 +344,14 @@ func (r *Renderer) screenshot(parent context.Context, doc string, cells Cells) (
 		if browser, err = r.acquire(); err != nil {
 			return Snapshot{}, err
 		}
-		snap, err = preview(parent, browser, doc, cells)
+		deadline := time.Now().Add(20 * time.Second)
+		var tab *previewPage
+		tab, err = r.takePage(browser, deadline)
+		if err == nil {
+			snap, err = r.preview(parent, tab, deadline, doc, cells)
+			tab.close()
+		}
+		err = abandoned(parent, err)
 		r.release()
 		if err == nil || parent.Err() != nil || browser.Err() == nil {
 			break
@@ -326,54 +360,139 @@ func (r *Renderer) screenshot(parent context.Context, doc string, cells Cells) (
 	return snap, err
 }
 
-// preview draws doc in a new page in a new private context of browser, and
-// disposes of both. The page belongs to the browser, not to the request, so
-// drawing is given up when the request is, and every step after 20 s.
-func preview(parent, browser context.Context, doc string, cells Cells) (Snapshot, error) {
-	// The page is laid out ten pixels to a column, within limits.
-	width := max(300, min(1200, cells.Columns*10))
+// takePage consumes a spare exactly once. Preparation is allowed to finish
+// even if the request has gone away, so the context and target IDs are known
+// and can be disposed of; neither can survive a stopped browser.
+func (r *Renderer) takePage(browser context.Context, deadline time.Time) (*previewPage, error) {
+	r.mu.Lock()
+	if r.browser != browser || r.closed {
+		r.mu.Unlock()
+		return nil, context.Canceled
+	}
+	spare := r.spare
+	r.spare = nil
+	r.mu.Unlock()
+	if spare != nil {
+		<-spare.ready
+		if spare.err == nil {
+			return spare.page, nil
+		}
+		// Speculative setup errors must not fail an otherwise usable preview.
+	}
+	return newPreviewPage(browser, deadline)
+}
+
+// preparePage overlaps the next isolated page's setup with this preview.
+// It does not count as activity or reset the idle timer, and never starts a
+// browser. Only a cache miss that has acquired a page calls it.
+func (r *Renderer) preparePage(browser context.Context) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed || r.browser != browser || browser.Err() != nil || r.spare != nil {
+		return
+	}
+	spare := &preparedPage{ready: make(chan struct{})}
+	r.spare = spare
 	deadline := time.Now().Add(20 * time.Second)
+	go func() {
+		spare.page, spare.err = newPreviewPage(browser, deadline)
+		close(spare.ready)
+	}()
+}
+
+// newPreviewPage creates a blank page, attaches to it, and installs the
+// network and script boundaries before any mail can be loaded.
+func newPreviewPage(browser context.Context, deadline time.Time) (_ *previewPage, err error) {
+	tab := &previewPage{browser: browser}
 	commands := chromedp.FromContext(browser).Browser
-	// Making the context and its page is not given up with the request: the
-	// browser makes them all the same, and nothing would know to dispose of
-	// what it made.
 	limited, giveUp := context.WithDeadline(browser, deadline)
 	defer giveUp()
-	private, err := target.CreateBrowserContext().WithDisposeOnDetach(true).Do(cdp.WithExecutor(limited, commands))
+	tab.private, err = target.CreateBrowserContext().WithDisposeOnDetach(true).Do(cdp.WithExecutor(limited, commands))
 	if err != nil {
-		return Snapshot{}, abandoned(parent, err)
+		return nil, err
 	}
 	defer func() {
-		// Disposing of the context closes its page with it.
-		tidy, done := context.WithTimeout(browser, 5*time.Second)
-		defer done()
-		_ = target.DisposeBrowserContext(private).Do(cdp.WithExecutor(tidy, commands))
+		if err != nil {
+			tab.close()
+		}
 	}()
 	// A context has no window of its own to open a tab in.
-	id, err := target.CreateTarget("about:blank").WithBrowserContextID(private).WithNewWindow(true).Do(cdp.WithExecutor(limited, commands))
+	id, err := target.CreateTarget("about:blank").WithBrowserContextID(tab.private).WithNewWindow(true).Do(cdp.WithExecutor(limited, commands))
 	if err != nil {
-		return Snapshot{}, abandoned(parent, err)
+		return nil, err
 	}
-	tab, closeTab := chromedp.NewContext(browser, chromedp.WithTargetID(id))
-	defer closeTab()
-	ctx, timeout := context.WithDeadline(tab, deadline)
-	defer timeout()
-	defer context.AfterFunc(parent, timeout)()
-	// Deny all fetches as a second boundary behind the restrictive document CSP.
-	chromedp.ListenTarget(ctx, func(event any) {
+	lifetime, cancel := context.WithCancel(browser)
+	tab.cancel = cancel
+	tab.ctx, tab.closeTab = chromedp.NewContext(lifetime, chromedp.WithTargetID(id))
+	// The first Run also starts the target's event loop. Its context must
+	// last until disposal, not expire when preparation finishes.
+	stopDeadline := context.AfterFunc(limited, cancel)
+	err = chromedp.Run(tab.ctx,
+		emulation.SetScriptExecutionDisabled(true),
+		chromedp.ActionFunc(func(context.Context) error {
+			tab.blockRequests()
+			return nil
+		}),
+		fetch.Enable().WithPatterns([]*fetch.RequestPattern{{URLPattern: "*"}}),
+	)
+	if !stopDeadline() && err == nil {
+		err = limited.Err()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return tab, nil
+}
+
+// Deny fetches behind the document CSP with one worker per page, not a
+// goroutine per resource. If the queue fills, excess requests stay paused
+// (never allowed onto the network) until the page is disposed of.
+func (p *previewPage) blockRequests() {
+	requests := make(chan fetch.RequestID, 32)
+	chromedp.ListenTarget(p.ctx, func(event any) {
 		if request, ok := event.(*fetch.EventRequestPaused); ok {
-			go func() {
-				session := chromedp.FromContext(ctx).Target
-				if session != nil {
-					_ = fetch.FailRequest(request.RequestID, network.ErrorReasonBlockedByClient).Do(cdp.WithExecutor(ctx, session))
-				}
-			}()
+			select {
+			case requests <- request.RequestID:
+			default:
+			}
 		}
 	})
+	executor := cdp.WithExecutor(p.ctx, chromedp.FromContext(p.ctx).Target)
+	go func() {
+		for {
+			select {
+			case <-p.ctx.Done():
+				return
+			case request := <-requests:
+				_ = fetch.FailRequest(request, network.ErrorReasonBlockedByClient).Do(executor)
+			}
+		}
+	}()
+}
+
+func (p *previewPage) close() {
+	if p.cancel != nil {
+		p.cancel()
+		p.closeTab()
+	}
+	// Disposing of the context closes any page whose attachment failed too.
+	tidy, done := context.WithTimeout(p.browser, 5*time.Second)
+	defer done()
+	_ = target.DisposeBrowserContext(p.private).Do(cdp.WithExecutor(tidy, chromedp.FromContext(p.browser).Browser))
+}
+
+// preview consumes a prepared, unused page. Mail never outlives this call:
+// the caller disposes of the page and its private context, even on failure.
+func (r *Renderer) preview(parent context.Context, tab *previewPage, deadline time.Time, doc string, cells Cells) (Snapshot, error) {
+	if err := parent.Err(); err != nil {
+		return Snapshot{}, err
+	}
+	width := max(300, min(1200, cells.Columns*10))
+	ctx, timeout := context.WithDeadline(tab.ctx, deadline)
+	defer timeout()
+	defer context.AfterFunc(parent, timeout)()
 	var snap Snapshot
-	err = chromedp.Run(ctx,
-		emulation.SetScriptExecutionDisabled(true),
-		fetch.Enable().WithPatterns([]*fetch.RequestPattern{{URLPattern: "*"}}),
+	err := chromedp.Run(ctx,
 		chromedp.EmulateViewport(int64(width), 600),
 		chromedp.ActionFunc(func(ctx context.Context) error {
 			tree, err := page.GetFrameTree().Do(ctx)
@@ -384,7 +503,7 @@ func preview(parent, browser context.Context, doc string, cells Cells) (Snapshot
 		}),
 		chromedp.ActionFunc(func(ctx context.Context) error {
 			var err error
-			snap, err = capture(ctx, width, cells)
+			snap, err = r.capture(ctx, tab.browser, width, cells)
 			return err
 		}),
 	)
@@ -401,10 +520,15 @@ func abandoned(parent context.Context, err error) error {
 
 // capture screenshots the whole laid-out document up to fixed size limits,
 // one tile at a time, and flags a document that exceeds them.
-func capture(ctx context.Context, width int, cells Cells) (Snapshot, error) {
+func (r *Renderer) capture(ctx, browser context.Context, width int, cells Cells) (Snapshot, error) {
 	_, _, _, _, _, size, err := page.GetLayoutMetrics().Do(ctx)
 	if err != nil {
 		return Snapshot{}, err
+	}
+	// Let this page finish its viewport and layout work before competing with
+	// the next page's setup. Screenshot encoding still overlaps that setup.
+	if ctx.Err() == nil {
+		r.preparePage(browser)
 	}
 	var snap Snapshot
 	snap.Width = max(width, min(1600, int(math.Ceil(size.Width))))
