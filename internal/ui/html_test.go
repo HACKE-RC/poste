@@ -236,7 +236,7 @@ func TestPictureIsPlacedAsKittenPlacesIt(t *testing.T) {
 		id         uint32
 	}{{4, 3, false, graphicsID}, {40, 200, false, graphicsID + 1}, {90, 290, false, 0x123456}, {120, 7, false, 4242}, {60, 30, true, graphicsID + 23}} {
 		data := picture(box.cols, box.rows, box.noise)
-		kitten := renderImagePart(ctx, mailbox.Attachment{Data: data}, box.id, box.cols, box.rows)
+		kitten := renderImagePartKitten(ctx, mailbox.Attachment{Data: data}, box.id, box.cols, box.rows, 10, 20)
 		if kitten.err != nil {
 			t.Fatal(kitten.err)
 		}

@@ -9,7 +9,7 @@ import (
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
-	_ "image/png"
+	"image/png"
 	"os"
 	"os/exec"
 	"regexp"
@@ -17,6 +17,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/disintegration/imaging"
 	"poste/internal/mailbox"
 )
 
@@ -133,14 +134,19 @@ func renderImagePartsSized(parent context.Context, parts []mailbox.Attachment, t
 	result := imageResult{token: token, protocol: ClearImages()}
 	count := 0
 	for _, a := range parts {
-		if _, _, err := image.DecodeConfig(bytes.NewReader(a.Data)); err != nil {
-			continue
-		}
 		if count == 3 {
 			break
 		}
+		if err := parent.Err(); err != nil {
+			result.err = err
+			break
+		}
+		cfg, format, err := image.DecodeConfig(bytes.NewReader(a.Data))
+		if err != nil {
+			continue
+		}
 		id := graphicsID + uint32(count)
-		part := renderImagePart(parent, a, id, width, height)
+		part := renderImagePartConfigured(parent, a, cfg, format, id, width, height)
 		if part.err != nil {
 			result.err = part.err
 			continue
@@ -153,19 +159,161 @@ func renderImagePartsSized(parent context.Context, parts []mailbox.Attachment, t
 }
 
 func renderImagePart(parent context.Context, a mailbox.Attachment, id uint32, width, height int) imageResult {
-	result := imageResult{}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(a.Data))
-	if err != nil {
-		result.err = fmt.Errorf("unsupported image")
-		return result
+	if err := parent.Err(); err != nil {
+		return imageResult{err: err}
 	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(a.Data))
+	if err != nil {
+		return imageResult{err: fmt.Errorf("unsupported image")}
+	}
+	return renderImagePartConfigured(parent, a, cfg, format, id, width, height)
+}
+
+func renderImagePartConfigured(parent context.Context, a mailbox.Attachment, cfg image.Config, format string, id uint32, width, height int) imageResult {
 	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 16_000_000 {
-		result.err = fmt.Errorf("image too large to preview; use D to download")
-		return result
+		return imageResult{err: fmt.Errorf("image too large to preview; use D to download")}
 	}
 	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "kitten", "icat", "--engine=builtin", "--unicode-placeholder", "--transfer-mode=stream", "--passthrough=none", "--stdin=yes", "--align=left", "--fit=both", "--loop=0", fmt.Sprintf("--image-id=%d", id), fmt.Sprintf("--use-window-size=%d,%d,%d,%d", width, height, width*10, height*20))
+	if err := ctx.Err(); err != nil {
+		return imageResult{err: err}
+	}
+	if width < 1 || height < 1 {
+		return imageResult{err: fmt.Errorf("image does not fit a Kitty preview; use D to download")}
+	}
+	cw, ch, ok := terminalCell()
+	if !ok {
+		cw, ch = 10, 20
+	}
+	if !staticPreviewImage(a.Data, format) {
+		return renderImagePartKitten(ctx, a, id, width, height, cw, ch)
+	}
+
+	// A full decode still validates truncated/corrupt PNGs before their bytes
+	// reach the terminal. A PNG that already fits is not scaled or re-encoded.
+	decoded, err := imaging.Decode(imageContextReader{ctx, bytes.NewReader(a.Data)}, imaging.AutoOrientation(format == "jpeg"))
+	if err != nil {
+		if ctx.Err() != nil {
+			return imageResult{err: ctx.Err()}
+		}
+		return imageResult{err: fmt.Errorf("unsupported image")}
+	}
+	if err := ctx.Err(); err != nil {
+		return imageResult{err: err}
+	}
+	bounds := decoded.Bounds()
+	pixelsW, pixelsH := fitPreviewPixels(bounds.Dx(), bounds.Dy(), width, height, cw, ch)
+	cols, rows := (pixelsW+cw-1)/cw, (pixelsH+ch-1)/ch
+	if most := len(placeholderNumbers) - 1; cols > most || rows > most {
+		return imageResult{err: fmt.Errorf("image does not fit a Kitty preview; use D to download")}
+	}
+	resized := pixelsW != bounds.Dx() || pixelsH != bounds.Dy()
+	if resized {
+		decoded = imaging.Resize(decoded, pixelsW, pixelsH, imaging.Lanczos)
+	}
+	if err := ctx.Err(); err != nil {
+		return imageResult{err: err}
+	}
+	picture := a.Data
+	if format != "png" || resized {
+		output := imageContextBuffer{ctx: ctx}
+		if err := imaging.Encode(&output, decoded, imaging.PNG, imaging.PNGCompressionLevel(png.BestSpeed)); err != nil {
+			if ctx.Err() != nil {
+				return imageResult{err: ctx.Err()}
+			}
+			return imageResult{err: fmt.Errorf("could not render image")}
+		}
+		picture = output.Bytes()
+	}
+	if err := ctx.Err(); err != nil {
+		return imageResult{err: err}
+	}
+	protocol, lines, err := placePictureSized(picture, id, cols, rows, pixelsW, pixelsH)
+	if err != nil {
+		return imageResult{err: err}
+	}
+	if err := ctx.Err(); err != nil {
+		return imageResult{err: err}
+	}
+	content := strings.Join(lines, "\n")
+	if a.Name != "" {
+		content = oneLine(a.Name) + "\n" + content
+	}
+	return imageResult{protocol: protocol, content: content}
+}
+
+// Match Kitty's successive integer fits, including the intermediate rounding:
+// one combined scale can lose a pixel and an entire occupied terminal row.
+func fitPreviewPixels(w, h, cols, rows, cw, ch int) (int, int) {
+	maxWidth, maxHeight := cols*cw, rows*ch
+	if h > maxHeight {
+		w, h = int(float64(maxHeight)/float64(h)*float64(w)), maxHeight
+	}
+	if w > maxWidth {
+		w, h = maxWidth, int(float64(maxWidth)/float64(w)*float64(h))
+	}
+	return max(1, w), max(1, h)
+}
+
+// The standard decoder only exposes the first GIF/APNG frame. Keep kitten's
+// frame disposal, timing and looping support rather than flattening animation.
+// Extended WebP also carries animation and EXIF metadata that imaging cannot
+// preserve; basic VP8/VP8L still uses the registered Go WebP decoder directly.
+// Color-profiled JPEG and PNG metadata also need Kitty's color/orientation
+// handling: the standard Go PNG decoder does not apply those transformations.
+func staticPreviewImage(data []byte, format string) bool {
+	switch format {
+	case "jpeg":
+		return !bytes.Contains(data, []byte("ICC_PROFILE\x00"))
+	case "webp":
+		return len(data) >= 16 && (string(data[12:16]) == "VP8 " || string(data[12:16]) == "VP8L")
+	case "png":
+		for offset := 8; offset <= len(data)-12; {
+			size := uint64(binary.BigEndian.Uint32(data[offset:]))
+			switch string(data[offset+4 : offset+8]) {
+			case "acTL", "eXIf", "iCCP", "cICP", "cHRM", "gAMA":
+				return false
+			}
+			if size > uint64(len(data)-offset-12) {
+				break // The full decoder will report malformed input.
+			}
+			offset += int(size) + 12
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+type imageContextReader struct {
+	ctx    context.Context
+	reader *bytes.Reader
+}
+
+func (r imageContextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(p)
+}
+
+type imageContextBuffer struct {
+	bytes.Buffer
+	ctx context.Context
+}
+
+func (b *imageContextBuffer) Write(p []byte) (int, error) {
+	if err := b.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return b.Buffer.Write(p)
+}
+
+// Retain icat for formats whose animation/metadata needs its richer decoder.
+// Keep this entry point separate so protocol comparisons still exercise icat.
+func renderImagePartKitten(ctx context.Context, a mailbox.Attachment, id uint32, width, height, cw, ch int) imageResult {
+	result := imageResult{}
+	cmd := exec.CommandContext(ctx, "kitten", "icat", "--engine=builtin", "--unicode-placeholder", "--transfer-mode=stream", "--passthrough=none", "--stdin=yes", "--align=left", "--fit=both", "--loop=0", fmt.Sprintf("--image-id=%d", id), fmt.Sprintf("--use-window-size=%d,%d,%d,%d", width, height, width*cw, height*ch))
 	cmd.Stdin = bytes.NewReader(a.Data)
 	out, err := cmd.Output()
 	if err != nil {

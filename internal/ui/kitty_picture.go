@@ -72,6 +72,12 @@ func placePicture(picture []byte, id uint32, cols, rows int) (protocol string, l
 	if err != nil {
 		return "", nil, fmt.Errorf("unsupported image")
 	}
+	return placePictureSized(picture, id, cols, rows, size.Width, size.Height)
+}
+
+// The caller can reuse already decoded dimensions instead of decoding the
+// header again after scaling or validating an attachment.
+func placePictureSized(picture []byte, id uint32, cols, rows, pixelWidth, pixelHeight int) (protocol string, lines []string, err error) {
 	// kitten stops one short of the last number, and so does this.
 	if most := len(placeholderNumbers) - 1; cols < 1 || rows < 1 || cols > most || rows > most {
 		return "", nil, fmt.Errorf("image does not fit a Kitty preview")
@@ -90,7 +96,7 @@ func placePicture(picture []byte, id uint32, cols, rows int) (protocol string, l
 			command.WriteString(",m=1")
 		}
 		if first {
-			fmt.Fprintf(&command, ",U=1,s=%d,v=%d,c=%d,r=%d,i=%d", size.Width, size.Height, cols, rows, id)
+			fmt.Fprintf(&command, ",U=1,s=%d,v=%d,c=%d,r=%d,i=%d", pixelWidth, pixelHeight, cols, rows, id)
 		}
 		command.WriteByte(';')
 		command.WriteString(chunk)
