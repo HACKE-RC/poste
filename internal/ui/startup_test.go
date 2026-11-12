@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"poste/internal/background"
 	"poste/internal/mailbox"
 )
 
@@ -361,5 +362,237 @@ func TestFolderListingSurvivesAnAccountSwitch(t *testing.T) {
 	m = next.(Model)
 	if _, again := messageFrom[foldersListed](cmd); !again {
 		t.Fatal("the folders were not asked for again")
+	}
+}
+
+type startupDirectProbe struct {
+	resumable
+	seeded []mailbox.Folder
+	pages  int
+}
+
+func (p *startupDirectProbe) SeedFolders(folders []mailbox.Folder) {
+	p.seeded = slices.Clone(folders)
+}
+
+func (p *startupDirectProbe) ListPage(ctx context.Context, folder, query string, before, validity uint32, limit int) (mailbox.Page, error) {
+	p.pages++
+	return p.Service.ListPage(ctx, folder, query, before, validity, limit)
+}
+
+func TestBrokerStartupKeepsDirectProviderLazyAndPageFresh(t *testing.T) {
+	m := cachedStartup(t)
+	demo := mailbox.NewDemo()
+	folders, _ := demo.Folders()
+	provider := &startupDirectProbe{resumable: resumable{Service: demo, listed: folders}}
+	snapshot := background.StartupPage{
+		Folders: folders, Inbox: "INBOX",
+		Page: mailbox.Page{Messages: []mailbox.Message{{UID: 8001, Subject: "Fresh broker message", Validity: 7}}, Total: 1, Validity: 7},
+	}
+	v := goOnlineWithStartup(context.Background(), m.email, provider, m.folders, func(ctx context.Context, email string) (background.StartupPage, error) {
+		if email != m.email || ctx.Err() != nil {
+			t.Fatal("wrong account or context sent to broker")
+		}
+		return snapshot, nil
+	})
+	if v.err != nil || v.service != provider || v.startup == nil || !v.remembered || provider.resumed != 0 || provider.lists != 0 || !slices.Equal(provider.seeded, folders) {
+		t.Fatal("broker startup signed in directly or lost the direct provider/folders")
+	}
+	cmd := m.acceptConnection(v)
+	page, ok := messageFrom[loaded](cmd)
+	if !ok || provider.pages != 0 || provider.lists != 0 || page.page.Messages[0].UID != 8001 {
+		t.Fatal("initial broker page was redundantly requested or discarded")
+	}
+	next, followup := m.Update(page)
+	m = next.(Model)
+	if !m.online || m.syncing || !m.hasSnapshot || len(m.messages) != 1 || m.messages[0].UID != 8001 || !strings.HasPrefix(m.status, "Refreshed ") {
+		t.Fatal("live broker result did not become the fresh visible page")
+	}
+	listed, ok := messageFrom[foldersListed](followup)
+	if !ok || provider.lists != 1 || listed.err != nil {
+		t.Fatal("broker folders were not refreshed after the live page")
+	}
+	next, _ = m.Update(listed)
+	m = next.(Model)
+	if m.foldersRemembered {
+		t.Fatal("successful folder refresh left remembered folders pending")
+	}
+	if _, ok := messageFrom[loaded](m.load()); !ok || provider.pages != 1 {
+		t.Fatal("manual refresh did not use the retained direct provider")
+	}
+}
+
+func TestBrokerStartupFallbackPreservesDirectSignInSemantics(t *testing.T) {
+	demo := mailbox.NewDemo()
+	folders, _ := demo.Folders()
+	for _, tc := range []struct {
+		name      string
+		snapshot  background.StartupPage
+		brokerErr error
+		directErr error
+	}{
+		{name: "absent", brokerErr: fmt.Errorf("no socket")},
+		{name: "not registered", brokerErr: fmt.Errorf("not ready")},
+		{name: "cached", snapshot: background.StartupPage{Folders: folders, Inbox: "INBOX", Page: mailbox.Page{Notice: "Cached page"}}},
+		{name: "authentication", brokerErr: fmt.Errorf("no socket"), directErr: mailbox.ErrAuthentication},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			provider := &startupDirectProbe{resumable: resumable{Service: demo, listed: folders, err: tc.directErr}}
+			v := goOnlineWithStartup(context.Background(), "synthetic", provider, folders, func(context.Context, string) (background.StartupPage, error) {
+				return tc.snapshot, tc.brokerErr
+			})
+			if v.startup != nil || provider.resumed != 1 || provider.lists != 0 || len(provider.seeded) != 0 || !v.remembered {
+				t.Fatal("broker failure did not fall back to ordinary resume")
+			}
+			if v.signInRequired != (tc.directErr == mailbox.ErrAuthentication) || v.err != tc.directErr {
+				t.Fatal("broker fallback changed authentication error behavior")
+			}
+		})
+	}
+	provider := &resumable{Service: demo, listed: folders}
+	v := goOnlineWithStartup(context.Background(), "synthetic", provider, folders, func(context.Context, string) (background.StartupPage, error) {
+		t.Fatal("resumer without lazy seeding should use direct startup")
+		return background.StartupPage{}, nil
+	})
+	if provider.resumed != 1 || v.startup != nil {
+		t.Fatal("resumer without seeding was not initialized")
+	}
+}
+
+func TestBrokerStartupDoesNotReplaceAnotherListing(t *testing.T) {
+	for _, selection := range []string{"folder", "newer folder", "query", "page"} {
+		t.Run(selection, func(t *testing.T) {
+			m := cachedStartup(t)
+			demo := mailbox.NewDemo()
+			folders, _ := demo.Folders()
+			provider := &startupDirectProbe{resumable: resumable{Service: demo, listed: folders}}
+			m.folders = folders
+			switch selection {
+			case "folder":
+				m.folder = 1
+			case "newer folder":
+				m.folders = append(slices.Clone(folders), mailbox.Folder{Name: "New label", Path: "New label", Role: mailbox.FolderLabel})
+				m.folder = len(m.folders) - 1
+			case "query":
+				m.query = "different search"
+			case "page":
+				m.pageIndex = 1
+				m.anchors = []pageAnchor{{}, {before: 20, validity: 1}}
+			}
+			shown := m.folderPath()
+			snapshot := background.StartupPage{Folders: folders, Inbox: "INBOX", Page: mailbox.Page{Messages: []mailbox.Message{{UID: 8001}}}}
+			cmd := m.acceptConnection(connected{email: m.email, service: provider, folders: folders, remembered: true, startup: &snapshot})
+			page, ok := messageFrom[loaded](cmd)
+			if !ok || provider.pages != 1 || m.folderPath() != shown || (len(page.page.Messages) > 0 && page.page.Messages[0].UID == 8001) {
+				t.Fatal("broker Inbox replaced a different folder/query/page")
+			}
+		})
+	}
+}
+
+func TestBrokerStartupResultStaysScopedToItsAccount(t *testing.T) {
+	m := cachedStartup(t)
+	original := m.generation
+	snapshot := background.StartupPage{Folders: m.folders, Inbox: "INBOX", Page: mailbox.Page{Messages: []mailbox.Message{{UID: 8001}}}}
+	m.generation++
+	app := App{Model: m}
+	next, cmd := app.Update(scopedMessage{generation: original, value: connected{
+		email: "another@example.invalid", service: mailbox.NewDemo(), folders: m.folders, startup: &snapshot,
+	}})
+	got := next.(App)
+	if got.email != m.email || got.generation != m.generation || cmd != nil {
+		t.Fatal("late startup connection replaced the active account")
+	}
+}
+
+func TestBrokerStartupCanceledContextDoesNotSignIn(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	provider := &startupDirectProbe{resumable: resumable{Service: mailbox.NewDemo()}}
+	v := goOnlineWithStartup(ctx, "synthetic", provider, nil, func(context.Context, string) (background.StartupPage, error) {
+		t.Fatal("canceled startup contacted the broker")
+		return background.StartupPage{}, nil
+	})
+	if v.err != context.Canceled || provider.resumed != 0 || provider.lists != 0 {
+		t.Fatal("canceled startup signed in directly")
+	}
+}
+
+func TestBrokerStartupLatePageDoesNotReplaceNewSelection(t *testing.T) {
+	m := cachedStartup(t)
+	demo := mailbox.NewDemo()
+	folders, _ := demo.Folders()
+	snapshot := background.StartupPage{Folders: folders, Inbox: "INBOX", Page: mailbox.Page{Messages: []mailbox.Message{{UID: 8001}}}}
+	cmd := m.acceptConnection(connected{email: m.email, service: demo, folders: folders, startup: &snapshot})
+	page, ok := messageFrom[loaded](cmd)
+	if !ok {
+		t.Fatal("broker did not return its initial page")
+	}
+	m.folder = 1
+	m.resetPages()
+	_ = m.load() // A new listing supersedes the broker page before it arrives.
+	shown, messages := m.folderPath(), slices.Clone(m.messages)
+	next, _ := m.Update(page)
+	got := next.(Model)
+	if got.folderPath() != shown || !slices.Equal(got.messages, messages) {
+		t.Fatal("late broker page overwrote the new selection")
+	}
+}
+
+// Unlike Gmail, this provider has no Resumer capability. Its folder refresh
+// must still bypass both caching decorators and retry a failed live listing.
+type startupFolderProbe struct {
+	mailbox.Service
+	folders []mailbox.Folder
+	lists   int
+	fail    bool
+}
+
+func (p *startupFolderProbe) Folders() ([]mailbox.Folder, error) {
+	p.lists++
+	if p.fail {
+		p.fail = false
+		return nil, fmt.Errorf("synthetic folder listing failure")
+	}
+	return p.folders, nil
+}
+
+func TestBrokerFoldersRefreshAfterPageWithoutResumer(t *testing.T) {
+	m := cachedStartup(t)
+	remembered := slices.Clone(m.folders)
+	current := append(slices.Clone(remembered), mailbox.Folder{Name: "New folder", Path: "new-folder", Role: mailbox.FolderRegular})
+	provider := &startupFolderProbe{Service: mailbox.NewDemo(), folders: current, fail: true}
+	snapshot := background.StartupPage{
+		Folders: remembered, Inbox: "INBOX",
+		Page: mailbox.Page{Messages: []mailbox.Message{{UID: 8001, Subject: "Fresh broker message"}}, Total: 1},
+	}
+	v := goOnlineWithStartup(context.Background(), m.email, provider, remembered, func(context.Context, string) (background.StartupPage, error) {
+		return snapshot, nil
+	})
+	page, ok := messageFrom[loaded](m.acceptConnection(v))
+	if !ok || !v.remembered || provider.lists != 0 {
+		t.Fatal("non-resuming provider listed folders before its broker page")
+	}
+	next, cmd := m.Update(page)
+	m = next.(Model)
+	listed, ok := messageFrom[foldersListed](cmd)
+	if !ok || listed.err == nil || provider.lists != 1 {
+		t.Fatal("folder refresh used a cached fallback instead of the raw provider")
+	}
+	next, _ = m.Update(listed)
+	m = next.(Model)
+	if !m.foldersRemembered || m.listingFolders || !slices.Equal(m.folders, remembered) {
+		t.Fatal("failed folder refresh discarded remembered folders or stopped retries")
+	}
+	next, cmd = m.Update(loaded{token: m.loadToken, page: snapshot.Page})
+	m = next.(Model)
+	listed, ok = messageFrom[foldersListed](cmd)
+	if !ok || listed.err != nil || provider.lists != 2 {
+		t.Fatal("the next page did not retry live folder refresh")
+	}
+	next, _ = m.Update(listed)
+	m = next.(Model)
+	if m.foldersRemembered || !slices.Equal(m.folders, current) {
+		t.Fatal("successful live refresh did not replace remembered folders")
 	}
 }

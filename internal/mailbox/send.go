@@ -11,6 +11,7 @@ func (g *Gmail) Send(d Draft) error {
 	if err != nil {
 		return err
 	}
+	defer g.listings.invalidateSearches()
 	conn, err := g.dial("smtp.gmail.com:465", "smtp.gmail.com")
 	if err != nil {
 		return err

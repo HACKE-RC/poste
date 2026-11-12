@@ -2,6 +2,7 @@ package mailbox
 
 import (
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,6 +31,11 @@ const (
 	// sparser than the average, and a second search costs a whole command
 	// where a wider first one costs a few hundred more numbers.
 	windowMargin = 4
+	// Search continuations share an exact UID snapshot, never a first-page
+	// result. Bound both its age and retained payload per account.
+	searchSnapshotLife  = 2 * time.Minute
+	searchSnapshotLimit = 16
+	searchSnapshotBytes = 4 << 20
 )
 
 type pageMemoKey struct {
@@ -51,11 +57,29 @@ type mailboxSize struct {
 	messages int
 }
 
+type searchMemoKey struct {
+	folder   string
+	query    string
+	validity uint32
+}
+
+type searchMemo struct {
+	uids []uint32 // ascending and immutable after publication
+	at   time.Time
+}
+
+func searchMemoBytes(key searchMemoKey, memo searchMemo) int {
+	return len(key.folder) + len(key.query) + 4*cap(memo.uids)
+}
+
 // gmailListings is shared by an account's sessions; its zero value is ready.
 type gmailListings struct {
-	mu     sync.Mutex
-	pages  map[pageMemoKey]pageMemo
-	totals map[string]mailboxSize
+	mu               sync.Mutex
+	pages            map[pageMemoKey]pageMemo
+	totals           map[string]mailboxSize
+	searches         map[searchMemoKey]searchMemo
+	searchBytes      int
+	searchGeneration uint64 // prevents in-flight results undoing refresh/invalidation
 }
 
 func (l *gmailListings) page(key pageMemoKey, validity uint32) (pageMemo, bool) {
@@ -96,6 +120,71 @@ func (l *gmailListings) rememberTotal(folder string, validity uint32, messages i
 		l.totals = map[string]mailboxSize{}
 	}
 	l.totals[folder] = mailboxSize{validity, messages}
+}
+
+// searchSnapshot returns only continuations. Starting a new search forgets the
+// old result immediately, including when its replacement later fails.
+func (l *gmailListings) searchSnapshot(key searchMemoKey, before uint32) ([]uint32, uint64, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for k, memo := range l.searches {
+		if time.Since(memo.at) >= searchSnapshotLife {
+			l.searchBytes -= searchMemoBytes(k, memo)
+			delete(l.searches, k)
+		}
+	}
+	if memo, ok := l.searches[key]; ok {
+		if before != 0 {
+			return memo.uids, l.searchGeneration, true
+		}
+		l.searchBytes -= searchMemoBytes(key, memo)
+		delete(l.searches, key)
+	}
+	l.searchGeneration++
+	return nil, l.searchGeneration, false
+}
+
+// rememberSearch takes ownership of uids; readers only slice its backing array.
+func (l *gmailListings) rememberSearch(key searchMemoKey, uids []uint32, generation uint64) {
+	memo := searchMemo{uids: uids, at: time.Now()}
+	size := searchMemoBytes(key, memo)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if generation != l.searchGeneration || size > searchSnapshotBytes {
+		return
+	}
+	if old, ok := l.searches[key]; ok {
+		l.searchBytes -= searchMemoBytes(key, old)
+		delete(l.searches, key)
+	}
+	for len(l.searches) >= searchSnapshotLimit || l.searchBytes+size > searchSnapshotBytes {
+		var oldest searchMemoKey
+		var at time.Time
+		for k, entry := range l.searches {
+			if at.IsZero() || entry.at.Before(at) {
+				oldest, at = k, entry.at
+			}
+		}
+		l.searchBytes -= searchMemoBytes(oldest, l.searches[oldest])
+		delete(l.searches, oldest)
+	}
+	if l.searches == nil {
+		l.searches = make(map[searchMemoKey]searchMemo)
+	}
+	// A substring supplied by a caller must not retain an uncounted buffer.
+	key.folder, key.query = strings.Clone(key.folder), strings.Clone(key.query)
+	l.searches[key] = memo
+	l.searchBytes += size
+}
+
+// A Gmail mutation may affect queries in any label/mailbox, including All Mail.
+// Advancing the generation also rejects searches overlapping that mutation.
+func (l *gmailListings) invalidateSearches() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.searches = nil
+	l.searchBytes = 0
+	l.searchGeneration++
 }
 
 // listedRow is a fetched row with its sequence number in the session's view.

@@ -273,6 +273,7 @@ func (g *Gmail) SaveDraft(w DraftWrite) (RemoteDraft, error) {
 	}
 	var out RemoteDraft
 	err := g.withClient(func(c *client.Client) error {
+		defer g.listings.invalidateSearches()
 		if _, e := selectMailbox(c, folder, false); e != nil {
 			return e
 		}
@@ -358,5 +359,8 @@ func (g *Gmail) appendDraft(c *client.Client, folder string, w DraftWrite) (Remo
 }
 
 func (g *Gmail) DeleteDraft(r DraftRef) error {
-	return g.withClient(func(c *client.Client) error { return gmailDeleteDraft(c, r) })
+	return g.withClient(func(c *client.Client) error {
+		defer g.listings.invalidateSearches()
+		return gmailDeleteDraft(c, r)
+	})
 }

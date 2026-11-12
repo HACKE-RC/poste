@@ -128,3 +128,10 @@ type Resumer interface {
 	// not that of a cache above it.
 	Folders() ([]Folder, error)
 }
+
+// FolderSeeder remembers known mailbox roles without contacting the provider.
+// A fresh page supplied by the local daemon can establish startup connectivity;
+// the direct provider signs in lazily when another operation needs it.
+type FolderSeeder interface {
+	SeedFolders(folders []Folder)
+}

@@ -506,6 +506,11 @@ func (g *Gmail) rememberFolders(folders []Folder) {
 	g.folderMu.Unlock()
 }
 
+// SeedFolders restores saved folder roles without contacting the provider.
+func (g *Gmail) SeedFolders(folders []Folder) {
+	g.rememberFolders(folders)
+}
+
 // Resume signs in without listing the folders: that command takes Gmail a
 // third of a second, and a saved account has mail to refresh first.
 func (g *Gmail) Resume(folders []Folder) error {
@@ -573,26 +578,8 @@ func (g *Gmail) listPage(run func(func(*client.Client) error) error, folder, que
 			page, err = g.listings.listPlain(c, box, selected, folder, before, limit)
 			return err
 		}
-		uids, err := searchUIDs(c, query)
-		if err != nil {
-			return err
-		}
-		page = Page{Total: len(uids), Validity: box.UidValidity}
-		uids, page.NextBefore = newestUIDs(uids, before, limit)
-		if len(uids) == 0 {
-			return nil
-		}
-		set := new(imap.SeqSet)
-		set.AddNum(uids...)
-		items, err := fetchMetadata(c)
-		if err != nil {
-			return err
-		}
-		return uidFetch(c, set, items, func(raw *imap.Message) {
-			if raw.Envelope != nil {
-				page.Messages = append(page.Messages, envelope(raw, box.UidValidity))
-			}
-		})
+		page, err = g.listings.listSearch(c, box, folder, query, before, limit)
+		return err
 	})
 	if err != nil {
 		return Page{}, err
@@ -708,6 +695,7 @@ func (g *Gmail) Flag(folder string, msg Message, flag Flag, value bool) error {
 		return fmt.Errorf("unsupported flag")
 	}
 	return g.withClient(func(c *client.Client) error {
+		defer g.listings.invalidateSearches()
 		if err := selectMessage(c, folder, msg, false); err != nil {
 			return err
 		}
@@ -720,6 +708,7 @@ func (g *Gmail) Move(folder string, msg Message, destination string) error {
 		return fmt.Errorf("message is already in that mailbox")
 	}
 	return g.withClient(func(c *client.Client) error {
+		defer g.listings.invalidateSearches()
 		if err := selectMessage(c, folder, msg, false); err != nil {
 			return err
 		}

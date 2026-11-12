@@ -2,6 +2,7 @@ package background
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -43,9 +44,16 @@ type daemon struct {
 // Run keeps every remembered account's recent Inbox cache warm. Account
 // additions and removals are picked up without restarting the service.
 func Run(ctx context.Context, output io.Writer) error {
+	broker, err := startStartupBroker(ctx)
+	if errors.Is(err, errStartupRunning) {
+		return err
+	}
+	// IPC is an optimization: an unsupported platform or unavailable private
+	// socket must not prevent background mail work or direct TUI connections.
+	defer broker.close()
 	return daemon{
 		accounts:   rememberedAccounts,
-		runAccount: runAccount,
+		runAccount: broker.runAccount,
 		reminders:  runLocalReminders,
 		scan:       accountScanInterval,
 		grace:      shutdownGrace,
@@ -123,10 +131,10 @@ func rememberedAccounts() (map[string]string, error) {
 	return accounts, nil
 }
 
-func runAccount(ctx context.Context, email string, logger *log.Logger) {
+func (broker *startupBroker) runAccount(ctx context.Context, email string, logger *log.Logger) {
 	delay := time.Second
 	for ctx.Err() == nil {
-		err := runAccountSession(ctx, email, logger)
+		err := broker.runAccountSession(ctx, email, logger)
 		if ctx.Err() != nil {
 			return
 		}
@@ -138,7 +146,9 @@ func runAccount(ctx context.Context, email string, logger *log.Logger) {
 	}
 }
 
-func runAccountSession(ctx context.Context, email string, logger *log.Logger) error {
+func (broker *startupBroker) runAccountSession(ctx context.Context, email string, logger *log.Logger) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	syncer, err := account.OpenService(email)
 	if err != nil {
 		return err
@@ -152,7 +162,8 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 	// saved or zero, only tune the budgets below.
 	prefs, _ := account.LoadPreferences()
 	store.SetBudget(prefs.CacheMB)
-	service := mailbox.NewCache(mailbox.WithStore(syncer, store))
+	persistent := mailbox.WithStore(syncer, store)
+	service := mailbox.NewCache(persistent)
 	account.AttachOperationJournal(service, email)
 	runAccountWork(ctx, email, service, logger)
 	inbox, err := inboxPath(service)
@@ -173,6 +184,12 @@ func runAccountSession(ctx context.Context, email string, logger *log.Logger) er
 		return err
 	}
 	logger.Printf("%s: %s", email, stats.String())
+	// Register only after a successful warm-up. Remembered folders keep LIST
+	// off the startup path; the broker always fetches a new provider page.
+	if folders, err := store.Folders(); err == nil {
+		unregister := broker.register(ctx, email, folders, inbox, persistent)
+		defer unregister()
+	}
 	return watchInbox(ctx, email, inbox, logger, func() error {
 		runAccountWork(ctx, email, service, logger)
 		stats, err := refresh()

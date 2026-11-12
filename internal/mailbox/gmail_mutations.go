@@ -169,6 +169,7 @@ func applyChange(c *client.Client, uid uint32, change Mutation) (string, error) 
 func (g *Gmail) Apply(change Mutation) (Receipt, error) {
 	var receipt Receipt
 	err := g.withClient(func(c *client.Client) error {
+		defer g.listings.invalidateSearches()
 		before, err := fetchState(c, change.Folder, change.Message)
 		if (errors.Is(err, ErrMessageGone) || errors.Is(err, ErrMailboxChanged)) && change.Message.GmailID != "" {
 			// A cached UID can become obsolete after moving a message out and
@@ -211,6 +212,7 @@ func (g *Gmail) Undo(r Receipt) error {
 		return ErrUndoUnavailable
 	}
 	return g.withClient(func(c *client.Client) error {
+		defer g.listings.invalidateSearches()
 		current, err := findState(c, r.After.Folder, r.After.Message)
 		if err != nil {
 			return err

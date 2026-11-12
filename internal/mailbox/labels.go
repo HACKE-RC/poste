@@ -43,10 +43,13 @@ func (g *Gmail) ManageLabel(op, name, dest string) error {
 	return g.withClient(func(c *client.Client) error {
 		switch op {
 		case "create":
+			defer g.listings.invalidateSearches()
 			return c.Create(name)
 		case "rename":
+			defer g.listings.invalidateSearches()
 			return c.Rename(name, dest)
 		case "delete":
+			defer g.listings.invalidateSearches()
 			return c.Delete(name)
 		}
 		return fmt.Errorf("unsupported label operation")

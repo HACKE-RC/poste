@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"poste/internal/account"
+	"poste/internal/background"
 	"poste/internal/mailbox"
 )
 
@@ -22,6 +24,7 @@ type connected struct {
 	email          string
 	folders        []mailbox.Folder
 	remembered     bool // folders are those of an earlier session, not listed yet
+	startup        *background.StartupPage
 	notice         string
 	err            error
 }
@@ -178,8 +181,30 @@ func restoreAccount(email string, remembered []mailbox.Folder) tea.Cmd {
 		if err != nil {
 			return connected{email: email, signInRequired: true, err: err}
 		}
-		return goOnline(email, g, remembered)
+		return goOnlineWithStartup(context.Background(), email, g, remembered, background.LoadStartup)
 	}
+}
+
+// The broker supplies only the first live Inbox page. Keep the newly opened
+// direct provider for every later operation, without signing it in eagerly.
+func goOnlineWithStartup(ctx context.Context, email string, service mailbox.Service, remembered []mailbox.Folder, fetch func(context.Context, string) (background.StartupPage, error)) connected {
+	if err := ctx.Err(); err != nil {
+		return connected{email: email, service: service, err: err}
+	}
+	seeder, canSeed := mailbox.As[mailbox.FolderSeeder](service)
+	_, needsSeed := mailbox.As[mailbox.Resumer](service)
+	if !needsSeed || canSeed {
+		if snapshot, err := fetch(ctx, email); err == nil && ctx.Err() == nil && snapshot.Page.Notice == "" && snapshot.Inbox != "" && len(snapshot.Folders) > 0 {
+			if canSeed {
+				seeder.SeedFolders(snapshot.Folders)
+			}
+			return connected{email: email, service: service, folders: snapshot.Folders, remembered: true, startup: &snapshot}
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return connected{email: email, service: service, err: err}
+	}
+	return goOnline(email, service, remembered)
 }
 
 // goOnline makes the first exchange with a saved account's provider. One that
@@ -298,6 +323,14 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 		m.search.SetValue("")
 		m.resetPages()
 	}
+	if v.startup != nil && v.remembered && strings.EqualFold(m.email, v.email) && len(m.folders) > 0 {
+		// The daemon's remembered folders may predate this view's. Keep the
+		// current selection until the post-page authoritative listing arrives.
+		v.folders = m.folders
+		if seeder, ok := mailbox.As[mailbox.FolderSeeder](v.service); ok {
+			seeder.SeedFolders(v.folders)
+		}
+	}
 	if !m.demo && m.store == nil {
 		m.store, _ = mailbox.OpenStore(v.email)
 	}
@@ -317,6 +350,19 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 	m.selectFolder(oldFolder)
 	m.inputs[1].Reset()
 	m.connectionNotice = v.notice
+	if v.startup != nil && m.folderPath() == v.startup.Inbox && m.effectiveQuery() == "" && m.pageIndex == 0 {
+		// Route the supplied page through the normal loaded-message path, including
+		// drafts, preview and prefetch followups, but never request it again.
+		m.loadToken++
+		m.prefetchingKey = ""
+		m.pendingKey = m.pageKey()
+		m.reading = false
+		m.previewToken++
+		m.syncing = true
+		request := pageRequest{token: m.loadToken, folder: m.folderPath(), key: m.pendingKey, anchor: m.anchor()}
+		page := loaded{token: m.loadToken, page: v.startup.Page, request: request}
+		return tea.Batch(func() tea.Msg { return page }, m.refreshUnread())
+	}
 	return m.load()
 }
 
@@ -347,10 +393,13 @@ func (m *Model) listFolders() tea.Cmd {
 	if !m.foldersRemembered || m.listingFolders || !m.online {
 		return nil
 	}
-	provider, ok := mailbox.As[mailbox.Resumer](m.service)
-	if !ok {
-		m.foldersRemembered = false
-		return nil
+	provider := m.service
+	for {
+		wrapper, ok := provider.(interface{ Unwrap() mailbox.Service })
+		if !ok {
+			break
+		}
+		provider = wrapper.Unwrap()
 	}
 	m.listingFolders = true
 	return func() tea.Msg {
