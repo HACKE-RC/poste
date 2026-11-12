@@ -6,10 +6,14 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"sync"
 )
 
-// A small, bundled-in-code postcard for testing image previews without network access.
-func postcard() []byte {
+// Each demo owns its bytes, but generating the same synthetic postcard for
+// every demo account (and every UI test fixture) is needless work.
+func postcard() []byte { return bytes.Clone(postcardPNG()) }
+
+var postcardPNG = sync.OnceValue(func() []byte {
 	img := image.NewRGBA(image.Rect(0, 0, 640, 320))
 	for y := 0; y < 320; y++ {
 		for x := 0; x < 640; x++ {
@@ -32,4 +36,4 @@ func postcard() []byte {
 	var b bytes.Buffer
 	_ = png.Encode(&b, img)
 	return b.Bytes()
-}
+})
