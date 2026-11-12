@@ -191,8 +191,12 @@ func (f *footer) onDraftRow(m *Model) {
 
 // searching covers the mailbox search and find-in-message.
 func (f *footer) searching(m *Model) {
-	if m.query != "" && m.visibleLetter() != nil && !m.attachments.open && !m.searching {
-		f.prepend(hintGroup{"MATCH", []keyHint{{"n/N", "matches"}, {"^N/^P", "page"}}})
+	if (m.query != "" || m.unreadFilter) && !m.attachments.open && !m.searching {
+		keys := []keyHint{{"/", "edit"}, {"^S", "scope"}, {"^F", "filters"}}
+		if m.query != "" && m.visibleLetter() != nil {
+			keys = append(keys, keyHint{"n/N", "matches"})
+		}
+		f.prepend(hintGroup{"SEARCH", keys})
 	}
 	if m.searching {
 		f.groups = []hintGroup{{"SEARCH", []keyHint{{"Enter", "search"}, {"^S", "scope"}, {"^F", "filters"}, {"Tab", "complete"}, {"↑/↓", "choose"}, {"^A", "account"}, {"Esc", "cancel"}}}}

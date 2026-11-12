@@ -140,7 +140,7 @@ func (m Model) messageList(w, h int) string {
 		title = ""
 	}
 	if m.query != "" {
-		title = "Search: " + m.query
+		title = "/ " + m.query
 	}
 	if m.unreadFilter {
 		if title == "" {
@@ -162,7 +162,14 @@ func (m Model) messageList(w, h int) string {
 	} else if title == "" {
 		rows = append(rows, themeStyles().quiet.Render("   / Search"))
 	} else {
-		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+m.clip(title, w-13))+themeStyles().quiet.Render("  / Search"))
+		width := w - 13
+		if m.searchControlsActive() {
+			width = w - 4
+		}
+		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+m.clip(title, width)))
+		if !m.searchControlsActive() {
+			rows[len(rows)-1] += themeStyles().quiet.Render("  / Search")
+		}
 	}
 	rows = append(rows, m.searchControlRows(w)...)
 	divider := m.focusDivider(w-5, m.focus == paneList, 0)
@@ -184,9 +191,9 @@ func (m Model) messageList(w, h int) string {
 			if m.failure {
 				text = "Search could not finish.\n\n  R retries."
 			} else {
-				text = "Try fewer words or filters.\n\n  ^F edits filters."
+				text = "Try fewer words or filters.\n\n/ edit query · ^F filters"
 				if broad, ok := m.broadSearchFolder(); ok && broad.Path != m.folderPath() {
-					text += "\n  ^S searches " + m.clip(broad.Name, w-16) + "."
+					text += "\n^S search " + m.clip(broad.Name, w-14)
 				}
 			}
 		}

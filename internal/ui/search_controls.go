@@ -274,39 +274,44 @@ func (m Model) searchControlsActive() bool {
 
 func (m Model) searchControlNotice() string {
 	if m.searching {
-		if feedback, _ := m.searchProviderFeedback(m.search.Value(), m.searchScopePath()); feedback != "" {
-			return feedback
-		}
-		if m.searchUI.scopePath != m.folderPath() || m.search.Value() != m.effectiveQuery() {
-			return "Not applied · Enter searches"
-		}
-		return "Enter searches · Esc cancels"
+		feedback, _ := m.searchProviderFeedback(m.search.Value(), m.searchScopePath())
+		return feedback
+	}
+	if m.failure {
+		return "Search unavailable"
+	}
+	if m.localSearchPreviewVisible() {
+		return "Cached only · checking…"
 	}
 	if notice := m.searchPreviewNotice(); notice != "" {
 		return notice
 	}
 	if m.busy || m.syncing {
 		if len(m.messages) > 0 {
-			return "Checking · cached results"
+			return "Checking…"
 		}
 		return "Searching…"
 	}
-	if m.failure {
-		return "Search unavailable · R retries"
-	}
 	if len(m.messages) == 0 {
-		return "No matches · ^S scope · ^F filters"
+		return "No matches"
 	}
-	return fmt.Sprintf("%d results · / edits", m.total)
+	if m.total == 1 {
+		return "1 match"
+	}
+	return fmt.Sprintf("%d matches", m.total)
 }
 
-// Row offsets are shared by painting and mouse hit testing. The account and
-// actual folder each get a line so narrow panes never hide one behind the other.
+// The scope is always the first control row. Filter tools appear only while
+// editing; applied results keep one quiet scope/status line above the rule.
 func (m Model) searchControlLines() []string {
 	if !m.searchControlsActive() {
 		return nil
 	}
-	lines := []string{m.accountAddressLabel() + " ▾", m.searchScopeName() + " · ^S scope"}
+	lines := []string{m.searchScopeName() + " ▾"}
+	if !m.searching {
+		lines[0] = m.searchScopeName() + " · " + m.searchControlNotice()
+		return lines
+	}
 	query := m.searchControlQuery()
 	filters := searchFilterTerms(query)
 	if len(filters) > 0 {
@@ -318,7 +323,9 @@ func (m Model) searchControlLines() []string {
 		}
 		lines = append(lines, prefix+string([]rune(query)[term.start:term.end]))
 	}
-	lines = append(lines, m.searchControlNotice())
+	if notice := m.searchControlNotice(); notice != "" {
+		lines = append(lines, notice)
+	}
 	return lines
 }
 
@@ -326,13 +333,13 @@ func (m Model) searchControlRows(width int) []string {
 	lines := m.searchControlLines()
 	for i, line := range lines {
 		style := themeStyles().quiet
-		if i == 1 {
+		if i == 0 && m.searching {
 			style = themeStyles().label
 		}
-		if i == 2 && m.searchUI.filterFocus && m.searching {
+		if i == 1 && m.searchUI.filterFocus && m.searching {
 			style = themeStyles().accent.Background(themeStyles().selectedBG)
 		}
-		if i == 2 && len(searchFilterTerms(m.searchControlQuery())) > 0 {
+		if i == 1 && m.searching && len(searchFilterTerms(m.searchControlQuery())) > 0 {
 			lines[i] = "  " + style.Width(max(0, width-8)).Render(m.clip(oneLine(line), max(0, width-8))) + style.Render(" › ×")
 			continue
 		}
@@ -352,18 +359,14 @@ func (m *Model) searchControlsMouse(v tea.MouseMsg) (tea.Cmd, bool) {
 	if v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress {
 		return nil, true
 	}
-	if row == 0 {
-		m.openMenu(menuAccounts)
-		return nil, true
-	}
 	var cmd tea.Cmd
 	if !m.searching {
 		cmd = m.startSearch()
 	}
 	switch row {
-	case 1:
+	case 0:
 		m.toggleSearchScope()
-	case 2:
+	case 1:
 		if len(searchFilterTerms(m.search.Value())) > 0 {
 			count := len(searchFilterTerms(m.search.Value()))
 			x := v.X - m.listLeft()

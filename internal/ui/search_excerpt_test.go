@@ -78,6 +78,36 @@ func TestSearchResultRowShowsExcerptAndStaysClickable(t *testing.T) {
 	}
 }
 
+func TestVisibleHeaderMatchDoesNotClaimHiddenContent(t *testing.T) {
+	for _, msg := range []mailbox.Message{
+		{UID: 1, Subject: "Friday plans"},
+		{UID: 2, From: "Friday studio"},
+		{UID: 3, Address: "friday@example.test"},
+	} {
+		m := fixture(t)
+		m.query = "Friday"
+		plain := func(s string) string { return s }
+		for _, done := range []bool{false, true} {
+			m.searchExcerpts = searchExcerptState{
+				query: m.query,
+				rows: map[string]searchExcerpt{
+					m.searchExcerptKey(msg): {done: done, downloadOK: done},
+				},
+			}
+			if row := m.searchExcerptRow(msg, 40, plain, plain); row != "" {
+				t.Fatalf("visible header match received an unrelated explanation: %q", row)
+			}
+		}
+		// An actual body hit remains useful context even when the header matches.
+		hit := findSearchExcerpt(mailbox.Letter{Body: "Meet on Friday afternoon"}, searchHighlightsFor(m.query).body)
+		hit.done, hit.downloadOK = true, true
+		m.searchExcerpts.rows[m.searchExcerptKey(msg)] = hit
+		if row := ansi.Strip(m.searchExcerptRow(msg, 40, plain, plain)); !strings.Contains(row, "Friday") {
+			t.Fatal("visible header suppressed an actual body match")
+		}
+	}
+}
+
 func TestReaderSearchNoteTracksOpenedMessage(t *testing.T) {
 	m := fixture(t)
 	m.width, m.height = 140, 40

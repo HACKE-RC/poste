@@ -160,17 +160,18 @@ func TestSearchControlGeometryPrivacyAndMouse(t *testing.T) {
 			}
 		}
 		before := m.folderPath()
-		m.searchControlsMouse(tea.MouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.searchControlsMouse(tea.MouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 		if m.folderPath() != before || m.search.Value() != m.query {
 			t.Fatal("scope click applied prematurely or changed query")
 		}
-		m.searchControlsMouse(tea.MouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.searchControlsMouse(tea.MouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 		if !m.searchUI.filterFocus {
 			t.Fatal("filter row hitbox missed")
 		}
-		m.searchControlsMouse(tea.MouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		next, _ := m.Update(tea.MouseMsg{X: 3, Y: m.height - 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m = next.(Model)
 		if m.menu.kind != menuAccounts {
-			t.Fatal("account row did not use existing account picker")
+			t.Fatal("pinned account control did not use existing account picker")
 		}
 	}
 }
@@ -206,7 +207,7 @@ func TestSearchFilterMouseEditsAndRemovesOnlyItsTarget(t *testing.T) {
 	m.query = "from:a is:unread"
 	m.startSearch()
 	click := func(x int) {
-		m.searchControlsMouse(tea.MouseMsg{X: m.listLeft() + x, Y: mailTopPadding + 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.searchControlsMouse(tea.MouseMsg{X: m.listLeft() + x, Y: mailTopPadding + 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	}
 	click(m.listWidth() - 5)
 	if m.searchUI.filter != 1 || !m.searchUI.filterFocus {

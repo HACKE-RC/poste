@@ -309,6 +309,14 @@ func collapseSpace(s string) string {
 
 func (m Model) searchExcerptRow(msg mailbox.Message, width int, base, quiet func(string) string) string {
 	excerpt, requested := m.searchExcerpts.rows[m.searchExcerptKey(msg)]
+	if !excerpt.found {
+		// A highlighted header already explains this row. Do not imply a
+		// hidden-content match just because the body has no matching text.
+		h := searchHighlightsFor(m.query)
+		if h != nil && (h.subject != nil && h.subject.MatchString(msg.Subject) || h.sender != nil && (h.sender.MatchString(msg.From) || h.sender.MatchString(msg.Address))) {
+			return ""
+		}
+	}
 	switch {
 	case m.localSearchPreviewVisible() && (m.searchExcerpts.query != m.query || !requested || !excerpt.done):
 		return quiet("match not cached · waiting for live results")
