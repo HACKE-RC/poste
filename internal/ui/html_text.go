@@ -5,6 +5,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -20,12 +23,136 @@ type htmlTextRenderer struct {
 	folded, hasQuotes bool
 	hideEmails        bool
 	nodes             int
+	destinations      linkDestinations
+	paints            *htmlPaints
+	rewrap            bool // wrap at every level, as if nothing were known to fit
+}
+
+// paint is a style's Render for a mail's many small pieces of text. Lip Gloss
+// works a style's colours and attributes out again on every call; around text
+// on one line the result is the same two sequences each time.
+type paint struct {
+	style       lipgloss.Style
+	open, close string
+}
+
+func newPaint(style lipgloss.Style) paint {
+	open, close, _ := strings.Cut(style.Render("\x00"), "\x00")
+	return paint{style, open, close}
+}
+
+func (p paint) render(text string) string {
+	if strings.ContainsAny(text, "\n\t\r") {
+		// Lip Gloss evens out the lines of a block and expands its tabs.
+		return p.style.Render(text)
+	}
+	return p.open + text + p.close
+}
+
+// htmlPaints are the styles of the HTML reader for one theme and colour
+// profile.
+type htmlPaints struct {
+	profile                                              termenv.Profile
+	strong, italic, normal, quiet, accent, heading, link paint
+}
+
+func (p *paletteStyles) paints() *htmlPaints {
+	profile := lipgloss.ColorProfile()
+	if cached := p.html.Load(); cached != nil && cached.profile == profile {
+		return cached
+	}
+	paints := &htmlPaints{
+		profile: profile,
+		strong:  newPaint(p.strong),
+		italic:  newPaint(p.normal.Italic(true)),
+		normal:  newPaint(p.normal),
+		quiet:   newPaint(p.quiet),
+		accent:  newPaint(p.accent),
+		heading: newPaint(p.accent.Bold(true)),
+		link:    newPaint(p.link),
+	}
+	p.html.Store(paints)
+	return paints
 }
 
 type styledTextDocument struct {
-	text   string
-	links  []string
-	images []remoteImageRef
+	text         string
+	links        []string
+	images       []remoteImageRef
+	destinations linkDestinations
+}
+
+// linkDestinations are the destinations of a document's hyperlinks. The
+// document's text names each by a short reference instead: a newsletter's
+// links are tracking URLs of a thousand bytes and more, and every pass over
+// the text parsed each one again. That is one pass to wrap the text and six
+// or more to measure, trim and paint each visible row of every frame, and it
+// was most of what showing and scrolling such a message cost. The
+// destinations go back in as the frame leaves for the terminal; see expand.
+type linkDestinations struct {
+	document uint64 // tells this document's references from any other's
+	hrefs    []string
+	index    map[string]int
+}
+
+var styledDocuments atomic.Uint64
+
+const linkReference = "\x1b]8;;poste-link:"
+
+// reference returns the hyperlink that stands for href in the text.
+func (d *linkDestinations) reference(href, label string) string {
+	n, known := d.index[href]
+	if !known {
+		if d.index == nil {
+			d.document, d.index = styledDocuments.Add(1), map[string]int{}
+		}
+		n = len(d.hrefs)
+		d.hrefs, d.index[href] = append(d.hrefs, href), n
+	}
+	return linkReference + strconv.FormatUint(d.document, 10) + "." + strconv.Itoa(n) + "\x1b\\" + label + "\x1b]8;;\x1b\\"
+}
+
+// target returns the destination a hyperlink value stands for. A reference
+// to another document's link has none, so text left over from a message
+// shown earlier can never open this one's links. Any other value is a
+// destination already.
+func (d linkDestinations) target(value string) string {
+	reference, ok := strings.CutPrefix(value, linkReference[len("\x1b]8;;"):])
+	if !ok {
+		return value
+	}
+	document, n, _ := strings.Cut(reference, ".")
+	index, err := strconv.Atoi(n)
+	if err != nil || index < 0 || index >= len(d.hrefs) || document != strconv.FormatUint(d.document, 10) {
+		return ""
+	}
+	return d.hrefs[index]
+}
+
+// expand puts the destinations back into text that names them by reference.
+// A reference is read by its own shape, not up to what ends its sequence:
+// layout closes a link at the end of each row and opens it again on the next
+// with either terminator, and a frame can end before the link does.
+func (d linkDestinations) expand(text string) string {
+	at := strings.Index(text, linkReference)
+	if at < 0 {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text) + 64*len(d.hrefs))
+	for at >= 0 {
+		value := at + len("\x1b]8;;")
+		end := at + len(linkReference)
+		for end < len(text) && (text[end] == '.' || text[end] >= '0' && text[end] <= '9') {
+			end++
+		}
+		b.WriteString(text[:value])
+		b.WriteString(d.target(text[value:end]))
+		text = text[end:]
+		at = strings.Index(text, linkReference)
+	}
+	b.WriteString(text)
+	return b.String()
 }
 
 func styledHTML(raw string, width int, folded bool) string {
@@ -35,7 +162,7 @@ func styledHTML(raw string, width int, folded bool) string {
 
 func styledHTMLWithLinks(raw string, width int, folded bool) (string, []string) {
 	doc := renderStyledHTML(raw, width, folded, false)
-	return resolveRemoteImageTokens(doc.text, doc.images, nil), doc.links
+	return doc.destinations.expand(resolveRemoteImageTokens(doc.text, doc.images, nil)), doc.links
 }
 
 func renderStyledHTML(raw string, width int, folded, hideEmails bool) styledTextDocument {
@@ -43,31 +170,51 @@ func renderStyledHTML(raw string, width int, folded, hideEmails bool) styledText
 	if err != nil {
 		return styledTextDocument{}
 	}
-	r := htmlTextRenderer{folded: folded, hideEmails: hideEmails}
-	text := compactHTML(r.wrap(r.node(root, max(1, width), 0), width))
+	r := htmlTextRenderer{folded: folded, hideEmails: hideEmails, paints: themeStyles().paints()}
+	return r.document(root, width)
+}
+
+func (r *htmlTextRenderer) document(root *html.Node, width int) styledTextDocument {
+	body, fits := r.node(root, max(1, width), 0)
+	var text strings.Builder
+	text.WriteString(compactHTML(r.wrap(body, width, fits)))
 	if r.hasQuotes {
-		text += "\n\n" + themeStyles().quiet.Render(wrap("Quoted history · v expand", width))
+		text.WriteString("\n\n" + themeStyles().quiet.Render(wrap("Quoted history · v expand", width)))
 	}
 	if len(r.links) > 0 {
-		text += "\n\n" + readerDivider(width) + "\n" + themeStyles().strong.Render("Links") + themeStyles().quiet.Render("  Alt+key opens")
+		text.WriteString("\n\n" + readerDivider(width) + "\n" + themeStyles().strong.Render("Links") + themeStyles().quiet.Render("  Alt+key opens"))
 		for i, link := range r.links {
 			label := fmt.Sprintf("[%s] %s", readerLinkKey(i), shortLink(link))
-			text += "\n" + r.link(link, themeStyles().link.Render(r.wrap(label, width)))
+			text.WriteString("\n" + r.link(link, themeStyles().link.Render(r.wrap(label, width, false))))
 		}
 	}
 	// Nested emphasis resets must restore poste's paper foreground instead of
 	// leaking the terminal's configured default color into the following text.
-	base := strings.SplitN(themeStyles().normal.Render("\x00"), "\x00", 2)[0]
 	return styledTextDocument{
-		text:   strings.ReplaceAll(text, "\x1b[0m", "\x1b[0m"+base),
-		links:  append([]string(nil), r.links...),
-		images: append([]remoteImageRef(nil), r.images...),
+		text:         strings.ReplaceAll(text.String(), "\x1b[0m", "\x1b[0m"+r.paints.normal.open),
+		links:        append([]string(nil), r.links...),
+		images:       append([]remoteImageRef(nil), r.images...),
+		destinations: r.destinations,
 	}
 }
 
-func (r *htmlTextRenderer) wrap(text string, width int) string {
+// wrap fits text to width. fits says every line of it is known to fit
+// already, which leaves wrapping nothing to do: a mail's layout nests blocks
+// ten and twenty deep, and each level used to wrap again what the level
+// below had just wrapped.
+//
+// Text wrapped to one cell is never said to fit. A character two cells wide
+// does not, and wrapping it again moves it again; so block, blockquote and
+// list make no promise about one cell.
+//
+// Hidden addresses are still masked at every level. What one pass leaves of
+// two addresses run together reads as an address to the next.
+func (r *htmlTextRenderer) wrap(text string, width int, fits bool) string {
 	if r.hideEmails {
 		text = maskEmailAddresses(text)
+	}
+	if fits && !r.rewrap {
+		return text
 	}
 	return wrap(text, width)
 }
@@ -76,7 +223,7 @@ func (r *htmlTextRenderer) link(href, label string) string {
 	if r.hideEmails {
 		return maskEmailAddresses(label)
 	}
-	return terminalLink(href, label)
+	return r.destinations.reference(href, label)
 }
 
 // Lip Gloss v1 decorates individual runes for underline/strikethrough, which
@@ -87,58 +234,134 @@ func decorateHTML(text string, on, off int) string {
 		return text
 	}
 	start, end := fmt.Sprintf("\x1b[%dm", on), fmt.Sprintf("\x1b[%dm", off)
-	text = strings.NewReplacer("\x1b[0m", "\x1b[0m"+start, end, end+start).Replace(text)
-	return start + text + end
+	restore := decorationRestorers[on]
+	if restore == nil {
+		restore = strings.NewReplacer("\x1b[0m", "\x1b[0m"+start, end, end+start)
+	}
+	return start + restore.Replace(text) + end
 }
 
+// The two decorations in use, underline and strikethrough, built once.
+var decorationRestorers = map[int]*strings.Replacer{
+	4: strings.NewReplacer("\x1b[0m", "\x1b[0m\x1b[4m", "\x1b[24m", "\x1b[24m\x1b[4m"),
+	9: strings.NewReplacer("\x1b[0m", "\x1b[0m\x1b[9m", "\x1b[29m", "\x1b[29m\x1b[9m"),
+}
+
+// compactHTML drops trailing blanks from each line, runs of blank lines down
+// to one, and blank lines and spaces around the whole.
 func compactHTML(s string) string {
-	var out []string
-	blank := true
-	for _, line := range strings.Split(s, "\n") {
+	var b strings.Builder
+	b.Grow(len(s))
+	started, gap := false, false
+	for line := range strings.SplitSeq(s, "\n") {
 		line = strings.TrimRight(line, " \t")
-		if strings.TrimSpace(ansi.Strip(line)) == "" {
-			if !blank {
-				out = append(out, "")
-			}
-			blank = true
+		if blankLine(line) {
+			gap = started
 			continue
 		}
-		out = append(out, line)
-		blank = false
+		if started {
+			b.WriteByte('\n')
+		}
+		if gap {
+			b.WriteByte('\n')
+		}
+		b.WriteString(line)
+		started, gap = true, false
 	}
-	return strings.Trim(strings.Join(out, "\n"), "\n ")
+	return strings.TrimLeft(b.String(), "\n ")
 }
 
-func (r *htmlTextRenderer) children(n *html.Node, width, depth int) string {
+// blankLine reports whether a line shows nothing: only spaces and escape
+// sequences. It answers from the first visible character, which is where
+// nearly every line of text settles it; a line it cannot read that simply is
+// stripped of its sequences and looked at whole.
+func blankLine(line string) bool {
+	for i := 0; i < len(line); {
+		c := line[i]
+		switch {
+		case c == ' ' || c == '\t':
+			i++
+		case c > ' ' && c < 0x7f:
+			return false
+		case c == 0x1b && i+1 < len(line) && line[i+1] == '[':
+			// A control sequence: parameters, then one final byte.
+			j := i + 2
+			for j < len(line) && line[j] >= '0' && line[j] <= '?' {
+				j++
+			}
+			if j >= len(line) || line[j] < '@' || line[j] > '~' {
+				return strings.TrimSpace(ansi.Strip(line)) == ""
+			}
+			i = j + 1
+		case c == 0x1b && i+1 < len(line) && line[i+1] == ']':
+			// An operating system command, ended by BEL or ESC \.
+			end := strings.IndexAny(line[i+2:], "\a\x1b")
+			if end < 0 {
+				return strings.TrimSpace(ansi.Strip(line)) == ""
+			}
+			j := i + 2 + end
+			if line[j] == '\a' {
+				i = j + 1
+			} else if j+1 < len(line) && line[j+1] == '\\' {
+				i = j + 2
+			} else {
+				return strings.TrimSpace(ansi.Strip(line)) == ""
+			}
+		case c >= 0x80:
+			// Anything but a space settles it; a non-breaking space, the
+			// most common filler in mail, is a space like any other.
+			r, size := utf8.DecodeRuneInString(line[i:])
+			if r == utf8.RuneError || r < 0xa0 {
+				return strings.TrimSpace(ansi.Strip(line)) == ""
+			}
+			if !unicode.IsSpace(r) {
+				return false
+			}
+			i += size
+		default:
+			return strings.TrimSpace(ansi.Strip(line)) == ""
+		}
+	}
+	return true
+}
+
+// children renders n's children one after another. The second result says
+// that every line of the text is known to fit width, as wrap understands it.
+func (r *htmlTextRenderer) children(n *html.Node, width, depth int) (string, bool) {
 	var b strings.Builder
+	fits := true
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		b.WriteString(r.node(c, width, depth+1))
+		text, fit := r.node(c, width, depth+1)
+		b.WriteString(text)
+		fits = fits && fit
 	}
-	return b.String()
+	return b.String(), fits
 }
 
-func (r *htmlTextRenderer) node(n *html.Node, width, depth int) string {
+func (r *htmlTextRenderer) node(n *html.Node, width, depth int) (string, bool) {
 	r.nodes++
 	if depth > 100 || r.nodes > 25000 {
-		return ""
+		return "", true
 	}
 	if n.Type == html.TextNode {
-		return htmlNodeText(n.Data)
+		text := htmlNodeText(n.Data)
+		// The space between two blocks fits wherever they do.
+		return text, text == "" || text == " "
 	}
 	if n.Type != html.ElementNode && n.Type != html.DocumentNode {
-		return ""
+		return "", true
 	}
 	if n.Type == html.ElementNode {
 		if htmlmail.Hidden(n) {
-			return ""
+			return "", true
 		}
 		switch n.Data {
 		case "head", "script", "style", "svg", "iframe", "object", "template", "noscript":
-			return ""
+			return "", true
 		}
 		if r.folded && htmlmail.Quoted(n) {
 			r.hasQuotes = true
-			return ""
+			return "", true
 		}
 	}
 	return r.element(n, width, depth)
@@ -163,30 +386,21 @@ func htmlNodeText(data string) string {
 	return prefix + strings.Join(fields, " ") + suffix
 }
 
-func (r *htmlTextRenderer) block(text string, width int) string {
-	return "\n\n" + r.wrap(compactHTML(text), width) + "\n\n"
+// block sets text apart as a paragraph of its own, wrapped to width.
+func (r *htmlTextRenderer) block(text string, width int, fits bool) (string, bool) {
+	return "\n\n" + r.wrap(compactHTML(text), width, fits) + "\n\n", width > 1
 }
 
-func (r *htmlTextRenderer) element(n *html.Node, width, depth int) string {
+// inline is text that runs on within a line: nothing is known about how its
+// lines fit unless there is none of it.
+func inline(text string) (string, bool) { return text, text == "" }
+
+func (r *htmlTextRenderer) element(n *html.Node, width, depth int) (string, bool) {
 	switch n.Data {
 	case "br":
-		return "\n"
+		return "\n", true
 	case "hr":
-		return "\n" + readerDivider(width) + "\n"
-	case "h1", "h2", "h3", "h4", "h5", "h6":
-		return r.block(themeStyles().accent.Bold(true).Render(strings.TrimSpace(r.children(n, width, depth))), width)
-	case "strong", "b":
-		return themeStyles().strong.Render(r.children(n, width, depth))
-	case "em", "i":
-		return themeStyles().normal.Italic(true).Render(r.children(n, width, depth))
-	case "u":
-		return decorateHTML(themeStyles().normal.Render(r.children(n, width, depth)), 4, 24)
-	case "s", "del":
-		return decorateHTML(themeStyles().quiet.Render(r.children(n, width, depth)), 9, 29)
-	case "small":
-		return themeStyles().quiet.Render(r.children(n, width, depth))
-	case "code":
-		return themeStyles().accent.Render(r.children(n, width, depth))
+		return "\n" + readerDivider(width) + "\n", true
 	case "pre":
 		return r.preformatted(n, width)
 	case "blockquote":
@@ -195,27 +409,46 @@ func (r *htmlTextRenderer) element(n *html.Node, width, depth int) string {
 		return r.list(n, width, depth)
 	case "table":
 		if text, ok := r.table(n, width, depth); ok {
-			return "\n\n" + text + "\n\n"
+			return "\n\n" + text + "\n\n", true
 		}
-		return r.block(r.children(n, width, depth), width)
+		text, fits := r.children(n, width, depth)
+		return r.block(text, width, fits)
 	case "a":
-		return r.anchor(n, width, depth)
+		return inline(r.anchor(n, width, depth))
 	case "img":
-		return r.image(n)
+		return r.image(n), true
+	}
+	text, fits := r.children(n, width, depth)
+	switch n.Data {
+	case "h1", "h2", "h3", "h4", "h5", "h6":
+		return r.block(r.paints.heading.render(strings.TrimSpace(text)), width, false)
+	case "strong", "b":
+		return inline(r.paints.strong.render(text))
+	case "em", "i":
+		return inline(r.paints.italic.render(text))
+	case "u":
+		return inline(decorateHTML(r.paints.normal.render(text), 4, 24))
+	case "s", "del":
+		return inline(decorateHTML(r.paints.quiet.render(text), 9, 29))
+	case "small":
+		return inline(r.paints.quiet.render(text))
+	case "code":
+		return inline(r.paints.accent.render(text))
 	case "p", "div", "section", "article", "header", "footer", "main", "center", "tr", "dl", "dt", "dd":
-		return r.block(r.children(n, width, depth), width)
+		return r.block(text, width, fits)
 	case "td", "th":
-		return r.children(n, width, depth) + " "
+		return text + " ", fits
 	}
-	text := r.children(n, width, depth)
-	style := strings.ReplaceAll(strings.ToLower(htmlmail.Attr(n, "style")), " ", "")
-	if strings.Contains(style, "font-weight:bold") || strings.Contains(style, "font-weight:700") {
-		text = themeStyles().strong.Render(text)
+	if style := strings.ToLower(htmlmail.Attr(n, "style")); strings.Contains(style, "font-weight") {
+		style = strings.ReplaceAll(style, " ", "")
+		if strings.Contains(style, "font-weight:bold") || strings.Contains(style, "font-weight:700") {
+			return inline(r.paints.strong.render(text))
+		}
 	}
-	return text
+	return text, fits
 }
 
-func (r *htmlTextRenderer) preformatted(n *html.Node, width int) string {
+func (r *htmlTextRenderer) preformatted(n *html.Node, width int) (string, bool) {
 	var b strings.Builder
 	var plain func(*html.Node)
 	plain = func(n *html.Node) {
@@ -227,24 +460,27 @@ func (r *htmlTextRenderer) preformatted(n *html.Node, width int) string {
 		}
 	}
 	plain(n)
-	return r.block(themeStyles().normal.Render(strings.ReplaceAll(strings.Trim(b.String(), "\n"), "\t", "    ")), width)
+	return r.block(r.paints.normal.render(strings.ReplaceAll(strings.Trim(b.String(), "\n"), "\t", "    ")), width, false)
 }
 
-func (r *htmlTextRenderer) blockquote(n *html.Node, width, depth int) string {
-	text := compactHTML(r.children(n, max(1, width-2), depth))
+func (r *htmlTextRenderer) blockquote(n *html.Node, width, depth int) (string, bool) {
+	inner := max(1, width-2)
+	text, fits := r.children(n, inner, depth)
 	var lines []string
-	for _, line := range strings.Split(r.wrap(text, max(1, width-2)), "\n") {
-		lines = append(lines, themeStyles().quiet.Render("│ ")+line)
+	rail := r.paints.quiet.render("│ ")
+	for _, line := range strings.Split(r.wrap(compactHTML(text), inner, fits), "\n") {
+		lines = append(lines, rail+line)
 	}
-	return "\n\n" + strings.Join(lines, "\n") + "\n\n"
+	return "\n\n" + strings.Join(lines, "\n") + "\n\n", inner > 1
 }
 
-func (r *htmlTextRenderer) list(n *html.Node, width, depth int) string {
+func (r *htmlTextRenderer) list(n *html.Node, width, depth int) (string, bool) {
 	var rows []string
 	index := 1
 	if start, err := strconv.Atoi(htmlmail.Attr(n, "start")); err == nil && start > 0 {
 		index = start
 	}
+	fit := true
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type != html.ElementNode || c.Data != "li" {
 			continue
@@ -255,14 +491,18 @@ func (r *htmlTextRenderer) list(n *html.Node, width, depth int) string {
 			index++
 		}
 		indent := ansi.StringWidth(prefix)
-		text := r.wrap(compactHTML(r.children(c, max(1, width-indent), depth+1)), max(1, width-indent))
-		rows = append(rows, themeStyles().accent.Render(prefix)+strings.ReplaceAll(text, "\n", "\n"+strings.Repeat(" ", indent)))
+		inner := max(1, width-indent)
+		text, fits := r.children(c, inner, depth+1)
+		text = r.wrap(compactHTML(text), inner, fits)
+		rows = append(rows, r.paints.accent.render(prefix)+strings.ReplaceAll(text, "\n", "\n"+strings.Repeat(" ", indent)))
+		fit = fit && inner > 1
 	}
-	return "\n\n" + strings.Join(rows, "\n") + "\n\n"
+	return "\n\n" + strings.Join(rows, "\n") + "\n\n", fit
 }
 
 func (r *htmlTextRenderer) anchor(n *html.Node, width, depth int) string {
-	label := strings.TrimSpace(r.children(n, width, depth))
+	text, _ := r.children(n, width, depth)
+	label := strings.TrimSpace(text)
 	href := mailbox.Clean(strings.TrimSpace(htmlmail.Attr(n, "href")))
 	u, err := url.Parse(href)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "mailto") || len(href) > 2048 {
@@ -288,10 +528,11 @@ func (r *htmlTextRenderer) anchor(n *html.Node, width, depth int) string {
 		r.links = append(r.links, href)
 		idx = len(r.links) - 1
 	}
+	link := r.link(href, decorateHTML(r.paints.link.render(label), 4, 24))
 	if idx < 0 {
-		return r.link(href, decorateHTML(themeStyles().link.Render(label), 4, 24))
+		return link
 	}
-	return r.link(href, decorateHTML(themeStyles().link.Render(label), 4, 24)) + themeStyles().quiet.Render(fmt.Sprintf(" [%s]", readerLinkKey(idx)))
+	return link + r.paints.quiet.render(" ["+readerLinkKey(idx)+"]")
 }
 
 func (r *htmlTextRenderer) image(n *html.Node) string {
@@ -399,12 +640,13 @@ func (r *htmlTextRenderer) table(n *html.Node, width, depth int) (string, bool) 
 		height := 0
 		header := false
 		for i, cell := range row {
-			text := compactHTML(r.children(cell, cellWidth, depth+1))
+			text, fits := r.children(cell, cellWidth, depth+1)
+			text = compactHTML(text)
 			if cell.Data == "th" {
-				text = themeStyles().strong.Render(text)
+				text, fits = r.paints.strong.render(text), false
 				header = true
 			}
-			cells[i] = strings.Split(r.wrap(text, cellWidth), "\n")
+			cells[i] = strings.Split(r.wrap(text, cellWidth, fits), "\n")
 			height = max(height, len(cells[i]))
 		}
 		for line := 0; line < height; line++ {

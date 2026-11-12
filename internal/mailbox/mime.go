@@ -15,6 +15,16 @@ import (
 
 // Clean keeps remote mail from emitting terminal control sequences or bidi overrides.
 func Clean(s string) string {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; (c < ' ' || c > '~') && c != '\n' && c != '\t' {
+			return clean(s)
+		}
+	}
+	// Plain printable text, as most of a mail's pieces are: nothing to take out.
+	return s
+}
+
+func clean(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r == '\n' || r == '\t' {
 			return r

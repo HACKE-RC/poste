@@ -41,6 +41,7 @@ type paletteStyles struct {
 	ink, paper, secondary, muted, line, sage, brass, selectedBG lipgloss.Color
 	senderColor, linkColor, labelColor, barBG                   lipgloss.Color
 	accent, sender, link, label, quiet, normal, strong, warning lipgloss.Style
+	html                                                        atomic.Pointer[htmlPaints]
 }
 
 var activePalette atomic.Pointer[paletteStyles]

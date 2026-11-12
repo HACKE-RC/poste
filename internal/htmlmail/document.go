@@ -51,10 +51,35 @@ func Hidden(n *html.Node) bool {
 			return true
 		}
 	}
-	style := strings.ReplaceAll(strings.ToLower(Attr(n, "style")), " ", "")
-	return strings.Contains(style, "display:none") ||
-		strings.Contains(style, "visibility:hidden") ||
-		strings.Contains(style, "mso-hide:all")
+	style := strings.ToLower(Attr(n, "style"))
+	return declares(style, "display:none") || declares(style, "visibility:hidden") || declares(style, "mso-hide:all")
+}
+
+// declares reports whether style holds declaration when its spaces are
+// ignored. Most elements carry a style and almost none hides anything, so
+// this looks in place instead of at a copy without the spaces.
+func declares(style, declaration string) bool {
+	for start := 0; start < len(style); start++ {
+		next := strings.IndexByte(style[start:], declaration[0])
+		if next < 0 {
+			return false
+		}
+		start += next
+		matched := 0
+		for at := start; at < len(style) && matched < len(declaration); at++ {
+			if style[at] == ' ' {
+				continue
+			}
+			if style[at] != declaration[matched] {
+				break
+			}
+			matched++
+		}
+		if matched == len(declaration) {
+			return true
+		}
+	}
+	return false
 }
 
 // Only passive document elements survive. CSP applies even to URLs hidden in CSS.

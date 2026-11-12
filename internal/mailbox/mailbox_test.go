@@ -3,6 +3,7 @@ package mailbox
 import (
 	"bytes"
 	"io"
+	"math/rand"
 	"mime"
 	"mime/quotedprintable"
 	"net/mail"
@@ -81,6 +82,27 @@ func TestCleanUntrustedControls(t *testing.T) {
 		got := Clean(s)
 		if got != "hello" {
 			t.Fatalf("Clean(%q) = %q", s, got)
+		}
+	}
+}
+
+// Clean hands back text that holds nothing to remove as it is. It must give
+// what the full pass gives for any text.
+func TestCleanLeavesNothingTheFullPassRemoves(t *testing.T) {
+	parts := []string{"plain words", " ", "\n", "\t", "~", "\r", "\x1b", "\x1b[31m", "\a", "\x00", "\x7f", "\u0080", "\u009b", "\u00a0", "é", "東京", "👍🏽", "\u202e", "\u200b", "\u2066", "\ufeff", "\xff", "\xc3"}
+	rng := rand.New(rand.NewSource(11))
+	for range 5000 {
+		var text strings.Builder
+		for range rng.Intn(6) {
+			// Mostly text that needs nothing done, or the short way is never taken.
+			if rng.Intn(3) == 0 {
+				text.WriteString(parts[rng.Intn(len(parts))])
+			} else {
+				text.WriteString(parts[rng.Intn(5)])
+			}
+		}
+		if got, want := Clean(text.String()), clean(text.String()); got != want {
+			t.Fatalf("Clean(%q) = %q, the full pass gives %q", text.String(), got, want)
 		}
 	}
 }

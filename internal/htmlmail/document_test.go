@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/net/html"
 	"poste/internal/mailbox"
 )
 
@@ -33,6 +34,50 @@ func TestDocumentKeepsCSSAndCIDButBlocksActiveContent(t *testing.T) {
 	for _, want := range []string{"font-weight:bold", "Hello", "data:image/png;base64,", "Content-Security-Policy", "script-src &#39;none&#39;"} {
 		if !strings.Contains(doc, want) {
 			t.Fatalf("missing %s", want)
+		}
+	}
+}
+
+func TestHiddenReadsStyleDeclarationsWhateverTheirSpacing(t *testing.T) {
+	for element, want := range map[string]bool{
+		`<p hidden>`:                               true,
+		`<p aria-hidden="true">`:                   true,
+		`<p aria-hidden="false">`:                  false,
+		`<p style="display:none">`:                 true,
+		`<p style="color:red; DISPLAY : None ;">`:  true,
+		`<p style="d i s p l a y : n o n e">`:      true,
+		`<p style="visibility: hidden">`:           true,
+		`<p style="mso-hide: all">`:                true,
+		`<p style="max-height:0;mso-hide:all">`:    true,
+		`<p>`:                                      false,
+		`<p style="">`:                             false,
+		`<p style="display:block">`:                false,
+		`<p style="border:none;overflow:hidden">`:  false,
+		`<p style="display:none-such">`:            true,
+		`<p style="padding:0;display:">`:           false,
+		`<p style="text-decoration:none;display">`: false,
+		`<p style="dd display:non display:none">`:  true,
+	} {
+		root, err := Parse(element + "text</p>")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var found *html.Node
+		var find func(*html.Node)
+		find = func(n *html.Node) {
+			if n.Type == html.ElementNode && n.Data == "p" {
+				found = n
+			}
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				find(c)
+			}
+		}
+		find(root)
+		if found == nil {
+			t.Fatalf("%s did not parse to a paragraph", element)
+		}
+		if got := Hidden(found); got != want {
+			t.Fatalf("Hidden(%s) = %v, want %v", element, got, want)
 		}
 	}
 }

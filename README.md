@@ -294,6 +294,41 @@ in memory and mirror the demo mailbox. Dictation stop/cancel transitions are sha
 while Vim's linewise operators retain their line-start undo snapshots.
 Settings row factories borrow the current model rather than copying it for every row.
 
+### HTML rendering
+
+Measured on 476 cached HTML letters (median 23 KB, largest 156 KB) in a reader 100
+cells wide with 24-bit colour, before and after the changes described here:
+
+| | median | 90% | 99% |
+| --- | --- | --- | --- |
+| Styled reader, a letter: was | 1.6 ms | 7.1 ms | 18.0 ms |
+| Styled reader, a letter: is | 0.5 ms | 1.5 ms | 2.5 ms |
+| One frame with the letter open: was | 3.8 ms | 7.3 ms | 13.0 ms |
+| One frame with the letter open: is | 2.9 ms | 3.8 ms | 5.3 ms |
+
+A newsletter's links are tracking URLs of up to 2 KB, and every pass over the
+reader's text parsed each one again: one pass to wrap the text, and six or more to
+measure, trim and paint each visible row of every frame. The text now names each
+destination by a short reference (`linkDestinations` in `html_text.go`), and `View`
+puts the destinations back as the frame leaves for the terminal. A reference carries
+its document's number, so text left over from another message resolves to no link,
+and a mail cannot write one: only `http`, `https` and `mailto` links are links.
+
+Mail nests tables ten and twenty deep, and each level wrapped again what the level
+below had just wrapped. Each step of the renderer now also says whether its lines
+are known to fit, and `wrap` leaves alone what does. Nothing is said to fit one
+cell, where a character two cells wide never does. Addresses hidden for privacy are
+still masked at every level: what one pass leaves of two addresses run together
+reads as an address to the next. The many short runs of a mail are painted with a
+style's two escape sequences (`paint`) instead of a Lip Gloss render each.
+
+None of this changes what is drawn. The 7,584 renderings of those letters (four
+widths, quotes folded or not, addresses hidden or not) are byte for byte what they
+were, and `html_layout_test.go` holds generated mail wrapped once to the same mail
+wrapped at every level. Half of what a letter still costs is parsing its HTML. What
+a frame still costs is the layout every screen pays: panels, joins and the
+background.
+
 ## Mailbox implementation
 
 Mailbox decorators expose `Unwrap() Service`. Resolve optional provider capabilities

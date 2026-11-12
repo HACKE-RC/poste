@@ -254,6 +254,6 @@ func (m *Model) readerMouse(v tea.MouseMsg) (tea.Cmd, bool) {
 	point := screenPoint{v.X, v.Y}
 	content := m.viewContent()
 	*s = readerSelection{active: true, start: point, end: point, left: reader + 3, right: right,
-		rows: strings.Split(content, "\n"), link: linkAt(content, point)}
+		rows: strings.Split(content, "\n"), link: m.html.styledDestinations.target(linkAt(content, point))}
 	return nil, true
 }

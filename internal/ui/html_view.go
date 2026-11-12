@@ -18,6 +18,7 @@ type htmlView struct {
 	cancel                      context.CancelFunc
 	styledSource, styledContent string
 	styledLinks                 []string
+	styledDestinations          linkDestinations
 	styledImages                []remoteImageRef
 	styledWidth                 int
 	styledFolded                bool
@@ -46,6 +47,7 @@ func (m *Model) styledBody(l *mailbox.Letter) string {
 			m.html.styledPrivate = m.prefs.HideEmailAddresses
 			doc := renderStyledHTML(l.HTML, width, folded, m.prefs.HideEmailAddresses)
 			m.html.styledContent, m.html.styledLinks, m.html.styledImages = doc.text, doc.links, doc.images
+			m.html.styledDestinations = doc.destinations
 		}
 		if strings.TrimSpace(m.html.styledContent) != "" {
 			m.readerLinks = append([]string(nil), m.html.styledLinks...)

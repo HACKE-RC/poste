@@ -55,7 +55,8 @@ func (m Model) View() string {
 	if m.prefs.HideEmailAddresses {
 		frame = ClearImages() + m.privateText(frame)
 	}
-	return paintFrame(frame, m.width, m.height)
+	// Layout is over: the links get their destinations back.
+	return m.html.styledDestinations.expand(paintFrame(frame, m.width, m.height))
 }
 func (m Model) viewContent() string {
 	if m.menu.kind != menuNone && m.width >= 60 && m.height >= 18 {

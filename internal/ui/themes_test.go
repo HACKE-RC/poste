@@ -97,7 +97,7 @@ func TestShapedHindiLayoutSelectionAndLinks(t *testing.T) {
 					break
 				}
 				if plain == "H" {
-					if got := linkAt(frame, screenPoint{x, y}); got == "https://example.com/" {
+					if got := m.html.styledDestinations.target(linkAt(frame, screenPoint{x, y})); got == "https://example.com/" {
 						foundLink = true
 						selection := readerSelection{start: screenPoint{x, y}, end: screenPoint{x + 11, y}, left: x, right: x + 12, rows: strings.Split(frame, "\n")}
 						if got := selection.text(); got != "Helpful link" {
