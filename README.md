@@ -219,11 +219,11 @@ HTML messages open in a styled terminal reader: headings, bold and italic text, 
 
 Enable **Settings → Reading → Image rendering** first (Off by default). This switch controls inline images and graphical attachment previews. **H** and the original HTML preference work independently, even while Image rendering is Off. Remote images remain blocked until requested; image labels and blocked-image notices are hidden. Press **i** to load them once for the open email, or **Shift+I** to trust or untrust that exact sender address; trusting switches Reading → Remote images to **Trusted senders**. The setting also offers **Ask** and **Never**. Downloads use isolated HTTPS requests without cookies or referrers, reject private-network destinations and tracking pixels, enforce byte and pixel limits, and are normalized by the `disintegration/imaging` framework before reaching Kitty. Successful images are cached with that account and message so reopening does not contact the sender again.
 
-Press **H** in a direct Kitty terminal to show the sender's HTML/CSS design as a scrollable image in the right pane. **j/k** scrolls; **H** returns to the styled reader at its previous position. In a conversation this renders the opened reply, and **v** also controls quoted history in the original-design view. Attachments remain available with **A**. Text stays visible while the browser renders; recent original previews are cached in memory.
+Press **H** in a direct Kitty terminal to show the sender's HTML/CSS design as a scrollable image in the right pane. **j/k** scrolls; **H** returns to the styled reader at its previous position. In a conversation this renders the opened reply, and **v** also controls quoted history in the original-design view. Attachments remain available with **A**. Text stays visible while the browser renders; recent original previews are cached in memory. The first preview starts the browser and takes about half a second; those that follow take about 0.2 s, and a very long mail up to 0.5 s. Kitty places an image of at most 296 rows, so a longer mail is drawn as several images stacked without a gap. The picture is sized to your terminal's real cells, which Kitty reports in pixels; a terminal that does not say is taken to have cells twice as tall as wide.
 
 The HTML preview uses the active Poste theme's background and text color throughout, including nested sender tables and cards. Sender background colors and gradients are overridden together with text colors to preserve contrast; embedded image pixels remain unchanged. Saving or cancelling a theme choice refreshes an open HTML preview; cached snapshots are separated by theme colors.
 
-Original-design mode uses a local Chromium/Chrome installation and `kitten`, both available on this machine. Other terminals retain the styled reader. No browser window opens. A fresh, temporary browser profile isolates each render from your normal browsing session and is removed afterward. Scripts, frames, forms, remote images, external fonts/stylesheets, and network requests are disabled; embedded PNG/JPEG/GIF images can display. The image itself has no clickable links or selectable text: toggle back to use the text version. Very large HTML falls back to text, and exceptionally long/wide original previews are shortened with a notice.
+Original-design mode uses a local Chromium/Chrome installation, available on this machine. Other terminals retain the styled reader. No browser window opens. The browser runs on a temporary profile, apart from your normal browsing session. It is started for the first preview and kept for those that follow, which costs about 330 MB of memory while it runs. It is stopped, and its profile removed, after two minutes without a preview or when Poste quits. Every preview gets a private browser context of its own, discarded with its page. Scripts, frames, forms, remote images, external fonts/stylesheets, and network requests are disabled; embedded PNG/JPEG/GIF images can display. The image itself has no clickable links or selectable text: toggle back to use the text version. Very large HTML falls back to text, and exceptionally long/wide original previews are shortened with a notice.
 
 Try **Studio North** in `poste --demo` for headings, emphasis, a table, and a styled button; the first Mira message also demonstrates an embedded image.
 
@@ -305,6 +305,8 @@ cells wide with 24-bit colour, before and after the changes described here:
 | Styled reader, a letter: is | 0.5 ms | 1.5 ms | 2.5 ms |
 | One frame with the letter open: was | 3.8 ms | 7.3 ms | 13.0 ms |
 | One frame with the letter open: is | 2.9 ms | 3.8 ms | 5.3 ms |
+| Original design, after the first: was | 0.7–1.3 s | | |
+| Original design, after the first: is | 0.17 s | 0.30 s | 0.44 s |
 
 A newsletter's links are tracking URLs of up to 2 KB, and every pass over the
 reader's text parsed each one again: one pass to wrap the text, and six or more to
@@ -328,6 +330,24 @@ were, and `html_layout_test.go` holds generated mail wrapped once to the same ma
 wrapped at every level. Half of what a letter still costs is parsing its HTML. What
 a frame still costs is the layout every screen pays: panels, joins and the
 background.
+
+The original design is a screenshot from a headless Chromium, which took 0.3 to
+0.8 s to start for every preview. `htmlmail.Renderer` keeps it between previews;
+see **HTML mail** for when it stops. The screenshot is encoded for speed, not size.
+
+Kitty shows an image through placeholder cells in a box of at most 297 rows, and
+fits the image to the box keeping its proportions. `kitten icat` prints nothing for
+a taller image while reporting success, so 19 of those letters used to show an
+empty pane. A long mail is therefore several images, and each has to be exactly as
+many pixels high as its rows of cells are, or a band of nothing shows between one
+and the next. `kitten` sizes the box itself from a cell of whole pixels, so Poste
+asks the terminal for the size of a cell (`TIOCGWINSZ`), cuts the screenshot into
+tiles of whole rows, at most 290 of them and 10,000 pixels, which Kitty also
+refuses without saying so (`Cells.grid`), and writes the placement itself
+(`placePicture`). Where `kitten` would choose the same box the two are held equal
+to the byte by `TestPictureIsPlacedAsKittenPlacesIt`. Placing a tile takes 5 ms
+where starting `kitten` and copying the picture through it took 30 to 170 ms; the
+timings in the table were taken while `kitten` still did it.
 
 ## Mailbox implementation
 

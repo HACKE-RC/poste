@@ -172,6 +172,12 @@ func renderImagePart(parent context.Context, a mailbox.Attachment, id uint32, wi
 		result.err = fmt.Errorf("Kitty preview unavailable; install kitten or use D to download")
 		return result
 	}
+	if len(out) == 0 {
+		// kitten reports success and prints nothing for an image it cannot
+		// place, such as one of 297 rows or more.
+		result.err = fmt.Errorf("image does not fit a Kitty preview; use D to download")
+		return result
+	}
 	data := string(out)
 	for _, p := range graphicsEscape.FindAllString(data, -1) {
 		result.protocol += p

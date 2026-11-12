@@ -1,6 +1,13 @@
 package ui
 
 import (
+	"bytes"
+	"context"
+	"fmt"
+	"image"
+	"image/png"
+	"math/rand"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -8,6 +15,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
+	"poste/internal/htmlmail"
 	"poste/internal/mailbox"
 )
 
@@ -196,5 +204,96 @@ func TestStyledHTMLPreservesLinkAndImageEncounterOrder(t *testing.T) {
 	}
 	if strings.Count(doc.text, remoteImageToken(0)) != 2 {
 		t.Fatal("duplicate image did not reuse the first token")
+	}
+}
+
+// The original design of a mail is placed without kitten, so that its tiles
+// can be cut to the terminal's real cells. kitten is what Kitty's placeholders
+// are known to work from: where it would choose the same box, what Poste
+// writes must be what kitten writes, to the byte.
+func TestPictureIsPlacedAsKittenPlacesIt(t *testing.T) {
+	if _, err := exec.LookPath("kitten"); err != nil {
+		t.Skip("kitten unavailable")
+	}
+	t.Setenv("TERM", "xterm-kitty")
+	t.Setenv("TMUX", "")
+	t.Setenv("POSTE_NO_IMAGES", "")
+	rng := rand.New(rand.NewSource(3))
+	// kitten is told a cell is ten pixels by twenty.
+	picture := func(cols, rows int, noise bool) []byte {
+		canvas := image.NewNRGBA(image.Rect(0, 0, cols*10, rows*20))
+		if noise {
+			rng.Read(canvas.Pix)
+		}
+		var encoded bytes.Buffer
+		_ = png.Encode(&encoded, canvas)
+		return encoded.Bytes()
+	}
+	ctx := context.Background()
+	for _, box := range []struct {
+		cols, rows int
+		noise      bool
+		id         uint32
+	}{{4, 3, false, graphicsID}, {40, 200, false, graphicsID + 1}, {90, 290, false, 0x123456}, {120, 7, false, 4242}, {60, 30, true, graphicsID + 23}} {
+		data := picture(box.cols, box.rows, box.noise)
+		kitten := renderImagePart(ctx, mailbox.Attachment{Data: data}, box.id, box.cols, box.rows)
+		if kitten.err != nil {
+			t.Fatal(kitten.err)
+		}
+		protocol, rows, err := placePicture(data, box.id, box.cols, box.rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if protocol != kitten.protocol {
+			t.Fatalf("%dx%d cells, %d bytes: Poste sends %d bytes beginning %.90q, kitten %d beginning %.90q", box.cols, box.rows, len(data), len(protocol), protocol, len(kitten.protocol), kitten.protocol)
+		}
+		if box.noise && strings.Count(protocol, "\x1b_G") < 2 {
+			t.Fatalf("a picture of %d bytes went in one command: the long form is not compared", len(data))
+		}
+		if strings.Join(rows, "\n") != kitten.content {
+			t.Fatalf("%dx%d cells: Poste's rows begin %.80q, kitten's %.80q", box.cols, box.rows, strings.Join(rows, "\n"), kitten.content)
+		}
+	}
+	// kitten prints nothing for a picture taller than Kitty can place and
+	// still reports success, which used to show as an empty pane.
+	if whole := renderImagePart(ctx, mailbox.Attachment{Data: picture(40, 300, false)}, graphicsID, 40, 300); whole.err == nil {
+		t.Fatalf("a picture of 300 rows that cannot be placed was reported as drawn: %d bytes", len(whole.content))
+	}
+}
+
+// The tiles of a long mail must read as one picture: each row of cells names
+// its tile, and the next tile follows the last row of the one before.
+func TestTilesAreStackedAsOnePicture(t *testing.T) {
+	tile := func(rows int) htmlmail.Tile {
+		var encoded bytes.Buffer
+		_ = png.Encode(&encoded, image.NewGray(image.Rect(0, 0, 400, rows*20)))
+		return htmlmail.Tile{PNG: encoded.Bytes(), Rows: rows}
+	}
+	drawn := placeSnapshot(htmlmail.Snapshot{Columns: 40, Tiles: []htmlmail.Tile{tile(290), tile(10)}}, 7)
+	if drawn.err != nil || drawn.token != 7 || !strings.HasPrefix(drawn.protocol, ClearImages()) {
+		t.Fatalf("tiles were not drawn: token %d, %v", drawn.token, drawn.err)
+	}
+	rows := strings.Split(strings.TrimPrefix(drawn.content, "\n\n"), "\n")
+	if len(rows) != 300 {
+		t.Fatalf("tiles of 290 and 10 rows drew %d rows", len(rows))
+	}
+	for i, row := range rows {
+		id := graphicsID
+		if i >= 290 {
+			id++
+		}
+		color := fmt.Sprintf("\x1b[38;2;%d;%d;%dm", (id>>16)&255, (id>>8)&255, id&255)
+		if !strings.HasPrefix(row, color) || strings.Count(row, "\U0010eeee") != 40 || ansi.StringWidth(row) != 40 {
+			t.Fatalf("row %d is not forty cells of tile %d: %q", i, id-graphicsID, row)
+		}
+	}
+	for id := graphicsID; id < graphicsID+2; id++ {
+		if !strings.Contains(drawn.protocol, fmt.Sprintf(",i=%d;", id)) {
+			t.Fatalf("tile %d was never sent to the terminal", id-graphicsID)
+		}
+	}
+	// More rows than Kitty has numbers for is an error, not an empty pane.
+	if tall := placeSnapshot(htmlmail.Snapshot{Columns: 40, Tiles: []htmlmail.Tile{tile(297)}}, 7); tall.err == nil || tall.content != "" {
+		t.Fatal("a tile of 297 rows was reported as drawn")
 	}
 }

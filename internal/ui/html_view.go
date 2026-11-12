@@ -113,21 +113,18 @@ func (m *Model) renderHTML() tea.Cmd {
 	m.updateBody() // Keep styled text on screen while Chromium renders.
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	m.html.cancel = cancel
-	if m.htmlRenderer == nil {
-		m.htmlRenderer = &htmlmail.Renderer{}
-	}
-	renderer, letter, token, width, folded := m.htmlRenderer, *l, m.html.token, max(10, m.readerWidth()-6), m.thread.open && !m.showQuotes
+	letter, token, folded := *l, m.html.token, m.thread.open && !m.showQuotes
+	cells := htmlmail.Cells{Columns: max(10, m.readerWidth()-6), Aspect: cellAspect()}
 	colors := htmlmail.Colors{Background: string(themeStyles().ink), Foreground: string(themeStyles().paper)}
 	m.setStatus("Rendering original HTML locally · remote images blocked", false)
 	return func() tea.Msg {
 		defer cancel()
-		snap, err := renderer.Render(ctx, letter, width*10, folded, colors)
+		snap, err := originalHTML.Render(ctx, letter, cells, folded, colors)
 		if err != nil {
 			return htmlResult{token: token, err: err}
 		}
-		height := (width*snap.Height + 2*snap.Width - 1) / (2 * snap.Width)
-		img := renderImagePartsSized(ctx, []mailbox.Attachment{{Data: snap.PNG}}, token, width, max(1, height))
-		if snap.Truncated {
+		img := placeSnapshot(snap, token)
+		if img.err == nil && snap.Truncated {
 			img.content += "\n\n" + themeStyles().quiet.Render("Long HTML preview shortened · H returns to text")
 		}
 		return htmlResult{token: token, content: img.content, protocol: img.protocol, err: img.err}
@@ -152,4 +149,24 @@ func (m *Model) acceptHTML(v htmlResult) tea.Cmd {
 	m.viewport.SetYOffset(max(0, m.thread.activeRow-4))
 	m.setStatus("Original HTML · remote images blocked · j/k scroll · H styled reader", false)
 	return nil
+}
+
+// originalHTML renders every account's previews with one browser.
+var originalHTML = &htmlmail.Renderer{}
+
+// CloseOriginalHTML stops the preview browser, if one is running, and removes
+// its temporary profile. Quitting does not wait long for it: a browser that
+// hangs while starting holds the renderer for up to 20 s. That one leaves its
+// profile behind, and outlives Poste where the system does not end a child
+// with its parent, as Linux does.
+func CloseOriginalHTML() {
+	closed := make(chan struct{})
+	go func() {
+		originalHTML.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(2 * time.Second):
+	}
 }

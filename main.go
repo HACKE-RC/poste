@@ -228,5 +228,6 @@ func runTUI(demo bool, theme string) error {
 	if app, ok := final.(ui.App); ok {
 		app.CloseDictation()
 	}
+	ui.CloseOriginalHTML()
 	return err
 }

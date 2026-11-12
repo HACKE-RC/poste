@@ -93,11 +93,15 @@ func TestLocalBrowserBlocksRequestsAndPreservesDesign(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	r := &Renderer{}
-	snap, err := r.Render(ctx, l, 600, false, Colors{"#242738", "#eeeeee"})
+	defer r.Close()
+	snap, err := r.Render(ctx, l, sixty, false, Colors{"#242738", "#eeeeee"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	img, err := png.Decode(bytes.NewReader(snap.PNG))
+	if len(snap.Tiles) != 1 {
+		t.Fatalf("a short document came as %d tiles", len(snap.Tiles))
+	}
+	img, err := png.Decode(bytes.NewReader(snap.Tiles[0].PNG))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,11 +117,11 @@ func TestLocalBrowserBlocksRequestsAndPreservesDesign(t *testing.T) {
 	}
 	// A cancelled context can still retrieve the already-rendered preview.
 	cancel()
-	cached, err := r.Render(ctx, l, 600, false, Colors{"#242738", "#eeeeee"})
-	if err != nil || !bytes.Equal(cached.PNG, snap.PNG) {
+	cached, err := r.Render(ctx, l, sixty, false, Colors{"#242738", "#eeeeee"})
+	if err != nil || len(cached.Tiles) != 1 || !bytes.Equal(cached.Tiles[0].PNG, snap.Tiles[0].PNG) {
 		t.Fatal("preview was not cached")
 	}
-	if _, err := r.Render(ctx, l, 600, false, Colors{"#ffffff", "#222222"}); err == nil {
+	if _, err := r.Render(ctx, l, sixty, false, Colors{"#ffffff", "#222222"}); err == nil {
 		t.Fatal("different theme reused the old snapshot with a cancelled render context")
 	}
 }

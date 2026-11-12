@@ -10,7 +10,6 @@ import (
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
-	"poste/internal/htmlmail"
 	"poste/internal/mailbox"
 	"poste/internal/notify"
 )
@@ -114,7 +113,6 @@ type Model struct {
 	thread                      conversationView
 	attachments                 attachmentView
 	html                        htmlView
-	htmlRenderer                *htmlmail.Renderer
 	remoteImages                remoteImageView
 	imageToken                  int
 	imageContent, imageProtocol string
