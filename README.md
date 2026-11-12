@@ -219,7 +219,7 @@ HTML messages open in a styled terminal reader: headings, bold and italic text, 
 
 Enable **Settings → Reading → Image rendering** first (Off by default). This switch controls inline images and graphical attachment previews. **H** and the original HTML preference work independently, even while Image rendering is Off. Remote images remain blocked until requested; image labels and blocked-image notices are hidden. Press **i** to load them once for the open email, or **Shift+I** to trust or untrust that exact sender address; trusting switches Reading → Remote images to **Trusted senders**. The setting also offers **Ask** and **Never**. Downloads use isolated HTTPS requests without cookies or referrers, reject private-network destinations and tracking pixels, enforce byte and pixel limits, and are normalized by the `disintegration/imaging` framework before reaching Kitty. Successful images are cached with that account and message so reopening does not contact the sender again.
 
-Press **H** in a direct Kitty terminal to show the sender's HTML/CSS design as a scrollable image in the right pane. **j/k** scrolls; **H** returns to the styled reader at its previous position. In a conversation this renders the opened reply, and **v** also controls quoted history in the original-design view. Attachments remain available with **A**. Text stays visible while the browser renders; recent original previews are cached in memory. The first preview starts the browser and takes about half a second; those that follow take about 0.2 s, and a very long mail up to 0.5 s. Kitty places an image of at most 296 rows, so a longer mail is drawn as several images stacked without a gap. The picture is sized to your terminal's real cells, which Kitty reports in pixels; a terminal that does not say is taken to have cells twice as tall as wide.
+Press **H** in a direct Kitty terminal to show the sender's HTML/CSS design as a scrollable image in the right pane. **j/k** scrolls; **H** returns to the styled reader at its previous position. In a conversation this renders the opened reply, and **v** also controls quoted history in the original-design view. Attachments remain available with **A**. Text stays visible while the browser renders; recent original previews are cached in memory. The first preview starts the browser and takes about 0.4 s; those that follow take about 0.1 s, and a very long mail up to 0.4 s. Kitty places an image of at most 296 rows, so a longer mail is drawn as several images stacked without a gap. The picture is sized to your terminal's real cells, which Kitty reports in pixels; a terminal that does not say is taken to have cells twice as tall as wide.
 
 The HTML preview uses the active Poste theme's background and text color throughout, including nested sender tables and cards. Sender background colors and gradients are overridden together with text colors to preserve contrast; embedded image pixels remain unchanged. Saving or cancelling a theme choice refreshes an open HTML preview; cached snapshots are separated by theme colors.
 
@@ -306,7 +306,7 @@ cells wide with 24-bit colour, before and after the changes described here:
 | One frame with the letter open: was | 3.8 ms | 7.3 ms | 13.0 ms |
 | One frame with the letter open: is | 2.9 ms | 3.8 ms | 5.3 ms |
 | Original design, after the first: was | 0.7–1.3 s | | |
-| Original design, after the first: is | 0.17 s | 0.30 s | 0.44 s |
+| Original design, after the first: is | 0.12 s | 0.16 s | 0.29 s |
 
 A newsletter's links are tracking URLs of up to 2 KB, and every pass over the
 reader's text parsed each one again: one pass to wrap the text, and six or more to
@@ -345,9 +345,9 @@ asks the terminal for the size of a cell (`TIOCGWINSZ`), cuts the screenshot int
 tiles of whole rows, at most 290 of them and 10,000 pixels, which Kitty also
 refuses without saying so (`Cells.grid`), and writes the placement itself
 (`placePicture`). Where `kitten` would choose the same box the two are held equal
-to the byte by `TestPictureIsPlacedAsKittenPlacesIt`. Placing a tile takes 5 ms
-where starting `kitten` and copying the picture through it took 30 to 170 ms; the
-timings in the table were taken while `kitten` still did it.
+to the byte by `TestPictureIsPlacedAsKittenPlacesIt`. Placing a mail's tiles takes
+0.3 ms at the median and 6 ms at most, where starting `kitten` and copying the
+picture through it took 30 to 170 ms.
 
 ## Mailbox implementation
 
