@@ -76,6 +76,23 @@ The worker uses Gmail's IMAP `IDLE` capability for push-style updates, checks du
 
 Stopping the service abandons its Inbox listing and downloads, skips queued account work that has not begun, and lets a step already talking to the provider finish. The service exits within ten seconds even when a worker cannot be interrupted, well inside the 45 seconds systemd allows before killing it.
 
+On Linux, a running worker can supply the TUI's initial live Inbox page over a
+private, same-user Unix socket, avoiding a second sign-in before fresh mail is
+visible. The worker performs a new provider listing; cached fallback pages are
+not accepted as fresh. Folder names are remembered and refreshed after the page
+appears. Later operations still use the TUI's own provider connection. An absent
+or unavailable worker falls back to direct startup; a stalled request is bounded
+at 1.5 seconds. Other platforms keep direct startup.
+The socket lives under the UID-owned `/run/user/<uid>/poste-startup`, not `/tmp`,
+so the worker's systemd `PrivateTmp` sandbox does not hide it from the TUI.
+The directory and socket require modes 0700 and 0600, and both peers verify UID.
+
+The measured active-account launch reached fresh mail in 0.53 seconds, compared
+with 2.34 seconds before the broker; cached first paint was 0.10 versus 0.05
+seconds. The newer TUI run was capped at 75% of one CPU. Separate read-only
+broker requests returned genuine provider pages for all three saved accounts
+in 273–522 ms. These are observed timings, not a latency guarantee.
+
 The [Gmail API push mechanism](https://developers.google.com/workspace/gmail/api/guides/push) was considered, but `users.watch` requires OAuth, a Google Cloud project, a Cloud Pub/Sub topic and subscription, publish permissions, notification-history processing, and watch renewal. That would replace Poste's one-step app-password setup. IMAP `IDLE` is advertised directly by [Gmail's IMAP server](https://developers.google.com/workspace/gmail/imap/imap-extensions) and provides local push without a hosted webhook.
 
 ## Accounts and settings
@@ -223,7 +240,11 @@ Press **H** in a direct Kitty terminal to show the sender's HTML/CSS design as a
 
 The HTML preview uses the active Poste theme's background and text color throughout, including nested sender tables and cards. Sender background colors and gradients are overridden together with text colors to preserve contrast; embedded image pixels remain unchanged. Saving or cancelling a theme choice refreshes an open HTML preview; cached snapshots are separated by theme colors.
 
-Original-design mode uses a local Chromium/Chrome installation, available on this machine. Other terminals retain the styled reader. No browser window opens. The browser runs on a temporary profile, apart from your normal browsing session. It is started for the first preview and kept for those that follow, which costs about 330 MB of memory while it runs. It is stopped, and its profile removed, after two minutes without a preview or when Poste quits. Every preview gets a private browser context of its own, discarded with its page. Scripts, frames, forms, remote images, external fonts/stylesheets, and network requests are disabled; embedded PNG/JPEG/GIF images can display. The image itself has no clickable links or selectable text: toggle back to use the text version. Very large HTML falls back to text, and exceptionally long/wide original previews are shortened with a notice.
+Original-design mode uses a local Chromium/Chrome installation, available on this machine. Other terminals retain the styled reader. No browser window opens. The browser runs on a temporary profile, apart from your normal browsing session. It is started for the first preview and kept for those that follow, together with at most one unused, isolated blank page. It is stopped, and its profile removed, after two minutes without a preview or when Poste quits. Every preview consumes its own private browser context, discarded with its page; a page that has held mail is never reused. Scripts, frames, forms, remote images, external fonts/stylesheets, and network requests are disabled; embedded PNG/JPEG/GIF images can display. The image itself has no clickable links or selectable text: toggle back to use the text version. Very large HTML falls back to text, and exceptionally long/wide original previews are shortened with a notice.
+
+Warm-browser proportional memory measured 359 MB here with the spare blank page;
+this is a latency-for-memory tradeoff, not a fixed memory bound. The terminal
+smoke check also confirmed that all browser children exited when Poste quit.
 
 Try **Studio North** in `poste --demo` for headings, emphasis, a table, and a styled button; the first Mira message also demonstrates an embedded image.
 
@@ -255,9 +276,9 @@ The demo's first message includes an image, a two-page PDF, and a text file to t
 
 ## Kitty images
 
-With **Settings → Reading → Image rendering** enabled in a **direct Kitty terminal**, attached, MIME-embedded, and explicitly loaded remote PNG, JPEG, GIF, or WebP images render inside the right pane. This uses Kitty's `kitten icat` and Unicode graphics placeholders. The `kitten` executable must be on PATH. No image viewer window is opened. Images move with the reading pane when scrolled.
+With **Settings → Reading → Image rendering** enabled in a **direct Kitty terminal**, attached, MIME-embedded, and explicitly loaded remote PNG, JPEG, GIF, or WebP images render inside the right pane using Unicode graphics placeholders. Plain PNG/JPEG and basic WebP render directly in Poste, sized to the terminal's actual cells. Animation and richer color/orientation metadata still use `kitten icat`, so keep `kitten` on PATH for those images. No image viewer window is opened. Images move with the reading pane when scrolled.
 
-The attachment renderer previews up to three images per message, while the styled reader can load up to six remote images. It uses the first GIF frame and rejects images larger than 16 million pixels. Graphics are disabled under tmux and in other terminals; text and PDF text previews still work. `POSTE_NO_IMAGES=1 poste` disables graphics explicitly. Remote images never load merely because an email was opened unless its exact sender was trusted. Original HTML previews still block all network access and remain entirely inside the terminal.
+The attachment renderer previews up to three images per message, while the styled reader can load up to six remote images. Animated GIF/APNG and extended WebP retain Kitty's frame handling. Images larger than 16 million pixels are rejected. Graphics are disabled under tmux and in other terminals; text and PDF text previews still work. `POSTE_NO_IMAGES=1 poste` disables graphics explicitly. Remote images never load merely because an email was opened unless its exact sender was trusted. Original HTML previews still block all network access and remain entirely inside the terminal.
 
 ## Local data and boundaries
 
@@ -267,7 +288,10 @@ The attachment renderer previews up to three images per message, while the style
 - Mailbox pages and opened messages are cached as plaintext under `$XDG_CACHE_HOME/poste/<account-hash>/` (normally `~/.cache/poste/`), with private `0700` directories and `0600` files. The disk cache defaults to 128 MiB / 4096 files; the shared byte-budget setting is enforced independently for each account. The cache is measured against its budget every 32 writes or 8 MiB written, whichever comes first, so it can pass the budget by that much in between. Only the TUI's and the background worker's stores, which are told the budget, remove anything; a store opened to write unread totals or a queued action's marker used to cut a cache allowed more than the default back to the default. Previously cached pages and opened messages remain readable offline. `poste --clear-cache` removes the last active account's disk cache without signing out; logout leaves it intact. Clearing disk cache in settings keeps the current in-memory view. A smaller in-memory cache coalesces concurrent reads. Refresh with R or the configurable timer. Each Gmail account runs one IMAP command at a time on each of three authenticated sessions (listings and mail actions, message bodies, housekeeping) with bounded command timeouts, and replaces a session after a command failure. Closing an account is final: a request made afterwards fails instead of signing in again.
 - Drafts, pending sends, operation journals, reminders, notification state, saved searches, and cached recipient suggestions are private files in the config directory. They contain plaintext local mail data and remain after logout. Only explicit **Queue until online** sends and queued mailbox actions resume automatically; ambiguous delivery and interrupted undo-send require review.
 - Preview fetches use PEEK; the optional mark-read preference sends a separate flag update. Enter marks read explicitly.
-- Opening a message schedules the next three message bodies together through the existing account cache, including across already-prefetched page boundaries. Gmail fetches them with one command on the session reserved for message bodies; Outlook reads them side by side. Overlapping reads share the same cache request. Prefetching never marks mail read, changes the reader, or surfaces speculative errors. Cached bodies remain available offline.
+- Opening a message schedules three nearby bodies through the existing account cache, following the direction of navigation and continuing across already-cached page boundaries. Reversing direction abandons obsolete speculative reads without taking a shared body from a foreground reader. Gmail fetches the bodies with one command on the session reserved for message bodies; Outlook reads them side by side. Overlapping reads share the same cache request. Prefetching never marks mail read, changes the reader, or surfaces speculative errors. Cached bodies remain available offline.
+  With 100 ms modeled provider reads and completed lookahead, three upward
+  openings went from 301 ms (three foreground reads) to 15 µs (none). This is
+  a synthetic cache-hit measurement, not a live-provider latency claim.
 - Archive is available from Inbox. Trash is a reversible move, not permanent deletion. Mailbox names come from IMAP special-use flags, so translated Gmail folders work.
 - **Ctrl+A → All accounts** combines inboxes from signed-in Gmail and Outlook accounts, newest first. Cached inboxes appear immediately; accounts refresh concurrently, with 20 messages per page and the next two pages prefetched. The reader identifies the owning account. Mailbox actions and undo route to that account; replies and forwards open its composer. New messages use the default sender. Microsoft uses device OAuth; Gmail uses app passwords. Offline mutation journals retain native account/message identities rather than merged row IDs.
 - Search remembers the last 20 submitted queries per account (and a separate history for All accounts). Open mailbox search to see recent queries above operator suggestions; type to filter. **Enter** runs the highlighted recent query when you picked it with the arrows, when the field is empty, or when it begins with what you typed; one that only contains your text needs the arrows, **Tab** or a click, so a new query such as `report` is not replaced by `weekly report`. History is saved privately in the config directory and survives restarts; cancelled and empty searches are not recorded.
@@ -349,6 +373,31 @@ to the byte by `TestPictureIsPlacedAsKittenPlacesIt`. Placing a mail's tiles tak
 0.3 ms at the median and 6 ms at most, where starting `kitten` and copying the
 picture through it took 30 to 170 ms.
 
+### Follow-up rendering measurements
+
+Twenty synthetic images/documents per case, measured before imposing a CPU quota
+on verification. Images fit an 80×12-cell box with 10×20-pixel cells; HTML previews
+use 90 columns and a 20:9 cell aspect ratio. These are different inputs from the
+real-mail sample above.
+
+| Path | Median before | Median after |
+| --- | --- | --- |
+| Plain PNG, 400×240 pixels | 17.0 ms | 1.4 ms |
+| Plain PNG, 1600×1200 pixels | 64.6 ms | 32.5 ms |
+| JPEG, 1600×1200 pixels | 69.6 ms | 35.7 ms |
+| Warm original HTML, 20 paragraphs | 125.2 ms | 92.0 ms |
+| Warm original HTML, 300 paragraphs | 326.7 ms | 290.5 ms |
+
+Static images avoid subprocess startup. A fitting PNG is validated and sent
+without re-encoding; larger images are scaled before transmission. Kitty retains
+responsibility for animated or color-managed formats that the native decoder
+cannot preserve. Fitting follows Kitty's successive rounding, including dimensions
+where one pixel changes the occupied number of terminal rows.
+
+Original HTML prepares the next isolated blank page after laying out the current
+document, overlapping setup with screenshot encoding instead of competing with
+layout. Only the unused page is retained; used contexts are disposed of.
+
 ## Mailbox implementation
 
 Mailbox decorators expose `Unwrap() Service`. Resolve optional provider capabilities
@@ -419,7 +468,27 @@ its messages in UID order, so its newest rows are the last of them and come with
 has stayed selected is not listed this way). Opening a mailbox therefore takes its
 selection and one command; in a mailbox that has stayed selected a first listing
 takes two commands (0.8 to 1.0 s measured) and a repeated one takes one (0.4 to
-0.6 s). Both took 1.2 to 1.9 s before. Searches still ask for all their matches.
+0.6 s). Both took 1.2 to 1.9 s before.
+
+A Gmail search still asks for all matches on its first page, preserving query
+grammar and an exact snapshot total. Continuations reuse an immutable sorted UID
+snapshot for at most two minutes, bounded to 16 queries and 4 MiB per account.
+An explicit first-page refresh always searches again. Local mail/label mutations
+invalidate snapshots; missing fetched rows trigger a fresh search to repair
+expunges. Remote query-membership changes are reflected by refresh or expiry,
+not by pretending the remembered snapshot is a new search.
+
+Read-only comparisons on one authenticated Gmail connection, alternating old and
+new paging over three rounds, returned identical rows, totals and cursors on all
+21 compared pages:
+
+| Search continuation | Median before | Median after |
+| --- | --- | --- |
+| Broad query, 25,148 matches | 1.80 s | 0.57 s |
+| Unread query, 22,153 matches | 1.35 s | 0.51 s |
+
+First-page searches still perform the same provider work; no first-page speedup
+is claimed.
 
 Each Gmail account keeps three sessions, opened on first use: one for listings, mail
 actions and drafts, one for message bodies, and one for housekeeping (speculative
@@ -552,6 +621,14 @@ POSTE_TERMINAL_TEST=1 go test ./internal/ui -run TestFrameRepaintWithIndicText
 `make check-live-drafts` verifies, for every registered account, that each visible Drafts row is a provider draft Enter can open, that listing drafts stays fast, and that no draft upload or discard cleanup is stuck. It only reads mail. Provider fakes cannot catch provider behavior changes, such as Gmail's web client leaving drafts without the IMAP `\Draft` flag. The pre-commit hook therefore runs this check whenever draft or provider code is staged and local accounts exist.
 
 Tests cover MIME alternatives and embedded images, terminal escape sanitization, recipient/header validation, local TLS IMAP reads/search/flags/UID validity, SMTP delivery acknowledgement, stale UI response handling, trash/send confirmation, draft isolation, attachment path containment, split layouts, and Kitty rendering. The Kitty test skips when `kitten` is unavailable. Only the opt-in, read-only `make check-live-drafts` contacts a provider; no test sends external email. Live account authentication requires your own app password.
+
+The demo postcard is generated once and its PNG bytes cloned for each mailbox,
+so tests retain independent attachments without repeatedly rendering the same
+fixture. The UI race-test package took 127.06 seconds in the initial CPU-profiled
+run and 36–39 seconds after this change, even with the latter runs restricted to
+75% of one CPU. These are different resource conditions, not a controlled
+speedup ratio. Complete `make test` runs took 53–64 seconds with other packages using
+Go's test cache; formatting, race detection, and vet remain enabled.
 
 Version 0.7.0 adds multiple accounts, settings, reversible mail actions, bulk selection and labels, delayed send with persistent review, autosaved drafts, CC/BCC and outgoing attachments, reply-all/forward, cached recipient suggestions, saved searches, and background refresh. The header provides one account switcher; the footer keeps navigation and status separate. Help uses section headings once with aligned shortcuts and a searchable action list. Regression tests cover account generation boundaries, account removal, pending-send routing/cancellation, restart review, partial batch undo, live composer autosave, MIME attachment roundtrips, and Gmail message-ID lookup across changed folder UIDs using a local TLS server.
 
