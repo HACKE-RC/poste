@@ -349,7 +349,7 @@ func commandsMenu() menuSpec {
 	}
 }
 
-// helpMenu only lists: choosing a row does nothing.
+// helpMenu is the keyboard guide.
 func helpMenu() menuSpec {
 	return menuSpec{
 		heading: func(m Model) string {
@@ -363,9 +363,22 @@ func helpMenu() menuSpec {
 			if m.menu.allKeys {
 				scope = keyHint{"Tab", "keys here"}
 			}
-			return []keyHint{{"↑/↓", "browse"}, {"/", "search all"}, scope, {"Esc", "close"}}
+			return []keyHint{{"Enter", "run"}, {"↑/↓", "browse"}, {"/", "search all"}, scope, {"Esc", "close"}}
 		},
 		items: Model.helpItems,
+		// Enter runs the row: a command as the palette runs it, any other
+		// single key as if it were pressed.
+		choose: func(m *Model, item menuItem) tea.Cmd {
+			m.menu = overlay{}
+			if item.id != "" {
+				return m.executeCommand(item.id)
+			}
+			if key, ok := hintKey(item.key); ok {
+				return m.keyPressed(key)
+			}
+			m.setStatus(item.title+": "+item.key, false)
+			return m.renderImages()
+		},
 		key: func(m *Model, key string) tea.Cmd {
 			if key == "tab" || key == "shift+tab" {
 				m.menu.allKeys = !m.menu.allKeys

@@ -69,3 +69,26 @@ func TestKeyboardGuideListsKeysThatApplyHere(t *testing.T) {
 		t.Fatal("a search in the guide did not cover every key")
 	}
 }
+
+func TestEnterInKeyboardGuideRunsTheRow(t *testing.T) {
+	t.Setenv("POSTE_NO_IMAGES", "1")
+	m := fixture(t)
+	m, _ = key(m, "?")
+	m.menu.filter.SetValue("choose mailbox")
+	if items := m.menuItems(); len(items) == 0 || items[0].title != "Choose mailbox" {
+		t.Fatalf("search did not find Choose mailbox: %v", items)
+	}
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = next.(Model)
+	if m.menu.kind != menuNone || !m.folderPicker {
+		t.Fatal("Enter on Choose mailbox did not open the mailbox picker")
+	}
+	// A row that is a plain key, not a palette command, presses that key.
+	m = fixture(t)
+	m, _ = key(m, "?")
+	m.menu.filter.SetValue("select one message")
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m = next.(Model); len(m.batchSelection) != 1 {
+		t.Fatal("Enter on Select one message did not press Space")
+	}
+}
