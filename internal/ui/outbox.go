@@ -104,11 +104,14 @@ func (m *Model) finishDelivery(v deliveryResult) tea.Cmd {
 	}
 	switch {
 	case v.err == nil:
-		m.setStatus("Message sent", false)
+		m.setStatus("", false)
+		m.toast("Message sent", toastDone)
+		return nil
 	case !m.demo && v.record.State == account.DraftStateSent:
 		m.setStatus(v.err.Error(), true)
 	default:
 		m.setStatus("Send needs attention · O outbox · "+v.err.Error(), true)
+		m.toast("Message not sent · O outbox", toastFailed)
 	}
 	return nil
 }
@@ -142,7 +145,8 @@ func (m *Model) cancelPendingSend() bool {
 		return true
 	}
 	delete(m.outbox, r.ID)
-	m.setStatus("Send canceled · d resumes the saved draft", false)
+	m.setStatus("", false)
+	m.toast("Send cancelled · d resumes the draft", toastUndo)
 	m.sendBarFlashing = m.sendBarDelay > 0
 	m.sendBarFlash++
 	return true

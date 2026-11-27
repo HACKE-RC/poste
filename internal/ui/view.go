@@ -207,7 +207,8 @@ func (m Model) screen() (string, zones) {
 	if m.prefs.HideEmailAddresses {
 		protocol = ""
 	}
-	return protocol + lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(strings.Repeat("\n", mailTopPadding)+content+"\n"+footer), all
+	screen := lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(strings.Repeat("\n", mailTopPadding) + content + "\n" + footer)
+	return protocol + m.drawToasts(screen, &all), all
 }
 func (m Model) sidebar(w, h int) string {
 	m.zone("pane:folders", 0, 0, w, h, zPane)

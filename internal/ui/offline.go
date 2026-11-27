@@ -150,6 +150,10 @@ func (m *Model) acceptOfflineMutation(result offlineMutationResult) tea.Cmd {
 	if len(result.actions) == 0 {
 		return nil
 	}
+	if text := m.changeToast(result.actions[0].operation.Mutation, len(result.actions)); text != "" && len(result.failures) == 0 {
+		m.setStatus("", false)
+		m.toast(text+" · z undo", toastDone)
+	}
 	keys := make([]string, 0, len(result.actions))
 	for _, action := range result.actions {
 		keys = append(keys, action.operation.Account)
@@ -364,7 +368,8 @@ func (m *Model) acceptOfflineUndo(result offlineUndoResult) tea.Cmd {
 	if result.operation.State == account.OperationReview {
 		m.setStatus("Review acknowledged · no operation retried", false)
 	} else {
-		m.setStatus("Local operation canceled or undone", false)
+		m.setStatus("", false)
+		m.toast("Undone", toastUndo)
 	}
 	m.preloaded = nil
 	m.resetPages()

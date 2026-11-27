@@ -432,8 +432,17 @@ func TestSendBarDrainsWithTheUndoDelay(t *testing.T) {
 	if done == nil {
 		t.Fatal("the red line has nothing to end it")
 	}
-	n, _ := m.Update(done())
-	m = n.(Model)
+	msgs := []tea.Msg{done()}
+	if batch, ok := msgs[0].(tea.BatchMsg); ok {
+		msgs = nil
+		for _, c := range batch {
+			msgs = append(msgs, c())
+		}
+	}
+	for _, msg := range msgs {
+		n, _ := m.Update(msg)
+		m = n.(Model)
+	}
 	if filled() != 0 || !strings.HasPrefix(ansi.Strip(m.footerView()), "───") {
 		t.Fatal("the bar stayed after the send was cancelled")
 	}

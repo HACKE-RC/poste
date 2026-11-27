@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	messagemail "github.com/emersion/go-message/mail"
 	"poste/internal/account"
 	"poste/internal/mailbox"
@@ -81,7 +82,17 @@ func TestManualDraftSaveCatchesUpWithInFlightEmptyAutosave(t *testing.T) {
 	if manual == nil {
 		t.Fatal("manual save did not schedule sync")
 	}
-	manualResult := manual().(draftSyncResult)
+	// Ctrl+S also starts its toast; the sync is the command that reports back.
+	msg := manual()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		for _, c := range batch {
+			if r, ok := c().(draftSyncResult); ok {
+				msg = r
+				break
+			}
+		}
+	}
+	manualResult := msg.(draftSyncResult)
 	if manualResult.err != nil && !errors.Is(manualResult.err, account.ErrDraftBusy) {
 		t.Fatal(manualResult.err)
 	}

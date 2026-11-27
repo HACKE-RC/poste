@@ -1,0 +1,237 @@
+package ui
+
+import (
+	"fmt"
+	"image/color"
+	"strings"
+	"time"
+
+	"poste/internal/mailbox"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// A toast tells of something that just happened, such as a sent message or
+// an archived one, in a card that slides in at the top right of the mail
+// screen and fades out. The footer's status line keeps hints and work in
+// progress.
+
+type toastKind int
+
+const (
+	toastDone toastKind = iota
+	toastUndo
+	toastFailed
+)
+
+type toast struct {
+	id   int
+	text string
+	kind toastKind
+	born time.Time
+}
+
+const (
+	toastEnter = 260 * time.Millisecond
+	toastLeave = 600 * time.Millisecond
+	toastStay  = 3 * time.Second
+	toastMax   = 3
+	toastFPS   = 30
+)
+
+// toastFrame redraws toasts that are moving or fading.
+type toastFrame struct{}
+
+// stay is how long a toast stays put; a failure is read more slowly.
+func (t toast) stay() time.Duration {
+	if t.kind == toastFailed {
+		return 2 * toastStay
+	}
+	return toastStay
+}
+
+func (t toast) gone(now time.Time) bool {
+	return now.Sub(t.born) >= toastEnter+t.stay()+toastLeave
+}
+
+// shown is how far in a toast has slid (0 to 1) and how visible it is.
+func (t toast) shown(now time.Time) (in, visible float64) {
+	age := now.Sub(t.born)
+	in = min(1, float64(age)/float64(toastEnter))
+	in = 1 - (1-in)*(1-in)*(1-in) // ease out
+	visible = 1
+	if leaving := age - toastEnter - t.stay(); leaving > 0 {
+		visible = max(0, 1-float64(leaving)/float64(toastLeave))
+	}
+	return in, visible
+}
+
+// toast shows text in a card; the newest is on top. Update starts the
+// frames that move it.
+func (m *Model) toast(text string, kind toastKind) {
+	m.toastSeq++
+	m.toasts = append([]toast{{m.toastSeq, text, kind, time.Now()}}, m.toasts...)
+	if len(m.toasts) > toastMax {
+		m.toasts = m.toasts[:toastMax]
+	}
+}
+
+// startToasts is the first frame of toasts that have none coming.
+func (m *Model) startToasts() tea.Cmd {
+	if len(m.toasts) == 0 || m.toastTicking {
+		return nil
+	}
+	m.toastTicking = true
+	return m.toastTick()
+}
+
+// toastTick asks for the next frame: soon while a toast moves or fades,
+// otherwise when the next one starts to fade.
+func (m Model) toastTick() tea.Cmd {
+	now := time.Now()
+	next := time.Duration(-1)
+	for _, t := range m.toasts {
+		age := now.Sub(t.born)
+		var wait time.Duration
+		switch {
+		case age < toastEnter || age >= toastEnter+t.stay():
+			wait = time.Second / toastFPS
+		default:
+			wait = toastEnter + t.stay() - age
+		}
+		if next < 0 || wait < next {
+			next = wait
+		}
+	}
+	if next < 0 {
+		return nil
+	}
+	return tea.Tick(next, func(time.Time) tea.Msg { return toastFrame{} })
+}
+
+func (m *Model) acceptToastFrame() tea.Cmd {
+	now := time.Now()
+	kept := m.toasts[:0]
+	for _, t := range m.toasts {
+		if !t.gone(now) {
+			kept = append(kept, t)
+		}
+	}
+	m.toasts = kept
+	cmd := m.toastTick()
+	m.toastTicking = cmd != nil
+	return cmd
+}
+
+func (m *Model) dismissToast(id int) {
+	for i, t := range m.toasts {
+		if t.id == id {
+			m.toasts = append(m.toasts[:i], m.toasts[i+1:]...)
+			return
+		}
+	}
+}
+
+// drawToasts lays the cards over the top right of a drawn screen, behind its
+// first rows, and makes each one a target that dismisses it.
+func (m Model) drawToasts(screen string, all *zones) string {
+	if len(m.toasts) == 0 {
+		return screen
+	}
+	now := time.Now()
+	p := themeStyles()
+	lines := strings.Split(screen, "\n")
+	row := mailTopPadding + 1
+	for _, t := range m.toasts {
+		in, visible := t.shown(now)
+		if visible <= 0 {
+			continue
+		}
+		card := toastCard(t, min(48, m.width/2), visible, p)
+		width := lipgloss.Width(card)
+		x := m.width - width - 2 + int((1-in)*float64(width+2))
+		rows := strings.Split(card, "\n")
+		for i, line := range rows {
+			if y := row + i; y < len(lines) && x < m.width {
+				lines[y] = overlayCells(lines[y], x, ansi.Truncate(line, m.width-x, ""))
+			}
+		}
+		all.add(fmt.Sprintf("toast:%d", t.id), x, row, min(width, m.width-x), len(rows), zPopup)
+		row += len(rows)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// toastCard draws one toast at the given visibility, fading every colour
+// into the screen's background.
+func toastCard(t toast, maxWidth int, visible float64, p *paletteStyles) string {
+	icon, accent := "✓", p.sage
+	switch t.kind {
+	case toastUndo:
+		icon, accent = "↶", p.brass
+	case toastFailed:
+		icon, accent = "✗", p.warning.GetForeground()
+	}
+	fade := func(c color.Color) color.Color {
+		steps := lipgloss.Blend1D(11, p.ink, c)
+		return steps[min(10, max(0, int(visible*10+0.5)))]
+	}
+	text := clip(oneLine(t.text), max(1, maxWidth-6))
+	body := lipgloss.NewStyle().Foreground(fade(accent)).Bold(true).Render(icon) + " " + lipgloss.NewStyle().Foreground(fade(p.paper)).Render(text)
+	return lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).BorderForeground(fade(accent)).BorderBackground(fade(p.barBG)).
+		Background(fade(p.barBG)).Padding(0, 1).Render(body)
+}
+
+// overlayCells writes over cells of a drawn line from cell x on, keeping
+// the line's own styles on either side.
+func overlayCells(line string, x int, over string) string {
+	return ansi.Cut(line, 0, x) + "\x1b[m" + over + "\x1b[m" + ansi.TruncateLeft(line, x+ansi.StringWidth(over), "")
+}
+
+// changeToast describes a mail change for a toast, or "" for one too
+// routine to announce: opening a message marks it read.
+func (m Model) changeToast(change mailbox.Mutation, count int) string {
+	var text string
+	switch change.Kind {
+	case mailbox.MutationMove:
+		text = "Moved to " + change.Destination
+		for _, f := range m.folders {
+			if f.Path != change.Destination {
+				continue
+			}
+			switch f.Role {
+			case mailbox.FolderAll:
+				text = "Archived"
+			case mailbox.FolderTrash:
+				text = "Moved to Trash"
+			default:
+				text = "Moved to " + f.Name
+			}
+		}
+	case mailbox.MutationLabel:
+		text = "Labelled " + change.Label
+		if !change.Value {
+			text = "Removed label " + change.Label
+		}
+	case mailbox.MutationFlag:
+		switch {
+		case change.Flag == mailbox.FlagSeen && change.Value:
+			return ""
+		case change.Flag == mailbox.FlagSeen:
+			text = "Marked unread"
+		case change.Value:
+			text = "Starred"
+		default:
+			text = "Unstarred"
+		}
+	default:
+		return ""
+	}
+	if count > 1 {
+		text += fmt.Sprintf(" · %d messages", count)
+	}
+	return text
+}

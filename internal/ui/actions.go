@@ -22,6 +22,7 @@ type actionResult struct {
 }
 
 type batchResult struct {
+	change   mailbox.Mutation
 	title    string
 	kind     mailbox.MutationKind
 	results  []actionResult
@@ -345,7 +346,7 @@ func (m *Model) applyBatch(change mailbox.Mutation) tea.Cmd {
 
 func (m *Model) batchMutationCmd(s mailbox.Service, change mailbox.Mutation, selected []mailbox.Message) tea.Cmd {
 	return func() tea.Msg {
-		result := batchResult{title: fmt.Sprintf("%s · %d messages", mutationTitle(change), len(selected)), kind: change.Kind}
+		result := batchResult{change: change, title: fmt.Sprintf("%s · %d messages", mutationTitle(change), len(selected)), kind: change.Kind}
 		for _, item := range selected {
 			change.Message = item
 			before := mailbox.MessageFlagValue(item, change.Flag)
@@ -437,6 +438,13 @@ func (m *Model) acceptBatch(v batchResult) tea.Cmd {
 		status += " · history not saved: " + historyErr.Error()
 	}
 	m.setStatus(status, len(failures) > 0 || historyErr != nil)
+	if text := m.changeToast(v.change, len(v.results)); text != "" && len(v.results) > 0 && len(failures) == 0 && historyErr == nil && missing == 0 {
+		if canUndo(account.ActionRecord{Receipts: receipts}) {
+			text += " · z undo"
+		}
+		m.setStatus("", false)
+		m.toast(text, toastDone)
+	}
 	if refreshAfterFlags || missing > 0 {
 		return m.load()
 	}
@@ -492,7 +500,8 @@ func (m *Model) acceptUndo(v undoResult) tea.Cmd {
 		m.history[v.index].Note = strings.Join(v.failures, "; ")
 		m.setStatus("Some changes could not be undone: "+v.failures[0], true)
 	} else {
-		m.setStatus("Undone", false)
+		m.setStatus("", false)
+		m.toast("Undone", toastUndo)
 	}
 	if err := m.persistHistory(); err != nil {
 		m.setStatus(m.status+" · history not saved: "+err.Error(), true)

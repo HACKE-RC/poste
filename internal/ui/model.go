@@ -158,6 +158,9 @@ type Model struct {
 	sendBarDelay        time.Duration
 	sendBarFlash        int // nonzero while the bar flashes for a cancelled send; counts flashes
 	sendBarFlashing     bool
+	toasts              []toast // newest first; see toasts.go
+	toastSeq            int
+	toastTicking        bool
 	vim                 composerVim
 
 	// Dictation.
@@ -177,6 +180,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	priorGeneration, priorEmail := m.generation, m.email
 	priorExcerpts, priorLocalSearch := m.excerptRead, m.searchPreview.work
 	cmd := m.update(msg)
+	if toasts := m.startToasts(); toasts != nil {
+		cmd = tea.Batch(cmd, toasts)
+	}
 	if priorGeneration != m.generation || priorEmail != m.email {
 		priorExcerpts.stop()
 		priorLocalSearch.stop()
@@ -317,6 +323,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.beginDelivery(v)
 	case sendBarFrame:
 		return m.acceptSendBarFrame()
+	case toastFrame:
+		return m.acceptToastFrame()
 	case sendBarFlashDone:
 		m.acceptSendBarFlashDone(v)
 		return nil
