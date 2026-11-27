@@ -59,7 +59,43 @@ func (m Model) View() tea.View {
 	v.ReportFocus = true
 	// Key releases let Hold Space dictation end when Space comes up.
 	v.KeyboardEnhancements.ReportEventTypes = true
+	v.WindowTitle = m.windowTitle()
+	// The terminal's own background, around and beyond the painted cells,
+	// is the theme's canvas.
+	v.BackgroundColor = themeStyles().ink
+	if m.busy || m.savingMail() {
+		v.ProgressBar = tea.NewProgressBar(tea.ProgressBarIndeterminate, 0)
+	}
 	return v
+}
+
+// windowTitle names what is open, for the terminal's tab and the task list:
+// the mailbox with its unread count, or the message being written.
+func (m Model) windowTitle() string {
+	switch m.mode {
+	case modeCompose:
+		if m.replyID != "" {
+			return "Reply · poste"
+		}
+		return "New message · poste"
+	case modeMail:
+	default:
+		return "poste"
+	}
+	folder, path := "Inbox", "inbox"
+	if m.folder < len(m.folders) {
+		folder, path = m.folders[m.folder].Name, m.folders[m.folder].Path
+	}
+	if m.query != "" {
+		folder = "Search"
+	} else if badge := m.folderUnreadBadge(path); badge != "?" && strings.TrimSuffix(badge, "~") != "0" {
+		folder += " (" + badge + ")"
+	}
+	title := folder + " · poste"
+	if !m.prefs.HideEmailAddresses && m.email != "" {
+		title += " · " + m.accountAddressLabel()
+	}
+	return title
 }
 
 // frame is the screen's content: every row, painted to the full width.

@@ -264,3 +264,17 @@ func TestPrivacyComposerKeepsRealRecipientsAndSendsOriginalBody(t *testing.T) {
 		t.Fatalf("privacy altered the delivered message: %#v", message)
 	}
 }
+
+// The terminal's window title can be seen in task switchers and screen
+// shares: privacy mode keeps the account address out of it.
+func TestWindowTitleNamesMailboxAndHidesAddressInPrivacyMode(t *testing.T) {
+	m := fixture(t)
+	m.mode = modeMail
+	if title := m.windowTitle(); !strings.Contains(title, m.email) || !strings.HasPrefix(title, "Inbox") {
+		t.Fatalf("title %q does not name the mailbox and account", title)
+	}
+	m.prefs.HideEmailAddresses = true
+	if title := m.windowTitle(); strings.Contains(title, "@") {
+		t.Fatalf("privacy mode title shows an address: %q", title)
+	}
+}
