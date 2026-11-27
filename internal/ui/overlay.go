@@ -65,6 +65,7 @@ type overlay struct {
 	editingNumber bool // typing a number into the row named by target
 	target        string
 	fromMailbox   bool // delete-draft opened from a Drafts-mailbox row, not the draft list
+	allKeys       bool // the keyboard guide lists every key, not only those that apply here
 	// statusSeq is Model.statusSeq when the popup opened. Only statuses set
 	// after that belong to the popup; earlier ones (e.g. a mail refresh) don't.
 	statusSeq int

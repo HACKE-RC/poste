@@ -298,10 +298,38 @@ func (m Model) helpItems() []menuItem {
 		{"", "COMPOSER", "Switch sending account", "Saves this account's draft before switching; return to resume it", "Ctrl+A"},
 		{"", "COMPOSER", "Close composer", "Choose save, discard, or continue editing", "Esc"},
 	}...)
+	// The guide starts with what applies here, most relevant group first; Tab
+	// or a search shows every key.
+	preferred := ""
+	if !m.menu.allKeys && m.menu.filter.Value() == "" {
+		items = slices.DeleteFunc(items, func(item menuItem) bool { return !m.guideApplies(item) })
+		preferred = m.preferredCommandGroup()
+	}
 	sort.SliceStable(items, func(i, j int) bool {
-		return commandGroupRank(items[i].group, "") < commandGroupRank(items[j].group, "")
+		return commandGroupRank(items[i].group, preferred) < commandGroupRank(items[j].group, preferred)
 	})
 	return items
+}
+
+// guideApplies reports whether a guide row's key does something on the mail
+// screen as it is now. The guide opens only from the mail screen.
+func (m Model) guideApplies(item menuItem) bool {
+	switch item.group {
+	case "COMPOSER":
+		return false
+	case "FILES":
+		l := m.visibleLetter()
+		return m.attachments.open || l != nil && len(l.Attachments) > 0
+	}
+	switch item.title {
+	case "Go to parent reply", "Toggle quoted history", "Previous / next reply", "Load older replies":
+		return m.thread.open
+	case "Next search match", "Previous search match":
+		return m.query != "" || m.readerFind.query != ""
+	case "Load remote images", "Trust remote images from sender":
+		return len(m.remoteImages.refs) > 0
+	}
+	return true
 }
 
 func commandsMenu() menuSpec {
@@ -324,9 +352,27 @@ func commandsMenu() menuSpec {
 // helpMenu only lists: choosing a row does nothing.
 func helpMenu() menuSpec {
 	return menuSpec{
-		title:   "Keyboard guide",
-		hints:   hints(keyHint{"↑/↓", "browse"}, keyHint{"/", "search"}, keyHint{"Esc", "close"}),
-		items:   Model.helpItems,
+		heading: func(m Model) string {
+			if m.menu.allKeys {
+				return "Keyboard guide · all keys"
+			}
+			return "Keyboard guide · " + strings.ToLower(m.commandContextLabel())
+		},
+		hints: func(m Model) []keyHint {
+			scope := keyHint{"Tab", "all keys"}
+			if m.menu.allKeys {
+				scope = keyHint{"Tab", "keys here"}
+			}
+			return []keyHint{{"↑/↓", "browse"}, {"/", "search all"}, scope, {"Esc", "close"}}
+		},
+		items: Model.helpItems,
+		key: func(m *Model, key string) tea.Cmd {
+			if key == "tab" || key == "shift+tab" {
+				m.menu.allKeys = !m.menu.allKeys
+				m.menu.cursor = 0
+			}
+			return nil
+		},
 		catalog: true,
 	}
 }

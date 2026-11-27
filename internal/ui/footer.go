@@ -59,18 +59,62 @@ func (m Model) footerState() footer {
 	if f.status == "" && !m.savingMail() {
 		f.status = "Ready"
 	}
+	keys := m.commandKeys()
+	for i := range f.groups {
+		f.groups[i].keys = keys.resolve(f.groups[i].keys)
+	}
 	return f
+}
+
+// c names a palette command in a footer hint, in place of its key. The
+// footer shows the key the command table gives it, so the footer, palette
+// and keyboard guide never disagree, and a hint whose command does not apply
+// here, such as labels on Outlook, is left out.
+func c(id string) string { return "cmd:" + id }
+
+// commandKeys maps each current command to its key, as the footer writes it.
+type commandKeys map[string]string
+
+func (m Model) commandKeys() commandKeys {
+	keys := commandKeys{}
+	for _, command := range m.commands() {
+		if command.key != "" {
+			keys[command.id] = footerKey(command.key)
+		}
+	}
+	return keys
+}
+
+func (keys commandKeys) resolve(hints []keyHint) []keyHint {
+	out := hints[:0:0]
+	for _, hint := range hints {
+		if id, ok := strings.CutPrefix(hint.key, "cmd:"); ok {
+			if hint.key, ok = keys[id]; !ok {
+				continue
+			}
+		}
+		out = append(out, hint)
+	}
+	return out
+}
+
+// footerKey is a palette key label in the footer's shorter spelling.
+func footerKey(label string) string {
+	if letter, ok := strings.CutPrefix(label, "Ctrl+"); ok {
+		return "^" + letter
+	}
+	return strings.TrimPrefix(label, "Shift+")
 }
 
 func (m Model) paneHints() []hintGroup {
 	groups := []hintGroup{
-		{"MOVE", []keyHint{{"j/k", "move"}, {"V", "select"}, {"^N/^P", "page"}}},
-		{"MAIL", []keyHint{{"#", "trash"}, {"e", "archive"}, {"r", "reply"}, {"a", "files"}, {"t", "thread"}}},
-		{"FIND", []keyHint{{"/", "search"}, {"b", "folders"}, {"^B", "panel"}}},
+		{"MOVE", []keyHint{{"j/k", "move"}, {c("V"), "select"}, {"^N/^P", "page"}}},
+		{"MAIL", []keyHint{{c("#"), "trash"}, {c("e"), "archive"}, {c("r"), "reply"}, {c("attachments"), "files"}, {c("conversation"), "thread"}}},
+		{"FIND", []keyHint{{c("search-mail"), "search"}, {c("b"), "folders"}, {c("sidebar"), "panel"}}},
 	}
 	if m.focus == paneReader {
 		groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {"[/]", "message"}}}
-		groups[2] = hintGroup{"TEXT", []keyHint{{"/", "find"}, {"drag", "copy"}, {"click", "link"}}}
+		groups[2] = hintGroup{"TEXT", []keyHint{{c("find-message"), "find"}, {"drag", "copy"}, {"click", "link"}}}
 	}
 	return groups
 }
@@ -79,20 +123,20 @@ func (m Model) paneHints() []hintGroup {
 func (f *footer) reading(m *Model) {
 	if m.thread.open {
 		f.badge = "THREAD"
-		f.groups[0] = hintGroup{"READ", []keyHint{{"{/}", "reply"}, {"P", "parent"}}}
-		f.groups[1] = hintGroup{"MAIL", []keyHint{{"r", "reply"}, {"a", "files"}, {"t", "close"}}}
-		f.groups[2] = hintGroup{"HISTORY", []keyHint{{"v", "quotes"}, {"o", "older"}}}
+		f.groups[0] = hintGroup{"READ", []keyHint{{"{/}", "reply"}, {c("P"), "parent"}}}
+		f.groups[1] = hintGroup{"MAIL", []keyHint{{c("r"), "reply"}, {c("attachments"), "files"}, {c("conversation"), "close"}}}
+		f.groups[2] = hintGroup{"HISTORY", []keyHint{{c("v"), "quotes"}, {"o", "older"}}}
 	}
 	if l := m.visibleLetter(); l != nil && l.HTML != "" {
-		f.groups[1].keys = append(f.groups[1].keys, keyHint{"H", "HTML"})
+		f.groups[1].keys = append(f.groups[1].keys, keyHint{c("H"), "HTML"})
 	}
 	if m.folder < len(m.folders) && m.folders[m.folder].Role != mailbox.FolderInbox && !m.thread.open {
 		// Archive only works in Inbox; don't advertise it elsewhere.
-		f.dropHints(func(h keyHint) bool { return h.key == "e" && h.action == "archive" })
+		f.dropHints(func(h keyHint) bool { return h.key == c("e") })
 	}
 	if m.html.original {
 		f.badge = "HTML"
-		f.groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {"H", "text"}}}
+		f.groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {c("H"), "text"}}}
 	}
 }
 
@@ -106,13 +150,13 @@ func (f *footer) selecting(m *Model) {
 		f.status = m.status
 	}
 	f.groups = []hintGroup{
-		{"SELECT", []keyHint{{"Space", "toggle"}, {"*", "page"}, {"Esc", "clear"}}},
-		{"MAIL", []keyHint{{"e", "archive"}, {"u", "read"}, {"#", "trash"}}},
-		{"ORGANIZE", []keyHint{{"m", "move"}, {"l", "label"}, {"z", "undo"}}},
+		{"SELECT", []keyHint{{"Space", "toggle"}, {c("*"), "page"}, {"Esc", "clear"}}},
+		{"MAIL", []keyHint{{c("e"), "archive"}, {c("u"), "read"}, {c("#"), "trash"}}},
+		{"ORGANIZE", []keyHint{{c("m"), "move"}, {c("l"), "label"}, {c("z"), "undo"}}},
 	}
 	if m.mailRange.active {
 		f.badge = "RANGE"
-		f.groups[0] = hintGroup{"RANGE", []keyHint{{"j/k", "extend"}, {"V", "keep"}, {"Esc", "clear"}}}
+		f.groups[0] = hintGroup{"RANGE", []keyHint{{"j/k", "extend"}, {c("V"), "keep"}, {"Esc", "clear"}}}
 	}
 }
 
@@ -159,7 +203,7 @@ func (f *footer) browsingFiles(m *Model) {
 	f.groups = []hintGroup{
 		{"FILE", []keyHint{{"j/k", list}, {"[/]", "file"}}},
 		{"VIEW", []keyHint{{"Tab", preview}, {"n/p", "PDF page"}}},
-		{"SAVE", []keyHint{{"D", "save"}, {"Esc", "back"}}},
+		{"SAVE", []keyHint{{c("D"), "save"}, {"Esc", "back"}}},
 	}
 }
 
@@ -169,13 +213,13 @@ func (f *footer) sizingReader(m *Model) {
 	switch {
 	case m.readerFullscreen:
 		f.badge = "FULL"
-		keys := []keyHint{{"F", "split"}, {"Esc", "back"}}
+		keys := []keyHint{{c("fullscreen"), "split"}, {"Esc", "back"}}
 		if !m.attachments.open {
-			keys = append(keys, keyHint{"R", "refresh"})
+			keys = append(keys, keyHint{c("refresh"), "refresh"})
 		}
 		f.prepend(hintGroup{"VIEW", keys})
 	case !m.attachments.open:
-		f.groups[0].keys = append(f.groups[0].keys, keyHint{"R", "refresh"}, keyHint{"F", "expand"})
+		f.groups[0].keys = append(f.groups[0].keys, keyHint{c("refresh"), "refresh"}, keyHint{c("fullscreen"), "expand"})
 	}
 }
 
@@ -185,8 +229,8 @@ func (f *footer) onDraftRow(m *Model) {
 	}
 	f.badge = "DRAFT"
 	// Draft rows are deleted as drafts; the DRAFT group owns that key.
-	f.dropHints(func(h keyHint) bool { return h.key == "#" })
-	f.prepend(hintGroup{"DRAFT", []keyHint{{"Enter", "edit draft"}, {"x", "delete"}, {"d", "all drafts"}}})
+	f.dropHints(func(h keyHint) bool { return h.key == c("#") })
+	f.prepend(hintGroup{"DRAFT", []keyHint{{c("edit-draft"), "edit draft"}, {c("#"), "delete"}, {c("d"), "all drafts"}}})
 }
 
 // searching covers the mailbox search and find-in-message.
@@ -312,12 +356,12 @@ func (m Model) footerSettingsHints() (string, zones) {
 	}
 	keys := []keyHint{{"^K", "commands"}}
 	if m.width >= 80 {
-		keys = append([]keyHint{{",", "settings"}}, keys...)
+		keys = append([]keyHint{{c("settings"), "settings"}}, keys...)
 	}
 	if m.width >= 100 {
 		keys = append(keys, keyHint{"q", "quit"})
 	}
-	return m.renderHints(hintGroup{"", keys})
+	return m.renderHints(hintGroup{"", m.commandKeys().resolve(keys)})
 }
 
 // fitHints renders as many groups as fit in room, trimming the first group
