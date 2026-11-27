@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"time"
+
+	"poste/internal/terminaltext"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -77,5 +80,32 @@ func TestToastsAnnounceChangesOverTheScreen(t *testing.T) {
 	m = n.(Model)
 	if len(m.toasts) != 0 || strings.Contains(ansi.Strip(m.frame()), "Message sent") {
 		t.Fatal("an old toast stayed on screen")
+	}
+}
+
+// A toast over a Kitty heading keeps each heading chunk whole or turns it
+// into blanks, so the row keeps its width and every marker still reaches
+// the terminal as a heading; a cut marker froze the screen.
+func TestToastOverAHeadingKeepsItsMarkersWhole(t *testing.T) {
+	line := "   " + terminaltext.Large("Security alert for your account") + strings.Repeat(" ", 20)
+	width := terminaltext.Width(line)
+	for x := 3; x+12 <= width; x++ {
+		got := overlayCells(line, x, "│ ✓ Undone │")
+		if w := terminaltext.Width(got); w != width {
+			t.Fatalf("x=%d: row is %d cells, want %d", x, w, width)
+		}
+		for rest := got; rest != ""; {
+			seq, w, n, _ := terminaltext.Decode(rest)
+			if strings.Contains(seq, "poste-heading") && w == 0 {
+				t.Fatalf("x=%d: the toast broke a heading marker: %q", x, got)
+			}
+			rest = rest[n:]
+		}
+		var out bytes.Buffer
+		writer := terminaltext.NewWriter(&out)
+		writer.Write([]byte(got + "\r\nafter"))
+		if s := out.String(); strings.Contains(s, "poste-heading") || !strings.Contains(s, "✓ Undone") || !strings.HasSuffix(s, "after") {
+			t.Fatalf("x=%d: the terminal got %q", x, s)
+		}
 	}
 }

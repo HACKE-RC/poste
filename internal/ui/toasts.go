@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"poste/internal/mailbox"
+	"poste/internal/terminaltext"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -185,10 +186,45 @@ func toastCard(t toast, maxWidth int, visible float64, p *paletteStyles) string 
 		Background(fade(p.barBG)).Padding(0, 1).Render(body)
 }
 
-// overlayCells writes over cells of a drawn line from cell x on, keeping
-// the line's own styles on either side.
+// overlayCells writes over cells of a drawn line from cell x on. It walks
+// the line in the units the output writer translates, so a Kitty heading or
+// shaped Devanagari group is kept whole or replaced by spaces, never cut:
+// a cut marker is no longer one the writer can translate. Styles and links
+// set under the overlay still apply to the cells after it.
 func overlayCells(line string, x int, over string) string {
-	return ansi.Cut(line, 0, x) + "\x1b[m" + over + "\x1b[m" + ansi.TruncateLeft(line, x+ansi.StringWidth(over), "")
+	end := x + ansi.StringWidth(over)
+	var left, hidden, right strings.Builder
+	at := 0
+	for len(line) > 0 {
+		seq, w, n, plain := terminaltext.Decode(line)
+		if n == 0 {
+			right.WriteString(line)
+			break
+		}
+		line = line[n:]
+		switch {
+		case w == 0 && at < end && at >= x && plain == "":
+			hidden.WriteString(seq) // a style or link the covered cells set
+		case w == 0 && at < x || at >= end:
+			if at < x {
+				left.WriteString(seq)
+			} else {
+				right.WriteString(seq)
+			}
+		case at+w <= x:
+			left.WriteString(seq)
+		case at < x:
+			// Straddles the left edge: blanks up to the overlay, and past it
+			// when it is wider than the overlay.
+			left.WriteString(strings.Repeat(" ", x-at))
+			right.WriteString(strings.Repeat(" ", max(0, at+w-end)))
+		case at+w > end:
+			// Straddles the right edge: blanks after it.
+			right.WriteString(strings.Repeat(" ", at+w-end))
+		}
+		at += w
+	}
+	return left.String() + "\x1b[m" + over + "\x1b[m" + hidden.String() + right.String()
 }
 
 // changeToast describes a mail change for a toast, or "" for one too

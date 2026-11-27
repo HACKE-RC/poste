@@ -85,3 +85,21 @@ func firstEmoji(subject string) string {
 	}
 	return ""
 }
+
+// A heading marker whose padding was drawn over cannot become a heading,
+// and must not hold back what follows it: the writer used to wait for the
+// rest of it, and the terminal then saw no frame again.
+func TestBrokenHeadingDoesNotStallTheWriter(t *testing.T) {
+	heading := Large("Security alert")
+	cut := heading[:strings.LastIndex(heading, "\u00a0")] + "│ ✓ Undone │"
+	var output bytes.Buffer
+	writer := NewWriter(&output)
+	writer.Write([]byte(cut + "\r\n"))
+	writer.Write([]byte("next frame"))
+	if got := output.String(); !strings.Contains(got, "✓ Undone") || !strings.Contains(got, "next frame") {
+		t.Fatalf("output after a broken heading was held back: %q", got)
+	}
+	if strings.Contains(output.String(), "poste-heading") {
+		t.Fatalf("a broken marker reached the terminal: %q", output.String())
+	}
+}

@@ -272,6 +272,9 @@ func translateNext(out *strings.Builder, s string) int {
 		if n > 0 {
 			fmt.Fprintf(out, "\x1b[1A\x1b]66;s=2:n=3:d=4:v=2:w=%d;%s\a\x1b[1B", width/2, plain)
 		}
+		if n == 0 {
+			return skipBrokenHeading(s, headingMarker)
+		}
 		return n
 	}
 	if strings.HasPrefix(s, headingNativeMarker) {
@@ -281,6 +284,9 @@ func translateNext(out *strings.Builder, s string) int {
 			// its lower row. Paint native-size emoji on the upper row so their
 			// cap height aligns with the surrounding enlarged text.
 			fmt.Fprintf(out, "\x1b[1A%s\x1b[1B", plain)
+		}
+		if n == 0 {
+			return skipBrokenHeading(s, headingNativeMarker)
 		}
 		return n
 	}
@@ -305,6 +311,38 @@ func translateNext(out *strings.Builder, s string) int {
 	}
 	if !strings.HasPrefix(seq, redrawMarker) {
 		out.WriteString(seq)
+	}
+	return n
+}
+
+// skipBrokenHeading is how much of s, a heading marker that did not decode,
+// to drop: none while the rest of it may still arrive, else the marker
+// itself. Its padding is then written as the blanks it is. Waiting on a
+// marker that can never decode would hold back every later frame, and the
+// terminal would show none of them.
+func skipBrokenHeading(s, marker string) int {
+	stop := strings.Index(s, markerEnd)
+	if stop < 0 {
+		if len(s) < 512 {
+			return 0
+		}
+		return len(marker)
+	}
+	n := stop + len(markerEnd)
+	fields := strings.Split(s[len(marker):stop], ";")
+	if len(fields) == 2 {
+		if w, err := strconv.Atoi(fields[0]); err == nil && w > 0 && w <= 14 {
+			rest := s[n:]
+			for k := 0; k < w && strings.HasPrefix(rest, "\u00a0"); k++ {
+				rest = rest[len("\u00a0"):]
+			}
+			// The padding, or a redraw tag between its blanks, has not all
+			// arrived; the writer strips a tag once it is whole.
+			if strings.HasPrefix("\u00a0", rest) || strings.HasPrefix(redrawMarker, rest) ||
+				strings.HasPrefix(rest, redrawMarker) && !strings.Contains(rest, markerEnd) {
+				return 0
+			}
+		}
 	}
 	return n
 }
