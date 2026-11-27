@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	"github.com/charmbracelet/bubbles/spinner"
+	"charm.land/bubbles/v2/spinner"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
 )
@@ -50,7 +50,7 @@ func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
 				m.width, m.height = 100, 34
 				m.openMenu(menuCommands)
 				m.dictation, m.dictationPhase = &dictationSession{}, dictationRecording
-				return m, func(m Model) string { return ansi.Strip(m.View()) }
+				return m, func(m Model) string { return ansi.Strip(m.frame()) }
 			},
 		},
 		{
@@ -60,7 +60,7 @@ func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {
 				m.width, m.height = 100, 34
 				m.openMenu(menuHelp)
 				m.dictation, m.dictationPhase = &dictationSession{}, dictationRecording
-				return m, func(m Model) string { return ansi.Strip(m.View()) }
+				return m, func(m Model) string { return ansi.Strip(m.frame()) }
 			},
 		},
 	}

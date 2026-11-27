@@ -110,7 +110,7 @@ func TestAddressPrivacySuppressesPendingGraphics(t *testing.T) {
 	next, _ = m.Update(remoteImageResult{token: remoteToken, rendered: map[string]string{"https://cdn.example.com/logo.png": "PRIVATE REMOTE PIXELS"}, protocol: "PRIVATE GRAPHICS PROTOCOL"})
 	m = next.(Model)
 	m.acceptHTML(htmlResult{token: htmlToken, content: "PRIVATE HTML PIXELS", protocol: "PRIVATE GRAPHICS PROTOCOL"})
-	if frame := m.View(); strings.Contains(frame, "PRIVATE") || !strings.Contains(frame, "Still readable") {
+	if frame := m.frame(); strings.Contains(frame, "PRIVATE") || !strings.Contains(frame, "Still readable") {
 		t.Fatalf("privacy did not replace pending graphics with readable text: %q", frame)
 	}
 	if m.toggleHTML() != nil || m.renderImages() != nil || m.loadRemoteImages(true) != nil {

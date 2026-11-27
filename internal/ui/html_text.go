@@ -9,9 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"golang.org/x/net/html"
 	"poste/internal/htmlmail"
 	"poste/internal/mailbox"
@@ -49,20 +48,17 @@ func (p paint) render(text string) string {
 	return p.open + text + p.close
 }
 
-// htmlPaints are the styles of the HTML reader for one theme and colour
-// profile.
+// htmlPaints are the styles of the HTML reader for one theme. Bubble Tea
+// reduces their colours to the terminal's profile as it draws.
 type htmlPaints struct {
-	profile                                              termenv.Profile
 	strong, italic, normal, quiet, accent, heading, link paint
 }
 
 func (p *paletteStyles) paints() *htmlPaints {
-	profile := lipgloss.ColorProfile()
-	if cached := p.html.Load(); cached != nil && cached.profile == profile {
+	if cached := p.html.Load(); cached != nil {
 		return cached
 	}
 	paints := &htmlPaints{
-		profile: profile,
 		strong:  newPaint(p.strong),
 		italic:  newPaint(p.normal.Italic(true)),
 		normal:  newPaint(p.normal),
@@ -191,7 +187,7 @@ func (r *htmlTextRenderer) document(root *html.Node, width int) styledTextDocume
 	// Nested emphasis resets must restore poste's paper foreground instead of
 	// leaking the terminal's configured default color into the following text.
 	return styledTextDocument{
-		text:         strings.ReplaceAll(text.String(), "\x1b[0m", "\x1b[0m"+r.paints.normal.open),
+		text:         strings.NewReplacer("\x1b[0m", "\x1b[0m"+r.paints.normal.open, "\x1b[m", "\x1b[m"+r.paints.normal.open).Replace(text.String()),
 		links:        append([]string(nil), r.links...),
 		images:       append([]remoteImageRef(nil), r.images...),
 		destinations: r.destinations,
@@ -230,21 +226,21 @@ func (r *htmlTextRenderer) link(href, label string) string {
 // splits escape sequences in already-styled children. Wrap the complete label
 // instead, restoring the decoration after nested styles close or reset.
 func decorateHTML(text string, on, off int) string {
-	if lipgloss.ColorProfile() == termenv.Ascii || text == "" {
+	if text == "" {
 		return text
 	}
 	start, end := fmt.Sprintf("\x1b[%dm", on), fmt.Sprintf("\x1b[%dm", off)
 	restore := decorationRestorers[on]
 	if restore == nil {
-		restore = strings.NewReplacer("\x1b[0m", "\x1b[0m"+start, end, end+start)
+		restore = strings.NewReplacer("\x1b[0m", "\x1b[0m"+start, "\x1b[m", "\x1b[m"+start, end, end+start)
 	}
 	return start + restore.Replace(text) + end
 }
 
 // The two decorations in use, underline and strikethrough, built once.
 var decorationRestorers = map[int]*strings.Replacer{
-	4: strings.NewReplacer("\x1b[0m", "\x1b[0m\x1b[4m", "\x1b[24m", "\x1b[24m\x1b[4m"),
-	9: strings.NewReplacer("\x1b[0m", "\x1b[0m\x1b[9m", "\x1b[29m", "\x1b[29m\x1b[9m"),
+	4: strings.NewReplacer("\x1b[0m", "\x1b[0m\x1b[4m", "\x1b[m", "\x1b[m\x1b[4m", "\x1b[24m", "\x1b[24m\x1b[4m"),
+	9: strings.NewReplacer("\x1b[0m", "\x1b[0m\x1b[9m", "\x1b[m", "\x1b[m\x1b[9m", "\x1b[29m", "\x1b[29m\x1b[9m"),
 }
 
 // compactHTML drops trailing blanks from each line, runs of blank lines down

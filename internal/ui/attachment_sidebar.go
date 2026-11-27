@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 func (m Model) attachmentSidebarWidth() int {
@@ -58,14 +58,14 @@ func (m Model) attachmentSidebar(h int) string {
 	return lipgloss.NewStyle().BorderLeft(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(themeStyles().line).Render(content)
 }
 
-func (m *Model) attachmentSidebarMouse(v tea.MouseMsg) tea.Cmd {
-	if v.Action == tea.MouseActionPress || v.Button == tea.MouseButtonWheelDown || v.Button == tea.MouseButtonWheelUp {
+func (m *Model) attachmentSidebarMouse(v mouseMsg) tea.Cmd {
+	if v.Action == mousePress || v.Button == tea.MouseWheelDown || v.Button == tea.MouseWheelUp {
 		m.attachments.focused = true
 	}
 	if m.attachments.open {
 		return m.attachmentMouse(v)
 	}
-	if v.Action != tea.MouseActionPress || v.Button != tea.MouseButtonLeft {
+	if v.Action != mousePress || v.Button != tea.MouseLeft {
 		return nil
 	}
 	row := v.Y - mailTopPadding - 2

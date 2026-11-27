@@ -6,9 +6,9 @@ import (
 	"os"
 	"sync/atomic"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
 	"github.com/aymanbagabas/go-osc52/v2"
-	tea "github.com/charmbracelet/bubbletea"
 )
 
 type clipboardSink struct{ writer io.Writer }

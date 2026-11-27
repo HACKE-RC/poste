@@ -1,13 +1,13 @@
 package ui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/mailbox"
 )
 
 // keyPressed routes a key to the innermost surface that owns the keyboard:
 // an active dictation, then an open popup, then the current screen.
-func (m *Model) keyPressed(v tea.KeyMsg) tea.Cmd {
+func (m *Model) keyPressed(v tea.KeyPressMsg) tea.Cmd {
 	key := v.String()
 	if key == "ctrl+c" && m.mode == modeCompose {
 		m.closeComposerDuringDictation()
@@ -48,7 +48,7 @@ func (m *Model) keyPressed(v tea.KeyMsg) tea.Cmd {
 // mailScreenKey handles a key on the mail screen. The checks run from the
 // most modal state to the least: an input being typed into or a question
 // being asked takes the key before shortcuts and pane navigation see it.
-func (m *Model) mailScreenKey(v tea.KeyMsg) tea.Cmd {
+func (m *Model) mailScreenKey(v tea.KeyPressMsg) tea.Cmd {
 	key := v.String()
 	if m.mode == modeMail && !m.readerFind.editing && !m.searching && m.confirm == confirmNone {
 		if cmd, handled := m.readerContentKey(v); handled {
@@ -107,7 +107,7 @@ func (m *Model) mailScreenKey(v tea.KeyMsg) tea.Cmd {
 
 // readerContentKey handles the keys that act on what the open email contains:
 // its remote images and its numbered links.
-func (m *Model) readerContentKey(v tea.KeyMsg) (tea.Cmd, bool) {
+func (m *Model) readerContentKey(v tea.KeyPressMsg) (tea.Cmd, bool) {
 	if len(m.remoteImages.refs) > 0 {
 		switch v.String() {
 		case "i":
@@ -184,7 +184,7 @@ func (m *Model) mailShortcut(key string) (tea.Cmd, bool) {
 		}
 	case "ctrl+x":
 		return m.sendPendingNow(), true
-	case " ":
+	case "space":
 		m.toggleSelection(false)
 		return nil, true
 	case "A", "a":
@@ -205,7 +205,7 @@ func (m *Model) mailShortcut(key string) (tea.Cmd, bool) {
 // mailKey handles pane navigation and the actions on the message under the
 // cursor. Everything below the busy check waits for a blocking operation,
 // such as a label change, to finish.
-func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
+func (m *Model) mailKey(v tea.KeyPressMsg) tea.Cmd {
 	key := v.String()
 	switch key {
 	case "q", "ctrl+c":
@@ -231,16 +231,16 @@ func (m *Model) mailKey(v tea.KeyMsg) tea.Cmd {
 		if m.focus == paneList {
 			return m.turnPage(1)
 		}
-		m.viewport.HalfViewDown()
+		m.viewport.HalfPageDown()
 		return nil
 	case "ctrl+f":
-		m.viewport.HalfViewDown()
+		m.viewport.HalfPageDown()
 		return nil
 	case "pgup":
 		if m.focus == paneList {
 			return m.turnPage(-1)
 		}
-		m.viewport.HalfViewUp()
+		m.viewport.HalfPageUp()
 		return nil
 	}
 	if m.busy {
@@ -344,9 +344,9 @@ func (m *Model) moveInPane(delta int) tea.Cmd {
 		return m.selectMessage(m.cursor + delta)
 	case paneReader:
 		if delta > 0 {
-			m.viewport.LineDown(1)
+			m.viewport.ScrollDown(1)
 		} else {
-			m.viewport.LineUp(1)
+			m.viewport.ScrollUp(1)
 		}
 	}
 	return nil

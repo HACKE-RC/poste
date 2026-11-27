@@ -1,8 +1,8 @@
 package ui
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"context"
-	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/mailbox"
 	"strings"
 	"testing"
@@ -83,7 +83,7 @@ func TestClickConversationHeaderOpensThatReply(t *testing.T) {
 		t.Fatal("original header not clickable")
 	}
 	top := m.readerBodyTop()
-	n, cmd = m.Update(tea.MouseMsg{X: m.width - 10, Y: top + row - m.viewport.YOffset, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	n, cmd = m.Update(mouseMsg{X: m.width - 10, Y: top + row - m.viewport.YOffset(), Action: mousePress, Button: tea.MouseLeft})
 	m = n.(Model)
 	if cmd == nil || m.thread.active != 0 || m.busy {
 		t.Fatal("header click did not preview original")

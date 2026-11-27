@@ -5,9 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"poste/internal/mailbox"
 	"poste/internal/terminaltext"
 )
@@ -34,9 +32,6 @@ func TestSearchHighlightsRouteTermsByField(t *testing.T) {
 }
 
 func TestSearchHighlightMarksResultsWithoutChangingText(t *testing.T) {
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
 	m := fixture(t)
 	m.query = "weekly"
 	m.messages = []mailbox.Message{{UID: 1, From: "Alex", Subject: "Weekly report, weekly notes"}}
@@ -70,9 +65,6 @@ func TestSearchHighlightsKeepLiteralBackslashGrammar(t *testing.T) {
 }
 
 func TestSearchHighlightPreservesLinkedCombiningText(t *testing.T) {
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
 	row := terminalLink("https://example.com", "\x1b[31ma\u0301\u0323X\x1b[0m") + " a\u0301\u0323X"
 	// The base letter and its accent are separate regex hits but occupy one cell.
 	highlighted := highlightSearch(row, regexp.MustCompile("a|\u0301|X"))

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sort"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/mailbox"
 )
 
@@ -234,7 +234,7 @@ func (m *Model) closeThread() tea.Cmd {
 	m.viewport.GotoTop()
 	return tea.Batch(m.renderImages(), m.loadRemoteImages(false))
 }
-func (m *Model) threadKey(k tea.KeyMsg) tea.Cmd {
+func (m *Model) threadKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "t", "esc":
 		return m.closeThread()

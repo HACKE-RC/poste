@@ -2,12 +2,13 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
 	"poste/internal/mailbox"
 	"slices"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -22,7 +23,7 @@ type hintGroup struct {
 type footer struct {
 	badge  string
 	status string
-	color  lipgloss.Color // the badge's color, and the status's when it is an alert
+	color  color.Color // the badge's color, and the status's when it is an alert
 	groups []hintGroup
 }
 
@@ -421,8 +422,8 @@ func (m Model) keyLines(hints []keyHint, w int) []string {
 // footerHit reports a left click on label in a footer row, counted up from the
 // bottom row (0). The target comes from the rendered footer, so a hint dropped
 // for lack of room never leaves an invisible button behind.
-func (m Model) footerHit(v tea.MouseMsg, fromBottom int, label string) bool {
-	if v.Y != m.height-1-fromBottom || v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress {
+func (m Model) footerHit(v mouseMsg, fromBottom int, label string) bool {
+	if v.Y != m.height-1-fromBottom || v.Button != tea.MouseLeft || v.Action != mousePress {
 		return false
 	}
 	rows := strings.Split(m.footerView(), "\n")

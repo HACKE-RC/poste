@@ -1,7 +1,7 @@
 package ui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/mailbox"
 	"testing"
 )
@@ -25,7 +25,7 @@ func TestVimComposerEditingAndUndo(t *testing.T) {
 	if got := m.body.Value(); got != "one two\nsecond line" {
 		t.Fatalf("undo=%q", got)
 	}
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	m = next.(Model)
 	if got := m.body.Value(); got != "two\nsecond line" {
 		t.Fatalf("redo=%q", got)
@@ -45,7 +45,7 @@ func TestVimComposerEditingAndUndo(t *testing.T) {
 	if m.confirm != confirmNone || m.mode != modeCompose {
 		t.Fatal("Escape closed draft instead of normal mode")
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	next, _ = m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	m = next.(Model)
 	if m.confirm != confirmDraft {
 		t.Fatal("Ctrl+C did not offer draft close")

@@ -1,9 +1,8 @@
 package ui
 
 import (
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"poste/internal/account"
 	"poste/internal/terminaltext"
 	"strings"
@@ -18,7 +17,7 @@ func TestThemePickerPreviewCancelAndSave(t *testing.T) {
 	m := fixture(t)
 	m, _ = key(m, "T")
 	m, _ = key(m, "j")
-	if themeStyles().theme.ID != "tokyo-night" || !strings.Contains(m.View(), "Choose your colors") {
+	if themeStyles().theme.ID != "tokyo-night" || !strings.Contains(m.frame(), "Choose your colors") {
 		t.Fatal("live preview missing")
 	}
 	m, _ = key(m, "esc")
@@ -41,9 +40,6 @@ func TestThemePickerPreviewCancelAndSave(t *testing.T) {
 func TestAllThemesPaintFramesAndInvalidateHTML(t *testing.T) {
 	old := themeStyles().theme.ID
 	defer SetTheme(old)
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	defer lipgloss.SetColorProfile(profile)
 	m := fixture(t)
 	for _, theme := range Themes() {
 		if err := SetTheme(theme.ID); err != nil {
@@ -57,8 +53,8 @@ func TestAllThemesPaintFramesAndInvalidateHTML(t *testing.T) {
 		for _, width := range []int{70, 120} {
 			m.width = width
 			m.updateBody()
-			bg := "\x1b[" + lipgloss.ColorProfile().Color(theme.Colors[0]).Sequence(true) + "m"
-			for _, row := range strings.Split(m.View(), "\n") {
+			bg := surfacePrefix(lipgloss.Color(theme.Colors[0]))
+			for _, row := range strings.Split(m.frame(), "\n") {
 				if !strings.HasPrefix(row, bg) || ansi.StringWidth(row) != width {
 					t.Fatalf("unpainted frame in %s", theme.ID)
 				}

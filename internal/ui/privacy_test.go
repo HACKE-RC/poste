@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/account"
 	"poste/internal/mailbox"
@@ -22,7 +22,7 @@ func privacyFixture(t *testing.T) Model {
 	return fixture(t)
 }
 
-func togglePrivacy(t *testing.T, m Model, input tea.KeyMsg) Model {
+func togglePrivacy(t *testing.T, m Model, input tea.KeyPressMsg) Model {
 	t.Helper()
 	m.openMenu(menuAppearance)
 	found := false
@@ -69,7 +69,7 @@ func TestPrivacyAppearancePersistsAndRestoresAddresses(t *testing.T) {
 	m.prefs.OriginalHTML = true
 	m.prefs.RemoteImages = account.RemoteImagesTrusted
 	m.prefs.ListWidth = 40
-	m = togglePrivacy(t, m, tea.KeyMsg{Type: tea.KeyRight})
+	m = togglePrivacy(t, m, tea.KeyPressMsg{Code: tea.KeyRight})
 	if !m.prefs.HideEmailAddresses {
 		t.Fatal("right arrow did not enable address privacy")
 	}
@@ -84,7 +84,7 @@ func TestPrivacyAppearancePersistsAndRestoresAddresses(t *testing.T) {
 	if got := ansi.Strip(restarted.accountSwitcher(40)); !strings.Contains(got, strings.Repeat("*", len(restarted.email))) || strings.Contains(got, "gmail.com") {
 		t.Fatalf("restarted model exposed account address: %q", got)
 	}
-	m = togglePrivacy(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = togglePrivacy(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !strings.Contains(ansi.Strip(m.accountSwitcher(40)), m.email) {
 		t.Fatal("Enter did not restore the visible account address")
 	}
@@ -108,7 +108,7 @@ func TestPrivacySurvivesCachedAccountsAndMessageSelection(t *testing.T) {
 	cached.letter.HTML = ""
 	cached.updateBody()
 	m.accountViews = map[string]*Model{work: &cached}
-	m = togglePrivacy(t, m, tea.KeyMsg{Type: tea.KeyRight})
+	m = togglePrivacy(t, m, tea.KeyPressMsg{Code: tea.KeyRight})
 
 	for _, email := range []string{work, personal, work, personal} {
 		m.switchAccount(email) // Do not execute refresh commands: demo snapshots are already populated.
@@ -116,9 +116,9 @@ func TestPrivacySurvivesCachedAccountsAndMessageSelection(t *testing.T) {
 			t.Fatalf("account switch selected %q instead of %q", m.email, email)
 		}
 		assertPrivateAddresses(t, m.accountSwitcher(50), email)
-		assertPrivateAddresses(t, m.View(), personal, work)
+		assertPrivateAddresses(t, m.frame(), personal, work)
 		m.openMenu(menuAccounts)
-		assertPrivateAddresses(t, m.View(), personal, work)
+		assertPrivateAddresses(t, m.frame(), personal, work)
 		m, _ = key(m, "esc")
 	}
 
@@ -136,11 +136,11 @@ func TestPrivacySurvivesCachedAccountsAndMessageSelection(t *testing.T) {
 
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
 	m = next.(Model)
-	assertPrivateAddresses(t, m.View(), personal, work, address)
-	if strings.Contains(ansi.Strip(m.View()), "streamer") {
+	assertPrivateAddresses(t, m.frame(), personal, work, address)
+	if strings.Contains(ansi.Strip(m.frame()), "streamer") {
 		t.Fatal("narrow layout exposed a clipped account local part")
 	}
-	m = togglePrivacy(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = togglePrivacy(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !strings.Contains(ansi.Strip(m.accountSwitcher(50)), personal) {
 		t.Fatal("switching accounts lost the real identity")
 	}
@@ -148,7 +148,7 @@ func TestPrivacySurvivesCachedAccountsAndMessageSelection(t *testing.T) {
 
 func TestPrivacyMasksBeforeClippingAndAcrossANSIStyles(t *testing.T) {
 	m := privacyFixture(t)
-	m = togglePrivacy(t, m, tea.KeyMsg{Type: tea.KeyRight})
+	m = togglePrivacy(t, m, tea.KeyPressMsg{Code: tea.KeyRight})
 	address := "streamer.secret@hidden.example"
 	styled := "Contact <streamer.\x1b[31msecret@hidden\x1b[0m.example> — 界"
 	want := "Contact <" + strings.Repeat("*", len(address)) + "> — 界"
@@ -185,10 +185,10 @@ func TestPrivacyMasksHTMLBeforeWrappingWithoutChangingMail(t *testing.T) {
 	m.letter = &letter
 	original := letter
 	m.updateBody()
-	m = togglePrivacy(t, m, tea.KeyMsg{Type: tea.KeyRight})
+	m = togglePrivacy(t, m, tea.KeyPressMsg{Code: tea.KeyRight})
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 60, Height: 32})
 	m = next.(Model)
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.frame())
 	for _, fragment := range []string{"confidential", "person", "hidden", "recipient"} {
 		if strings.Contains(view, fragment) {
 			t.Fatalf("narrow HTML reader leaked address fragment %q:\n%s", fragment, view)
@@ -201,7 +201,7 @@ func TestPrivacyMasksHTMLBeforeWrappingWithoutChangingMail(t *testing.T) {
 	if !reflect.DeepEqual(*m.letter, original) {
 		t.Fatal("rendering changed the stored letter")
 	}
-	m = togglePrivacy(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = togglePrivacy(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	next, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 36})
 	m = next.(Model)
 	if !strings.Contains(ansi.Strip(m.viewport.View()), address) {
@@ -219,14 +219,14 @@ func TestPrivacyComposerKeepsRealRecipientsAndSendsOriginalBody(t *testing.T) {
 		Subject: "Contact topic.target@subject.example",
 		Body:    "Write to body.target@message.example today.",
 	}
-	m = togglePrivacy(t, m, tea.KeyMsg{Type: tea.KeyRight})
+	m = togglePrivacy(t, m, tea.KeyPressMsg{Code: tea.KeyRight})
 	m.openDraft(draft)
 	for _, width := range []int{120, 60} {
 		next, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: 36})
 		m = next.(Model)
-		assertPrivateAddresses(t, m.View(), draft.To, draft.CC, draft.BCC, "topic.target@subject.example", "body.target@message.example")
+		assertPrivateAddresses(t, m.frame(), draft.To, draft.CC, draft.BCC, "topic.target@subject.example", "body.target@message.example")
 		for _, fragment := range []string{"delivery", "copy.target", "blind.target", "topic.target", "body.target", "gmail.com"} {
-			if strings.Contains(ansi.Strip(m.View()), fragment) {
+			if strings.Contains(ansi.Strip(m.frame()), fragment) {
 				t.Fatalf("composer at width %d leaked %q", width, fragment)
 			}
 		}
@@ -234,13 +234,13 @@ func TestPrivacyComposerKeepsRealRecipientsAndSendsOriginalBody(t *testing.T) {
 	if !reflect.DeepEqual(m.draft(), draft) || m.mailAddress() != identity {
 		t.Fatal("privacy rendering changed outgoing content or sender identity")
 	}
-	m = togglePrivacy(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = togglePrivacy(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	m = next.(Model)
-	if !strings.Contains(ansi.Strip(m.View()), draft.To) || !strings.Contains(ansi.Strip(m.View()), "body.target@message.example") {
+	if !strings.Contains(ansi.Strip(m.frame()), draft.To) || !strings.Contains(ansi.Strip(m.frame()), "body.target@message.example") {
 		t.Fatal("disabling privacy did not restore composer addresses")
 	}
-	m = togglePrivacy(t, m, tea.KeyMsg{Type: tea.KeyRight})
+	m = togglePrivacy(t, m, tea.KeyPressMsg{Code: tea.KeyRight})
 	m.prefs.SendDelay = 0
 	m, _ = key(m, "ctrl+x")
 	m, _ = key(m, "enter")

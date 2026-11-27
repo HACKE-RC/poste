@@ -4,11 +4,11 @@ import (
 	"context"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 	"poste/internal/notify"
@@ -178,10 +178,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) update(msg tea.Msg) tea.Cmd {
+	if mouse, ok := asMouse(msg); ok {
+		msg = mouse
+	}
 	switch v := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m.keyPressed(v)
-	case tea.MouseMsg:
+	case mouseMsg:
 		if cmd, handled := m.mouseEvent(v); handled {
 			return cmd
 		}
@@ -337,7 +340,7 @@ func (m *Model) resize(v tea.WindowSizeMsg) tea.Cmd {
 	remoteWasLoaded := m.remoteImages.loadedOnce
 	m.width = v.Width
 	m.height = v.Height
-	m.search.Width = max(1, m.listWidth()-7)
+	m.search.SetWidth(max(1, m.listWidth()-7))
 	m.ensureVisible()
 	m.updateBody()
 	m.resizeCompose()

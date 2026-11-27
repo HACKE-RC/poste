@@ -1,8 +1,8 @@
 package ui
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"fmt"
-	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 	"strings"

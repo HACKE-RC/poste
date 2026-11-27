@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 )
@@ -122,7 +122,7 @@ func TestTypingAutosavesWithoutClosingEditor(t *testing.T) {
 	m := fixture(t)
 	m.openDraft(mailbox.Draft{To: "one@example.com", Body: "Draft"})
 	m.focusCompose(2)
-	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(" written")})
+	next, cmd := m.Update(textKey(" written"))
 	m = next.(Model)
 	var dispatch func(tea.Cmd)
 	dispatch = func(cmd tea.Cmd) {
@@ -184,7 +184,7 @@ func TestHelpUsesSingleHeadingsAndSharedMouseRows(t *testing.T) {
 	}
 	m.openMenu(menuSettings)
 	layout := m.menuLayout()
-	m.menuMouse(tea.MouseMsg{X: layout.x + 5, Y: layout.y + 6, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m.menuMouse(mouseMsg{X: layout.x + 5, Y: layout.y + 6, Button: tea.MouseLeft, Action: mousePress})
 	if m.menu.kind != menuAppearance {
 		t.Fatal("settings mouse hit does not match its visible row", m.menu.kind)
 	}

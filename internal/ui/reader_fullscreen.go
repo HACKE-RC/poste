@@ -1,6 +1,6 @@
 package ui
 
-import tea "github.com/charmbracelet/bubbletea"
+import tea "charm.land/bubbletea/v2"
 
 func (m *Model) toggleReaderFullscreen() tea.Cmd {
 	if !m.readerFullscreen && m.visibleLetter() == nil {

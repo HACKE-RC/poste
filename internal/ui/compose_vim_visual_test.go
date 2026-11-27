@@ -5,10 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"poste/internal/mailbox"
 )
 
@@ -83,10 +81,9 @@ func TestVimHeldMotionKeepsCursorVisible(t *testing.T) {
 
 	// Header fields keep the textinput cursor: every Vim key must show it.
 	m.focusCompose(0)
-	m.compose[0].Cursor.Blink = true // the hidden half of a blink
-	m, cmd := key(m, "l")
-	if m.compose[0].Cursor.Blink || cmd == nil {
-		t.Fatal("Vim motion left the header cursor hidden")
+	m, _ = key(m, "l")
+	if m.compose[0].Styles().Cursor.Blink {
+		t.Fatal("Vim motion left the header cursor blinking")
 	}
 }
 
@@ -167,14 +164,11 @@ func TestVimVisualLineOperators(t *testing.T) {
 }
 
 func TestVimVisualSelectionIsPainted(t *testing.T) {
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
 	m := vimComposer(t, "one two")
 	m = pressAll(m, "v", "e")
 	view := m.bodyView()
 	selected := vimSelectionStyle().Render("on")
-	cursor := m.body.Cursor.Style.Inline(true).Reverse(true).Render("e")
+	cursor := lipgloss.NewStyle().Inline(true).Reverse(true).Render("e")
 	if !strings.Contains(view, selected) || !strings.Contains(view, cursor) {
 		t.Fatalf("selection or cursor not painted: %q", view)
 	}
@@ -212,7 +206,7 @@ func TestVimBodyMasksAddressesRuneForRune(t *testing.T) {
 // Terminals deliver fast typing and key repeat as one multi-rune event.
 func TestVimReplaysBatchedKeysOneAtATime(t *testing.T) {
 	batch := func(m Model, keys string) Model {
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(keys)})
+		next, _ := m.Update(textKey(keys))
 		return next.(Model)
 	}
 	m := batch(vimComposer(t, "a\nb\nc"), "ggVjd")

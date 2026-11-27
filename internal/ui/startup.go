@@ -6,12 +6,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"poste/internal/account"
 	"poste/internal/background"
 	"poste/internal/mailbox"
@@ -84,7 +84,7 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 		remember:         true,
 		compose:          []textinput.Model{to, subject, cc, bcc},
 		body:             body,
-		viewport:         viewport.New(60, 20),
+		viewport:         viewport.New(viewport.WithWidth(60), viewport.WithHeight(20)),
 		focus:            paneList,
 		anchors:          []pageAnchor{{}},
 		dictationRuntime: runtime,
@@ -223,7 +223,7 @@ func goOnline(email string, service mailbox.Service, remembered []mailbox.Folder
 	return v
 }
 
-func (m *Model) connectingKey(k tea.KeyMsg) tea.Cmd {
+func (m *Model) connectingKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "q", "esc", "ctrl+c":
 		return tea.Quit

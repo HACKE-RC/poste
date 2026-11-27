@@ -1,6 +1,7 @@
 package ui
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"fmt"
 	"poste/internal/account"
 	"poste/internal/mailbox"
@@ -9,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -50,7 +51,17 @@ func (m Model) focusDivider(width int, focused bool, progress float64) string {
 	return themeStyles().accent.Render(strings.Repeat("━", filled)) + readerDivider(width-filled)
 }
 
-func (m Model) View() string {
+// View is the screen and the terminal modes it needs.
+func (m Model) View() tea.View {
+	v := tea.NewView(m.frame())
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	v.ReportFocus = true
+	return v
+}
+
+// frame is the screen's content: every row, painted to the full width.
+func (m Model) frame() string {
 	frame := m.selectionView(m.viewContent())
 	if m.prefs.HideEmailAddresses {
 		frame = ClearImages() + m.privateText(frame)
@@ -157,7 +168,7 @@ func (m Model) messageList(w, h int) string {
 		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+m.clip(fmt.Sprintf("%d selected · Actions ▾", len(m.batchSelection)), w-4)))
 	} else if m.searching {
 		input := m.search
-		input.Width = max(1, w-7)
+		input.SetWidth(max(1, w-7))
 		rows = append(rows, "   "+m.inputView(input, false))
 	} else if title == "" {
 		rows = append(rows, themeStyles().quiet.Render("   / Search"))
@@ -305,8 +316,8 @@ func (m Model) reader(w, h int) string {
 		recipient += "\n" + themeStyles().accent.Bold(true).Render(m.clip(m.replySummary(m.thread.active), w-6))
 	}
 	vp := m.viewport
-	vp.Width = w - 6
-	vp.Height = m.readerBodyHeight()
+	vp.SetWidth(w - 6)
+	vp.SetHeight(m.readerBodyHeight())
 	divider := readerDivider(w - 6)
 	bodyLead := "\n"
 	if find := m.readerFindView(w - 6); find != "" {

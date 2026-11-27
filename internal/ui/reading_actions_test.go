@@ -7,18 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 func actionFixture(t *testing.T) (Model, string) {
 	t.Helper()
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
 	unsupported := clipboard.Unsupported
 	clipboard.Unsupported = false
 	t.Cleanup(func() { clipboard.Unsupported = unsupported })
@@ -53,8 +48,8 @@ func textPoint(t *testing.T, m Model, text string) screenPoint {
 	return screenPoint{}
 }
 
-func mouseAt(m Model, p screenPoint, action tea.MouseAction) (Model, tea.Cmd) {
-	next, cmd := m.Update(tea.MouseMsg{X: p.x, Y: p.y, Action: action, Button: tea.MouseButtonLeft})
+func mouseAt(m Model, p screenPoint, action mouseAction) (Model, tea.Cmd) {
+	next, cmd := m.Update(mouseMsg{X: p.x, Y: p.y, Action: action, Button: tea.MouseLeft})
 	return next.(Model), cmd
 }
 
@@ -97,15 +92,15 @@ func TestReaderDragCopiesWithoutOpeningLink(t *testing.T) {
 	m, dir := actionFixture(t)
 	start := textPoint(t, m, "Helpful link")
 	end := screenPoint{start.x + len("Helpful link") - 1, start.y}
-	m, cmd := mouseAt(m, start, tea.MouseActionPress)
+	m, cmd := mouseAt(m, start, mousePress)
 	if cmd != nil {
 		t.Fatal("press must wait for release")
 	}
-	m, _ = mouseAt(m, end, tea.MouseActionMotion)
+	m, _ = mouseAt(m, end, mouseMotion)
 	if !m.selection.dragged || m.selectionView(m.viewContent()) == m.viewContent() {
 		t.Fatal("selection has no visible highlight")
 	}
-	m, cmd = mouseAt(m, end, tea.MouseActionRelease)
+	m, cmd = mouseAt(m, end, mouseRelease)
 	runReadingAction(t, cmd)
 	got, err := os.ReadFile(filepath.Join(dir, "clipboard"))
 	if err != nil || string(got) != "Helpful link" {
@@ -128,11 +123,11 @@ func TestReaderClickOpensFullLinkAfterHindiAndScroll(t *testing.T) {
 			m.updateBody()
 			m.viewport.GotoBottom()
 			p := textPoint(t, m, "Helpful link")
-			m, cmd := mouseAt(m, p, tea.MouseActionPress)
+			m, cmd := mouseAt(m, p, mousePress)
 			if cmd != nil {
 				t.Fatal("link opened before release")
 			}
-			_, cmd = mouseAt(m, p, tea.MouseActionRelease)
+			_, cmd = mouseAt(m, p, mouseRelease)
 			runReadingAction(t, cmd)
 			got, err := os.ReadFile(filepath.Join(dir, "opened"))
 			if err != nil || string(got) != "https://example.com/?v=$(printf+oops)&x=1\n" {
@@ -205,10 +200,10 @@ func TestAttachmentPreviewDragAndResizeCancellation(t *testing.T) {
 	m.attachments.reading = false
 	m.attachments.viewport.SetContent("Copy this preview")
 	p := textPoint(t, m, "Copy this preview")
-	m, _ = mouseAt(m, p, tea.MouseActionPress)
+	m, _ = mouseAt(m, p, mousePress)
 	end := screenPoint{p.x + len("Copy this preview") - 1, p.y}
-	m, _ = mouseAt(m, end, tea.MouseActionMotion)
-	_, cmd = mouseAt(m, end, tea.MouseActionRelease)
+	m, _ = mouseAt(m, end, mouseMotion)
+	_, cmd = mouseAt(m, end, mouseRelease)
 	runReadingAction(t, cmd)
 	got, err := os.ReadFile(filepath.Join(dir, "clipboard"))
 	if err != nil || string(got) != "Copy this preview" {

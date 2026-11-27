@@ -7,29 +7,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"poste/internal/htmlmail"
 )
-
-func useColorProfile(t *testing.T, profile termenv.Profile) {
-	t.Helper()
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(profile)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
-}
 
 // The reader lays its text out with short references in place of link
 // destinations. What reaches the terminal must carry the destinations
 // themselves, and never a reference.
 func TestFrameCarriesRealLinkDestinations(t *testing.T) {
-	useColorProfile(t, termenv.TrueColor)
 	m := fixture(t)
 	tracking := "https://clicks.example.com/c/" + strings.Repeat("opaque", 300) + "?token=1"
 	m.letter.HTML = `<p><a href="` + tracking + `">Continue</a> or <a href="mailto:mira@example.com">write</a></p>`
 	m.updateBody()
-	frame := m.View()
+	frame := m.frame()
 	for _, destination := range []string{tracking, "mailto:mira@example.com"} {
 		if !strings.Contains(frame, "\x1b]8;;"+destination+"\x1b\\") {
 			t.Fatalf("the frame lost the destination of a link: %.60s", destination)
@@ -41,7 +31,7 @@ func TestFrameCarriesRealLinkDestinations(t *testing.T) {
 	// The next message's frame must not carry the last one's links.
 	m.letter.HTML = `<p><a href="https://example.com/next">Next</a></p>`
 	m.updateBody()
-	frame = m.View()
+	frame = m.frame()
 	if !strings.Contains(frame, "\x1b]8;;https://example.com/next\x1b\\") || strings.Contains(frame, "opaque") || strings.Contains(frame, "poste-link:") {
 		t.Fatal("the next message did not get its own link destinations")
 	}
@@ -52,7 +42,6 @@ func TestFrameCarriesRealLinkDestinations(t *testing.T) {
 // opens it again on the next, so a frame holds a reference once per row, in
 // whichever form the layout wrote it, and maybe with no end in sight.
 func TestFrameCarriesDestinationsOfLinksSpanningRows(t *testing.T) {
-	useColorProfile(t, termenv.TrueColor)
 	const destination = "https://example.com/a-long-read"
 	hyperlinks := regexp.MustCompile("\x1b\\]8;[^;]*;([^\x07\x1b]*)(?:\x07|\x1b\\\\)")
 	for name, words := range map[string]int{"three rows": 40, "past the bottom of the reader": 4000} {
@@ -64,7 +53,7 @@ func TestFrameCarriesDestinationsOfLinksSpanningRows(t *testing.T) {
 			}
 			m.letter.HTML = `<p>Before</p><p><a href="` + destination + `">` + label.String() + `</a></p><p>After</p>`
 			m.updateBody()
-			frame := m.View()
+			frame := m.frame()
 			if strings.Contains(frame, "poste-link:") {
 				t.Fatal("a link reference reached the terminal")
 			}
@@ -227,7 +216,6 @@ func (p mailPieces) block(depth int) string {
 // around it take its lines as they are. That must lay a mail out exactly as
 // wrapping again at every level does, which is how it used to be done.
 func TestBlocksWrappedOnceLayOutLikeBlocksWrappedAtEveryLevel(t *testing.T) {
-	useColorProfile(t, termenv.TrueColor)
 	render := func(raw string, width int, folded, private, rewrap bool) (string, []string, int) {
 		root, err := htmlmail.Parse(raw)
 		if err != nil {
@@ -290,17 +278,14 @@ func TestBlankLineAgreesWithTheStrippedLine(t *testing.T) {
 
 // The reader paints a mail's many short pieces of text with a style's two
 // sequences instead of asking Lip Gloss each time. Both must give the same
-// bytes in every colour profile.
+// bytes.
 func TestPaintMatchesItsStyle(t *testing.T) {
 	texts := []string{"", " ", "word", "two words", " padded ", "東京都", "done 👍🏽", "a\u0301", "\u00a0", "\x1b[1mnested\x1b[0m after", "\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\", "tab\there", "two\nlines of different length", "carriage\r\nreturn", strings.Repeat("long ", 80)}
-	for _, profile := range []termenv.Profile{termenv.Ascii, termenv.ANSI, termenv.ANSI256, termenv.TrueColor} {
-		useColorProfile(t, profile)
-		paints := themeStyles().paints()
-		for name, p := range map[string]paint{"strong": paints.strong, "italic": paints.italic, "normal": paints.normal, "quiet": paints.quiet, "accent": paints.accent, "heading": paints.heading, "link": paints.link} {
-			for _, text := range texts {
-				if got, want := p.render(text), p.style.Render(text); got != want {
-					t.Fatalf("%s in profile %v paints %q as %q, its style as %q", name, profile, text, got, want)
-				}
+	paints := themeStyles().paints()
+	for name, p := range map[string]paint{"strong": paints.strong, "italic": paints.italic, "normal": paints.normal, "quiet": paints.quiet, "accent": paints.accent, "heading": paints.heading, "link": paints.link} {
+		for _, text := range texts {
+			if got, want := p.render(text), p.style.Render(text); got != want {
+				t.Fatalf("%s paints %q as %q, its style as %q", name, text, got, want)
 			}
 		}
 	}

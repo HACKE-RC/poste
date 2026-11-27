@@ -21,7 +21,7 @@ func TestComposerModeGuidanceFitsBelowActions(t *testing.T) {
 				firstBodyRow := -1
 				for _, normal := range []bool{false, true} {
 					m.vim.normal = normal
-					frame := ansi.Strip(m.View())
+					frame := ansi.Strip(m.frame())
 					rows := strings.Split(frame, "\n")
 					if len(rows) != height {
 						t.Fatalf("frame height=%d want %d", len(rows), height)

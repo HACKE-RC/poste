@@ -3,6 +3,7 @@ package terminaltext
 import (
 	"bytes"
 	"github.com/charmbracelet/x/ansi"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -25,7 +26,7 @@ func TestIndicGroupsPreserveTextAndReserveRoom(t *testing.T) {
 				t.Fatal("decoder stalled")
 			}
 			if strings.Contains(seq, marker) {
-				if w <= ansi.StringWidthWc(plain) || w > 7 {
+				if w <= kittyCells(plain) || w > 7 {
 					t.Fatalf("not enough room: %q width %d", plain, w)
 				}
 				if ansi.StringWidth(seq) != w {
@@ -94,5 +95,24 @@ func TestIndicLeavesHyperlinkAndGraphicsPayloadsUntouched(t *testing.T) {
 	_ = w.Flush()
 	if out.String() != input {
 		t.Fatal("writer changed escape payload")
+	}
+}
+
+// Each shaped group keeps the cells poste gave it before Bubble Tea v2, so
+// Hindi mail lays out as it always has. Widths recorded from poste 0.15.4.
+func TestIndicGroupWidthsMatchKittyLayout(t *testing.T) {
+	Enable(true)
+	defer Enable(false)
+	var output bytes.Buffer
+	writer := NewWriter(&output)
+	writer.Write([]byte(Prepare("कृपया अपना अनुभव साझा करें । हमारी सेवाओं को बेहतर बनाने में हमारी सहायता करें ।")))
+	writer.Flush()
+	var got []string
+	for _, m := range regexp.MustCompile("\x1b]66;w=([0-9]+);([^\a]*)\a").FindAllStringSubmatch(output.String(), -1) {
+		got = append(got, m[2]+"="+m[1])
+	}
+	want := "कृपया=4 अपना=4 अनुभव=5 साझा=4 करें=3 हमारी=5 सेवाओं=4 को=2 बेहतर=5 बनाने=4 में=2 हमारी=5 सहायता=6 करें=3"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("group widths\n got %s\nwant %s", strings.Join(got, " "), want)
 	}
 }

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 // The Settings popup and its sections edit the settings catalog in settings.go.
@@ -117,16 +117,18 @@ func (m *Model) openNumberSetting(s setting) {
 	input.Prompt = ""
 	input.Placeholder = strconv.Itoa(*s.number.at(&m.prefs))
 	input.CharLimit = 4
-	input.Width = max(1, len(input.Placeholder))
-	input.TextStyle, input.PlaceholderStyle = styles.strong, styles.quiet
-	input.Cursor.Style = styles.accent
+	input.SetWidth(max(1, len(input.Placeholder)))
+	inputStyles := input.Styles()
+	inputStyles.Focused.Text, inputStyles.Focused.Placeholder = styles.strong, styles.quiet
+	inputStyles.Cursor.Color = styles.accent.GetForeground()
+	input.SetStyles(inputStyles)
 	input.Focus()
 	m.menu.numberInput = input
 	m.menu.editingNumber = true
 	m.menu.target = s.id
 }
 
-func (m *Model) numberSettingKey(k tea.KeyMsg) (tea.Cmd, bool) {
+func (m *Model) numberSettingKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	if !m.menu.editingNumber {
 		return nil, false
 	}
@@ -155,7 +157,7 @@ func (m Model) numberSettingValue(item menuItem) (string, bool) {
 		return "", false
 	}
 	input := m.menu.numberInput
-	input.Width = max(1, max(len(input.Value()), len(input.Placeholder)))
+	input.SetWidth(max(1, max(len(input.Value()), len(input.Placeholder))))
 	value := input.View()
 	if s, ok := m.findSetting(item.id); ok && s.number != nil && s.number.unit != "" {
 		value += themeStyles().quiet.Render(" " + s.number.unit)

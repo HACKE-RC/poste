@@ -4,10 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"poste/internal/terminaltext"
 )
 
@@ -32,7 +31,7 @@ func TestReaderFindSearchesAndNavigatesOpenEmail(t *testing.T) {
 		t.Fatal("settled query is not visible in the reader")
 	}
 	m, _ = key(m, "n")
-	if m.readerFind.current != 1 || m.viewport.YOffset == 0 {
+	if m.readerFind.current != 1 || m.viewport.YOffset() == 0 {
 		t.Fatal("next match did not move through the email")
 	}
 	m, _ = key(m, "n")
@@ -106,13 +105,13 @@ func TestReaderFindRowIsClickableAndFits(t *testing.T) {
 		m, _ = key(m, "/")
 		m, _ = key(m, "sample")
 		m, _ = key(m, "enter")
-		for _, row := range strings.Split(m.View(), "\n") {
+		for _, row := range strings.Split(m.frame(), "\n") {
 			if ansi.StringWidth(row) != width {
 				t.Fatalf("find frame width = %d, want %d", ansi.StringWidth(row), width)
 			}
 		}
 		reader := m.readerLeft()
-		m.mouse(tea.MouseMsg{X: reader + 4, Y: m.readerBodyTop() - 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.mouse(mouseMsg{X: reader + 4, Y: m.readerBodyTop() - 1, Button: tea.MouseLeft, Action: mousePress})
 		if !m.readerFind.editing {
 			t.Fatal("click did not reopen the reader find field")
 		}
@@ -181,9 +180,6 @@ func TestReaderFindHighlightPreservesCombiningText(t *testing.T) {
 }
 
 func TestReaderFindStylesOnlyCurrentMatchAsActive(t *testing.T) {
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
 	m := fixture(t)
 	m.readerFind.source = "Alpha alpha"
 	m.updateReaderFind("alpha", false)

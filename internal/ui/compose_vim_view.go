@@ -4,8 +4,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/charmbracelet/lipgloss"
-	rw "github.com/mattn/go-runewidth"
+	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
 )
 
@@ -19,7 +18,7 @@ type vimRow struct {
 	line  int // logical line index
 }
 
-// vimWrap is the Bubbles v0.21 textarea word wrap (MIT License, Charmbracelet).
+// vimWrap is the Bubbles v2.2.2 textarea word wrap (MIT License, Charmbracelet).
 // Keep it identical: insert-mode arrows move through the textarea's own layout.
 // TestVimBodyMatchesTextareaLayout fails if the two diverge.
 func vimWrap(runes []rune, width int) [][]rune {
@@ -29,11 +28,12 @@ func vimWrap(runes []rune, width int) [][]rune {
 		row    int
 		spaces int
 	)
-	for _, r := range runes {
-		if unicode.IsSpace(r) {
+	// Word wrap by grapheme so a line never breaks inside a character.
+	for g := uniseg.NewGraphemes(string(runes)); g.Next(); {
+		if r := g.Runes(); len(r) == 1 && unicode.IsSpace(r[0]) {
 			spaces++
 		} else {
-			word = append(word, r)
+			word = append(word, r...)
 		}
 		if spaces > 0 {
 			if uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaces > width {
@@ -44,25 +44,27 @@ func vimWrap(runes []rune, width int) [][]rune {
 			lines[row] = append(lines[row], []rune(strings.Repeat(" ", spaces))...)
 			spaces = 0
 			word = nil
-		} else {
-			lastCharLen := rw.RuneWidth(word[len(word)-1])
-			if uniseg.StringWidth(string(word))+lastCharLen > width {
-				if len(lines[row]) > 0 {
-					row++
-					lines = append(lines, []rune{})
-				}
-				lines[row] = append(lines[row], word...)
-				word = nil
+		} else if uniseg.StringWidth(string(word))+g.Width() > width {
+			if len(lines[row]) > 0 {
+				row++
+				lines = append(lines, []rune{})
 			}
+			lines[row] = append(lines[row], word...)
+			word = nil
 		}
 	}
-	if uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaces >= width {
+	lineWidth := uniseg.StringWidth(string(lines[row])) + uniseg.StringWidth(string(word)) + spaces
+	if lineWidth > width {
 		lines = append(lines, []rune{})
 		lines[row+1] = append(lines[row+1], word...)
 		spaces++
 		lines[row+1] = append(lines[row+1], []rune(strings.Repeat(" ", spaces))...)
 	} else {
 		lines[row] = append(lines[row], word...)
+		if lineWidth == width {
+			row++
+			lines = append(lines, []rune{})
+		}
 		spaces++
 		lines[row] = append(lines[row], []rune(strings.Repeat(" ", spaces))...)
 	}
@@ -187,9 +189,9 @@ func (m Model) vimBodyView() string {
 	if value == "" {
 		return m.body.View()
 	}
-	style := m.body.BlurredStyle
+	style := m.body.Styles().Blurred
 	if m.body.Focused() {
-		style = m.body.FocusedStyle
+		style = m.body.Styles().Focused
 	}
 	width, height := m.body.Width(), max(1, m.body.Height())
 	cursor := m.bodyCursor()
@@ -207,7 +209,7 @@ func (m Model) vimBodyView() string {
 	prompt := style.Prompt.Inherit(style.Base).Inline(true).Render(m.body.Prompt)
 	text := style.Text.Inherit(style.Base).Inline(true)
 	cursorLine := style.CursorLine.Inherit(style.Base).Inline(true)
-	cursorStyle := m.body.Cursor.Style.Inline(true).Reverse(true)
+	cursorStyle := lipgloss.NewStyle().Inline(true).Reverse(true)
 	cursorLogical := -1
 	if cursorRow < len(rows) {
 		cursorLogical = rows[cursorRow].line
@@ -254,22 +256,23 @@ func (m Model) vimInputView(index int, address bool) string {
 	selBegin, selEnd, _ := m.vimSelection([]rune(value), cursor)
 	// Show the window of the field that contains the cursor.
 	start := 0
-	if input.Width > 0 && len(display) > input.Width {
-		start = max(0, min(cursor-input.Width+1, len(display)-input.Width))
+	width, styles := input.Width(), input.Styles().Focused
+	if width > 0 && len(display) > width {
+		start = max(0, min(cursor-width+1, len(display)-width))
 	}
 	end := len(display)
-	if input.Width > 0 {
-		end = min(end, start+input.Width)
+	if width > 0 {
+		end = min(end, start+width)
 	}
 	var b strings.Builder
-	b.WriteString(input.PromptStyle.Render(input.Prompt))
+	b.WriteString(styles.Prompt.Render(input.Prompt))
 	visible := display[start:end]
 	if cursor == len(display) {
 		visible = append(append([]rune(nil), visible...), ' ')
 	}
-	vimRender(&b, visible, start, input.TextStyle.Inline(true), input.Cursor.Style.Inline(true).Reverse(true), cursor, selBegin, selEnd)
-	if input.Width > 0 {
-		b.WriteString(input.TextStyle.Render(strings.Repeat(" ", max(0, input.Width-uniseg.StringWidth(string(visible))))))
+	vimRender(&b, visible, start, styles.Text.Inline(true), lipgloss.NewStyle().Inline(true).Reverse(true), cursor, selBegin, selEnd)
+	if width > 0 {
+		b.WriteString(styles.Text.Render(strings.Repeat(" ", max(0, width-uniseg.StringWidth(string(visible))))))
 	}
 	return b.String()
 }

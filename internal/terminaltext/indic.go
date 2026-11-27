@@ -16,7 +16,14 @@ import (
 	"github.com/rivo/uniseg"
 )
 
-const marker = "\x1b]777;poste-indic;"
+// Poste's private markers are APC sequences: Bubble Tea's cell renderer drops
+// unknown OSC sequences but carries terminated APC sequences to the terminal
+// with the next cell. The output writer turns them into Kitty OSC 66.
+const (
+	marker       = "\x1b_poste-indic;"
+	markerEnd    = "\x1b\\"
+	redrawMarker = "\x1b_poste-redraw;"
+)
 
 var enabled atomic.Bool
 
@@ -58,15 +65,15 @@ func Prepare(s string) string {
 				continue
 			}
 			for _, group := range groups(word) {
-				w := min(7, max(1, ansi.StringWidthWc(group)+1))
-				w = max(w, ansi.StringWidth(group))
+				w := min(7, max(1, kittyCells(group)+1))
+				w = max(w, spacingCells(group), ansi.StringWidth(group))
 				if w > 7 {
 					b.WriteString(group)
 					continue
 				}
 				pad := w - ansi.StringWidth(group)
 				b.WriteString(group)
-				fmt.Fprintf(&b, "%s%d;%d\a", marker, w, pad)
+				fmt.Fprintf(&b, "%s%d;%d%s", marker, w, pad, markerEnd)
 				b.WriteString(strings.Repeat("\u00a0", pad))
 			}
 			continue
@@ -97,7 +104,7 @@ func groups(word string) []string {
 	current := ""
 	for _, syllable := range syllables {
 		candidate := current + syllable
-		if current != "" && (ansi.StringWidthWc(candidate) > 6 || ansi.StringWidth(candidate) > 7) {
+		if current != "" && (kittyCells(candidate) > 6 || spacingCells(candidate) > 7) {
 			out = append(out, current)
 			current = ""
 		}
@@ -149,7 +156,7 @@ func decodeShaped(s string, end int) (width, n int) {
 	if !found {
 		return 0, 0
 	}
-	stop := strings.IndexByte(rest, '\a')
+	stop := strings.Index(rest, markerEnd)
 	if stop < 0 {
 		return 0, 0
 	}
@@ -163,7 +170,7 @@ func decodeShaped(s string, end int) (width, n int) {
 		return 0, 0
 	}
 	padding := strings.Repeat("\u00a0", pad)
-	n = end + len(marker) + stop + 1
+	n = end + len(marker) + stop + len(markerEnd)
 	if !strings.HasPrefix(s[n:], padding) {
 		return 0, 0
 	}
@@ -233,7 +240,7 @@ func (w *Writer) Fd() uintptr {
 func (w *Writer) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.pending += string(p)
+	w.pending = redrawTag.ReplaceAllString(w.pending+string(p), "")
 	var out strings.Builder
 	for len(w.pending) > 0 {
 		n := translateNext(&out, w.pending)
@@ -296,7 +303,7 @@ func translateNext(out *strings.Builder, s string) int {
 	if _, _, _, state := ansi.DecodeSequence(s, 0, nil); state != ansi.NormalState {
 		return 0
 	}
-	if !strings.HasPrefix(seq, "\x1b]777;poste-redraw;") {
+	if !strings.HasPrefix(seq, redrawMarker) {
 		out.WriteString(seq)
 	}
 	return n
@@ -312,7 +319,7 @@ func shapingIncomplete(rest string) bool {
 	if !strings.HasPrefix(rest, marker) {
 		return false
 	}
-	stop := strings.IndexByte(rest, '\a')
+	stop := strings.Index(rest, markerEnd)
 	if stop < 0 {
 		return true
 	}
@@ -321,7 +328,7 @@ func shapingIncomplete(rest string) bool {
 		return false
 	}
 	pad, err := strconv.Atoi(fields[1])
-	return err == nil && pad >= 0 && pad <= 7 && len(rest) < stop+1+pad*len("\u00a0")
+	return err == nil && pad >= 0 && pad <= 7 && len(rest) < stop+len(markerEnd)+pad*len("\u00a0")
 }
 
 func Width(s string) int {
@@ -403,4 +410,28 @@ func Truncate(s string, width int, tail string) string {
 		cut = true
 	}
 	return b.String()
+}
+
+// kittyCells is how many cells Kitty gives a Devanagari run without OSC 66:
+// one per letter, none for vowel signs, viramas and joiners.
+func kittyCells(run string) int {
+	n := 0
+	for _, r := range run {
+		if !unicode.Is(unicode.M, r) && r != '\u200c' && r != '\u200d' {
+			n++
+		}
+	}
+	return n
+}
+
+// spacingCells counts the letters and the vowel signs that take space of
+// their own. Shaped groups get at least this many cells.
+func spacingCells(run string) int {
+	n := 0
+	for _, r := range run {
+		if !unicode.In(r, unicode.Mn, unicode.Me) && r != '\u200c' && r != '\u200d' {
+			n++
+		}
+	}
+	return n
 }

@@ -13,12 +13,12 @@ func TestMailboxRailToggleReclaimsWidthAndFocus(t *testing.T) {
 	m.width, m.height = 150, 36
 	m.focus = paneFolders
 	visibleListWidth := m.listWidth()
-	if !m.mailboxRailVisible() || !strings.Contains(ansi.Strip(m.View()), "MAILBOXES") {
+	if !m.mailboxRailVisible() || !strings.Contains(ansi.Strip(m.frame()), "MAILBOXES") {
 		t.Fatal("wide layout did not begin with a mailbox panel")
 	}
 
 	m, _ = key(m, "ctrl+b")
-	frame := ansi.Strip(m.View())
+	frame := ansi.Strip(m.frame())
 	if m.mailboxRailVisible() || !m.mailboxRailHidden || m.focus != paneList {
 		t.Fatal("mailbox panel did not hide or release its focus")
 	}
@@ -43,7 +43,7 @@ func TestMailboxRailToggleReclaimsWidthAndFocus(t *testing.T) {
 		t.Fatal("hidden mailbox panel remained in the focus cycle")
 	}
 	m, _ = key(m, "ctrl+b")
-	if !m.mailboxRailVisible() || !strings.Contains(ansi.Strip(m.View()), "MAILBOXES") {
+	if !m.mailboxRailVisible() || !strings.Contains(ansi.Strip(m.frame()), "MAILBOXES") {
 		t.Fatal("mailbox panel did not return")
 	}
 }

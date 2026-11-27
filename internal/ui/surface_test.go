@@ -5,15 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 func TestPaintFrameCoversNestedResetsAndPadding(t *testing.T) {
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
 	bg := "\x1b[48;2;24;27;32m"
 	frame := paintFrame("\x1b[1mInbox\x1b[0m  12\n\x1b[48;2;41;51;47mSelected\x1b[49m", 20, 4)
 	lines := strings.Split(frame, "\n")
@@ -43,16 +38,13 @@ func TestBackgroundResetsRespectColorArguments(t *testing.T) {
 	}
 }
 func TestAllPaneRowsPaintedAfterResize(t *testing.T) {
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
 	for _, width := range []int{65, 80, 109, 110, 140} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			m := fixture(t)
 			m.width = width
 			m.height = 30
 			m.updateBody()
-			frame := m.View()
+			frame := m.frame()
 			for _, line := range strings.Split(frame, "\n") {
 				if !strings.HasPrefix(line, "\x1b[48;2;24;27;32m") || ansi.StringWidth(line) != width {
 					t.Fatal("transparent or short resized row")

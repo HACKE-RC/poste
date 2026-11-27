@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 type vimSnapshot struct {
@@ -69,7 +69,7 @@ func (m *Model) vimSet(text string, pos int) {
 			break
 		}
 	}
-	m.body.SetCursor(column)
+	m.body.SetCursorColumn(column)
 }
 
 func (m *Model) vimRemember(snapshot vimSnapshot) {
@@ -191,20 +191,20 @@ func vimMotion(r []rune, pos int, key string) int {
 
 // Vim editing applies to every composer field. Application shortcuts remain
 // available; Escape changes mode, while Ctrl+C opens the draft-close prompt.
-func (m *Model) vimKey(k tea.KeyMsg) (tea.Cmd, bool) {
-	// Bubble Tea delivers keys typed or repeated faster than one read as a
+func (m *Model) vimKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
+	// Bubble Tea can deliver keys typed or repeated faster than one read as a
 	// single multi-rune event. Vim commands are per key, so replay them one at
 	// a time; runes after an insert command are typed as text.
-	if k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste && m.vim.normal {
+	if runes := []rune(k.Text); len(runes) > 1 && m.vim.normal {
 		var cmds []tea.Cmd
-		for i, r := range k.Runes {
+		for i, r := range runes {
 			if !m.vim.normal {
-				rest := tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[i:]}
+				rest := textKey(string(runes[i:]))
 				m.vimCommand(rest) // records the insert snapshot
 				cmds = append(cmds, m.updateComposeField(rest))
 				break
 			}
-			cmd, _ := m.vimKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+			cmd, _ := m.vimKey(textKey(string(r)))
 			cmds = append(cmds, cmd)
 		}
 		return tea.Batch(cmds...), true
@@ -216,18 +216,21 @@ func (m *Model) vimKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	return cmd, handled
 }
 
-// Header fields keep the textinput cursor. Show it on every Vim key, as the
-// textinput itself does for keys it handles; held keys never hide it.
+// Header fields keep the textinput cursor. Vim keys never reach the textinput,
+// so its blink would hide the cursor while keys are held: keep it steady.
 func (m *Model) vimCursorCmd() tea.Cmd {
 	if m.composeField == 2 {
 		return nil // vimBodyView draws a steady cursor
 	}
-	cursor := &m.compose[m.composeInputIndex()].Cursor
-	cursor.Blink = false
-	return cursor.BlinkCmd()
+	input := &m.compose[m.composeInputIndex()]
+	if styles := input.Styles(); styles.Cursor.Blink {
+		styles.Cursor.Blink = false
+		input.SetStyles(styles)
+	}
+	return nil
 }
 
-func (m *Model) vimCommand(k tea.KeyMsg) (tea.Cmd, bool) {
+func (m *Model) vimCommand(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	key := k.String()
 	if key == "tab" || key == "shift+tab" {
 		m.vimFinishInsert()
@@ -322,8 +325,8 @@ func (m *Model) vimCommand(k tea.KeyMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	case "r":
-		if len(k.Runes) == 1 && pos < end {
-			apply(pos, min(end, pos+count), strings.Repeat(string(k.Runes[0]), min(count, end-pos)))
+		if runes := []rune(k.Text); len(runes) == 1 && pos < end {
+			apply(pos, min(end, pos+count), strings.Repeat(string(runes[0]), min(count, end-pos)))
 		}
 		return nil, true
 	}
@@ -464,7 +467,7 @@ func vimMapRunes(r []rune, fn func(rune) rune) string {
 	return string(out)
 }
 
-func (m *Model) vimVisualKey(k tea.KeyMsg, text string, r []rune, pos, count int, apply func(int, int, string)) {
+func (m *Model) vimVisualKey(k tea.KeyPressMsg, text string, r []rune, pos, count int, apply func(int, int, string)) {
 	key := k.String()
 	pending := m.vim.pending
 	m.vim.pending = ""
@@ -481,8 +484,8 @@ func (m *Model) vimVisualKey(k tea.KeyMsg, text string, r []rune, pos, count int
 		return
 	}
 	if pending == "r" {
-		if len(k.Runes) == 1 && finish > begin {
-			with := k.Runes[0]
+		if runes := []rune(k.Text); len(runes) == 1 && finish > begin {
+			with := runes[0]
 			apply(begin, finish, vimMapRunes(r[begin:finish], func(c rune) rune {
 				if c == '\n' {
 					return c

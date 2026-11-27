@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 type screenPoint struct{ x, y int }
@@ -203,10 +203,10 @@ func (m Model) selectionView(content string) string {
 	return strings.Join(rows, "\n")
 }
 
-func (m *Model) readerMouse(v tea.MouseMsg) (tea.Cmd, bool) {
+func (m *Model) readerMouse(v mouseMsg) (tea.Cmd, bool) {
 	s := &m.selection
 	preview := m.attachments.open && (m.attachmentSidebarWidth() == 0 || v.X >= m.attachmentLeft())
-	if s.active && (v.Action == tea.MouseActionMotion || v.Action == tea.MouseActionRelease) {
+	if s.active && (v.Action == mouseMotion || v.Action == mouseRelease) {
 		preview = m.attachments.open && (m.attachmentSidebarWidth() == 0 || s.left >= m.attachmentLeft())
 	}
 	reader, width := m.readerLeft(), m.readerWidth()
@@ -221,12 +221,12 @@ func (m *Model) readerMouse(v tea.MouseMsg) (tea.Cmd, bool) {
 	if m.largeSubject() && !preview && !m.reading && m.visibleLetter() != nil && v.Y >= mailTopPadding && v.Y < mailTopPadding+m.subjectHeight() {
 		v.Y = mailTopPadding + ((v.Y-mailTopPadding)/2)*2 + 1
 	}
-	if v.Action == tea.MouseActionMotion && s.active {
+	if v.Action == mouseMotion && s.active {
 		s.end = screenPoint{max(s.left, min(s.right-1, v.X)), max(mailTopPadding, min(m.height-4, v.Y))}
 		s.dragged = s.dragged || s.end != s.start
 		return nil, true
 	}
-	if v.Action == tea.MouseActionRelease && s.active {
+	if v.Action == mouseRelease && s.active {
 		s.end = screenPoint{max(s.left, min(s.right-1, v.X)), max(mailTopPadding, min(m.height-4, v.Y))}
 		s.dragged = s.dragged || s.end != s.start
 		selection := *s
@@ -240,8 +240,8 @@ func (m *Model) readerMouse(v tea.MouseMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
-	if v.Action != tea.MouseActionPress || v.Button != tea.MouseButtonLeft || v.X < reader+3 || v.X >= right || v.Y < mailTopPadding || v.Y > m.height-4 {
-		if v.Action == tea.MouseActionPress {
+	if v.Action != mousePress || v.Button != tea.MouseLeft || v.X < reader+3 || v.X >= right || v.Y < mailTopPadding || v.Y > m.height-4 {
+		if v.Action == mousePress {
 			*s = readerSelection{}
 		}
 		return nil, false

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/mailbox"
 	"poste/internal/terminaltext"
 )
@@ -32,7 +32,7 @@ func TestMailboxSearchNavigatesWithinOpenEmail(t *testing.T) {
 			t.Fatalf("first n did not select the first parsed search term: %+v", m.readerFind)
 		}
 		m, _ = key(m, "n")
-		if m.readerFind.current != 1 || m.viewport.YOffset == 0 || !strings.Contains(terminaltext.Plain(m.viewport.View()), "Gamma") {
+		if m.readerFind.current != 1 || m.viewport.YOffset() == 0 || !strings.Contains(terminaltext.Plain(m.viewport.View()), "Gamma") {
 			t.Fatal("second n did not scroll to the next match")
 		}
 		m, _ = key(m, "n")
@@ -113,7 +113,7 @@ func TestPagingControlKeysDoNotOpenPalette(t *testing.T) {
 func TestComposerKeepsRecipientShortcut(t *testing.T) {
 	m := fixture(t)
 	m.openDraft(mailbox.Draft{To: "test@example.test", Subject: "Synthetic", Body: "Message"})
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlN})
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'n', Mod: tea.ModCtrl})
 	m = next.(Model)
 	if m.mode != modeCompose || m.menu.kind != menuRecipients {
 		t.Fatal("mailbox paging stole the composer's recipient shortcut")

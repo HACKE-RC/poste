@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/terminaltext"
 )
 
@@ -19,21 +19,21 @@ func TestLargeSubjectGeometrySelectionAndRedraw(t *testing.T) {
 	if !m.largeSubject() || m.subjectHeight() != 2 {
 		t.Fatal("heading is not two rows")
 	}
-	if m.viewport.Height+m.readerBodyTop() != mailTopPadding+m.contentHeight() {
+	if m.viewport.Height()+m.readerBodyTop() != mailTopPadding+m.contentHeight() {
 		t.Fatal("body geometry mismatch")
 	}
 	x := m.width - m.readerWidth() + 3
 	for _, y := range []int{mailTopPadding, mailTopPadding + 1} {
-		m.readerMouse(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-		m.readerMouse(tea.MouseMsg{X: x + 25, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+		m.readerMouse(mouseMsg{X: x, Y: y, Button: tea.MouseLeft, Action: mousePress})
+		m.readerMouse(mouseMsg{X: x + 25, Y: y, Button: tea.MouseLeft, Action: mouseMotion})
 		if m.selection.text() != m.letter.Subject {
 			t.Fatalf("title selection: %q", m.selection.text())
 		}
 	}
 	m.selection = readerSelection{}
-	before := strings.Split(m.View(), "\n")
+	before := strings.Split(m.frame(), "\n")
 	m.query = "different search" // Changes the row above the tall title only.
-	after := strings.Split(m.View(), "\n")
+	after := strings.Split(m.frame(), "\n")
 	if before[mailTopPadding+1] == after[mailTopPadding+1] {
 		t.Fatal("upper row change will erase the title without repainting it")
 	}
@@ -43,12 +43,12 @@ func TestLargeSubjectGeometrySelectionAndRedraw(t *testing.T) {
 	if m.subjectHeight() != 4 || !strings.HasSuffix(terminaltext.Plain(m.subjectHeading()), "…") {
 		t.Fatal("long subject must use at most two enlarged lines and an ellipsis")
 	}
-	if m.viewport.Height+m.readerBodyTop() != mailTopPadding+m.contentHeight() {
+	if m.viewport.Height()+m.readerBodyTop() != mailTopPadding+m.contentHeight() {
 		t.Fatal("wrapped subject displaced the body")
 	}
 	m.width = 80
 	m.updateBody()
-	if m.largeSubject() || terminaltext.HasLarge(m.View()) {
+	if m.largeSubject() || terminaltext.HasLarge(m.frame()) {
 		t.Fatal("narrow terminal must use normal heading")
 	}
 }
@@ -106,7 +106,7 @@ func TestMessageSearchHeaderClick(t *testing.T) {
 	if !strings.Contains(terminaltext.Plain(m.messageList(m.listWidth(), m.contentHeight())), "/ Search") {
 		t.Fatal("search header missing")
 	}
-	next, cmd := m.Update(tea.MouseMsg{X: 26, Y: mailTopPadding, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	next, cmd := m.Update(mouseMsg{X: 26, Y: mailTopPadding, Button: tea.MouseLeft, Action: mousePress})
 	if !next.(Model).searching || cmd == nil {
 		t.Fatal("search header is not clickable")
 	}

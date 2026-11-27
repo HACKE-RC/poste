@@ -5,16 +5,16 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 )
 
 // setupKey handles the sign-in form: Gmail's address and app password, or
 // the Microsoft browser sign-in.
-func (m *Model) setupKey(k tea.KeyMsg) tea.Cmd {
+func (m *Model) setupKey(k tea.KeyPressMsg) tea.Cmd {
 	key := k.String()
 	if key == "esc" || key == "ctrl+c" {
 		return m.leaveSetup(key)
@@ -171,6 +171,6 @@ func (m Model) setupView() string {
 		"",
 		styles.accent.Render("ctrl+p  Sign in with Microsoft"),
 	}, "\n")
-	card := lipgloss.NewStyle().Padding(1, 2).Width(w).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(content)
+	card := lipgloss.NewStyle().Padding(1, 2).Width(w + 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(content)
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
 }

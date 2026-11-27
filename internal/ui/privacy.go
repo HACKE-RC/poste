@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
+	"charm.land/bubbles/v2/textinput"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -101,6 +101,6 @@ func (m Model) bodyView() string {
 	for body.Line() > line {
 		body.CursorUp()
 	}
-	body.SetCursor(column)
+	body.SetCursorColumn(column)
 	return body.View()
 }

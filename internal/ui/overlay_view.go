@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // menuLayout sizes a popup from its unfiltered contents, so typing a filter
@@ -150,7 +150,7 @@ func (m Model) menuView() string {
 		context = spec.context(m, w)
 	}
 	input := m.menu.filter
-	input.Width = w - 2
+	input.SetWidth(w - 2)
 	rows := []string{header, context, m.inputView(input, false), ""}
 
 	values := make([]string, len(items))
@@ -213,7 +213,7 @@ func (m Model) menuView() string {
 		rows = append(rows, statusStyle.Render(m.clip(status, w)))
 	}
 	rows = append(rows, layout.keys...)
-	card := lipgloss.NewStyle().Width(w+2).Height(layout.h).Padding(0, 1).Border(lipgloss.RoundedBorder()).BorderForeground(p.line).Render(strings.Join(rows, "\n"))
+	card := lipgloss.NewStyle().Width(w+4).Height(layout.h+2).Padding(0, 1).Border(lipgloss.RoundedBorder()).BorderForeground(p.line).Render(strings.Join(rows, "\n"))
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
 }
 
@@ -235,14 +235,14 @@ func (m Model) menuRowView(item menuItem, value string, selected bool, w, valueW
 	return line
 }
 
-func (m *Model) menuMouse(v tea.MouseMsg) tea.Cmd {
-	if v.Button == tea.MouseButtonWheelDown {
-		return m.menuKey(tea.KeyMsg{Type: tea.KeyDown})
+func (m *Model) menuMouse(v mouseMsg) tea.Cmd {
+	if v.Button == tea.MouseWheelDown {
+		return m.menuKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	}
-	if v.Button == tea.MouseButtonWheelUp {
-		return m.menuKey(tea.KeyMsg{Type: tea.KeyUp})
+	if v.Button == tea.MouseWheelUp {
+		return m.menuKey(tea.KeyPressMsg{Code: tea.KeyUp})
 	}
-	if v.Action != tea.MouseActionPress || v.Button != tea.MouseButtonLeft {
+	if v.Action != mousePress || v.Button != tea.MouseLeft {
 		return nil
 	}
 	layout := m.menuLayout()

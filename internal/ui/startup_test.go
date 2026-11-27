@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/background"
 	"poste/internal/mailbox"
 )
@@ -32,7 +32,7 @@ func TestSavedAccountNeverFlashesLogin(t *testing.T) {
 	if m.mode != modeConnecting || !m.busy || m.email != "you@gmail.com" {
 		t.Fatal("saved account did not start restoring")
 	}
-	view := m.View()
+	view := m.frame()
 	if strings.Contains(view, "APP PASSWORD") || strings.Contains(view, "EMAIL ADDRESS") || !strings.Contains(view, "Opening your inbox") {
 		t.Fatal("startup rendered login form")
 	}
@@ -40,7 +40,7 @@ func TestSavedAccountNeverFlashesLogin(t *testing.T) {
 	folders, _ := service.Folders()
 	n, cmd := m.Update(connected{service: service, email: m.email, folders: folders})
 	m = n.(Model)
-	if m.mode != modeMail || cmd == nil || strings.Contains(m.View(), "APP PASSWORD") {
+	if m.mode != modeMail || cmd == nil || strings.Contains(m.frame(), "APP PASSWORD") {
 		t.Fatal("restore did not go directly to mailbox")
 	}
 }
@@ -48,7 +48,7 @@ func TestConnectionFailureDoesNotRequestPassword(t *testing.T) {
 	m := savedStartup(t)
 	n, _ := m.Update(connected{email: m.email, err: fmt.Errorf("network unavailable")})
 	m = n.(Model)
-	if m.mode != modeConnecting || strings.Contains(m.View(), "APP PASSWORD") {
+	if m.mode != modeConnecting || strings.Contains(m.frame(), "APP PASSWORD") {
 		t.Fatal("network error turned into login form")
 	}
 	m, cmd := key(m, "enter")
@@ -67,7 +67,7 @@ func TestInvalidSavedCredentialsShowSignIn(t *testing.T) {
 func TestFirstRunStillShowsSetup(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := New(false)
-	if m.mode != modeSetup || !strings.Contains(m.View(), "APP PASSWORD") {
+	if m.mode != modeSetup || !strings.Contains(m.frame(), "APP PASSWORD") {
 		t.Fatal("first-run setup missing")
 	}
 }

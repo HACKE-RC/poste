@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 // menuKind names a popup. Each kind's behavior is its menuSpec.
@@ -94,7 +94,7 @@ type menuSpec struct {
 
 	// A row edited in place takes keys before the list does, and renders its
 	// own value cell.
-	capture func(*Model, tea.KeyMsg) (tea.Cmd, bool)
+	capture func(*Model, tea.KeyPressMsg) (tea.Cmd, bool)
 	value   func(Model, menuItem) (string, bool)
 
 	// A prompt popup takes one line of text instead of listing rows. Enter
@@ -183,7 +183,7 @@ func (m *Model) openMenu(kind menuKind) {
 	input.Prompt = "/ "
 	input.Placeholder = "Filter…"
 	input.CharLimit = 200
-	input.TextStyle, input.PromptStyle, input.PlaceholderStyle = styles.normal, styles.accent, styles.quiet
+	styleInput(&input, styles)
 	if spec.palette {
 		input.Prompt = "› "
 		input.Placeholder = "Search actions or shortcuts…"
@@ -258,7 +258,7 @@ func (m *Model) moveMenuCursor(delta int) {
 	m.menu.cursor = max(0, min(last, m.menu.cursor+delta))
 }
 
-func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
+func (m *Model) menuKey(k tea.KeyPressMsg) tea.Cmd {
 	key := k.String()
 	if key == "ctrl+c" {
 		return tea.Quit
@@ -321,7 +321,7 @@ func (m *Model) menuKey(k tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-func (m *Model) promptKey(spec menuSpec, k tea.KeyMsg) tea.Cmd {
+func (m *Model) promptKey(spec menuSpec, k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "esc":
 		m.openMenu(spec.parent)
@@ -336,7 +336,7 @@ func (m *Model) promptKey(spec menuSpec, k tea.KeyMsg) tea.Cmd {
 
 // filterKey types into the row filter. The palette keeps navigating and
 // choosing while it is typed into; other popups leave the filter first.
-func (m *Model) filterKey(spec menuSpec, k tea.KeyMsg) tea.Cmd {
+func (m *Model) filterKey(spec menuSpec, k tea.KeyPressMsg) tea.Cmd {
 	key := k.String()
 	if spec.palette {
 		switch key {

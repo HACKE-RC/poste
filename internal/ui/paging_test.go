@@ -1,9 +1,9 @@
 package ui
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"context"
 	"fmt"
-	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/mailbox"
 	"strings"
 	"testing"
@@ -28,7 +28,7 @@ func TestCachedStartupShowsMailBeforeConnecting(t *testing.T) {
 	if m.mode != modeMail || m.online || !m.restoring || !m.syncing || len(m.messages) == 0 || m.letter == nil {
 		t.Fatal("cached mail not visible before network")
 	}
-	v := m.View()
+	v := m.frame()
 	if !strings.Contains(v, "Mira Chen") || !strings.Contains(v, "Connecting to Gmail") || strings.Contains(v, "APP PASSWORD") {
 		t.Fatal("cached startup view incorrect")
 	}
@@ -58,7 +58,7 @@ func TestCachedPagingAndLateRefreshIsolation(t *testing.T) {
 		t.Fatal("stale request overwrote page")
 	}
 	m, _ = key(m, "ctrl+p")
-	if m.pageIndex != 0 || !strings.Contains(m.View(), "Mira Chen") {
+	if m.pageIndex != 0 || !strings.Contains(m.frame(), "Mira Chen") {
 		t.Fatal("previous page not restored from cache")
 	}
 }

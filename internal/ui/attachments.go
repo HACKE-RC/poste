@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"poste/internal/mailbox"
 )
 
@@ -48,7 +48,7 @@ func (m *Model) openAttachments() tea.Cmd {
 	m.attachments.focused = true
 	m.attachments.parts = append([]mailbox.Attachment(nil), l.Attachments...)
 	m.attachments.page = 1
-	m.attachments.viewport = viewport.New(1, 1)
+	m.attachments.viewport = viewport.New(viewport.WithWidth(1), viewport.WithHeight(1))
 	if m.attachmentSidebarWidth() > 0 {
 		m.resetHTML()
 		m.imageContent = ""
@@ -71,15 +71,15 @@ func (m *Model) loadAttachment() tea.Cmd {
 	}
 	a.token++
 	a.reading = true
-	a.viewport.Width = max(1, m.attachmentWidth()-6)
+	a.viewport.SetWidth(max(1, m.attachmentWidth()-6))
 	start, end := m.attachmentRange()
-	a.viewport.Height = max(3, m.contentHeight()-5-(end-start))
+	a.viewport.SetHeight(max(3, m.contentHeight()-5-(end-start)))
 	a.viewport.SetContent("")
 	a.viewport.GotoTop()
 	m.imageProtocol = ClearImages()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	a.cancel = cancel
-	part, token, page, width, height, kitty := a.parts[a.selected], a.token, a.page, a.viewport.Width, a.viewport.Height, m.imagesEnabled()
+	part, token, page, width, height, kitty := a.parts[a.selected], a.token, a.page, a.viewport.Width(), a.viewport.Height(), m.imagesEnabled()
 	if a.textOnly && attachmentIsPDF(part) {
 		kitty = false
 	}
@@ -110,12 +110,12 @@ func (m *Model) acceptAttachment(r attachmentResult) {
 	body = m.privateText(body)
 	// Image placeholders carry their own positioning and must not be word-wrapped.
 	if !strings.Contains(body, "\x1b[") {
-		body = wrap(body, a.viewport.Width)
+		body = wrap(body, a.viewport.Width())
 	}
 	a.viewport.SetContent(body)
 }
 
-func (m *Model) attachmentKey(k tea.KeyMsg) tea.Cmd {
+func (m *Model) attachmentKey(k tea.KeyPressMsg) tea.Cmd {
 	a := &m.attachments
 	switch k.String() {
 	case "ctrl+c":
@@ -141,14 +141,14 @@ func (m *Model) attachmentKey(k tea.KeyMsg) tea.Cmd {
 			return m.selectAttachment(a.selected + delta)
 		}
 		if delta > 0 {
-			a.viewport.LineDown(1)
+			a.viewport.ScrollDown(1)
 		} else {
-			a.viewport.LineUp(1)
+			a.viewport.ScrollUp(1)
 		}
-	case "pgdown", "ctrl+d", " ":
-		a.viewport.HalfViewDown()
+	case "pgdown", "ctrl+d", "space":
+		a.viewport.HalfPageDown()
 	case "pgup", "ctrl+u":
-		a.viewport.HalfViewUp()
+		a.viewport.HalfPageUp()
 	case "g", "home":
 		a.viewport.GotoTop()
 	case "G", "end":
@@ -183,7 +183,7 @@ func (m *Model) attachmentKey(k tea.KeyMsg) tea.Cmd {
 
 func (m *Model) closeAttachments() tea.Cmd {
 	m.resetAttachments()
-	if m.viewport.Width != m.readerWidth()-6 {
+	if m.viewport.Width() != m.readerWidth()-6 {
 		m.updateBody()
 	}
 	return m.renderImages()
@@ -199,7 +199,7 @@ func (m *Model) selectAttachment(index int) tea.Cmd {
 	return m.loadAttachment()
 }
 
-func (m *Model) attachmentMouse(v tea.MouseMsg) tea.Cmd {
+func (m *Model) attachmentMouse(v mouseMsg) tea.Cmd {
 	if v.X < m.attachmentLeft() {
 		return m.mouse(v)
 	}
@@ -213,13 +213,13 @@ func (m *Model) attachmentMouse(v tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	a := &m.attachments
-	if v.Button == tea.MouseButtonWheelDown {
-		a.viewport.LineDown(3)
+	if v.Button == tea.MouseWheelDown {
+		a.viewport.ScrollDown(3)
 	}
-	if v.Button == tea.MouseButtonWheelUp {
-		a.viewport.LineUp(3)
+	if v.Button == tea.MouseWheelUp {
+		a.viewport.ScrollUp(3)
 	}
-	if v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
+	if v.Button == tea.MouseLeft && v.Action == mousePress {
 		start, end := m.attachmentRange()
 		row := v.Y - mailTopPadding - 2 // Attachment heading and divider.
 		if row >= 0 && row < end-start {

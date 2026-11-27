@@ -1,9 +1,9 @@
 package ui
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"errors"
 	"fmt"
-	tea "github.com/charmbracelet/bubbletea"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 	"strings"
@@ -167,7 +167,7 @@ func (m *Model) sendPendingNow() tea.Cmd {
 	m.outbox[r.ID] = r
 	return m.beginDelivery(sendDue{r.Email, r.ID})
 }
-func (m *Model) sendNowMouse(v tea.MouseMsg) (tea.Cmd, bool) {
+func (m *Model) sendNowMouse(v mouseMsg) (tea.Cmd, bool) {
 	if !m.footerHit(v, 1, sendNowLabel) {
 		return nil, false
 	}

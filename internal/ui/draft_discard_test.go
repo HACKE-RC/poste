@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 )
@@ -49,7 +49,7 @@ func TestDiscardWhileAutosaveUploadIsInFlight(t *testing.T) {
 		t.Fatal("autosave upload did not start")
 	}
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	m = next.(Model)
 	m, _ = key(m, "d")
 	if m.mode != modeMail || m.confirm != confirmNone {
@@ -83,9 +83,9 @@ func TestDiscardWhileAutosaveUploadIsInFlight(t *testing.T) {
 func TestControlCDiscardAcceptsHeldControl(t *testing.T) {
 	m := privacyFixture(t)
 	m.openDraft(mailbox.Draft{Body: "Synthetic message"})
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	m = next.(Model)
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+	next, _ = m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	m = next.(Model)
 	if m.mode != modeMail || m.confirm != confirmNone || m.menu.kind != menuNone {
 		t.Fatalf("Ctrl+C then Ctrl+D did not discard: mode=%q confirm=%q menu=%q", m.mode, m.confirm, m.menu.kind)
@@ -109,7 +109,7 @@ func TestControlCDiscardDoesNotWaitForDictation(t *testing.T) {
 				hold.session = session
 			}
 			m.spaceHold = hold
-			next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+			next, _ := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 			m = next.(Model)
 			m, _ = key(m, "d")
 			if m.mode != modeMail || m.confirm != confirmNone {
@@ -134,7 +134,7 @@ func TestControlCDiscardWhileAccountLoads(t *testing.T) {
 	m := privacyFixture(t)
 	m.openDraft(mailbox.Draft{Body: "Synthetic message"})
 	m.busy, m.restoring = true, true
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	m = next.(Model)
 	m, _ = key(m, "d")
 	if m.mode != modeMail || m.confirm != confirmNone {
@@ -148,14 +148,14 @@ func TestClosingDictationKeepsCleanupOwnershipWithoutBlockingEditing(t *testing.
 	m.focusCompose(2)
 	m.body.CursorEnd()
 	s := dictationFixture(t, &m)
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	m = next.(Model)
 	m, _ = key(m, "esc") // Keep writing while cancellation is acknowledged.
 	m, _ = key(m, " ")
 	if m.spaceHold != nil || m.body.Value() != "Original " {
 		t.Fatalf("cleanup blocked ordinary input: hold=%p body=%q", m.spaceHold, m.body.Value())
 	}
-	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}, Alt: true})
+	next, cmd := m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt})
 	m = next.(Model)
 	if m.dictation != s || cmd != nil {
 		t.Fatal("new recording replaced a worker still owning microphone cleanup")

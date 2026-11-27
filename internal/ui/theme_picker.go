@@ -1,10 +1,11 @@
 package ui
 
 import (
+	"charm.land/bubbles/v2/textinput"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"poste/internal/account"
 )
 
@@ -23,20 +24,32 @@ func (m *Model) refreshTheme() {
 	m.spin.Style = s.accent
 	m.html.styledSource = ""
 	m.updateBody()
-	m.search.TextStyle, m.search.PromptStyle, m.search.PlaceholderStyle = s.normal, s.accent, s.quiet
-	m.readerFind.input.TextStyle, m.readerFind.input.PromptStyle, m.readerFind.input.PlaceholderStyle = s.normal, s.accent, s.quiet
+	styleInput(&m.search, s)
+	styleInput(&m.readerFind.input, s)
 	for i := range m.inputs {
-		m.inputs[i].TextStyle, m.inputs[i].PromptStyle, m.inputs[i].PlaceholderStyle = s.normal, s.accent, s.quiet
+		styleInput(&m.inputs[i], s)
 	}
 	for i := range m.compose {
-		m.compose[i].TextStyle, m.compose[i].PromptStyle, m.compose[i].PlaceholderStyle = s.normal, s.accent, s.quiet
+		styleInput(&m.compose[i], s)
 	}
-	m.body.FocusedStyle.Text, m.body.BlurredStyle.Text = s.normal, s.normal
-	m.body.FocusedStyle.Placeholder, m.body.BlurredStyle.Placeholder = s.quiet, s.quiet
-	m.body.FocusedStyle.CursorLine = s.normal
+	body := m.body.Styles()
+	body.Focused.Text, body.Blurred.Text = s.normal, s.normal
+	body.Focused.Placeholder, body.Blurred.Placeholder = s.quiet, s.quiet
+	body.Focused.CursorLine = s.normal
+	m.body.SetStyles(body)
 }
 
-func (m *Model) themeKey(k tea.KeyMsg) tea.Cmd {
+// styleInput gives a text input the theme's text, prompt and placeholder
+// colors, focused or not.
+func styleInput(input *textinput.Model, s *paletteStyles) {
+	styles := input.Styles()
+	for _, state := range []*textinput.StyleState{&styles.Focused, &styles.Blurred} {
+		state.Text, state.Prompt, state.Placeholder = s.normal, s.accent, s.quiet
+	}
+	input.SetStyles(styles)
+}
+
+func (m *Model) themeKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "j", "down":
 		m.themeChoice = min(len(themes)-1, m.themeChoice+1)
@@ -101,14 +114,14 @@ func (m Model) themeView() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
 }
 
-func (m *Model) themeMouse(v tea.MouseMsg) tea.Cmd {
-	if v.Button == tea.MouseButtonWheelDown {
-		return m.themeKey(tea.KeyMsg{Type: tea.KeyDown})
+func (m *Model) themeMouse(v mouseMsg) tea.Cmd {
+	if v.Button == tea.MouseWheelDown {
+		return m.themeKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	}
-	if v.Button == tea.MouseButtonWheelUp {
-		return m.themeKey(tea.KeyMsg{Type: tea.KeyUp})
+	if v.Button == tea.MouseWheelUp {
+		return m.themeKey(tea.KeyPressMsg{Code: tea.KeyUp})
 	}
-	if v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress {
+	if v.Button != tea.MouseLeft || v.Action != mousePress {
 		return nil
 	}
 	count := max(1, m.height-12)

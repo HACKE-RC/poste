@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 )
 
 func TestMicrosoftSetupAndCancellation(t *testing.T) {
 	m := blankModel(false, nil)
-	m.setupKey(tea.KeyMsg{Type: tea.KeyCtrlP})
+	m.setupKey(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	if !m.microsoftSetup || !strings.Contains(m.setupView(), "Sign in with Microsoft") {
 		t.Fatal("Microsoft setup missing")
 	}
@@ -21,7 +21,7 @@ func TestMicrosoftSetupAndCancellation(t *testing.T) {
 	m.cancelMicrosoft = cancel
 	m.microsoftAttempt = 1
 	m.busy = true
-	m.setupKey(tea.KeyMsg{Type: tea.KeyEsc})
+	m.setupKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 	if ctx.Err() == nil || m.busy || m.microsoftAttempt != 2 {
 		t.Fatal("cancellation did not stop sign-in")
 	}

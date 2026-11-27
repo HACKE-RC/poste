@@ -1,8 +1,8 @@
 package ui
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"fmt"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
 	"strings"
@@ -50,13 +50,13 @@ func TestResizeAndImagesPreserveReadingPosition(t *testing.T) {
 	m.updateBody()
 	m.viewport.SetYOffset(20)
 	m.updateBody()
-	if m.viewport.YOffset != 20 {
+	if m.viewport.YOffset() != 20 {
 		t.Fatal("rerender reset scroll")
 	}
 	m.imageToken = 8
 	n, _ := m.Update(imageResult{token: 8, content: "\nimage"})
 	m = n.(Model)
-	if m.viewport.YOffset != 20 {
+	if m.viewport.YOffset() != 20 {
 		t.Fatal("late image reset scroll")
 	}
 }
@@ -70,7 +70,7 @@ func TestDatesUseViewerTimezone(t *testing.T) {
 }
 func TestMousePreviewDoesNotMarkRead(t *testing.T) {
 	m := fixture(t)
-	n, cmd := m.Update(tea.MouseMsg{X: 25, Y: mailTopPadding + m.listHeaderHeight() + messageRowHeight, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	n, cmd := m.Update(mouseMsg{X: 25, Y: mailTopPadding + m.listHeaderHeight() + messageRowHeight, Action: mousePress, Button: tea.MouseLeft})
 	m = n.(Model)
 	if m.cursor != 1 || m.busy || m.letter == nil || m.letter.UID != m.messages[1].UID {
 		t.Fatal("mouse should preview, not mutate mail")
@@ -78,7 +78,7 @@ func TestMousePreviewDoesNotMarkRead(t *testing.T) {
 	if !m.messages[1].Unread {
 		t.Fatal("click marked mail read")
 	}
-	n, cmd = m.Update(tea.MouseMsg{X: 25, Y: mailTopPadding + m.listHeaderHeight() + messageRowHeight - 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	n, cmd = m.Update(mouseMsg{X: 25, Y: mailTopPadding + m.listHeaderHeight() + messageRowHeight - 1, Action: mousePress, Button: tea.MouseLeft})
 	if n.(Model).cursor != 1 || cmd != nil {
 		t.Fatal("gap click selected another message")
 	}
@@ -86,7 +86,7 @@ func TestMousePreviewDoesNotMarkRead(t *testing.T) {
 func TestFolderPickerAndLongSubjects(t *testing.T) {
 	m := fixture(t)
 	m, _ = key(m, "b")
-	if !m.folderPicker || !strings.Contains(m.View(), "Mailboxes") {
+	if !m.folderPicker || !strings.Contains(m.frame(), "Mailboxes") {
 		t.Fatal("missing folder picker")
 	}
 	m, _ = key(m, "j")
@@ -99,16 +99,16 @@ func TestFolderPickerAndLongSubjects(t *testing.T) {
 	}
 	m.width = 80
 	m.updateBody()
-	shortHeight := m.viewport.Height
+	shortHeight := m.viewport.Height()
 	m.letter.Subject = "This is a long subject that should wrap across multiple lines in the reading pane"
 	m.updateBody()
 	if !strings.Contains(m.subjectHeading(), "\n") {
 		t.Fatal("subject still clipped to one line")
 	}
-	if m.viewport.Height >= shortHeight {
+	if m.viewport.Height() >= shortHeight {
 		t.Fatal("subject overlap with body")
 	}
-	for _, line := range strings.Split(m.View(), "\n") {
+	for _, line := range strings.Split(m.frame(), "\n") {
 		if ansi.StringWidth(line) > 80 {
 			t.Fatal("subject exceeded pane")
 		}

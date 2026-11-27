@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/account"
 	"poste/internal/dictation"
 )
@@ -86,7 +86,7 @@ func (m *Model) closeComposerDuringDictation() {
 
 // dictationKeyPressed gives a pending Space hold or an active dictation first
 // claim on a key, and starts either one while a text input has focus.
-func (m *Model) dictationKeyPressed(v tea.KeyMsg) (tea.Cmd, bool) {
+func (m *Model) dictationKeyPressed(v tea.KeyPressMsg) (tea.Cmd, bool) {
 	key := v.String()
 	if m.spaceHold != nil {
 		if key == "esc" || key == "ctrl+c" {
@@ -97,7 +97,7 @@ func (m *Model) dictationKeyPressed(v tea.KeyMsg) (tea.Cmd, bool) {
 	if m.dictation != nil && !m.dictationClosing {
 		return m.dictationKey(v), true
 	}
-	if key != " " && key != "alt+d" {
+	if key != "space" && key != "alt+d" {
 		return nil, false
 	}
 	if m.confirm != confirmNone || m.busy || !m.textInputActive() {
@@ -112,7 +112,7 @@ func (m *Model) dictationKeyPressed(v tea.KeyMsg) (tea.Cmd, bool) {
 	return nil, false
 }
 
-func (m *Model) dictationKey(k tea.KeyMsg) tea.Cmd {
+func (m *Model) dictationKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "alt+d":
 		m.stopDictation()

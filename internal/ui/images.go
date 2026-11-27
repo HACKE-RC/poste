@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/disintegration/imaging"
 	"poste/internal/mailbox"
 )
@@ -38,6 +38,10 @@ type imageResult struct {
 func kittyEnabled() bool {
 	return (os.Getenv("TERM") == "xterm-kitty" || os.Getenv("KITTY_WINDOW_ID") != "") && os.Getenv("TMUX") == "" && os.Getenv("POSTE_NO_IMAGES") == ""
 }
+
+// KittyGraphics reports whether poste shows pictures with Kitty's graphics
+// protocol.
+func KittyGraphics() bool { return kittyEnabled() }
 
 func KittyTextSizingAvailable() bool {
 	if !kittyEnabled() || os.Getenv("POSTE_NO_TEXT_SIZING") != "" {

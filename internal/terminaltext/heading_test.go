@@ -29,14 +29,22 @@ func TestLargeHeadingLayoutAndSplitWrites(t *testing.T) {
 		if !strings.Contains(expected.String(), "\x1b[1A\x1b]66;s=2:n=3:d=4:v=2:w=") || HasLarge(expected.String()) {
 			t.Fatal("missing size protocol")
 		}
-		for split := 0; split <= len(input); split++ {
-			var output bytes.Buffer
-			writer := NewWriter(&output)
-			writer.Write([]byte(input[:split]))
-			writer.Write([]byte(input[split:]))
-			writer.Flush()
-			if output.String() != expected.String() {
-				t.Fatalf("split %d corrupted output", split)
+		// The redraw tags that tie a heading to the row above never reach
+		// the terminal, wherever a write splits them.
+		tagged := Depend(input, "the row above")
+		if tagged == input {
+			t.Fatal("heading cells were not tied to the row above")
+		}
+		for _, input := range []string{input, tagged} {
+			for split := 0; split <= len(input); split++ {
+				var output bytes.Buffer
+				writer := NewWriter(&output)
+				writer.Write([]byte(input[:split]))
+				writer.Write([]byte(input[split:]))
+				writer.Flush()
+				if output.String() != expected.String() {
+					t.Fatalf("split %d corrupted output: %q", split, output.String())
+				}
 			}
 		}
 	}

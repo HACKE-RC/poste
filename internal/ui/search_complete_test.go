@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
 )
@@ -86,7 +86,7 @@ func TestSearchDropdownGeometryAndMouse(t *testing.T) {
 		if m.mailboxRailVisible() {
 			left = 22
 		}
-		n, _ := m.Update(tea.MouseMsg{X: left + 3, Y: mailTopPadding + 3 + len(m.searchControlLines()), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		n, _ := m.Update(mouseMsg{X: left + 3, Y: mailTopPadding + 3 + len(m.searchControlLines()), Button: tea.MouseLeft, Action: mousePress})
 		m = n.(Model)
 		if m.search.Value() != "is:starred " {
 			t.Fatalf("clicked wrong row: %q", m.search.Value())

@@ -5,9 +5,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"poste/internal/terminaltext"
 )
 
@@ -51,7 +51,7 @@ func (m *Model) startReaderFind() tea.Cmd {
 	return tea.Batch(render, textinput.Blink)
 }
 
-func (m *Model) readerFindKey(k tea.KeyMsg) tea.Cmd {
+func (m *Model) readerFindKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "ctrl+c":
 		return tea.Quit
@@ -307,7 +307,7 @@ func (m Model) readerFindView(width int) string {
 	}
 	badge := p.quiet.Render(count)
 	input := m.readerFind.input
-	input.Width = max(1, width-lipgloss.Width(badge)-2)
+	input.SetWidth(max(1, width-lipgloss.Width(badge)-2))
 	left := m.inputView(input, false)
 	return left + strings.Repeat(" ", max(1, width-lipgloss.Width(left)-lipgloss.Width(badge))) + badge
 }

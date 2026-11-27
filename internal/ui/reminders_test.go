@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 )
@@ -102,7 +102,7 @@ func TestReminderExactTimeValidationLeavesEditorAndDeadlineIntact(t *testing.T) 
 	m.openReminderPicker(account.ReminderSnooze)
 	m.chooseReminderTime(menuItem{id: "custom"})
 	m.menu.filter.SetValue("2020-01-01 09:00")
-	m.menuKey(tea.KeyMsg{Type: tea.KeyEnter})
+	m.menuKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.menu.kind != menuEditReminderTime || !m.failure || len(m.reminders.records) != 0 {
 		t.Fatal("invalid deadline dismissed editor or persisted a reminder")
 	}

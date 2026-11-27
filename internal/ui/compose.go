@@ -4,10 +4,10 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 )
@@ -19,7 +19,7 @@ var composeTabOrder = []int{0, 3, 4, 1, 2}
 func (m *Model) resizeCompose() {
 	w := max(20, min(88, m.width-12))
 	for i := range m.compose {
-		m.compose[i].Width = w - 12
+		m.compose[i].SetWidth(w - 12)
 	}
 	m.body.SetWidth(w - 4)
 	m.body.SetHeight(m.composeBodyHeight(m.composeBottom(w - 4)))
@@ -105,7 +105,7 @@ func (m Model) draft() mailbox.Draft {
 // composeKey handles a key in the composer: an open question takes it first,
 // then Vim bindings when enabled, then the composer's own shortcuts, and
 // finally the focused field.
-func (m *Model) composeKey(k tea.KeyMsg) tea.Cmd {
+func (m *Model) composeKey(k tea.KeyPressMsg) tea.Cmd {
 	key := k.String()
 	// Account restoration may still be running behind the composer. Closing
 	// and its save/discard answers only touch local state, not that network job.
@@ -297,6 +297,6 @@ func (m Model) composeView() string {
 		styles.quiet.Render(strings.Repeat("─", w-4)) + "\n" +
 		m.bodyView() + "\n" +
 		bottom
-	card := lipgloss.NewStyle().Width(w).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(text)
+	card := lipgloss.NewStyle().Width(w+2).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(text)
 	return lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, card) + "\n" + styles.quiet.Render(m.composeMode())
 }

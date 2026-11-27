@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 type dictationTargetKind uint8
@@ -68,7 +68,7 @@ func (m *Model) insertTextAt(kind dictationTargetKind, text string) tea.Cmd {
 	case dictationTargetSetup:
 		m.inputs[m.field], cmd = insertTextIntoInput(m.inputs[m.field], text)
 	case dictationTargetCompose:
-		cmd = m.updateComposeField(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text), Paste: true})
+		cmd = m.updateComposeField(tea.PasteMsg{Content: text})
 	case dictationTargetSearch:
 		m.search, cmd = insertTextIntoInput(m.search, text)
 	case dictationTargetReaderFind:
@@ -82,5 +82,5 @@ func (m *Model) insertTextAt(kind dictationTargetKind, text string) tea.Cmd {
 }
 
 func insertTextIntoInput(input textinput.Model, text string) (textinput.Model, tea.Cmd) {
-	return input.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text), Paste: true})
+	return input.Update(tea.PasteMsg{Content: text})
 }

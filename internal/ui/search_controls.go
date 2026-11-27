@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 )
@@ -218,7 +218,7 @@ func (m *Model) removeSearchFilter() {
 	m.ensureVisible()
 }
 
-func (m *Model) searchFilterKey(v tea.KeyMsg) (tea.Cmd, bool) {
+func (m *Model) searchFilterKey(v tea.KeyPressMsg) (tea.Cmd, bool) {
 	if !m.searchUI.filterFocus {
 		return nil, false
 	}
@@ -348,7 +348,7 @@ func (m Model) searchControlRows(width int) []string {
 	return lines
 }
 
-func (m *Model) searchControlsMouse(v tea.MouseMsg) (tea.Cmd, bool) {
+func (m *Model) searchControlsMouse(v mouseMsg) (tea.Cmd, bool) {
 	if !m.searchControlsActive() || v.X < m.listLeft() || v.X >= m.listLeft()+m.listWidth()-1 {
 		return nil, false
 	}
@@ -356,7 +356,7 @@ func (m *Model) searchControlsMouse(v tea.MouseMsg) (tea.Cmd, bool) {
 	if row < 0 || row >= len(m.searchControlLines()) {
 		return nil, false
 	}
-	if v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress {
+	if v.Button != tea.MouseLeft || v.Action != mousePress {
 		return nil, true
 	}
 	var cmd tea.Cmd

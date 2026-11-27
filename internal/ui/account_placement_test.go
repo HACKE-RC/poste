@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/account"
 	"poste/internal/mailbox"
@@ -26,7 +26,7 @@ func TestAccountSwitcherPinnedBelowScrollingMailboxes(t *testing.T) {
 				m.folder = len(m.folders) - 1
 				m.ensureVisible()
 				m.updateBody()
-				frame := ansi.Strip(m.View())
+				frame := ansi.Strip(m.frame())
 				rows := strings.Split(frame, "\n")
 				if strings.TrimSpace(rows[0]) != "" {
 					t.Fatal("mail panes touch the top edge")
@@ -41,11 +41,11 @@ func TestAccountSwitcherPinnedBelowScrollingMailboxes(t *testing.T) {
 					t.Fatal("selected folder scrolled out of view")
 				}
 				m.messages = nil
-				emptyRows := strings.Split(ansi.Strip(m.View()), "\n")
+				emptyRows := strings.Split(ansi.Strip(m.frame()), "\n")
 				if !strings.Contains(emptyRows[height-4], m.email+" ▾") {
 					t.Fatal("empty mailbox displaced account control")
 				}
-				next, _ := m.Update(tea.MouseMsg{X: 3, Y: height - 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+				next, _ := m.Update(mouseMsg{X: 3, Y: height - 4, Button: tea.MouseLeft, Action: mousePress})
 				if next.(Model).menu.kind != menuAccounts {
 					t.Fatal("visible account control is not clickable")
 				}
@@ -64,7 +64,7 @@ func TestFirstMessageClickAfterHeaderRemoval(t *testing.T) {
 		m.messages[0].From = "First list sender"
 		m.cursor = 1
 		point := textPoint(t, m, m.messages[0].From)
-		next, _ := m.Update(tea.MouseMsg{X: point.x, Y: point.y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		next, _ := m.Update(mouseMsg{X: point.x, Y: point.y, Button: tea.MouseLeft, Action: mousePress})
 		if next.(Model).cursor != 0 || next.(Model).menu.kind != menuNone {
 			t.Fatal("click did not select the first rendered message")
 		}

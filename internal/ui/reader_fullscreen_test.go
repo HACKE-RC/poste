@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -18,22 +18,22 @@ func TestFullscreenReaderPreservesInboxAndScroll(t *testing.T) {
 	m.viewport.SetYOffset(10)
 	uid, cursor, folder, focus := m.letter.UID, m.cursor, m.folder, m.focus
 	m, _ = key(m, "F")
-	if !m.readerFullscreen || m.focus != paneReader || m.readerWidth() != m.width || m.viewport.Width != m.width-6 {
+	if !m.readerFullscreen || m.focus != paneReader || m.readerWidth() != m.width || m.viewport.Width() != m.width-6 {
 		t.Fatal("reader did not expand to terminal width")
 	}
-	frame := ansi.Strip(m.View())
+	frame := ansi.Strip(m.frame())
 	if strings.Contains(frame, "MAILBOXES") || strings.Contains(frame, "/ Search") || !strings.Contains(frame, "F split") {
 		t.Fatal("fullscreen retained list UI or lost exit hint")
 	}
-	if m.viewport.YOffset != 10 {
+	if m.viewport.YOffset() != 10 {
 		t.Fatal("expanding reset scroll")
 	}
 	m, _ = key(m, "j")
-	if m.viewport.YOffset != 11 || m.cursor != cursor {
+	if m.viewport.YOffset() != 11 || m.cursor != cursor {
 		t.Fatal("j navigated hidden inbox")
 	}
 	m, _ = key(m, "esc")
-	if m.readerFullscreen || m.focus != focus || m.letter.UID != uid || m.cursor != cursor || m.folder != folder || m.viewport.YOffset != 11 {
+	if m.readerFullscreen || m.focus != focus || m.letter.UID != uid || m.cursor != cursor || m.folder != folder || m.viewport.YOffset() != 11 {
 		t.Fatal("return to split view lost position")
 	}
 }
@@ -46,16 +46,16 @@ func TestFullscreenMouseUsesExpandedReaderCoordinates(t *testing.T) {
 	m.updateBody()
 	m, _ = key(m, "F")
 	p := screenPoint{3, m.readerBodyTop()}
-	m.mouse(tea.MouseMsg{X: p.x, Y: p.y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m.mouse(mouseMsg{X: p.x, Y: p.y, Button: tea.MouseLeft, Action: mousePress})
 	if m.selection.link != "https://example.com/fullscreen" {
 		t.Fatal("link hit testing kept split coordinates")
 	}
 	m.selection = readerSelection{}
-	m.mouse(tea.MouseMsg{X: 5, Y: m.readerBodyTop(), Button: tea.MouseButtonWheelDown})
-	if m.viewport.YOffset != 3 {
+	m.mouse(mouseMsg{X: 5, Y: m.readerBodyTop(), Button: tea.MouseWheelDown})
+	if m.viewport.YOffset() != 3 {
 		t.Fatal("wheel did not scroll fullscreen reader")
 	}
-	m.mouse(tea.MouseMsg{X: 5, Y: mailTopPadding + m.contentHeight() - 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m.mouse(mouseMsg{X: 5, Y: mailTopPadding + m.contentHeight() - 1, Button: tea.MouseLeft, Action: mousePress})
 	if m.menu.kind != menuNone {
 		t.Fatal("invisible account switcher intercepted body click")
 	}
@@ -75,7 +75,7 @@ func TestFullscreenConversationSurvivesEscapeAndResize(t *testing.T) {
 	m, _ = key(m, "F")
 	next, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 26})
 	m = next.(Model)
-	if m.viewport.Width != 80-m.attachmentSidebarWidth()-6 {
+	if m.viewport.Width() != 80-m.attachmentSidebarWidth()-6 {
 		t.Fatal("fullscreen resize kept split width")
 	}
 	m, _ = key(m, "esc")

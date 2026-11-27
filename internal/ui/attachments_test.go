@@ -10,7 +10,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
 )
@@ -47,7 +47,7 @@ func TestAttachmentSelectionIsolationAndReturn(t *testing.T) {
 		t.Fatal("attachment keys mutated mail")
 	}
 	m, _ = key(m, "esc")
-	if m.attachments.open || !m.thread.open || m.viewport.YOffset != 12 {
+	if m.attachments.open || !m.thread.open || m.viewport.YOffset() != 12 {
 		t.Fatal("return lost conversation or scroll position")
 	}
 	n, _ = m.Update(stale)
@@ -61,7 +61,7 @@ func TestAttachmentSingleSaveAndMouseSelection(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	m := fixture(t)
 	m, _ = key(m, "A")
-	n, cmd := m.Update(tea.MouseMsg{X: m.width - 10, Y: mailTopPadding + 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	n, cmd := m.Update(mouseMsg{X: m.width - 10, Y: mailTopPadding + 4, Button: tea.MouseLeft, Action: mousePress})
 	m = n.(Model)
 	if m.attachments.selected != 2 || cmd == nil {
 		t.Fatal("file row click missed target")
@@ -157,10 +157,10 @@ func TestAttachmentResizeAndScrolling(t *testing.T) {
 		m = n.(Model)
 		m, _ = key(m, "tab")
 		m, _ = key(m, "j")
-		if m.attachments.viewport.YOffset != 1 {
+		if m.attachments.viewport.YOffset() != 1 {
 			t.Fatal("preview did not scroll")
 		}
-		for _, line := range strings.Split(m.View(), "\n") {
+		for _, line := range strings.Split(m.frame(), "\n") {
 			if ansi.StringWidth(line) != width {
 				t.Fatal("attachment pane exceeds canvas")
 			}

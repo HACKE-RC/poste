@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 )
@@ -105,7 +105,7 @@ func TestEscapeCancelsActiveHeldDictation(t *testing.T) {
 	m.dictationPhase = dictationRecording
 	m.spaceHold = &spaceHoldState{session: s}
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m = next.(Model)
 	if m.dictation != s || m.dictationPhase != dictationCancelling {
 		t.Fatalf("Esc did not cancel active hold: dictation=%p phase=%v", m.dictation, m.dictationPhase)
@@ -123,7 +123,7 @@ func TestHoldSpaceFallsBackToNormalSpaceWithoutPhysicalKeyboard(t *testing.T) {
 	m.body.CursorEnd()
 	m.dictationRuntime.spaceKey = nil
 
-	next, poll := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	next, poll := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m = next.(Model)
 	if m.spaceHold == nil || poll == nil {
 		t.Fatal("Space did not start its capability probe")
@@ -179,7 +179,7 @@ func TestHeldDictationReleasePreservesStopAndCancelPrecedence(t *testing.T) {
 			// Stale release, repeated shortcut, and late readiness must not
 			// close stop twice or turn cancellation back into transcription.
 			m.acceptSpaceHold(spaceHoldPoll{hold: hold})
-			m.dictationKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}, Alt: true})
+			m.dictationKey(tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt})
 			m.acceptDictation(dictationEvent{session: s, ready: true})
 			if m.spaceHold != nil || m.dictationPhase != tc.wantPhase || m.status != tc.wantStatus {
 				t.Fatalf("release: hold=%p phase=%v status=%q", m.spaceHold, m.dictationPhase, m.status)

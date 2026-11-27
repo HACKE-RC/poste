@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 type searchCompletion struct{ value, description string }
@@ -227,8 +227,8 @@ func (m Model) searchCompletionRows(width int) []string {
 	return rows
 }
 
-func (m *Model) searchCompletionMouse(v tea.MouseMsg) {
-	if v.Button != tea.MouseButtonLeft || v.Action != tea.MouseActionPress {
+func (m *Model) searchCompletionMouse(v mouseMsg) {
+	if v.Button != tea.MouseLeft || v.Action != mousePress {
 		return
 	}
 	left := 0

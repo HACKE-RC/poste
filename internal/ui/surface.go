@@ -1,16 +1,14 @@
 package ui
 
 import (
-	"crypto/sha256"
-	"fmt"
+	"image/color"
 	"poste/internal/terminaltext"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 var sgrPattern = regexp.MustCompile("\x1b\\[([0-9;:]*)m")
@@ -29,38 +27,32 @@ func paintFrame(content string, width, height int) string {
 	for len(lines) < height {
 		lines = append(lines, "")
 	}
-	profile := lipgloss.ColorProfile()
-	bg := ""
-	if profile != termenv.Ascii {
-		bg = "\x1b[" + profile.Color(string(themeStyles().ink)).Sequence(true) + "m"
-	}
+	bg := surfacePrefix(themeStyles().ink)
 	for i, line := range lines {
-		// A changed row above a tall heading erases its upper half. Make the
-		// lower row depend on that row so Bubble Tea repaints the full glyph.
-		dependency := ""
-		if i > 0 && terminaltext.HasLarge(line) {
-			dependency = fmt.Sprintf("\x1b]777;poste-redraw;%x\a", sha256.Sum256([]byte(lines[i-1])))
-		}
-		// Anchor changed rows even when the terminal and the text layout disagree
-		// about character widths. Erasing with the canvas background covers the
-		// physical cells that grapheme-based padding can miss (notably in Hindi).
-		position := dependency + "\x1b[" + strconv.Itoa(i+1) + ";1H\x1b[2K"
 		line = ansi.Truncate(line, width, "")
 		padding := strings.Repeat(" ", max(0, width-ansi.StringWidth(line)))
-		if bg == "" {
-			lines[i] = position + line + padding
-			continue
-		}
 		line = sgrPattern.ReplaceAllStringFunc(line, func(code string) string {
 			if resetsBackground(code) {
 				return code + bg
 			}
 			return code
 		})
-		lines[i] = bg + position + line + bg + padding + "\x1b[0m"
+		lines[i] = bg + line + bg + padding + "\x1b[0m"
+	}
+	// A tall heading and the row above it repaint together.
+	for i := len(lines) - 1; i > 0; i-- {
+		lines[i-1] = terminaltext.DependBelow(lines[i-1], lines[i])
+		lines[i] = terminaltext.Depend(lines[i], lines[i-1])
 	}
 	return strings.Join(lines, "\n")
 }
+
+// surfacePrefix is the SGR sequence that paints a background.
+func surfacePrefix(background color.Color) string {
+	prefix, _, _ := strings.Cut(lipgloss.NewStyle().Background(background).Render("\x00"), "\x00")
+	return prefix
+}
+
 func resetsBackground(code string) bool {
 	parts := strings.Split(code[2:len(code)-1], ";")
 	reset := false
@@ -93,9 +85,8 @@ func resetsBackground(code string) bool {
 }
 
 // Keep nested foreground styles from punching holes in a selected row or bar.
-func fillSurface(text string, background lipgloss.Color, width int) string {
-	style := lipgloss.NewStyle().Background(background)
-	prefix := strings.SplitN(style.Render("\x00"), "\x00", 2)[0]
+func fillSurface(text string, background color.Color, width int) string {
+	prefix := surfacePrefix(background)
 	text = sgrPattern.ReplaceAllStringFunc(text, func(code string) string {
 		if resetsBackground(code) {
 			return code + prefix

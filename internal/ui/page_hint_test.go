@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
 )
@@ -28,7 +28,7 @@ func TestPageEndHintFitsAndOpensNextPage(t *testing.T) {
 					}
 					m.cursor = 19
 					m.ensureVisible()
-					frame := strings.Split(ansi.Strip(m.View()), "\n")
+					frame := strings.Split(ansi.Strip(m.frame()), "\n")
 					y := mailTopPadding + m.listEndRow()
 					if y >= mailTopPadding+m.contentHeight() || strings.Trim(frame[y], " │") == "" {
 						t.Fatal("next-page hint clipped or missing")
@@ -40,7 +40,7 @@ func TestPageEndHintFitsAndOpensNextPage(t *testing.T) {
 					if width >= 110 {
 						x += 22
 					}
-					next, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+					next, cmd := m.Update(mouseMsg{X: x, Y: y, Button: tea.MouseLeft, Action: mousePress})
 					m = next.(Model)
 					if cmd == nil || m.pageIndex != 1 || m.anchor().before != 81 {
 						t.Fatal("hint did not open next page")

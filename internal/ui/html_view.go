@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/htmlmail"
 	"poste/internal/mailbox"
 )
@@ -39,7 +39,7 @@ func (m *Model) resetHTML() {
 }
 
 func (m *Model) styledBody(l *mailbox.Letter) string {
-	width, folded := m.viewport.Width, m.thread.open && !m.showQuotes
+	width, folded := m.viewport.Width(), m.thread.open && !m.showQuotes
 	m.readerLinks = nil
 	if l.HTML != "" {
 		if m.html.styledSource != l.HTML || m.html.styledWidth != width || m.html.styledFolded != folded || m.html.styledPrivate != m.prefs.HideEmailAddresses {
@@ -93,7 +93,7 @@ func (m *Model) toggleHTML() tea.Cmd {
 	}
 	m.clearReaderFind()
 	m.html.original = true
-	m.html.textOffset = m.viewport.YOffset
+	m.html.textOffset = m.viewport.YOffset()
 	m.focus = paneReader
 	return m.renderHTML()
 }
@@ -115,7 +115,7 @@ func (m *Model) renderHTML() tea.Cmd {
 	m.html.cancel = cancel
 	letter, token, folded := *l, m.html.token, m.thread.open && !m.showQuotes
 	cells := htmlmail.Cells{Columns: max(10, m.readerWidth()-6), Aspect: cellAspect()}
-	colors := htmlmail.Colors{Background: string(themeStyles().ink), Foreground: string(themeStyles().paper)}
+	colors := htmlmail.Colors{Background: themeStyles().theme.Colors[0], Foreground: themeStyles().theme.Colors[1]}
 	m.setStatus("Rendering original HTML locally · remote images blocked", false)
 	return func() tea.Msg {
 		defer cancel()

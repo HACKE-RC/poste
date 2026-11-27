@@ -1,8 +1,10 @@
 package terminaltext
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -11,8 +13,8 @@ import (
 )
 
 const (
-	headingMarker       = "\x1b]777;poste-heading;"
-	headingNativeMarker = "\x1b]777;poste-heading-native;"
+	headingMarker       = "\x1b_poste-heading;"
+	headingNativeMarker = "\x1b_poste-heading-native;"
 )
 
 // headingChunkCanScale reports whether Kitty's text-sizing protocol can safely
@@ -49,8 +51,8 @@ func Large(text string) string {
 			return
 		}
 		width := 2 * ((cells*3 + 3) / 4)
-		fmt.Fprintf(&out, "%s%d;%s\a%s", headingMarker, width,
-			base64.RawStdEncoding.EncodeToString([]byte(chunk)), strings.Repeat("\u00a0", width))
+		fmt.Fprintf(&out, "%s%d;%s%s%s", headingMarker, width,
+			base64.RawStdEncoding.EncodeToString([]byte(chunk)), markerEnd, strings.Repeat("\u00a0", width))
 		chunk, cells = "", 0
 	}
 	for s := Prepare(text); len(s) > 0; {
@@ -69,8 +71,8 @@ func Large(text string) string {
 		}
 		if !headingChunkCanScale(plain) {
 			flush()
-			fmt.Fprintf(&out, "%s%d;%s\a%s", headingNativeMarker, w,
-				base64.RawStdEncoding.EncodeToString([]byte(plain)), strings.Repeat("\u00a0", w))
+			fmt.Fprintf(&out, "%s%d;%s%s%s", headingNativeMarker, w,
+				base64.RawStdEncoding.EncodeToString([]byte(plain)), markerEnd, strings.Repeat("\u00a0", w))
 			continue
 		}
 		if cells+w > 4 {
@@ -98,7 +100,7 @@ func decodeHeadingMarker(s, marker string, minWidth, maxWidth int) (seq string, 
 	if !strings.HasPrefix(s, marker) {
 		return
 	}
-	stop := strings.IndexByte(s, '\a')
+	stop := strings.Index(s, markerEnd)
 	if stop < 0 {
 		return
 	}
@@ -118,11 +120,44 @@ func decodeHeadingMarker(s, marker string, minWidth, maxWidth int) (seq string, 
 		return
 	}
 	padding := strings.Repeat("\u00a0", w)
-	if !strings.HasPrefix(s[stop+1:], padding) {
+	if !strings.HasPrefix(s[stop+len(markerEnd):], padding) {
 		return
 	}
-	n = stop + 1 + len(padding)
+	n = stop + len(markerEnd) + len(padding)
 	return s[:n], w, n, string(text)
 }
 
 func HasLarge(s string) bool { return strings.Contains(s, headingMarker) }
+
+var redrawTag = regexp.MustCompile("\x1b_poste-redraw;[0-9a-f]*\x1b\\\\")
+
+// Depend ties the cells of a large heading and the row above it to each
+// other. A heading is painted from its lower row up into the row above, so
+// drawing that row erases the heading, and a changed heading leaves its old
+// upper half in a row whose own cells did not change. Bubble Tea redraws only
+// cells that changed: tagging every blank cell of the row above with a hash
+// of the heading, and every heading cell with a hash of the row above, makes
+// either change repaint both rows. The output writer removes the tags.
+func Depend(line, above string) string {
+	if !HasLarge(line) {
+		return line
+	}
+	return tagBlanks(line, above, "\u00a0")
+}
+
+// DependBelow tags the blank cells of the row above a large heading.
+func DependBelow(line, below string) string {
+	if !HasLarge(below) || HasLarge(line) {
+		return line
+	}
+	return tagBlanks(line, below, " ", "\u00a0")
+}
+
+func tagBlanks(line, other string, blanks ...string) string {
+	tag := fmt.Sprintf("%s%x%s", redrawMarker, sha256.Sum256([]byte(other)), markerEnd)
+	pairs := make([]string, 0, 2*len(blanks))
+	for _, blank := range blanks {
+		pairs = append(pairs, blank, tag+blank)
+	}
+	return strings.NewReplacer(pairs...).Replace(line)
+}

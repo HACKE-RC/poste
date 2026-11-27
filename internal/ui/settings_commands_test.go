@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/account"
 )
@@ -12,7 +12,7 @@ import (
 func runSettingFromPalette(t *testing.T, m Model, query string) Model {
 	t.Helper()
 	m, _ = key(m, "ctrl+k")
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(query)})
+	next, _ := m.Update(textKey(query))
 	m = next.(Model)
 	items := m.menuItems()
 	if len(items) != 1 {
@@ -106,7 +106,7 @@ func TestUnreadCountsToggleAcrossSettingsAndPalette(t *testing.T) {
 			break
 		}
 	}
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
 	m = next.(Model)
 	assertVisible(m, false)
 	prefs, err = account.LoadPreferences()

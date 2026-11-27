@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"poste/internal/mailbox"
 )
 
@@ -126,8 +126,8 @@ func (m Model) selectionFooter() string {
 		"\n" + fillSurface(buttons.String(), p.barBG, m.width)
 }
 
-func (m *Model) selectionToolbarMouse(v tea.MouseMsg) (tea.Cmd, bool) {
-	if !m.selectionToolbarVisible() || v.Y != m.height-1 || v.Action != tea.MouseActionPress || v.Button != tea.MouseButtonLeft {
+func (m *Model) selectionToolbarMouse(v mouseMsg) (tea.Cmd, bool) {
+	if !m.selectionToolbarVisible() || v.Y != m.height-1 || v.Action != mousePress || v.Button != tea.MouseLeft {
 		return nil, false
 	}
 	for _, button := range m.selectionButtons() {

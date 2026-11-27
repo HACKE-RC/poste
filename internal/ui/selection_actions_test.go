@@ -1,8 +1,8 @@
 package ui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
 	"strings"
@@ -31,7 +31,7 @@ func TestSelectionActionsStayVisibleAtEveryWidth(t *testing.T) {
 			t.Fatal("missing selection summary above the emails")
 		}
 		button := m.selectionButtons()[0]
-		m.mouse(tea.MouseMsg{X: button.start + 1, Y: m.height - 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.mouse(mouseMsg{X: button.start + 1, Y: m.height - 1, Button: tea.MouseLeft, Action: mousePress})
 		if m.menu.kind != menuSelection || m.mailRange.active {
 			t.Fatal("clicking All actions did not open the selection menu")
 		}
@@ -66,7 +66,7 @@ func TestMessageClicksDoNotChangeBatchSelection(t *testing.T) {
 	click := func(index int) {
 		// This is the old checkbox column. It now behaves like the rest of the row.
 		x := 23
-		m.mouse(tea.MouseMsg{X: x, Y: mailTopPadding + m.listHeaderHeight() + index*m.rowHeight(), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.mouse(mouseMsg{X: x, Y: mailTopPadding + m.listHeaderHeight() + index*m.rowHeight(), Button: tea.MouseLeft, Action: mousePress})
 	}
 	click(1)
 	if len(m.batchSelection) != 1 || m.cursor != 1 {

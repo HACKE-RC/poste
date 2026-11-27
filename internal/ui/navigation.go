@@ -3,9 +3,9 @@ package ui
 import (
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"poste/internal/account"
 )
 
@@ -85,7 +85,7 @@ func (m *Model) openFolder(index int) tea.Cmd {
 	return m.load()
 }
 
-func (m *Model) folderKey(k tea.KeyMsg) tea.Cmd {
+func (m *Model) folderKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "esc", "b":
 		m.folderPicker = false
@@ -148,7 +148,7 @@ func (m *Model) startSearch() tea.Cmd {
 		m.recentSearches = account.RecentSearches(m.email)
 	}
 	m.selection = readerSelection{}
-	m.search.Width = max(1, m.listWidth()-7)
+	m.search.SetWidth(max(1, m.listWidth()-7))
 	m.search.SetValue(m.effectiveQuery())
 	m.search.CursorEnd()
 	m.search.Focus()
@@ -159,7 +159,7 @@ func (m *Model) startSearch() tea.Cmd {
 }
 
 // searchKey edits the mailbox search field and runs the search on Enter.
-func (m *Model) searchKey(v tea.KeyMsg) tea.Cmd {
+func (m *Model) searchKey(v tea.KeyPressMsg) tea.Cmd {
 	if cmd, handled := m.searchFilterKey(v); handled {
 		return cmd
 	}

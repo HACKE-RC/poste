@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
 )
@@ -68,7 +68,7 @@ func TestSearchResultRowShowsExcerptAndStaysClickable(t *testing.T) {
 	}
 	// The excerpt is part of its row: clicking it selects that message.
 	top := mailTopPadding + m.listHeaderHeight()
-	next, _ = m.Update(tea.MouseMsg{X: 25, Y: top + m.rowHeight() + 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	next, _ = m.Update(mouseMsg{X: 25, Y: top + m.rowHeight() + 2, Button: tea.MouseLeft, Action: mousePress})
 	if next.(Model).cursor != 1 {
 		t.Fatalf("clicking the second row's excerpt selected %d", next.(Model).cursor)
 	}

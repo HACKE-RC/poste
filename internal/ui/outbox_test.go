@@ -1,9 +1,9 @@
 package ui
 
 import (
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"fmt"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"maps"
 	"poste/internal/account"
@@ -89,7 +89,7 @@ func TestCtrlYConfirmsSendWhenCtrlIsHeld(t *testing.T) {
 		if m.confirm != confirmSend {
 			t.Fatalf("vim=%v: send review did not open", vim)
 		}
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlY})
+		next, _ := m.Update(tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
 		m = next.(Model)
 		if m.confirm != confirmNone || m.mode != modeMail {
 			t.Fatalf("vim=%v: Ctrl+Y did not confirm sending", vim)
@@ -354,7 +354,7 @@ func TestSendNowButtonCoversExactlyItsLabel(t *testing.T) {
 	for x := range m.width {
 		trial := m
 		trial.outbox, trial.demoDrafts = maps.Clone(m.outbox), maps.Clone(m.demoDrafts)
-		next, _ := trial.Update(tea.MouseMsg{X: x, Y: m.height - 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		next, _ := trial.Update(mouseMsg{X: x, Y: m.height - 2, Button: tea.MouseLeft, Action: mousePress})
 		if next.(Model).pendingNotice() == "Sending…" {
 			hits = append(hits, x)
 		}

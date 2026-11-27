@@ -1,6 +1,6 @@
 package ui
 
-import tea "github.com/charmbracelet/bubbletea"
+import tea "charm.land/bubbletea/v2"
 
 const readerLinkLimit = 36
 
@@ -19,11 +19,11 @@ func readerLinkKey(index int) string {
 	}
 }
 
-func readerLinkIndex(key tea.KeyMsg) (int, bool) {
-	if !key.Alt || key.Type != tea.KeyRunes || len(key.Runes) != 1 {
+func readerLinkIndex(key tea.KeyPressMsg) (int, bool) {
+	if key.Mod != tea.ModAlt {
 		return 0, false
 	}
-	r := key.Runes[0]
+	r := key.Code
 	switch {
 	case r >= '1' && r <= '9':
 		return int(r - '1'), true
@@ -36,7 +36,7 @@ func readerLinkIndex(key tea.KeyMsg) (int, bool) {
 	}
 }
 
-func (m Model) readerLinkForKey(key tea.KeyMsg) (string, string, bool) {
+func (m Model) readerLinkForKey(key tea.KeyPressMsg) (string, string, bool) {
 	index, ok := readerLinkIndex(key)
 	if !ok {
 		return "", "", false

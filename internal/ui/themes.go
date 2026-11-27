@@ -2,10 +2,11 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"sync/atomic"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 type Theme struct {
@@ -38,8 +39,8 @@ var themes = []Theme{
 
 type paletteStyles struct {
 	theme                                                       Theme
-	ink, paper, secondary, muted, line, sage, brass, selectedBG lipgloss.Color
-	senderColor, linkColor, labelColor, barBG                   lipgloss.Color
+	ink, paper, secondary, muted, line, sage, brass, selectedBG color.Color
+	senderColor, linkColor, labelColor, barBG                   color.Color
 	accent, sender, link, label, quiet, normal, strong, warning lipgloss.Style
 	html                                                        atomic.Pointer[htmlPaints]
 }

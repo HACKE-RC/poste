@@ -7,15 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 func TestNestedHTMLStylesHaveNoLiteralStyleCodes(t *testing.T) {
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
 	for _, body := range []string{
 		`<p>English only</p><a href="https://example.com/help"><img alt="Say 'Hi' to Tia"></a>`,
 		`<p>कृपया अपना अनुभव साझा करें हमारी सेवाओं को बेहतर बनाने में हमारी सहायता करें।</p><a href="https://example.com/help"><img alt="Say 'Hi' to Tia"></a>`,
@@ -33,9 +28,6 @@ func TestFrameRepaintWithIndicText(t *testing.T) {
 	if os.Getenv("POSTE_TERMINAL_TEST") != "1" {
 		t.Skip("set POSTE_TERMINAL_TEST=1 for terminal replay")
 	}
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
 	dir := t.TempDir()
 	// Prime the screen with stale rows, then replay a partial repaint exactly as
 	// Bubble Tea does: identical rows only move down; changed rows are emitted.

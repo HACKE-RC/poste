@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/mailbox"
 )
 
@@ -134,15 +134,15 @@ func (m *Model) updateBody() {
 	if l == nil {
 		return
 	}
-	m.viewport.Width = m.readerWidth() - 6
-	m.viewport.Height = m.readerBodyHeight()
+	m.viewport.SetWidth(m.readerWidth() - 6)
+	m.viewport.SetHeight(m.readerBodyHeight())
 	body := m.styledBody(l)
 	if !m.prefs.HideEmailAddresses && m.html.original && m.html.content != "" {
 		body = m.html.content
 	}
 	text := ""
 	if m.thread.open {
-		rows := m.threadRows(m.viewport.Width, false)
+		rows := m.threadRows(m.viewport.Width(), false)
 		text = threadRowsText(rows) + "\n\n"
 		m.thread.hitRows = make(map[int]int)
 		for i, row := range rows {
@@ -160,13 +160,13 @@ func (m *Model) updateBody() {
 	if len(l.Attachments) > 0 && m.attachmentSidebarWidth() == 0 {
 		text += m.attachmentSummary(l.Attachments)
 	}
-	offset := m.viewport.YOffset
+	offset := m.viewport.YOffset()
 	if !m.prefs.HideEmailAddresses {
 		text += m.imageContent
 	}
 	if m.thread.open {
 		start := strings.Count(text, "\n") + 2
-		rows := m.threadRows(m.viewport.Width, true)
+		rows := m.threadRows(m.viewport.Width(), true)
 		for i, row := range rows {
 			if row.target >= 0 {
 				m.thread.hitRows[start+i] = row.target
@@ -182,11 +182,11 @@ func (m *Model) updateBody() {
 // attachmentSummary lists a letter's files beneath its body.
 func (m Model) attachmentSummary(attachments []mailbox.Attachment) string {
 	styles := themeStyles()
-	text := "\n\n" + readerDivider(m.viewport.Width) + "\n" + styles.strong.Render("Attachments") + "\n"
+	text := "\n\n" + readerDivider(m.viewport.Width()) + "\n" + styles.strong.Render("Attachments") + "\n"
 	for _, a := range attachments {
 		name := styles.strong.Render(m.privateText(oneLine(a.Name)))
 		size := styles.quiet.Render(fmt.Sprintf("  ·  %d KB", max(1, len(a.Data)/1024)))
-		text += m.wrap("  ↳ "+name+size, m.viewport.Width) + "\n"
+		text += m.wrap("  ↳ "+name+size, m.viewport.Width()) + "\n"
 	}
-	return text + "\n" + wrap("a preview attachments · D save all to Downloads/poste.", m.viewport.Width)
+	return text + "\n" + wrap("a preview attachments · D save all to Downloads/poste.", m.viewport.Width())
 }

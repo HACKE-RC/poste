@@ -11,7 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"poste/internal/account"
 	"poste/internal/background"
 	"poste/internal/buildinfo"
@@ -217,13 +218,13 @@ func runTUI(demo bool, theme string) error {
 	output := terminaltext.NewWriter(os.Stdout)
 	ui.SetClipboardOutput(output)
 	defer output.Flush()
-	program := tea.NewProgram(
-		ui.NewApp(demo),
-		tea.WithOutput(output),
-		tea.WithAltScreen(),
-		tea.WithMouseCellMotion(),
-		tea.WithReportFocus(),
-	)
+	options := []tea.ProgramOption{tea.WithOutput(output)}
+	if ui.KittyGraphics() {
+		// Kitty finds a picture by the 24-bit colour of its placeholder cells,
+		// so that colour must reach the terminal unreduced.
+		options = append(options, tea.WithColorProfile(colorprofile.TrueColor))
+	}
+	program := tea.NewProgram(ui.NewApp(demo), options...)
 	final, err := program.Run()
 	if app, ok := final.(ui.App); ok {
 		app.CloseDictation()

@@ -1,7 +1,7 @@
 package ui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/mailbox"
 	"strings"
 	"testing"
@@ -12,7 +12,7 @@ func TestReplyTargetIsVisibleAndParentShortcutOpensIt(t *testing.T) {
 	cmd := m.openThread()
 	n, _ := m.Update(cmd())
 	m = n.(Model)
-	view := m.View()
+	view := m.frame()
 	if !strings.Contains(view, "Reply to #2 · You") || !strings.Contains(view, "#3 Mira Chen") {
 		t.Fatal("reply relationship not visible")
 	}
@@ -22,7 +22,7 @@ func TestReplyTargetIsVisibleAndParentShortcutOpensIt(t *testing.T) {
 	}
 	n, _ = m.Update(cmd())
 	m = n.(Model)
-	if !strings.Contains(m.View(), "Reply to #1 · Mira Chen") {
+	if !strings.Contains(m.frame(), "Reply to #1 · Mira Chen") {
 		t.Fatal("new parent label missing")
 	}
 }
@@ -42,11 +42,11 @@ func TestSelfReferencingFirstMessageShowsItsDirectReplies(t *testing.T) {
 	if m.thread.links[0].Parent != -1 || m.thread.links[0].State != mailbox.ReplySelf {
 		t.Fatal("self-reference became a parent")
 	}
-	if !strings.Contains(m.View(), "Conversation start · 1 reply") || !strings.Contains(m.View(), "Replied by #2 · You") {
+	if !strings.Contains(m.frame(), "Conversation start · 1 reply") || !strings.Contains(m.frame(), "Replied by #2 · You") {
 		t.Fatal("starting message does not show the reply it received")
 	}
 	row := -1
-	for i, r := range m.threadRows(m.viewport.Width, false) {
+	for i, r := range m.threadRows(m.viewport.Width(), false) {
 		if strings.Contains(r.text, "Replied by #2") {
 			row = i
 			break
@@ -55,7 +55,7 @@ func TestSelfReferencingFirstMessageShowsItsDirectReplies(t *testing.T) {
 	if row < 0 {
 		t.Fatal("reply link missing")
 	}
-	n, cmd = m.Update(tea.MouseMsg{X: m.width - 10, Y: m.readerBodyTop() + row - m.viewport.YOffset, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	n, cmd = m.Update(mouseMsg{X: m.width - 10, Y: m.readerBodyTop() + row - m.viewport.YOffset(), Action: mousePress, Button: tea.MouseLeft})
 	if cmd == nil || n.(Model).thread.active != 1 {
 		t.Fatal("reply link not clickable")
 	}
@@ -71,7 +71,7 @@ func TestClickPinnedReplyTargetOpensParent(t *testing.T) {
 	cmd := m.openThread()
 	n, _ := m.Update(cmd())
 	m = n.(Model)
-	n, cmd = m.Update(tea.MouseMsg{X: m.width - 10, Y: m.readerBodyTop() - 3, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	n, cmd = m.Update(mouseMsg{X: m.width - 10, Y: m.readerBodyTop() - 3, Action: mousePress, Button: tea.MouseLeft})
 	if n.(Model).thread.active != 1 || cmd == nil {
 		t.Fatal("pinned parent link not clickable")
 	}

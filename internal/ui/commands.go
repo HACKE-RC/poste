@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/account"
 )
 
@@ -40,12 +40,12 @@ func opens(kind menuKind) func(*Model) tea.Cmd {
 // press runs a command as its keystroke. The composer's palette entries are
 // its shortcuts by another name, so they stay subject to the composer's own
 // rules about when a key applies.
-func press(key tea.KeyMsg) func(*Model) tea.Cmd {
+func press(key tea.KeyPressMsg) func(*Model) tea.Cmd {
 	return func(m *Model) tea.Cmd { return m.keyPressed(key) }
 }
 
-func runes(s string) tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+func runes(s string) tea.KeyPressMsg {
+	return textKey(s)
 }
 
 // mailCommands is every action of the mail screen, in palette order.
@@ -84,7 +84,7 @@ func (m Model) mailCommands() []command {
 		{"accounts", "NAVIGATE", "Switch account", "Independent mailbox and reading position", "Ctrl+A", "ctrl+a", opens(menuAccounts)},
 		{"sidebar", "NAVIGATE", sidebarTitle, "Hide or show the left mailbox list", "Ctrl+B", "", (*Model).toggleMailboxRail},
 		{"b", "NAVIGATE", "Choose mailbox", "Inbox, sent, drafts and Gmail labels", "b", "", do((*Model).openFolderPicker)},
-		{"focus", "NAVIGATE", "Switch pane", "Folders, list, reading pane", "Tab", "", press(tea.KeyMsg{Type: tea.KeyTab})},
+		{"focus", "NAVIGATE", "Switch pane", "Folders, list, reading pane", "Tab", "", press(tea.KeyPressMsg{Code: tea.KeyTab})},
 		{"U", "NAVIGATE", unreadTitle, "Toggle the unread filter in the current mailbox", "U", "U", (*Model).toggleUnreadFilter},
 		{"S", "NAVIGATE", "Save current search", "Keep a reusable search for this account", "S", "S", do((*Model).saveSearchPrompt)},
 		{"B", "NAVIGATE", "Saved searches", "Open a saved Gmail query", "B", "B", opens(menuSearches)},
@@ -106,7 +106,7 @@ func (m Model) mailCommands() []command {
 		{"#", "MAIL", "Move to Trash", "Confirmation before moving", "#", "", (*Model).trashSelected},
 		{"s", "MAIL", starTitle, "Stars a selection; toggles the current message", "s", "", (*Model).starSelection},
 		{"u", "MAIL", readTitle, "Marks a selection read; toggles the current message", "u", "", (*Model).readSelection},
-		{"enter", "READ", "Open message", "Focus reader and mark read", "Enter", "", func(m *Model) tea.Cmd { return m.mailKey(tea.KeyMsg{Type: tea.KeyEnter}) }},
+		{"enter", "READ", "Open message", "Focus reader and mark read", "Enter", "", func(m *Model) tea.Cmd { return m.mailKey(tea.KeyPressMsg{Code: tea.KeyEnter}) }},
 		{"fullscreen", "READ", fullscreenTitle, "Expand the email; F or Esc returns to the split view", "Shift+F", "", (*Model).toggleReaderFullscreen},
 		{"find-message", "READ", "Find in open email", "Search the selected message; n and N move through matches", "/", "", (*Model).startReaderFind},
 		{"next-match", "READ", "Next search match", "Jump within the open email using mailbox search or find-in-message", "n", "", func(m *Model) tea.Cmd { return m.navigateReaderMatch(1) }},
@@ -145,15 +145,15 @@ func inConversation(key string) func(*Model) tea.Cmd {
 
 func composeCommands() []command {
 	return []command{
-		{"compose-send", "COMPOSER", "Review and send", "Validate the message, then ask for confirmation", "Ctrl+X", "", press(tea.KeyMsg{Type: tea.KeyCtrlX})},
-		{"compose-save", "COMPOSER", "Save and close", "Save this account's local draft and return to mail", "Ctrl+S", "", press(tea.KeyMsg{Type: tea.KeyCtrlS})},
-		{"compose-attach", "COMPOSER", "Attach a file", "Open the local file picker", "Ctrl+O", "", press(tea.KeyMsg{Type: tea.KeyCtrlO})},
-		{"compose-dictate", "COMPOSER", "Voice dictation", "Hold Space to record in the focused field; release to transcribe; Alt+D toggles, Esc cancels", "Hold Space / Alt+D", "", press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}, Alt: true})},
-		{"compose-remove", "COMPOSER", "Remove an attachment", "Choose a file already attached to this draft", "Ctrl+D", "", press(tea.KeyMsg{Type: tea.KeyCtrlD})},
-		{"compose-recipients", "COMPOSER", "Suggest recipients", "Search contacts learned from this account's cached mail", "Ctrl+N", "", press(tea.KeyMsg{Type: tea.KeyCtrlN})},
-		{"compose-account", "COMPOSER", "Switch sending account", "Save this draft before changing accounts", "Ctrl+A", "", press(tea.KeyMsg{Type: tea.KeyCtrlA})},
+		{"compose-send", "COMPOSER", "Review and send", "Validate the message, then ask for confirmation", "Ctrl+X", "", press(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})},
+		{"compose-save", "COMPOSER", "Save and close", "Save this account's local draft and return to mail", "Ctrl+S", "", press(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})},
+		{"compose-attach", "COMPOSER", "Attach a file", "Open the local file picker", "Ctrl+O", "", press(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})},
+		{"compose-dictate", "COMPOSER", "Voice dictation", "Hold Space to record in the focused field; release to transcribe; Alt+D toggles, Esc cancels", "Hold Space / Alt+D", "", press(tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt})},
+		{"compose-remove", "COMPOSER", "Remove an attachment", "Choose a file already attached to this draft", "Ctrl+D", "", press(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})},
+		{"compose-recipients", "COMPOSER", "Suggest recipients", "Search contacts learned from this account's cached mail", "Ctrl+N", "", press(tea.KeyPressMsg{Code: 'n', Mod: tea.ModCtrl})},
+		{"compose-account", "COMPOSER", "Switch sending account", "Save this draft before changing accounts", "Ctrl+A", "", press(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})},
 		// Ctrl+C, not Esc: Vim bindings give Esc to the editor.
-		{"compose-close", "COMPOSER", "Close composer", "Choose whether to save, discard, or keep writing", "Esc", "", press(tea.KeyMsg{Type: tea.KeyCtrlC})},
+		{"compose-close", "COMPOSER", "Close composer", "Choose whether to save, discard, or keep writing", "Esc", "", press(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})},
 	}
 }
 

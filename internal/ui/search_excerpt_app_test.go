@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
 )
@@ -79,7 +79,7 @@ func TestSearchExcerptsFinishThroughAppRuntime(t *testing.T) {
 			runtime := excerptRuntime{App: App{m}, start: scopeCommand(m.generation, cmd)}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			program := tea.NewProgram(runtime, tea.WithContext(ctx), tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutRenderer(), tea.WithoutSignalHandler())
+			program := tea.NewProgram(runtime, tea.WithContext(ctx), tea.WithInput(nil), tea.WithWindowSize(m.width, m.height), tea.WithOutput(io.Discard), tea.WithoutRenderer(), tea.WithoutSignalHandler())
 			result, err := program.Run()
 			if err != nil {
 				t.Fatalf("excerpt reads did not finish through App: %v", err)

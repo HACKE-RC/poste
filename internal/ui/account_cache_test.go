@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 )
@@ -89,7 +89,7 @@ func TestSwitchThroughPickerUpdatesVisibleAccount(t *testing.T) {
 	m.openMenu(menuAccounts)
 	m.menu.cursor = 1
 	a := App{m}
-	next, _ := a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	next, _ := a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	a = next.(App)
 	if a.email != "work@gmail.com" || !strings.Contains(a.accountSwitcher(22), "work@gmail.com") {
 		t.Fatal("picker did not update address synchronously")

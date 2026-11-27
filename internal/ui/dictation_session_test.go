@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/mailbox"
 )
 
@@ -52,7 +52,7 @@ func TestDictationCannotEscapeItsDestination(t *testing.T) {
 			s := dictationFixture(t, &m)
 			switch change {
 			case "cancel":
-				m.dictationKey(tea.KeyMsg{Type: tea.KeyEsc})
+				m.dictationKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 			case "draft":
 				m.draftID = "another-draft"
 			case "field":
@@ -82,7 +82,7 @@ func TestDictationLocksEditingUntilCompletion(t *testing.T) {
 	m.focusCompose(2)
 	s := dictationFixture(t, &m)
 	for _, phase := range []dictationPhase{dictationStarting, dictationRecording, dictationTranscribing, dictationCancelling} {
-		for _, k := range []tea.KeyMsg{{Type: tea.KeyTab}, {Type: tea.KeyCtrlX}, {Type: tea.KeyCtrlS}, {Type: tea.KeyCtrlA}, {Type: tea.KeyCtrlK}, {Type: tea.KeyRunes, Runes: []rune("accidental typing")}} {
+		for _, k := range []tea.KeyPressMsg{{Code: tea.KeyTab}, {Code: 'x', Mod: tea.ModCtrl}, {Code: 's', Mod: tea.ModCtrl}, {Code: 'a', Mod: tea.ModCtrl}, {Code: 'k', Mod: tea.ModCtrl}, textKey("accidental typing")} {
 			next, _ := m.Update(k)
 			m = next.(Model)
 			if m.mode != modeCompose || m.composeField != 2 || m.menu.kind != menuNone || m.confirm != confirmNone || m.body.Value() != "Original" {
@@ -91,7 +91,7 @@ func TestDictationLocksEditingUntilCompletion(t *testing.T) {
 		}
 	}
 	m.dictationPhase = dictationRecording
-	stop := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}, Alt: true}
+	stop := tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt}
 	m.dictationKey(stop)
 	m.dictationKey(stop) // Repeated keypress must not close the channel twice.
 	select {

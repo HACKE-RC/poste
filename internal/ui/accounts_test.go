@@ -1,7 +1,7 @@
 package ui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/account"
 	"poste/internal/mailbox"
@@ -130,7 +130,7 @@ func TestSettingsAndFilteredHelpFitSmallTerminal(t *testing.T) {
 		m.width, m.height = size[0], size[1]
 		for _, kind := range []menuKind{menuHelp, menuCommands, menuSettings, menuAccounts, menuProviders, menuAppearance, menuReading, menuSync, menuComposing} {
 			m.openMenu(kind)
-			frame := m.View()
+			frame := m.frame()
 			rows := strings.Split(frame, "\n")
 			if len(rows) != m.height {
 				t.Fatal("modal exceeds height")

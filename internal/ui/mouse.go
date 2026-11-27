@@ -1,15 +1,63 @@
 package ui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // Width of the mailbox panel when it is shown.
 const mailboxRailWidth = 22
 
+type mouseAction int
+
+const (
+	mousePress mouseAction = iota
+	mouseRelease
+	mouseMotion
+)
+
+// mouseMsg is one mouse event in a single shape: Bubble Tea delivers clicks,
+// releases, wheel turns and motion as separate types. A wheel turn is a press
+// of a wheel button.
+type mouseMsg struct {
+	X, Y   int
+	Action mouseAction
+	Button tea.MouseButton
+}
+
+// asMouse converts a Bubble Tea mouse message. ok is false for other messages.
+func asMouse(msg tea.Msg) (mouseMsg, bool) {
+	var action mouseAction
+	switch msg.(type) {
+	case tea.MouseClickMsg, tea.MouseWheelMsg:
+		action = mousePress
+	case tea.MouseReleaseMsg:
+		action = mouseRelease
+	case tea.MouseMotionMsg:
+		action = mouseMotion
+	default:
+		return mouseMsg{}, false
+	}
+	mouse := msg.(tea.MouseMsg).Mouse()
+	return mouseMsg{X: mouse.X, Y: mouse.Y, Action: action, Button: mouse.Button}, true
+}
+
+// textKey is the key press that types s.
+func textKey(s string) tea.KeyPressMsg {
+	r, size := utf8.DecodeRuneInString(s)
+	switch {
+	case s == " ":
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: s}
+	case size == len(s):
+		return tea.KeyPressMsg{Code: r, Text: s}
+	}
+	return tea.KeyPressMsg{Code: tea.KeyExtended, Text: s}
+}
+
 // mouseEvent routes a mouse event to the surface under the pointer. It
 // reports false when nothing on screen takes mouse input.
-func (m *Model) mouseEvent(v tea.MouseMsg) (tea.Cmd, bool) {
+func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 	if m.spaceHold != nil || m.dictation != nil {
 		return nil, true
 	}
@@ -17,7 +65,7 @@ func (m *Model) mouseEvent(v tea.MouseMsg) (tea.Cmd, bool) {
 		if cmd, handled := m.searchControlsMouse(v); handled {
 			return cmd, true
 		}
-		if v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress && v.Y == mailTopPadding+m.contentHeight()-1 {
+		if v.Button == tea.MouseLeft && v.Action == mousePress && v.Y == mailTopPadding+m.contentHeight()-1 {
 			return m.frameClick(v)
 		}
 		m.searchCompletionMouse(v)
@@ -34,7 +82,7 @@ func (m *Model) mouseEvent(v tea.MouseMsg) (tea.Cmd, bool) {
 		return m.attachmentSidebarMouse(v), true
 	}
 	if m.attachments.open {
-		if m.attachmentSidebarWidth() > 0 && v.X < m.attachmentLeft() && v.Action == tea.MouseActionPress {
+		if m.attachmentSidebarWidth() > 0 && v.X < m.attachmentLeft() && v.Action == mousePress {
 			m.attachments.focused = false
 		}
 		return m.attachmentMouse(v), true
@@ -66,14 +114,14 @@ func (m Model) paneAt(x int) pane {
 
 // mouse handles the mail screen: footer buttons first, then the fixed rows
 // around the panes, then text selection, scrolling and clicks inside a pane.
-func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
+func (m *Model) mouse(v mouseMsg) tea.Cmd {
 	if cmd, handled := m.sendNowMouse(v); handled {
 		return cmd
 	}
 	if cmd, handled := m.selectionToolbarMouse(v); handled {
 		return cmd
 	}
-	leftPress := v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress
+	leftPress := v.Button == tea.MouseLeft && v.Action == mousePress
 	if leftPress {
 		if cmd, handled := m.frameClick(v); handled {
 			return cmd
@@ -84,9 +132,9 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 	}
 	column := m.paneAt(v.X)
 	switch v.Button {
-	case tea.MouseButtonWheelUp:
+	case tea.MouseWheelUp:
 		return m.wheel(column, -1)
-	case tea.MouseButtonWheelDown:
+	case tea.MouseWheelDown:
 		return m.wheel(column, 1)
 	}
 	if !leftPress || v.Y < mailTopPadding || v.Y >= mailTopPadding+m.contentHeight() {
@@ -104,7 +152,7 @@ func (m *Model) mouse(v tea.MouseMsg) tea.Cmd {
 
 // frameClick handles a click on the rows that frame the panes: the account
 // switcher, the find bar, the list header and conversation links.
-func (m *Model) frameClick(v tea.MouseMsg) (tea.Cmd, bool) {
+func (m *Model) frameClick(v mouseMsg) (tea.Cmd, bool) {
 	if cmd, handled := m.searchControlsMouse(v); handled {
 		return cmd, true
 	}
@@ -131,8 +179,8 @@ func (m *Model) frameClick(v tea.MouseMsg) (tea.Cmd, bool) {
 		if parent := m.thread.links[m.thread.active].Parent; v.Y == top-3 && parent >= 0 {
 			return m.threadMessage(parent), true
 		}
-		if v.Y >= top && v.Y < top+m.viewport.Height {
-			if index, ok := m.thread.hitRows[v.Y-top+m.viewport.YOffset]; ok {
+		if v.Y >= top && v.Y < top+m.viewport.Height() {
+			if index, ok := m.thread.hitRows[v.Y-top+m.viewport.YOffset()]; ok {
 				return m.threadMessage(index), true
 			}
 		}
@@ -146,9 +194,9 @@ func (m *Model) wheel(column pane, delta int) tea.Cmd {
 	case paneReader:
 		m.focus = paneReader
 		if delta > 0 {
-			m.viewport.LineDown(3)
+			m.viewport.ScrollDown(3)
 		} else {
-			m.viewport.LineUp(3)
+			m.viewport.ScrollUp(3)
 		}
 	case paneList:
 		next := max(0, min(len(m.messages)-1, m.cursor+delta))

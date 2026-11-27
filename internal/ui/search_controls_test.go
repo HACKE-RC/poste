@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/account"
 	"poste/internal/mailbox"
@@ -26,31 +26,31 @@ func TestSearchScopeIsProvisionalAndUsesNativeFolders(t *testing.T) {
 			uid, token, original := m.messages[0].UID, m.loadToken, m.folderPath()
 			m.startSearch()
 			m.search.SetValue(`from:"A Person" budget`)
-			if cmd := m.searchKey(tea.KeyMsg{Type: tea.KeyCtrlS}); cmd != nil {
+			if cmd := m.searchKey(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}); cmd != nil {
 				t.Fatal("scope selection requested work")
 			}
 			if m.folderPath() != original || m.query != "old" || m.messages[0].UID != uid || m.loadToken != token || m.searchScopePath() != tc.broad {
 				t.Fatal("provisional scope changed applied results or used wrong folder")
 			}
-			m.searchKey(tea.KeyMsg{Type: tea.KeyEsc})
+			m.searchKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 			if m.folderPath() != original || m.query != "old" || m.messages[0].UID != uid || m.searchScopePath() != original {
 				t.Fatal("cancel changed applied results")
 			}
 			m.startSearch()
 			m.search.SetValue(`from:"A Person" budget`)
 			m.search.CursorEnd()
-			m.searchKey(tea.KeyMsg{Type: tea.KeyCtrlS})
+			m.searchKey(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 			// Reordering folders during editing cannot retarget the search.
 			m.folders[0], m.folders[len(m.folders)-1] = m.folders[len(m.folders)-1], m.folders[0]
 			m.folder = len(m.folders) - 1
-			if cmd := m.searchKey(tea.KeyMsg{Type: tea.KeyEnter}); cmd == nil {
+			if cmd := m.searchKey(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd == nil {
 				t.Fatal("submit did not request search")
 			}
 			if m.folderPath() != tc.broad || m.query != `from:"A Person" budget` || m.searching || m.mode != modeMail {
 				t.Fatal("submit lost query/scope or opened a draft")
 			}
 			m.startSearch()
-			m.searchKey(tea.KeyMsg{Type: tea.KeyCtrlS})
+			m.searchKey(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 			if m.searchScopePath() != original {
 				t.Fatal("current mailbox choice was lost after broad search")
 			}
@@ -78,7 +78,7 @@ func TestSearchFiltersPreserveRawGrammar(t *testing.T) {
 			m.searchUI.filter = tc.index
 			m.focusSearchFilter()
 			token := m.loadToken
-			m.searchKey(tea.KeyMsg{Type: tea.KeyDelete})
+			m.searchKey(tea.KeyPressMsg{Code: tea.KeyDelete})
 			if m.search.Value() != tc.want || m.query != "applied" || m.loadToken != token {
 				t.Fatalf("filter removal = %q, want %q", m.search.Value(), tc.want)
 			}
@@ -96,15 +96,15 @@ func TestSearchFilterEditingAndUnreadAreExplicit(t *testing.T) {
 	m.searchUI.filter = 1
 	m.focusSearchFilter()
 	query, token := m.search.Value(), m.loadToken
-	m.searchKey(tea.KeyMsg{Type: tea.KeyEnter})
+	m.searchKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !m.searching || !m.search.Focused() || m.searchUI.filterFocus || m.search.Position() != len([]rune(`from:a subject:"two words"`)) || m.search.Value() != query || m.loadToken != token {
 		t.Fatal("Enter on filter must edit its raw span, not submit")
 	}
 	m.searchUI.filter = 2
 	m.focusSearchFilter()
-	m.searchKey(tea.KeyMsg{Type: tea.KeyDelete})
-	m.searchKey(tea.KeyMsg{Type: tea.KeyEsc}) // leave filter focus
-	m.searchKey(tea.KeyMsg{Type: tea.KeyEnter})
+	m.searchKey(tea.KeyPressMsg{Code: tea.KeyDelete})
+	m.searchKey(tea.KeyPressMsg{Code: tea.KeyEscape}) // leave filter focus
+	m.searchKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.unreadFilter || m.query != `from:a subject:"two words"` {
 		t.Fatal("removed unread filter returned on submit")
 	}
@@ -135,7 +135,7 @@ func TestSearchProviderFeedbackDoesNotChangeQueryOrRequest(t *testing.T) {
 			t.Fatalf("feedback blocked=%v for %q", blocked, tc.query)
 		}
 		token := m.loadToken
-		cmd := m.searchKey(tea.KeyMsg{Type: tea.KeyEnter})
+		cmd := m.searchKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if tc.blocked {
 			if cmd != nil || !m.searching || m.search.Value() != tc.query || m.loadToken != token {
 				t.Fatal("invalid Outlook search changed state or requested work")
@@ -160,15 +160,15 @@ func TestSearchControlGeometryPrivacyAndMouse(t *testing.T) {
 			}
 		}
 		before := m.folderPath()
-		m.searchControlsMouse(tea.MouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.searchControlsMouse(mouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 1, Button: tea.MouseLeft, Action: mousePress})
 		if m.folderPath() != before || m.search.Value() != m.query {
 			t.Fatal("scope click applied prematurely or changed query")
 		}
-		m.searchControlsMouse(tea.MouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.searchControlsMouse(mouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 2, Button: tea.MouseLeft, Action: mousePress})
 		if !m.searchUI.filterFocus {
 			t.Fatal("filter row hitbox missed")
 		}
-		next, _ := m.Update(tea.MouseMsg{X: 3, Y: m.height - 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		next, _ := m.Update(mouseMsg{X: 3, Y: m.height - 4, Button: tea.MouseLeft, Action: mousePress})
 		m = next.(Model)
 		if m.menu.kind != menuAccounts {
 			t.Fatal("pinned account control did not use existing account picker")
@@ -187,7 +187,7 @@ func TestSearchControlsPreserveActiveEditAndLoadingState(t *testing.T) {
 	if m.search.Value() != "new query" || m.searchScopePath() != path {
 		t.Fatal("opening search overwrote active edit")
 	}
-	m.searchKey(tea.KeyMsg{Type: tea.KeyEsc})
+	m.searchKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m.messages = nil
 	m.syncing = true
 	loading := m.searchControlNotice()
@@ -207,7 +207,7 @@ func TestSearchFilterMouseEditsAndRemovesOnlyItsTarget(t *testing.T) {
 	m.query = "from:a is:unread"
 	m.startSearch()
 	click := func(x int) {
-		m.searchControlsMouse(tea.MouseMsg{X: m.listLeft() + x, Y: mailTopPadding + 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.searchControlsMouse(mouseMsg{X: m.listLeft() + x, Y: mailTopPadding + 2, Button: tea.MouseLeft, Action: mousePress})
 	}
 	click(m.listWidth() - 5)
 	if m.searchUI.filter != 1 || !m.searchUI.filterFocus {

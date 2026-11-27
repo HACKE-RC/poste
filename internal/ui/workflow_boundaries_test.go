@@ -1,7 +1,7 @@
 package ui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"poste/internal/mailbox"
 	"poste/internal/notify"
 	"strings"
@@ -37,8 +37,8 @@ func TestVimMovesAcrossSoftWrappedLinesAndBlocksHiddenEdits(t *testing.T) {
 		t.Fatal("j stopped at a visual wrap rather than next logical line")
 	}
 	before := m.body.Value()
-	for _, keyType := range []tea.KeyType{tea.KeyCtrlU, tea.KeyCtrlW, tea.KeyCtrlH} {
-		next, _ := m.Update(tea.KeyMsg{Type: keyType})
+	for _, code := range []rune{'u', 'w', 'h'} {
+		next, _ := m.Update(tea.KeyPressMsg{Code: code, Mod: tea.ModCtrl})
 		m = next.(Model)
 	}
 	if m.body.Value() != before {

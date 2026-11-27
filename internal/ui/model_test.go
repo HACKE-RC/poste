@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
 )
@@ -37,28 +37,28 @@ func fixture(t *testing.T) Model {
 	return m
 }
 func key(m Model, k string) (Model, tea.Cmd) {
-	var v tea.KeyMsg
+	var v tea.KeyPressMsg
 	switch k {
 	case "enter":
-		v.Type = tea.KeyEnter
+		v = tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "tab":
-		v.Type = tea.KeyTab
+		v = tea.KeyPressMsg{Code: tea.KeyTab}
 	case "esc":
-		v.Type = tea.KeyEsc
+		v = tea.KeyPressMsg{Code: tea.KeyEscape}
 	case "ctrl+n":
-		v.Type = tea.KeyCtrlN
+		v = tea.KeyPressMsg{Code: 'n', Mod: tea.ModCtrl}
 	case "ctrl+p":
-		v.Type = tea.KeyCtrlP
+		v = tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}
 	case "ctrl+x":
-		v.Type = tea.KeyCtrlX
+		v = tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl}
 	case "ctrl+s":
-		v.Type = tea.KeyCtrlS
+		v = tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
 	case "ctrl+b":
-		v.Type = tea.KeyCtrlB
+		v = tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}
 	case "ctrl+k":
-		v.Type = tea.KeyCtrlK
+		v = tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl}
 	default:
-		v = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+		v = textKey(k)
 	}
 	next, c := m.Update(v)
 	return next.(Model), c
@@ -77,7 +77,7 @@ func TestCommandPaletteStartsFocusedAndRunsFilteredAction(t *testing.T) {
 	if !strings.Contains(view, "Command palette") || !strings.Contains(view, "MESSAGE LIST") {
 		t.Fatal("command palette is missing its title or context")
 	}
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("star")})
+	next, _ := m.Update(textKey("star"))
 	m = next.(Model)
 	items := m.menuItems()
 	if len(items) == 0 || items[0].id != "s" {
@@ -144,7 +144,7 @@ func TestCommandPaletteWorksInsideComposer(t *testing.T) {
 			t.Fatalf("composer palette exposed an unsafe mail command: %#v", item)
 		}
 	}
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("save and close")})
+	next, _ := m.Update(textKey("save and close"))
 	m = next.(Model)
 	m, _ = key(m, "enter")
 	if m.menu.kind != menuNone || m.mode != modeMail {
@@ -385,7 +385,7 @@ func TestSplitViewFitsTerminal(t *testing.T) {
 			m.updateBody()
 			for _, focus := range []pane{paneFolders, paneList, paneReader} {
 				m.focus = focus
-				view := m.View()
+				view := m.frame()
 				if !strings.Contains(view, "Mira Chen") || !strings.Contains(view, "Found our next") {
 					t.Fatalf("missing list or reader at width %d", w)
 				}

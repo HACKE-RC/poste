@@ -11,18 +11,24 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"poste/internal/htmlmail"
 	"poste/internal/mailbox"
 )
 
+// Text after a bold or italic span is the theme's text colour again, not the
+// terminal's default foreground. Lip Gloss v2 closes a style with ESC[m.
+func TestStyledHTMLRestoresTextColourAfterNestedStyle(t *testing.T) {
+	text := styledHTML(`<p>Hello <b>important</b> and more</p>`, 80, false)
+	_, after, _ := strings.Cut(text, "important")
+	before, _, found := strings.Cut(after, " and more")
+	if !found || !strings.Contains(before, themeStyles().paints().normal.open) {
+		t.Fatalf("text after a bold span lost its colour: %q", text)
+	}
+}
+
 func TestStyledHTMLStructureAndSanitization(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	raw := `<h1>A proper heading</h1><p>Hello <b>important</b> and <em>emphasis</em>.</p><ol><li>First item</li><li>Second item</li></ol><table><tr><th>Item</th><th>Total</th></tr><tr><td>Coffee</td><td>$12</td></tr></table><p><a href="https://example.com/notes">Read notes</a></p><pre>  code
     indentation</pre><p hidden>preheader</p><script>secret</script><blockquote>old reply</blockquote>`
 	for _, width := range []int{22, 40, 80} {
@@ -85,15 +91,15 @@ func TestHTMLLinkMarkersMatchAltShortcuts(t *testing.T) {
 		if got := readerLinkKey(tc.index); got != tc.label {
 			t.Fatalf("shortcut %d = %q want %q", tc.index, got, tc.label)
 		}
-		got, ok := readerLinkIndex(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{tc.key}, Alt: true})
+		got, ok := readerLinkIndex(tea.KeyPressMsg{Code: tc.key, Mod: tea.ModAlt})
 		if !ok || got != tc.index {
 			t.Fatalf("Alt+%c = %d,%v want %d,true", tc.key, got, ok, tc.index)
 		}
 	}
-	if _, ok := readerLinkIndex(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}}); ok {
+	if _, ok := readerLinkIndex(textKey(string('1'))); ok {
 		t.Fatal("plain number unexpectedly opened a link")
 	}
-	if _, ok := readerLinkIndex(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'R'}, Alt: true}); ok {
+	if _, ok := readerLinkIndex(tea.KeyPressMsg{Code: 'R', Mod: tea.ModAlt}); ok {
 		t.Fatal("Alt+Shift+R must remain available for reply all")
 	}
 }
@@ -105,12 +111,12 @@ func TestAltShortcutOpensRenderedEmailLink(t *testing.T) {
 	if len(m.readerLinks) != 2 {
 		t.Fatalf("captured links = %v", m.readerLinks)
 	}
-	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}, Alt: true})
+	next, cmd := m.Update(tea.KeyPressMsg{Code: '2', Mod: tea.ModAlt})
 	m = next.(Model)
 	if cmd == nil || !strings.Contains(m.status, "Opening link [2]") {
 		t.Fatalf("Alt+2 did not open the second link: cmd=%v status=%q", cmd != nil, m.status)
 	}
-	next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'9'}, Alt: true})
+	next, cmd = m.Update(tea.KeyPressMsg{Code: '9', Mod: tea.ModAlt})
 	m = next.(Model)
 	if cmd != nil || !strings.Contains(m.status, "No link [9]") {
 		t.Fatalf("missing shortcut was not explained: cmd=%v status=%q", cmd != nil, m.status)
@@ -137,7 +143,7 @@ func TestOriginalHTMLToggleAndStaleResults(t *testing.T) {
 		t.Fatal("original view missing")
 	}
 	m, _ = key(m, "H")
-	if m.html.original || m.viewport.YOffset != 14 {
+	if m.html.original || m.viewport.YOffset() != 14 {
 		t.Fatal("toggle lost styled reading position")
 	}
 	n, _ = m.Update(htmlResult{token: token, content: "stale"})

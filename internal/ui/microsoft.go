@@ -5,8 +5,8 @@ import (
 	"os/exec"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"poste/internal/account"
 )
 
@@ -101,7 +101,7 @@ func (m Model) microsoftSetupView() string {
 	} else {
 		content += s.accent.Render("enter sign in") + s.quiet.Render("   ctrl+p Gmail   esc back")
 	}
-	card := lipgloss.NewStyle().Padding(1, 2).Width(w).Border(lipgloss.RoundedBorder()).BorderForeground(s.line).Render(content)
+	card := lipgloss.NewStyle().Padding(1, 2).Width(w + 2).Border(lipgloss.RoundedBorder()).BorderForeground(s.line).Render(content)
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
 }
 func (m Model) isMicrosoft() bool {
