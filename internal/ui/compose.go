@@ -4,12 +4,13 @@ import (
 	"errors"
 	"strings"
 
+	"poste/internal/account"
+	"poste/internal/mailbox"
+
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"poste/internal/account"
-	"poste/internal/mailbox"
 )
 
 // Tab order of the composer's fields, as composeField values: To, Cc, Bcc,
@@ -276,6 +277,12 @@ func (m *Model) focusCompose(field int) {
 }
 
 func (m Model) composeView() string {
+	view, _ := m.composeScreen()
+	return view
+}
+
+// composeScreen is the composer and the terminal cursor of its focused field.
+func (m Model) composeScreen() (string, zones) {
 	styles := themeStyles()
 	w := min(88, m.width-12)
 	title := "New message"
@@ -288,15 +295,26 @@ func (m Model) composeView() string {
 	if m.height < 22 {
 		bodyGap = "\n"
 	}
+	// Cursors are recorded in the card's text: header fields follow their
+	// 8-cell labels on rows 3 to 6, and the body starts below the rule.
+	var cursors zones
+	field := func(row, index int, address bool) string {
+		view, cursor := m.composeInputView(index, address)
+		cursors.cursor(cursor, 8, row)
+		return view
+	}
 	text := styles.accent.Bold(true).Render("poste") + styles.quiet.Render("  /  "+title) + "\n\n" +
 		styles.quiet.Render("From    ") + styles.normal.Render(m.privateText(m.mailAddress())) + "\n" +
-		styles.quiet.Render("To      ") + m.composeInputView(0, true) + "\n" +
-		styles.quiet.Render("Cc      ") + m.composeInputView(2, true) + "\n" +
-		styles.quiet.Render("Bcc     ") + m.composeInputView(3, true) + "\n" +
-		styles.quiet.Render("Subject ") + m.composeInputView(1, false) + bodyGap +
+		styles.quiet.Render("To      ") + field(3, 0, true) + "\n" +
+		styles.quiet.Render("Cc      ") + field(4, 2, true) + "\n" +
+		styles.quiet.Render("Bcc     ") + field(5, 3, true) + "\n" +
+		styles.quiet.Render("Subject ") + field(6, 1, false) + bodyGap +
 		styles.quiet.Render(strings.Repeat("─", w-4)) + "\n" +
 		m.bodyView() + "\n" +
 		bottom
+	cursors.cursor(m.bodyCursorCell(), 0, 6+strings.Count(bodyGap, "\n")+1)
 	card := lipgloss.NewStyle().Width(w+2).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(text)
-	return lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, card) + "\n" + styles.quiet.Render(m.composeMode())
+	var all zones
+	all.place((m.width-lipgloss.Width(card))/2+3, (m.height-1-lipgloss.Height(card))/2+1+m.composePadding(), cursors)
+	return lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, card) + "\n" + styles.quiet.Render(m.composeMode()), all
 }

@@ -209,25 +209,7 @@ func (m *Model) vimKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 		return tea.Batch(cmds...), true
 	}
-	cmd, handled := m.vimCommand(k)
-	if handled {
-		cmd = tea.Batch(cmd, m.vimCursorCmd())
-	}
-	return cmd, handled
-}
-
-// Header fields keep the textinput cursor. Vim keys never reach the textinput,
-// so its blink would hide the cursor while keys are held: keep it steady.
-func (m *Model) vimCursorCmd() tea.Cmd {
-	if m.composeField == 2 {
-		return nil // vimBodyView draws a steady cursor
-	}
-	input := &m.compose[m.composeInputIndex()]
-	if styles := input.Styles(); styles.Cursor.Blink {
-		styles.Cursor.Blink = false
-		input.SetStyles(styles)
-	}
-	return nil
+	return m.vimCommand(k)
 }
 
 func (m *Model) vimCommand(k tea.KeyPressMsg) (tea.Cmd, bool) {

@@ -5,9 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func vimComposer(t *testing.T, body string) Model {
@@ -79,11 +80,11 @@ func TestVimHeldMotionKeepsCursorVisible(t *testing.T) {
 		t.Fatal("cursor row scrolled out after moving back up")
 	}
 
-	// Header fields keep the textinput cursor: every Vim key must show it.
+	// A header field in Normal mode shows a steady block, like the body.
 	m.focusCompose(0)
 	m, _ = key(m, "l")
-	if m.compose[0].Styles().Cursor.Blink {
-		t.Fatal("Vim motion left the header cursor blinking")
+	if _, c := m.frameAndCursor(); c == nil || c.Shape != tea.CursorBlock || c.Blink {
+		t.Fatalf("Normal mode header cursor = %+v, want a steady block", c)
 	}
 }
 
@@ -167,10 +168,13 @@ func TestVimVisualSelectionIsPainted(t *testing.T) {
 	m := vimComposer(t, "one two")
 	m = pressAll(m, "v", "e")
 	view := m.bodyView()
-	selected := vimSelectionStyle().Render("on")
-	cursor := lipgloss.NewStyle().Inline(true).Reverse(true).Render("e")
-	if !strings.Contains(view, selected) || !strings.Contains(view, cursor) {
-		t.Fatalf("selection or cursor not painted: %q", view)
+	selected := vimSelectionStyle().Render("one")
+	if !strings.Contains(view, selected) {
+		t.Fatalf("selection not painted: %q", view)
+	}
+	// The terminal cursor sits on the e of "one", after the body's prompt.
+	if c := m.bodyCursorCell(); c == nil || c.Y != 0 || c.X != ansi.StringWidth(m.body.Prompt)+2 {
+		t.Fatalf("visual cursor = %+v, want column of e", c)
 	}
 	m = pressAll(m, "esc")
 	if strings.Contains(m.bodyView(), selected) {
@@ -181,7 +185,7 @@ func TestVimVisualSelectionIsPainted(t *testing.T) {
 	m.focusCompose(1)
 	m.compose[1].SetCursor(0)
 	m = pressAll(m, "v", "e")
-	if header := m.composeInputView(1, false); !strings.Contains(header, vimSelectionStyle().Render("hell")) {
+	if header, _ := m.composeInputView(1, false); !strings.Contains(header, vimSelectionStyle().Render("hello")) {
 		t.Fatalf("header selection not painted: %q", header)
 	}
 	m = pressAll(m, "d")

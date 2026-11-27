@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
 )
@@ -154,7 +155,8 @@ func vimSelectionStyle() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(s.paper).Background(s.selectedBG).Inline(true)
 }
 
-// vimRender paints runes[from:to) with steady cursor and selection cells.
+// vimRender paints runes[from:to) with cursor and selection cells. A cursor
+// of -1 leaves the cursor to the terminal.
 func vimRender(b *strings.Builder, runes []rune, start int, base, cursorStyle lipgloss.Style, cursor, selBegin, selEnd int) {
 	selection := vimSelectionStyle()
 	run, runStyle := []rune{}, lipgloss.Style{}
@@ -227,7 +229,7 @@ func (m Model) vimBodyView() string {
 			runes = runes[:len(runes)-1]
 		}
 		b.WriteString(base.Render(prompt))
-		vimRender(&b, runes, row.start, base, cursorStyle, cursor, selBegin, selEnd)
+		vimRender(&b, runes, row.start, base, cursorStyle, -1, selBegin, selEnd)
 		b.WriteString(base.Render(strings.Repeat(" ", max(0, width-uniseg.StringWidth(string(runes))))))
 		b.WriteByte('\n')
 	}
@@ -242,8 +244,26 @@ func (m Model) vimBodyView() string {
 	return style.Base.Render(view)
 }
 
+// vimBodyCursor is where the terminal cursor sits in vimBodyView, or nil when
+// the body is not focused or its cursor row is scrolled away.
+func (m Model) vimBodyCursor() *tea.Cursor {
+	if !m.body.Focused() {
+		return nil
+	}
+	width, height := m.body.Width(), max(1, m.body.Height())
+	cursor := m.bodyCursor()
+	display := m.maskedRunes(m.body.Value())
+	rows, cursorRow := vimLayout(display, width, cursor)
+	top := max(0, min(vimTop(m.vim.top, cursorRow, height), len(rows)-1))
+	if cursorRow < top || cursorRow >= min(len(rows), top+height) {
+		return nil
+	}
+	start := min(rows[cursorRow].start, cursor)
+	return tea.NewCursor(uniseg.StringWidth(m.body.Prompt)+uniseg.StringWidth(string(display[start:cursor])), cursorRow-top)
+}
+
 // vimInputView draws a header field while it holds a visual selection.
-func (m Model) vimInputView(index int, address bool) string {
+func (m Model) vimInputView(index int, address bool) (string, *tea.Cursor) {
 	input := m.compose[index]
 	value := input.Value()
 	display := m.maskedRunes(value)
@@ -270,14 +290,15 @@ func (m Model) vimInputView(index int, address bool) string {
 	if cursor == len(display) {
 		visible = append(append([]rune(nil), visible...), ' ')
 	}
-	vimRender(&b, visible, start, styles.Text.Inline(true), lipgloss.NewStyle().Inline(true).Reverse(true), cursor, selBegin, selEnd)
+	vimRender(&b, visible, start, styles.Text.Inline(true), lipgloss.NewStyle().Inline(true).Reverse(true), -1, selBegin, selEnd)
 	if width > 0 {
 		b.WriteString(styles.Text.Render(strings.Repeat(" ", max(0, width-uniseg.StringWidth(string(visible))))))
 	}
-	return b.String()
+	x := uniseg.StringWidth(input.Prompt) + uniseg.StringWidth(string(display[start:max(start, min(cursor, len(display)))]))
+	return b.String(), tea.NewCursor(x, 0)
 }
 
-func (m Model) composeInputView(index int, address bool) string {
+func (m Model) composeInputView(index int, address bool) (string, *tea.Cursor) {
 	if m.prefs.VimBindings && m.vim.visual != "" && m.composeField != 2 && m.composeInputIndex() == index {
 		return m.vimInputView(index, address)
 	}

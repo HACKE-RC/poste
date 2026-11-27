@@ -183,6 +183,7 @@ func (m *Model) openMenu(kind menuKind) {
 	input.Prompt = "/ "
 	input.Placeholder = "Filter…"
 	input.CharLimit = 200
+	input.SetVirtualCursor(false)
 	styleInput(&input, styles)
 	if spec.palette {
 		input.Prompt = "› "

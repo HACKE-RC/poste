@@ -5,11 +5,12 @@ import (
 	"os/exec"
 	"strings"
 
+	"poste/internal/account"
+	"poste/internal/mailbox"
+
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"poste/internal/account"
-	"poste/internal/mailbox"
 )
 
 // setupKey handles the sign-in form: Gmail's address and app password, or
@@ -123,8 +124,14 @@ func (m *Model) connectGmail() tea.Cmd {
 }
 
 func (m Model) setupView() string {
+	view, _ := m.setupScreen()
+	return view
+}
+
+// setupScreen is the sign-in card and the terminal cursor of its focused field.
+func (m Model) setupScreen() (string, zones) {
 	if m.microsoftSetup {
-		return m.microsoftSetupView()
+		return m.microsoftSetupView(), nil
 	}
 	styles := themeStyles()
 	w := min(66, m.width-8)
@@ -145,6 +152,10 @@ func (m Model) setupView() string {
 	} else if m.busy {
 		status = m.spin.View() + " " + status
 	}
+	address, addressCursor := m.inputView(m.inputs[0], true)
+	var cursors zones
+	cursors.cursor(addressCursor, 0, 8)
+	cursors.cursor(m.inputs[1].Cursor(), 0, 11)
 	content := strings.Join([]string{
 		styles.accent.Bold(true).Render("poste") + styles.quiet.Render("  /  make room for your mail"),
 		"",
@@ -154,7 +165,7 @@ func (m Model) setupView() string {
 		styles.quiet.Render("Use your email and a Google app password."),
 		"",
 		styles.quiet.Render("EMAIL ADDRESS"),
-		m.inputView(m.inputs[0], true),
+		address,
 		"",
 		styles.quiet.Render("APP PASSWORD"),
 		m.inputs[1].View(),
@@ -172,5 +183,7 @@ func (m Model) setupView() string {
 		styles.accent.Render("ctrl+p  Sign in with Microsoft"),
 	}, "\n")
 	card := lipgloss.NewStyle().Padding(1, 2).Width(w + 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(content)
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
+	var all zones
+	all.place((m.width-lipgloss.Width(card))/2+3, (m.height-lipgloss.Height(card))/2+2, cursors)
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card), all
 }

@@ -18,13 +18,12 @@ func TestSearchEditsInListHeader(t *testing.T) {
 		if !m.searching || !m.search.Focused() || cmd == nil {
 			t.Fatal("slash did not focus search")
 		}
-		next, blink := m.Update(cmd())
-		m = next.(Model)
-		if blink == nil {
-			t.Fatal("search cursor blink is not being updated")
+		// The terminal cursor sits in the search field, after its "/ " prompt.
+		if _, c := m.frameAndCursor(); c == nil || c.Y != mailTopPadding || c.X != m.listLeft()+3+2+len([]rune(m.search.Value())) {
+			t.Fatalf("width %d: search cursor = %+v", width, c)
 		}
 		m, _ = key(m, " unique-query")
-		next, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: m.height})
+		next, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: m.height})
 		m = next.(Model)
 		header := strings.Split(ansi.Strip(m.messageList(m.listWidth(), m.contentHeight())), "\n")[0]
 		if !strings.Contains(header, "unique-query") || strings.Contains(ansi.Strip(m.footerView()), "unique-query") {

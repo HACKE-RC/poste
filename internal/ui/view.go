@@ -1,7 +1,6 @@
 package ui
 
 import (
-	tea "charm.land/bubbletea/v2"
 	"fmt"
 	"poste/internal/account"
 	"poste/internal/mailbox"
@@ -9,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -53,7 +54,9 @@ func (m Model) focusDivider(width int, focused bool, progress float64) string {
 
 // View is the screen and the terminal modes it needs.
 func (m Model) View() tea.View {
-	v := tea.NewView(m.frame())
+	frame, cursor := m.frameAndCursor()
+	v := tea.NewView(frame)
+	v.Cursor = cursor
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.ReportFocus = true
@@ -102,12 +105,19 @@ func (m Model) windowTitle() string {
 
 // frame is the screen's content: every row, painted to the full width.
 func (m Model) frame() string {
-	frame := m.selectionView(m.viewContent())
+	frame, _ := m.frameAndCursor()
+	return frame
+}
+
+// frameAndCursor is the frame and the terminal cursor of its focused input.
+func (m Model) frameAndCursor() (string, *tea.Cursor) {
+	content, all := m.screen()
+	frame := m.selectionView(content)
 	if m.prefs.HideEmailAddresses {
 		frame = ClearImages() + m.privateText(frame)
 	}
 	// Layout is over: the links get their destinations back.
-	return m.html.styledDestinations.expand(paintFrame(frame, m.width, m.height))
+	return m.html.styledDestinations.expand(paintFrame(frame, m.width, m.height)), m.terminalCursor(all)
 }
 func (m Model) viewContent() string {
 	content, _ := m.screen()
@@ -128,10 +138,10 @@ func (m Model) screen() (string, zones) {
 		return m.connectingView(), nil
 	}
 	if m.mode == modeSetup {
-		return m.setupView(), nil
+		return m.setupScreen()
 	}
 	if m.mode == modeCompose {
-		return m.composeView(), nil
+		return m.composeScreen()
 	}
 	if m.themePicker {
 		return m.themeView()
@@ -241,7 +251,9 @@ func (m Model) messageList(w, h int) string {
 	} else if m.searching {
 		input := m.search
 		input.SetWidth(max(1, w-7))
-		rows = append(rows, "   "+m.inputView(input, false))
+		view, cursor := m.inputView(input, false)
+		m.cursorZone(cursor, 3, len(rows))
+		rows = append(rows, "   "+view)
 	} else if title == "" {
 		rows = append(rows, themeStyles().quiet.Render("   / Search"))
 	} else {
@@ -415,7 +427,9 @@ func (m Model) reader(w, h int) string {
 	vp.SetHeight(m.readerBodyHeight())
 	divider := readerDivider(w - 6)
 	bodyLead := "\n"
-	if find := m.readerFindView(w - 6); find != "" {
+	if find, cursor := m.readerFindView(w - 6); find != "" {
+		// The find bar is the row above the body, inside the reader's gutter.
+		m.cursorZone(cursor, 3, m.readerBodyTop()-mailTopPadding-1)
 		bodyLead = find + "\n"
 	} else if note := m.readerSearchMatchNote(w - 6); note != "" {
 		bodyLead = note + "\n"

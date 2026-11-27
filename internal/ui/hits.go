@@ -67,6 +67,45 @@ func (m Model) collect(draw func(Model) string) (string, zones) {
 	return text, block
 }
 
+// cursorZone records where the terminal cursor goes: c is a focused input's
+// cursor, relative to the input drawn at (x, y) in this block. Unfocused
+// inputs have no cursor.
+func (m Model) cursorZone(c *tea.Cursor, x, y int) {
+	if m.hits != nil {
+		m.hits.cursor(c, x, y)
+	}
+}
+
+func (zs *zones) cursor(c *tea.Cursor, x, y int) {
+	if c != nil {
+		zs.add("cursor", x+c.X, y+c.Y, 1, 1, zPane)
+	}
+}
+
+// terminalCursor is the terminal's own cursor, where the focused input put
+// its zone. In the Vim composer its shape shows the mode, as in Neovim: a
+// steady block in Normal and Visual, an underline while r waits for the
+// replacement, and a bar in Insert, like every other text field.
+func (m Model) terminalCursor(all zones) *tea.Cursor {
+	for _, z := range all {
+		if z.GetID() != "cursor" {
+			continue
+		}
+		c := tea.NewCursor(z.GetX(), z.GetY())
+		c.Color, c.Shape, c.Blink = themeStyles().paper, tea.CursorBar, true
+		if m.mode == modeCompose && m.prefs.VimBindings && m.menu.kind == menuNone {
+			switch {
+			case m.vim.pending == "r":
+				c.Shape, c.Blink = tea.CursorUnderline, false
+			case m.vim.normal || m.vim.visual != "":
+				c.Shape, c.Blink = tea.CursorBlock, false
+			}
+		}
+		return c
+	}
+	return nil
+}
+
 // target is what a mouse event landed on: the topmost zone, and the pane
 // under it for scrolling and focus.
 type target struct {
@@ -86,7 +125,13 @@ func (m Model) targetAt(x, y int) target {
 
 func (all zones) hit(x, y int) target {
 	var t target
-	if hit := lipgloss.NewCompositor(all...).Hit(x, y); !hit.Empty() {
+	var targets zones
+	for _, layer := range all {
+		if layer.GetID() != "cursor" {
+			targets = append(targets, layer)
+		}
+	}
+	if hit := lipgloss.NewCompositor(targets...).Hit(x, y); !hit.Empty() {
 		t.kind, t.value, _ = strings.Cut(hit.ID(), ":")
 		t.index, _ = strconv.Atoi(t.value)
 		t.bounds = hit.Bounds()

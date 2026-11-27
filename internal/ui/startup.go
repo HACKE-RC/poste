@@ -6,15 +6,16 @@ import (
 	"slices"
 	"strings"
 
+	"poste/internal/account"
+	"poste/internal/background"
+	"poste/internal/mailbox"
+
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"poste/internal/account"
-	"poste/internal/background"
-	"poste/internal/mailbox"
 )
 
 type connected struct {
@@ -70,6 +71,11 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 	body.Placeholder = "Write something worth sending."
 	body.CharLimit = 100000
 	body.ShowLineNumbers = false
+	// The terminal draws the cursor of every field poste places on screen.
+	body.SetVirtualCursor(false)
+	for _, input := range []*textinput.Model{&search, &readerSearch, &address, &password, &to, &subject, &cc, &bcc} {
+		input.SetVirtualCursor(false)
+	}
 
 	m := Model{
 		generation:       generation.Add(1),

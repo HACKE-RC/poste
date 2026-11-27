@@ -5,10 +5,11 @@ import (
 	"regexp"
 	"strings"
 
+	"poste/internal/terminaltext"
+
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"poste/internal/terminaltext"
 )
 
 type readerMatch struct {
@@ -293,9 +294,9 @@ func readerFindText(text string) string {
 	return out.String()
 }
 
-func (m Model) readerFindView(width int) string {
+func (m Model) readerFindView(width int) (string, *tea.Cursor) {
 	if !m.readerFind.editing && m.readerFind.query == "" {
-		return ""
+		return "", nil
 	}
 	p := themeStyles()
 	count := "type to find"
@@ -308,6 +309,6 @@ func (m Model) readerFindView(width int) string {
 	badge := p.quiet.Render(count)
 	input := m.readerFind.input
 	input.SetWidth(max(1, width-lipgloss.Width(badge)-2))
-	left := m.inputView(input, false)
-	return left + strings.Repeat(" ", max(1, width-lipgloss.Width(left)-lipgloss.Width(badge))) + badge
+	left, cursor := m.inputView(input, false)
+	return left + strings.Repeat(" ", max(1, width-lipgloss.Width(left)-lipgloss.Width(badge))) + badge, cursor
 }

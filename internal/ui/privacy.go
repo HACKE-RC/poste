@@ -4,7 +4,9 @@ import (
 	"regexp"
 	"strings"
 
+	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -66,7 +68,9 @@ func (m Model) privateText(text string) string {
 func (m Model) clip(text string, width int) string { return clip(m.privateText(text), width) }
 func (m Model) wrap(text string, width int) string { return wrap(m.privateText(text), width) }
 
-func (m Model) inputView(input textinput.Model, address bool) string {
+// inputView draws a text input as private mode shows it, with the terminal
+// cursor it asks for when focused, relative to the input.
+func (m Model) inputView(input textinput.Model, address bool) (string, *tea.Cursor) {
 	if m.prefs.HideEmailAddresses {
 		input.Placeholder = m.privateText(input.Placeholder)
 		if address {
@@ -79,20 +83,34 @@ func (m Model) inputView(input textinput.Model, address bool) string {
 			input.SetCursor(position)
 		}
 	}
-	return input.View()
+	return input.View(), input.Cursor()
 }
 
 func (m Model) bodyView() string {
 	if m.prefs.VimBindings {
 		return m.vimBodyView()
 	}
-	if !m.prefs.HideEmailAddresses {
-		return m.body.View()
+	return m.displayBody().View()
+}
+
+// bodyCursorCell is the terminal cursor of the focused body, relative to it.
+func (m Model) bodyCursorCell() *tea.Cursor {
+	if m.prefs.VimBindings && m.body.Value() != "" {
+		return m.vimBodyCursor()
 	}
+	return m.displayBody().Cursor()
+}
+
+// displayBody is the body as drawn: in private mode, a copy that masks
+// addresses.
+func (m Model) displayBody() textarea.Model {
 	value := m.body.Value()
-	masked := m.privateText(value)
+	masked := value
+	if m.prefs.HideEmailAddresses {
+		masked = m.privateText(value)
+	}
 	if value == masked {
-		return m.body.View()
+		return m.body
 	}
 	// Build only the display copy. Never put masked text into a draft or send.
 	body := m.body
@@ -102,5 +120,5 @@ func (m Model) bodyView() string {
 		body.CursorUp()
 	}
 	body.SetCursorColumn(column)
-	return body.View()
+	return body
 }

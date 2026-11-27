@@ -2,9 +2,10 @@ package ui
 
 import (
 	"fmt"
-	"github.com/charmbracelet/x/ansi"
 	"regexp"
 	"strings"
+
+	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -185,7 +186,10 @@ func (m Model) menuCard() string {
 	}
 	input := m.menu.filter
 	input.SetWidth(w - 2)
-	rows := []string{header, context, m.inputView(input, false), ""}
+	filter, filterCursor := m.inputView(input, false)
+	// Inside the border and the left padding.
+	m.cursorZone(filterCursor, 2, 3)
+	rows := []string{header, context, filter, ""}
 
 	values := make([]string, len(items))
 	valueWidth := 10
