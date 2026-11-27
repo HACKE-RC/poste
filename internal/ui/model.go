@@ -47,6 +47,7 @@ type Model struct {
 	statusSeq     int
 	busy          bool
 	spin          spinner.Model
+	spinIdle      bool // the spinner stopped ticking because nothing showed it
 	windowBlurred bool
 	refreshEpoch  int
 	themePicker   bool
@@ -174,6 +175,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if excerpts := m.requestSearchExcerpts(); excerpts != nil {
 		cmd = tea.Batch(cmd, excerpts)
 	}
+	if m.spinIdle && m.spinnerShown() {
+		m.spinIdle = false
+		cmd = tea.Batch(cmd, m.spin.Tick)
+	}
 	return m, cmd
 }
 
@@ -204,6 +209,11 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.FocusMsg:
 		return m.windowFocused()
 	case spinner.TickMsg:
+		if !m.spinnerShown() {
+			// Let the tick chain end: every tick repaints the whole screen.
+			m.spinIdle = true
+			return nil
+		}
 		if m.savingMail() {
 			m.saveProgressFrame = (m.saveProgressFrame + 1) % 14
 		}

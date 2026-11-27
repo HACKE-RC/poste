@@ -438,3 +438,10 @@ func (m Model) footerHit(v mouseMsg, fromBottom int, label string) bool {
 	start := ansi.StringWidth(row[:at])
 	return v.X >= start && v.X < start+ansi.StringWidth(label)
 }
+
+// spinnerShown reports whether any surface draws the spinner or the save
+// progress bar, which advance on spinner ticks.
+func (m Model) spinnerShown() bool {
+	return m.busy || m.syncing || m.reading || m.thread.reading || m.thread.loading || m.html.loading ||
+		m.attachments.reading || m.dictation != nil || m.spaceHold != nil || m.mode == modeConnecting || m.savingMail()
+}
