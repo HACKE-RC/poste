@@ -47,6 +47,12 @@ func KittyTextSizingAvailable() bool {
 	if !kittyEnabled() || os.Getenv("POSTE_NO_TEXT_SIZING") != "" {
 		return false
 	}
+	// Kitty sets no TERM_PROGRAM. Terminals that do, such as tern, may claim
+	// xterm-kitty and inherit KITTY_WINDOW_ID while honoring OSC 66's width
+	// but not its scale, which spreads normal-size title text across gaps.
+	if program := os.Getenv("TERM_PROGRAM"); program != "" && program != "kitty" {
+		return false
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	b, err := exec.CommandContext(ctx, "kitty", "--version").Output()
