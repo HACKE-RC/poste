@@ -143,6 +143,8 @@ func (m *Model) cancelPendingSend() bool {
 	}
 	delete(m.outbox, r.ID)
 	m.setStatus("Send canceled · d resumes the saved draft", false)
+	m.sendBarFlashing = m.sendBarDelay > 0
+	m.sendBarFlash++
 	return true
 }
 

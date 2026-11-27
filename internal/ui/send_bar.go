@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"time"
 
 	"poste/internal/account"
@@ -32,6 +33,7 @@ func (m *Model) startSendBar(delay time.Duration) tea.Cmd {
 	m.sendBar = progress.New(progress.WithColors(p.sage, p.brass), progress.WithFillCharacters('━', '─'), progress.WithoutPercentage())
 	m.sendBar.EmptyColor = p.line
 	m.sendBarDelay = delay
+	m.sendBarFlashing = false
 	// The spring carries it from empty to full; the frames then drain it.
 	return tea.Batch(m.sendBar.SetPercent(1), m.sendBarTick())
 }
@@ -46,6 +48,25 @@ func (m Model) sendBarLeft() (float64, bool) {
 	return min(1, max(0, float64(time.Until(r.SendAt))/float64(m.sendBarDelay))), true
 }
 
+// sendBarFlashDone ends the flash numbered flash, unless a later one began.
+type sendBarFlashDone struct{ flash int }
+
+// endSendBarFlash lets a cancelled send's red bar show for a moment.
+func (m *Model) endSendBarFlash() tea.Cmd {
+	if !m.sendBarFlashing {
+		return nil
+	}
+	flash := m.sendBarFlash
+	return tea.Tick(600*time.Millisecond, func(time.Time) tea.Msg { return sendBarFlashDone{flash} })
+}
+
+func (m *Model) acceptSendBarFlashDone(v sendBarFlashDone) {
+	if v.flash == m.sendBarFlash {
+		m.sendBarFlashing = false
+		m.sendBarDelay = 0
+	}
+}
+
 func (m *Model) acceptSendBarFrame() tea.Cmd {
 	if _, ok := m.sendBarLeft(); !ok {
 		m.sendBarDelay = 0
@@ -56,6 +77,10 @@ func (m *Model) acceptSendBarFrame() tea.Cmd {
 
 // sendBarView is the bar across width, or false when there is none.
 func (m Model) sendBarView(width int) (string, bool) {
+	if m.sendBarFlashing {
+		// Cancelled: the whole line turns red before it goes.
+		return themeStyles().warning.Render(strings.Repeat("━", max(0, width))), true
+	}
 	left, ok := m.sendBarLeft()
 	if !ok {
 		return "", false

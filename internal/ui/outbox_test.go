@@ -423,7 +423,17 @@ func TestSendBarDrainsWithTheUndoDelay(t *testing.T) {
 	if early < 94 || early > 98 || late < 22 || late > 26 {
 		t.Fatalf("bar cells at 8s and 2s left = %d, %d; want about 96 and 24", early, late)
 	}
-	m.cancelPendingSend()
+	// z cancels: the whole line turns the warning colour, then goes.
+	m, done := key(m, "z")
+	rule := strings.Split(m.footerView(), "\n")[0]
+	if filled() != m.width || !strings.HasPrefix(rule, strings.TrimSuffix(themeStyles().warning.Render("━"), "━\x1b[m")) {
+		t.Fatalf("cancelling did not turn the whole line red: %q", rule)
+	}
+	if done == nil {
+		t.Fatal("the red line has nothing to end it")
+	}
+	n, _ := m.Update(done())
+	m = n.(Model)
 	if filled() != 0 || !strings.HasPrefix(ansi.Strip(m.footerView()), "───") {
 		t.Fatal("the bar stayed after the send was cancelled")
 	}

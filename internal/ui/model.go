@@ -156,6 +156,8 @@ type Model struct {
 	outbox              map[string]account.DraftRecord
 	sendBar             progress.Model // the undo-send countdown; see send_bar.go
 	sendBarDelay        time.Duration
+	sendBarFlash        int // nonzero while the bar flashes for a cancelled send; counts flashes
+	sendBarFlashing     bool
 	vim                 composerVim
 
 	// Dictation.
@@ -315,6 +317,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.beginDelivery(v)
 	case sendBarFrame:
 		return m.acceptSendBarFrame()
+	case sendBarFlashDone:
+		m.acceptSendBarFlashDone(v)
+		return nil
 	case progress.FrameMsg:
 		var cmd tea.Cmd
 		m.sendBar, cmd = m.sendBar.Update(v)

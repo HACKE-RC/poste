@@ -421,7 +421,7 @@ func (m *Model) toggleUnreadFilter() tea.Cmd {
 // undoes the most recent mail change.
 func (m *Model) undoLast() tea.Cmd {
 	if m.cancelPendingSend() {
-		return nil
+		return m.endSendBarFlash()
 	}
 	return m.undoAction(-1)
 }
