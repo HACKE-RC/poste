@@ -1,12 +1,17 @@
 package ui
 
 import (
-	tea "charm.land/bubbletea/v2"
+	"go/token"
+	"reflect"
 	"strings"
 	"sync/atomic"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 var generation atomic.Uint64
+
+var teaPackage = reflect.TypeOf(tea.QuitMsg{}).PkgPath()
 
 type scopedMessage struct {
 	generation uint64
@@ -130,8 +135,12 @@ func scopeCommand(id uint64, cmd tea.Cmd) tea.Cmd {
 				batch[i] = scopeCommand(id, c)
 			}
 			return batch
-		default:
-			return scopedMessage{id, msg}
 		}
+		// Unexported Bubble Tea messages, such as tea.SetClipboard's, instruct
+		// the program itself and never reach a model, so they must stay unwrapped.
+		if t := reflect.TypeOf(msg); t.PkgPath() == teaPackage && !token.IsExported(t.Name()) {
+			return msg
+		}
+		return scopedMessage{id, msg}
 	}
 }

@@ -216,7 +216,6 @@ func runTUI(demo bool, theme string) error {
 	defer notify.ClearPresence()
 	terminaltext.Enable(ui.KittyTextSizingAvailable())
 	output := terminaltext.NewWriter(os.Stdout)
-	ui.SetClipboardOutput(output)
 	defer output.Flush()
 	options := []tea.ProgramOption{tea.WithOutput(output)}
 	if ui.KittyGraphics() {
