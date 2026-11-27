@@ -324,7 +324,11 @@ func (m Model) footerView() string {
 	m.placeZones(1, 2, actionZones)
 	m.placeZones(1+lipgloss.Width(actions)+gap, 2, settingsZones)
 	shortcuts := " " + actions + strings.Repeat(" ", gap) + settings + " "
-	return readerDivider(m.width) + "\n" + fillSurface(statusRow, p.barBG, m.width) + "\n" + shortcuts
+	rule, sending := m.sendBarView(m.width)
+	if !sending {
+		rule = readerDivider(m.width)
+	}
+	return rule + "\n" + fillSurface(statusRow, p.barBG, m.width) + "\n" + shortcuts
 }
 
 // footerContext is the right end of the status row: where the user is, and

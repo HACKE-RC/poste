@@ -27,18 +27,40 @@ func TestSendCountdownUpdatesWithoutOtherInput(t *testing.T) {
 		return n
 	}
 	previous := seconds()
-	for i := 0; i < 2; i++ {
-		if cmd == nil {
-			t.Fatal("countdown did not schedule its next update")
+	// Run commands as Bubble Tea does: a batch's commands at once, each
+	// message back through Update.
+	events := make(chan tea.Msg, 64)
+	var run func(tea.Cmd)
+	run = func(c tea.Cmd) {
+		if c == nil {
+			return
 		}
-		events := make(chan tea.Msg, 1)
-		go func(c tea.Cmd) { events <- c() }(cmd)
-		select {
-		case msg := <-events:
-			next, nextCmd := a.Update(msg)
-			a, cmd = next.(App), nextCmd
-		case <-time.After(3 * time.Second):
-			t.Fatal("countdown stayed frozen without keyboard or spinner events")
+		go func() {
+			msg := c()
+			if batch, ok := msg.(tea.BatchMsg); ok {
+				for _, c := range batch {
+					run(c)
+				}
+				return
+			}
+			events <- msg
+		}()
+	}
+	if cmd == nil {
+		t.Fatal("countdown did not schedule its next update")
+	}
+	run(cmd)
+	for i := 0; i < 2; i++ {
+		deadline := time.After(3 * time.Second)
+		for seconds() >= previous {
+			select {
+			case msg := <-events:
+				next, nextCmd := a.Update(msg)
+				a = next.(App)
+				run(nextCmd)
+			case <-deadline:
+				t.Fatal("countdown stayed frozen without keyboard or spinner events")
+			}
 		}
 		current := seconds()
 		if current >= previous || current <= 0 {
@@ -363,5 +385,46 @@ func TestSendNowButtonCoversExactlyItsLabel(t *testing.T) {
 	row := []rune(ansi.Strip(rows[len(rows)-2]))
 	if len(hits) != len(sendNowLabel) || hits[len(hits)-1]-hits[0] != len(hits)-1 || string(row[hits[0]:hits[0]+len(hits)]) != sendNowLabel {
 		t.Fatalf("clickable columns %v do not match the label in %q", hits, string(row))
+	}
+}
+
+// While a sent message waits, the rule above the footer is a bar that
+// drains with the undo delay; cancelling puts the plain rule back.
+func TestSendBarDrainsWithTheUndoDelay(t *testing.T) {
+	m := fixture(t)
+	m.width, m.height = 120, 34
+	m.openDraft(mailbox.Draft{To: "test@example.com", Body: "Bar test"})
+	m.prefs.SendDelay = 10
+	if _, err := m.queueSend(); err != nil {
+		t.Fatal(err)
+	}
+	// Play the spring that opens the bar, frame by frame.
+	frame := m.sendBar.SetPercent(1)
+	for i := 0; m.sendBar.IsAnimating() && i < 300; i++ {
+		m.sendBar, frame = m.sendBar.Update(frame())
+	}
+	if m.sendBar.IsAnimating() {
+		t.Fatal("the opening spring never settled")
+	}
+	filled := func() int {
+		rule := strings.Split(ansi.Strip(m.footerView()), "\n")[0]
+		return strings.Count(rule, "━")
+	}
+	shift := func(left time.Duration) {
+		r := m.outbox[m.draftID]
+		r.SendAt = time.Now().Add(left)
+		m.outbox[m.draftID] = r
+	}
+	shift(8 * time.Second)
+	early := filled()
+	shift(2 * time.Second)
+	late := filled()
+	// 80% and 20% of a 120-cell bar, give or take a cell of rounding.
+	if early < 94 || early > 98 || late < 22 || late > 26 {
+		t.Fatalf("bar cells at 8s and 2s left = %d, %d; want about 96 and 24", early, late)
+	}
+	m.cancelPendingSend()
+	if filled() != 0 || !strings.HasPrefix(ansi.Strip(m.footerView()), "───") {
+		t.Fatal("the bar stayed after the send was cancelled")
 	}
 }

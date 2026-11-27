@@ -46,7 +46,8 @@ func (m *Model) queueSend() (tea.Cmd, error) {
 	}
 	// Wake each second even when there are no keyboard or spinner events.
 	// beginDelivery still enforces the send deadline before transmitting.
-	return tea.Tick(min(time.Second, time.Until(r.SendAt)), func(time.Time) tea.Msg { return sendDue{r.Email, r.ID} }), nil
+	due := tea.Tick(min(time.Second, time.Until(r.SendAt)), func(time.Time) tea.Msg { return sendDue{r.Email, r.ID} })
+	return tea.Batch(due, m.startSendBar(time.Until(r.SendAt))), nil
 }
 func (m *Model) beginDelivery(v sendDue) tea.Cmd {
 	r, ok := m.outbox[v.id]

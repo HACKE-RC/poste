@@ -3,7 +3,9 @@ package ui
 import (
 	"context"
 	"strings"
+	"time"
 
+	"charm.land/bubbles/v2/progress"
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
@@ -152,6 +154,8 @@ type Model struct {
 	draftRecords        []account.DraftRecord
 	demoDrafts          map[string]account.DraftRecord
 	outbox              map[string]account.DraftRecord
+	sendBar             progress.Model // the undo-send countdown; see send_bar.go
+	sendBarDelay        time.Duration
 	vim                 composerVim
 
 	// Dictation.
@@ -309,6 +313,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.syncDraftCmd(v.id)
 	case sendDue:
 		return m.beginDelivery(v)
+	case sendBarFrame:
+		return m.acceptSendBarFrame()
+	case progress.FrameMsg:
+		var cmd tea.Cmd
+		m.sendBar, cmd = m.sendBar.Update(v)
+		return cmd
 	case deliveryResult:
 		return tea.Batch(m.finishDelivery(v), m.syncDraftCmd(v.id))
 
