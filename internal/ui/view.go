@@ -431,8 +431,23 @@ func (m Model) reader(w, h int) string {
 	heading := themeStyles().strong.Render(headingText) + star
 	sender := themeStyles().sender.Bold(true).Render(m.clip(oneLine(l.From), w-7))
 	if m.thread.open {
-		position := fmt.Sprintf("  %d/%d", m.thread.active+1, len(m.thread.entries))
-		sender = themeStyles().sender.Bold(true).Render(m.clip(oneLine(l.From), w-7-len(position))) + themeStyles().quiet.Render(position)
+		count := len(m.thread.entries)
+		position := "  " + pageDots(m.thread.active, count)
+		name := m.clip(oneLine(l.From), w-7-ansi.StringWidth(position))
+		before, after, dot := strings.Cut(position, "●")
+		sender = themeStyles().sender.Bold(true).Render(name) + themeStyles().quiet.Render(before)
+		if dot {
+			sender += themeStyles().accent.Render("●") + themeStyles().quiet.Render(after)
+		}
+		if count <= maxDots {
+			// Each dot opens its reply; the sender row is below the heading,
+			// its rule and a blank row, inside the reader's 3-cell gutter.
+			row := strings.Count(heading, "\n") + 3
+			x := 3 + ansi.StringWidth(name) + 2
+			for i := range count {
+				m.zone(fmt.Sprintf("threadMessage:%d", i), x+2*i, row, 1, 1, zButton)
+			}
+		}
 	}
 	meta := m.readerMetaLine(l.Address, l.Date, w-6)
 	recipient := themeStyles().label.Bold(true).Render("to ") + themeStyles().quiet.Render(m.clip(oneLine(l.To), w-9))

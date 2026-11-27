@@ -6,10 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"poste/internal/mailbox"
+
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"poste/internal/mailbox"
 )
 
 type attachmentView struct {
@@ -227,9 +228,15 @@ func (m *Model) attachmentMouse(v mouseMsg, t target) tea.Cmd {
 func (m Model) attachmentReader(w, h int) string {
 	a := m.attachments
 	width := max(1, w-6)
-	rows := []string{themeStyles().strong.Render(m.clip(fmt.Sprintf("Attachments  %d/%d", a.selected+1, len(a.parts)), width)), readerDivider(width)}
+	rows := []string{themeStyles().strong.Render(m.clip("Attachments  "+pageDots(a.selected, len(a.parts)), width)), readerDivider(width)}
 	start, end := m.attachmentRange()
 	m.zone("pane:attachments", 0, 0, w, h, zPane)
+	if len(a.parts) <= maxDots {
+		// Each dot in the heading picks its file.
+		for i := range a.parts {
+			m.zone(fmt.Sprintf("attachment:%d", i), 3+len("Attachments  ")+2*i, 0, 1, 1, zButton)
+		}
+	}
 	// The rule, label and gap above the preview focus it; its text selects.
 	top := len(rows)
 	m.zone("attachmentPreview", 0, top+end-start, w, 3, zRow)
@@ -251,7 +258,7 @@ func (m Model) attachmentReader(w, h int) string {
 		label += " · scrolling"
 	}
 	if attachmentIsPDF(a.parts[a.selected]) && a.pages > 0 {
-		label += fmt.Sprintf(" · page %d/%d", a.page, a.pages)
+		label += " · page " + pageDots(a.page-1, a.pages)
 		if m.imagesEnabled() {
 			label += " · v text/image"
 		}

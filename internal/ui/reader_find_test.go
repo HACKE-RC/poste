@@ -4,10 +4,11 @@ import (
 	"strings"
 	"testing"
 
+	"poste/internal/terminaltext"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/terminaltext"
 )
 
 func TestReaderFindSearchesAndNavigatesOpenEmail(t *testing.T) {
@@ -192,5 +193,69 @@ func TestReaderFindStylesOnlyCurrentMatchAsActive(t *testing.T) {
 	m.moveReaderFind(1)
 	if view := m.viewport.View(); !strings.Contains(view, regular.Render("Alpha")) || !strings.Contains(view, active.Render("alpha")) {
 		t.Fatalf("next match styling = %q", view)
+	}
+}
+
+// The dots beside an open conversation's sender, and in the attachments
+// heading, each open what they stand for.
+func TestPageDotsAreClickable(t *testing.T) {
+	t.Setenv("POSTE_NO_IMAGES", "1")
+	t.Setenv("HOME", t.TempDir())
+	click := func(m Model, x, y int) Model {
+		n, _ := m.Update(mouseMsg{X: x, Y: y, Button: tea.MouseLeft, Action: mousePress})
+		return n.(Model)
+	}
+	// dot finds the n-th dot (from 0) on the screen's row that has want in it.
+	dot := func(m Model, want string, n int) (int, int) {
+		for y, line := range strings.Split(ansi.Strip(m.frame()), "\n") {
+			at := strings.LastIndex(line, want)
+			if at < 0 || !strings.Contains(line[at:], "○") {
+				continue // the list's unread marks are ● too
+			}
+			x, seen := ansi.StringWidth(line[:at]), 0
+			for _, r := range line[at:] {
+				if r == '●' || r == '○' {
+					if seen == n {
+						return x, y
+					}
+					seen++
+				}
+				x += ansi.StringWidth(string(r))
+			}
+		}
+		t.Fatalf("no dot %d on the %q row:\n%s", n, want, ansi.Strip(m.frame()))
+		return 0, 0
+	}
+
+	m := fixture(t)
+	m.width, m.height = 120, 34
+	cmd := m.openThread()
+	n, _ := m.Update(cmd())
+	m = n.(Model)
+	count := len(m.thread.entries)
+	if count < 2 || count > maxDots {
+		t.Fatalf("fixture conversation has %d replies", count)
+	}
+	target := 0
+	if m.thread.active == 0 {
+		target = count - 1
+	}
+	sender := oneLine(m.thread.entries[m.thread.active].From)
+	x, y := dot(m, clip(sender, 12), target)
+	m = click(m, x, y)
+	if m.thread.active != target {
+		t.Fatalf("clicking dot %d opened reply %d", target, m.thread.active)
+	}
+
+	m = fixture(t)
+	m.width, m.height = 120, 34
+	m, _ = key(m, "A")
+	if len(m.attachments.parts) < 3 {
+		t.Fatalf("fixture has %d attachments", len(m.attachments.parts))
+	}
+	x, y = dot(m, "Attachments", 2)
+	m = click(m, x, y)
+	if m.attachments.selected != 2 {
+		t.Fatalf("clicking the third dot selected file %d", m.attachments.selected)
 	}
 }

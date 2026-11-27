@@ -5,9 +5,10 @@ import (
 	"strings"
 	"unicode"
 
-	tea "charm.land/bubbletea/v2"
 	"poste/internal/account"
 	"poste/internal/mailbox"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // Folder paths, not list indices, survive a background folder refresh. Editing
@@ -317,9 +318,9 @@ func (m Model) searchControlLines() []string {
 	if len(filters) > 0 {
 		index := min(m.searchUI.filter, len(filters)-1)
 		term := filters[index]
-		prefix := fmt.Sprintf("^F %d/%d ", index+1, len(filters))
+		prefix := "^F " + pageDots(index, len(filters)) + " "
 		if m.searching && m.searchUI.filterFocus {
-			prefix = fmt.Sprintf("‹ %d/%d ", index+1, len(filters))
+			prefix = "‹ " + pageDots(index, len(filters)) + " "
 		}
 		lines = append(lines, prefix+string([]rune(query)[term.start:term.end]))
 	}
