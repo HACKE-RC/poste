@@ -77,7 +77,7 @@ func (m *Model) acceptMicrosoftConnected(v microsoftConnected) tea.Cmd {
 func (m Model) microsoftSetupView() string {
 	s := themeStyles()
 	w := max(24, min(66, m.width-8))
-	content := s.accent.Bold(true).Render("poste") + "\n\n" + s.strong.Render("Sign in with Microsoft") + "\n" + s.quiet.Render("Outlook · Hotmail · Microsoft 365") + "\n\n"
+	content := wordmark() + "\n\n" + s.strong.Render("Sign in with Microsoft") + "\n" + s.quiet.Render("Outlook · Hotmail · Microsoft 365") + "\n\n"
 	if m.microsoftLogin != nil {
 		content += s.quiet.Render("microsoft.com/devicelogin") + "\n\n" + s.accent.Bold(true).Render(m.microsoftLogin.Code.UserCode) + "\n\n"
 	} else {

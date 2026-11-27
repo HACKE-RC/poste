@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 	"poste/internal/terminaltext"
@@ -49,7 +50,32 @@ func (m Model) focusDivider(width int, focused bool, progress float64) string {
 	}
 	width = max(0, width)
 	filled := min(width, max(3, int(float64(width)*min(1, max(0, progress)))))
-	return themeStyles().accent.Render(strings.Repeat("━", filled)) + readerDivider(width-filled)
+	// The bar's colour runs from sage to brass across the whole width, so
+	// its tip also tells how far down the mail is.
+	p := themeStyles()
+	return gradient(strings.Repeat("━", filled), lipgloss.Blend1D(width, p.sage, p.brass)) + readerDivider(width-filled)
+}
+
+// gradient paints text one cell at a time with colours, a Blend1D of at
+// least as many steps as text has characters; extra steps are not drawn.
+func gradient(text string, colors []color.Color) string {
+	var b strings.Builder
+	i := 0
+	for _, r := range text {
+		if i < len(colors) {
+			b.WriteString(ansi.Style{}.ForegroundColor(colors[i]).String())
+		}
+		b.WriteRune(r)
+		i++
+	}
+	b.WriteString(ansi.ResetStyle)
+	return b.String()
+}
+
+// wordmark is poste's name in its accent colours.
+func wordmark() string {
+	p := themeStyles()
+	return "\x1b[1m" + gradient("poste", lipgloss.Blend1D(5, p.sage, p.linkColor))
 }
 
 // View is the screen and the terminal modes it needs.

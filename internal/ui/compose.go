@@ -316,7 +316,7 @@ func (m Model) composeScreen() (string, zones) {
 		cursors.cursor(cursor, 8, row)
 		return view
 	}
-	text := styles.accent.Bold(true).Render("poste") + styles.quiet.Render("  /  "+title) + "\n\n" +
+	text := wordmark() + styles.quiet.Render("  /  "+title) + "\n\n" +
 		styles.quiet.Render("From    ") + styles.normal.Render(m.privateText(m.mailAddress())) + "\n" +
 		styles.quiet.Render("To      ") + field(3, 0, true) + "\n" +
 		styles.quiet.Render("Cc      ") + field(4, 2, true) + "\n" +

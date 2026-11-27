@@ -253,7 +253,7 @@ func (m Model) connectingView() string {
 		hint = "r retry   q quit"
 		style = styles.warning
 	}
-	content := styles.accent.Bold(true).Render("poste") + styles.quiet.Render("  /  a quieter inbox") + "\n\n" +
+	content := wordmark() + styles.quiet.Render("  /  a quieter inbox") + "\n\n" +
 		styles.normal.Render(m.privateText(oneLine(m.accountAddressLabel()))) + "\n\n" +
 		style.Render(m.wrap(status, min(64, m.width-12))) + "\n\n" +
 		styles.quiet.Render(hint)

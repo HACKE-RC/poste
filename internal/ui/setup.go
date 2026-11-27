@@ -157,7 +157,7 @@ func (m Model) setupScreen() (string, zones) {
 	cursors.cursor(addressCursor, 0, 8)
 	cursors.cursor(m.inputs[1].Cursor(), 0, 11)
 	content := strings.Join([]string{
-		styles.accent.Bold(true).Render("poste") + styles.quiet.Render("  /  make room for your mail"),
+		wordmark() + styles.quiet.Render("  /  make room for your mail"),
 		"",
 		styles.strong.Render("Your inbox. A little quieter."),
 		"",
