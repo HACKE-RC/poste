@@ -55,42 +55,63 @@ func textKey(s string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: tea.KeyExtended, Text: s}
 }
 
-// mouseEvent routes a mouse event to the surface under the pointer. It
+// mouseEvent routes a mouse event to what is drawn under the pointer. It
 // reports false when nothing on screen takes mouse input.
 func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 	if m.spaceHold != nil || m.dictation != nil {
 		return nil, true
 	}
-	if m.mode == modeMail && m.searching && m.menu.kind == menuNone {
-		if cmd, handled := m.searchControlsMouse(v); handled {
+	if v.Action != mousePress {
+		// Motion and release only drag a text selection, cell by cell.
+		if m.selection.active {
+			cmd, _ := m.readerMouse(v)
 			return cmd, true
 		}
-		if v.Button == tea.MouseLeft && v.Action == mousePress && v.Y == mailTopPadding+m.contentHeight()-1 {
-			return m.frameClick(v)
+		return nil, m.menu.kind != menuNone || m.themePicker || m.mode == modeMail && m.searching || m.mailScreen() || m.attachments.open
+	}
+	t := m.targetAt(v.X, v.Y)
+	left := v.Button == tea.MouseLeft
+	switch {
+	case m.menu.kind != menuNone:
+		return m.menuMouse(v, t), true
+	case m.themePicker:
+		return m.themeMouse(v, t), true
+	case m.mode == modeMail && left && t.kind == "key":
+		return m.click(t)
+	case m.mode == modeMail && m.searching:
+		switch t.kind {
+		case "searchScope", "filter", "completion", "accounts":
+			if left {
+				cmd, _ := m.click(t)
+				return cmd, true
+			}
 		}
-		m.searchCompletionMouse(v)
 		return nil, true
-	}
-	if m.menu.kind != menuNone {
-		return m.menuMouse(v), true
-	}
-	if m.themePicker {
-		return m.themeMouse(v), true
-	}
-	mailScreen := m.mode == modeMail && !m.folderPicker && !m.searching && m.confirm == confirmNone
-	if mailScreen && m.attachmentSidebarWidth() > 0 && v.X >= m.attachmentLeft() {
-		return m.attachmentSidebarMouse(v), true
-	}
-	if m.attachments.open {
-		if m.attachmentSidebarWidth() > 0 && v.X < m.attachmentLeft() && v.Action == mousePress {
-			m.attachments.focused = false
+	case m.mailScreen() && t.pane == "attachments" && !m.attachments.open:
+		m.attachments.focused = true
+		if left && t.kind == "attachment" {
+			cmd := m.openAttachments()
+			if m.attachments.open && t.index != 0 {
+				return m.selectAttachment(t.index), true
+			}
+			return cmd, true
 		}
-		return m.attachmentMouse(v), true
-	}
-	if mailScreen {
-		return m.mouse(v), true
+		return nil, true
+	case m.attachments.open:
+		if m.attachmentSidebarWidth() > 0 {
+			m.attachments.focused = t.pane == "attachments"
+		}
+		return m.attachmentMouse(v, t), true
+	case m.mailScreen():
+		return m.mouse(v, t), true
 	}
 	return nil, false
+}
+
+// mailScreen reports whether the panes take the mouse: no picker, search or
+// question covers them.
+func (m Model) mailScreen() bool {
+	return m.mode == modeMail && !m.folderPicker && !m.searching && m.confirm == confirmNone
 }
 
 // listLeft is the first column of the message list.
@@ -101,104 +122,95 @@ func (m Model) listLeft() int {
 	return 0
 }
 
-// paneAt is the mail-screen column under a screen column.
-func (m Model) paneAt(x int) pane {
-	switch {
-	case x >= m.readerLeft():
-		return paneReader
-	case x >= m.listLeft():
-		return paneList
-	}
-	return paneFolders
-}
-
-// mouse handles the mail screen: footer buttons first, then the fixed rows
-// around the panes, then text selection, scrolling and clicks inside a pane.
-func (m *Model) mouse(v mouseMsg) tea.Cmd {
-	if cmd, handled := m.sendNowMouse(v); handled {
-		return cmd
-	}
-	if cmd, handled := m.selectionToolbarMouse(v); handled {
-		return cmd
-	}
-	leftPress := v.Button == tea.MouseLeft && v.Action == mousePress
-	if leftPress {
-		if cmd, handled := m.frameClick(v); handled {
+// mouse handles a press on the mail screen: a click on a target, then text
+// selection in the reader, then scrolling and focus.
+func (m *Model) mouse(v mouseMsg, t target) tea.Cmd {
+	if v.Button == tea.MouseLeft {
+		if cmd, handled := m.click(t); handled {
 			return cmd
 		}
 	}
 	if cmd, handled := m.readerMouse(v); handled {
 		return cmd
 	}
-	column := m.paneAt(v.X)
 	switch v.Button {
 	case tea.MouseWheelUp:
-		return m.wheel(column, -1)
+		return m.wheel(t.pane, -1)
 	case tea.MouseWheelDown:
-		return m.wheel(column, 1)
+		return m.wheel(t.pane, 1)
+	case tea.MouseLeft:
+		if t.pane == "reader" {
+			m.focus = paneReader
+		}
 	}
-	if !leftPress || v.Y < mailTopPadding || v.Y >= mailTopPadding+m.contentHeight() {
-		return nil
-	}
-	switch column {
-	case paneReader:
-		m.focus = paneReader
-		return nil
-	case paneList:
-		return m.listClick(v.Y)
-	}
-	return m.sidebarClick(v.Y)
+	return nil
 }
 
-// frameClick handles a click on the rows that frame the panes: the account
-// switcher, the find bar, the list header and conversation links.
-func (m *Model) frameClick(v mouseMsg) (tea.Cmd, bool) {
-	if cmd, handled := m.searchControlsMouse(v); handled {
-		return cmd, true
-	}
-	reader := m.readerLeft()
-	switcherWidth := mailboxRailWidth
-	if !m.mailboxRailVisible() {
-		switcherWidth = m.listWidth()
-	}
-	if !m.readerFullscreen && v.Y == mailTopPadding+m.contentHeight()-1 && v.X >= 0 && v.X < switcherWidth-1 {
+// click runs the target of a left click. It reports false for a pane with
+// nothing clickable under the pointer.
+func (m *Model) click(t target) (tea.Cmd, bool) {
+	switch t.kind {
+	case "key":
+		key, _ := hintKey(t.value)
+		return m.keyPressed(key), true
+	case "accounts":
 		m.openMenu(menuAccounts)
 		return nil, true
-	}
-	if (m.readerFind.editing || m.readerFind.query != "") && v.X >= reader && v.Y == m.readerBodyTop()-1 {
-		return m.startReaderFind(), true
-	}
-	if !m.readerFullscreen && v.X >= m.listLeft() && v.X < reader-1 && v.Y == mailTopPadding {
-		if len(m.batchSelection) > 0 {
-			return m.selectionAction("actions"), true
-		}
+	case "search":
 		return m.startSearch(), true
-	}
-	if m.thread.open && !m.thread.reading && v.X >= reader {
-		top := m.readerBodyTop()
-		if parent := m.thread.links[m.thread.active].Parent; v.Y == top-3 && parent >= 0 {
-			return m.threadMessage(parent), true
+	case "selection":
+		return m.selectionAction(t.value), true
+	case "sendNow":
+		return m.sendPendingNow(), true
+	case "readerFind":
+		return m.startReaderFind(), true
+	case "threadMessage":
+		return m.threadMessage(t.index), true
+	case "folder":
+		if m.busy || t.index == m.folder {
+			return nil, true
 		}
-		if v.Y >= top && v.Y < top+m.viewport.Height() {
-			if index, ok := m.thread.hitRows[v.Y-top+m.viewport.YOffset()]; ok {
-				return m.threadMessage(index), true
-			}
+		return m.openFolder(t.index), true
+	case "nextPage":
+		m.focus = paneList
+		return m.turnPage(1), true
+	case "message":
+		m.focus = paneList
+		// A normal click moves the reading cursor, not the range endpoint.
+		m.mailRange = mailRange{}
+		if m.thread.open && t.index == m.cursor {
+			return m.closeThread(), true
 		}
+		return m.selectMessage(t.index), true
+	case "searchScope", "filter":
+		var cmd tea.Cmd
+		if !m.searching {
+			cmd = m.startSearch()
+		}
+		if t.kind == "searchScope" {
+			m.toggleSearchScope()
+			return cmd, true
+		}
+		return tea.Batch(cmd, m.clickFilter(t.value)), true
+	case "completion":
+		m.searchChoice = t.index
+		m.completeSearch()
+		return nil, true
 	}
 	return nil, false
 }
 
 // wheel scrolls the reader, or moves the message cursor when over the list.
-func (m *Model) wheel(column pane, delta int) tea.Cmd {
+func (m *Model) wheel(column string, delta int) tea.Cmd {
 	switch column {
-	case paneReader:
+	case "reader":
 		m.focus = paneReader
 		if delta > 0 {
 			m.viewport.ScrollDown(3)
 		} else {
 			m.viewport.ScrollUp(3)
 		}
-	case paneList:
+	case "list":
 		next := max(0, min(len(m.messages)-1, m.cursor+delta))
 		if !m.busy && next != m.cursor {
 			m.focus = paneList
@@ -206,41 +218,4 @@ func (m *Model) wheel(column pane, delta int) tea.Cmd {
 		}
 	}
 	return nil
-}
-
-func (m *Model) listClick(y int) tea.Cmd {
-	if end := m.listEndRow(); end >= 0 && y == mailTopPadding+end && m.nextBefore != 0 {
-		m.focus = paneList
-		return m.turnPage(1)
-	}
-	row := y - mailTopPadding - m.listHeaderHeight()
-	rowHeight := m.rowHeight()
-	onGap := !m.prefs.Compact && row%rowHeight == rowHeight-1
-	if row < 0 || row >= m.listCapacity()*rowHeight || onGap {
-		return nil
-	}
-	index := min(m.offset, max(0, len(m.messages)-m.listCapacity())) + row/rowHeight
-	if index >= len(m.messages) {
-		return nil
-	}
-	m.focus = paneList
-	// A normal click moves the reading cursor, not the range endpoint.
-	m.mailRange = mailRange{}
-	if m.thread.open && index == m.cursor {
-		return m.closeThread()
-	}
-	return m.selectMessage(index)
-}
-
-func (m *Model) sidebarClick(y int) tea.Cmd {
-	if m.busy {
-		return nil
-	}
-	count := m.sidebarFolderCapacity()
-	row := y - mailTopPadding - 2
-	index := max(0, m.folder-count+1) + row
-	if row < 0 || row >= count || index >= len(m.folders) || index == m.folder {
-		return nil
-	}
-	return m.openFolder(index)
 }

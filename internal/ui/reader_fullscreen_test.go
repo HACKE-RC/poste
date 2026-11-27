@@ -46,16 +46,16 @@ func TestFullscreenMouseUsesExpandedReaderCoordinates(t *testing.T) {
 	m.updateBody()
 	m, _ = key(m, "F")
 	p := screenPoint{3, m.readerBodyTop()}
-	m.mouse(mouseMsg{X: p.x, Y: p.y, Button: tea.MouseLeft, Action: mousePress})
+	m.mouseEvent(mouseMsg{X: p.x, Y: p.y, Button: tea.MouseLeft, Action: mousePress})
 	if m.selection.link != "https://example.com/fullscreen" {
 		t.Fatal("link hit testing kept split coordinates")
 	}
 	m.selection = readerSelection{}
-	m.mouse(mouseMsg{X: 5, Y: m.readerBodyTop(), Button: tea.MouseWheelDown})
+	m.mouseEvent(mouseMsg{X: 5, Y: m.readerBodyTop(), Button: tea.MouseWheelDown})
 	if m.viewport.YOffset() != 3 {
 		t.Fatal("wheel did not scroll fullscreen reader")
 	}
-	m.mouse(mouseMsg{X: 5, Y: mailTopPadding + m.contentHeight() - 1, Button: tea.MouseLeft, Action: mousePress})
+	m.mouseEvent(mouseMsg{X: 5, Y: mailTopPadding + m.contentHeight() - 1, Button: tea.MouseLeft, Action: mousePress})
 	if m.menu.kind != menuNone {
 		t.Fatal("invisible account switcher intercepted body click")
 	}

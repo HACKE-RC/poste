@@ -199,36 +199,27 @@ func (m *Model) selectAttachment(index int) tea.Cmd {
 	return m.loadAttachment()
 }
 
-func (m *Model) attachmentMouse(v mouseMsg) tea.Cmd {
-	if v.X < m.attachmentLeft() {
-		return m.mouse(v)
+func (m *Model) attachmentMouse(v mouseMsg, t target) tea.Cmd {
+	if t.pane != "attachments" {
+		return m.mouse(v, t)
 	}
-	start, end := m.attachmentRange()
-	if m.selection.active || v.Y >= mailTopPadding+5+end-start {
+	if t.kind == "attachmentText" || m.selection.active {
 		if cmd, handled := m.readerMouse(v); handled {
 			return cmd
 		}
 	}
-	if v.X < m.attachmentLeft() {
-		return nil
-	}
 	a := &m.attachments
-	if v.Button == tea.MouseWheelDown {
+	switch {
+	case v.Button == tea.MouseWheelDown:
 		a.viewport.ScrollDown(3)
-	}
-	if v.Button == tea.MouseWheelUp {
+	case v.Button == tea.MouseWheelUp:
 		a.viewport.ScrollUp(3)
-	}
-	if v.Button == tea.MouseLeft && v.Action == mousePress {
-		start, end := m.attachmentRange()
-		row := v.Y - mailTopPadding - 2 // Attachment heading and divider.
-		if row >= 0 && row < end-start {
-			a.previewFocus = false
-			return m.selectAttachment(start + row)
-		}
-		if row >= end-start {
-			a.previewFocus = true
-		}
+	case v.Button != tea.MouseLeft:
+	case t.kind == "attachment":
+		a.previewFocus = false
+		return m.selectAttachment(t.index)
+	case t.kind == "attachmentPreview" || t.kind == "attachmentText":
+		a.previewFocus = true
 	}
 	return nil
 }
@@ -238,7 +229,13 @@ func (m Model) attachmentReader(w, h int) string {
 	width := max(1, w-6)
 	rows := []string{themeStyles().strong.Render(m.clip(fmt.Sprintf("Attachments  %d/%d", a.selected+1, len(a.parts)), width)), readerDivider(width)}
 	start, end := m.attachmentRange()
+	m.zone("pane:attachments", 0, 0, w, h, zPane)
+	// The rule, label and gap above the preview focus it; its text selects.
+	top := len(rows)
+	m.zone("attachmentPreview", 0, top+end-start, w, 3, zRow)
+	m.zone("attachmentText", 0, top+end-start+3, w, h, zRow)
 	for i := start; i < end; i++ {
+		m.zone(fmt.Sprintf("attachment:%d", i), 0, top+i-start, w, 1, zRow)
 		part := a.parts[i]
 		label := fmt.Sprintf("  %s  ·  %d KB", oneLine(part.Name), max(1, len(part.Data)/1024))
 		style := themeStyles().quiet

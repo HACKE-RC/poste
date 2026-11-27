@@ -111,7 +111,7 @@ func TestReaderFindRowIsClickableAndFits(t *testing.T) {
 			}
 		}
 		reader := m.readerLeft()
-		m.mouse(mouseMsg{X: reader + 4, Y: m.readerBodyTop() - 1, Button: tea.MouseLeft, Action: mousePress})
+		m.mouseEvent(mouseMsg{X: reader + 4, Y: m.readerBodyTop() - 1, Button: tea.MouseLeft, Action: mousePress})
 		if !m.readerFind.editing {
 			t.Fatal("click did not reopen the reader find field")
 		}

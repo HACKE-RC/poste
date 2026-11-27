@@ -160,11 +160,11 @@ func TestSearchControlGeometryPrivacyAndMouse(t *testing.T) {
 			}
 		}
 		before := m.folderPath()
-		m.searchControlsMouse(mouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 1, Button: tea.MouseLeft, Action: mousePress})
+		m.mouseEvent(mouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 1, Button: tea.MouseLeft, Action: mousePress})
 		if m.folderPath() != before || m.search.Value() != m.query {
 			t.Fatal("scope click applied prematurely or changed query")
 		}
-		m.searchControlsMouse(mouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 2, Button: tea.MouseLeft, Action: mousePress})
+		m.mouseEvent(mouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 2, Button: tea.MouseLeft, Action: mousePress})
 		if !m.searchUI.filterFocus {
 			t.Fatal("filter row hitbox missed")
 		}
@@ -207,7 +207,7 @@ func TestSearchFilterMouseEditsAndRemovesOnlyItsTarget(t *testing.T) {
 	m.query = "from:a is:unread"
 	m.startSearch()
 	click := func(x int) {
-		m.searchControlsMouse(mouseMsg{X: m.listLeft() + x, Y: mailTopPadding + 2, Button: tea.MouseLeft, Action: mousePress})
+		m.mouseEvent(mouseMsg{X: m.listLeft() + x, Y: mailTopPadding + 2, Button: tea.MouseLeft, Action: mousePress})
 	}
 	click(m.listWidth() - 5)
 	if m.searchUI.filter != 1 || !m.searchUI.filterFocus {

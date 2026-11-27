@@ -39,6 +39,7 @@ type Model struct {
 
 	// Screen.
 	width, height int
+	hits          *zones // where the block being drawn records its clickable zones; nil when nobody asks
 	mode          appMode
 	menu          overlay
 	confirm       confirmKind

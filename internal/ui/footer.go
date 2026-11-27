@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -265,12 +264,19 @@ func (m Model) footerView() string {
 	if m.failure || m.confirm == confirmTrash {
 		statusStyle = bar.Foreground(f.color)
 	}
-	left := badge + statusStyle.Render(" "+m.clip(f.status, room))
+	status := m.clip(f.status, room)
+	left := badge + statusStyle.Render(" "+status)
 	statusRow := left + strings.Repeat(" ", max(0, m.width-lipgloss.Width(left)-lipgloss.Width(right))) + right
+	if at := strings.Index(ansi.Strip(status), sendNowLabel); at >= 0 {
+		m.zone("sendNow", lipgloss.Width(badge)+1+ansi.StringWidth(ansi.Strip(status)[:at]), 1, ansi.StringWidth(sendNowLabel), 1, zButton)
+	}
 
-	settings := m.footerSettingsHints()
-	actions := m.fitHints(f.groups, m.width-lipgloss.Width(settings)-5)
-	shortcuts := " " + actions + strings.Repeat(" ", max(1, m.width-lipgloss.Width(actions)-lipgloss.Width(settings)-2)) + settings + " "
+	settings, settingsZones := m.footerSettingsHints()
+	actions, actionZones := m.fitHints(f.groups, m.width-lipgloss.Width(settings)-5)
+	gap := max(1, m.width-lipgloss.Width(actions)-lipgloss.Width(settings)-2)
+	m.placeZones(1, 2, actionZones)
+	m.placeZones(1+lipgloss.Width(actions)+gap, 2, settingsZones)
+	shortcuts := " " + actions + strings.Repeat(" ", gap) + settings + " "
 	return readerDivider(m.width) + "\n" + fillSurface(statusRow, p.barBG, m.width) + "\n" + shortcuts
 }
 
@@ -300,9 +306,9 @@ func (m Model) footerContext(bar lipgloss.Style) string {
 
 // footerSettingsHints are the always-available keys at the right of the
 // shortcut row, as many as the width allows.
-func (m Model) footerSettingsHints() string {
+func (m Model) footerSettingsHints() (string, zones) {
 	if m.searching || m.confirm != confirmNone || m.attachments.open {
-		return ""
+		return "", nil
 	}
 	keys := []keyHint{{"^K", "commands"}}
 	if m.width >= 80 {
@@ -316,10 +322,11 @@ func (m Model) footerSettingsHints() string {
 
 // fitHints renders as many groups as fit in room, trimming the first group
 // that does not: it gives up its label before its first keys.
-func (m Model) fitHints(groups []hintGroup, room int) string {
+func (m Model) fitHints(groups []hintGroup, room int) (string, zones) {
 	separator := themeStyles().quiet.Render("  │  ")
 	actions := ""
-	add := func(piece string) bool {
+	var placed zones
+	add := func(piece string, pieceZones zones) bool {
 		joined := piece
 		if actions != "" {
 			joined = actions + separator + piece
@@ -327,6 +334,7 @@ func (m Model) fitHints(groups []hintGroup, room int) string {
 		if lipgloss.Width(joined) > room {
 			return false
 		}
+		placed.place(lipgloss.Width(joined)-lipgloss.Width(piece), 0, pieceZones)
 		actions = joined
 		return true
 	}
@@ -341,7 +349,7 @@ func (m Model) fitHints(groups []hintGroup, room int) string {
 		}
 		break
 	}
-	return actions
+	return actions, placed
 }
 
 func (m Model) savingMail() bool {
@@ -356,9 +364,17 @@ func (m Model) saveProgressBar() string {
 	return strings.Repeat("─", position) + "━━━" + strings.Repeat("─", 7-position)
 }
 
-func (m Model) renderHints(group hintGroup) string {
+// renderHints draws a group of hints. Each hint that names one key is a
+// button that presses it.
+func (m Model) renderHints(group hintGroup) (string, zones) {
 	p := themeStyles()
 	var parts []string
+	var buttons zones
+	gap := "  "
+	if m.width < 80 {
+		gap = " "
+	}
+	x := 0
 	if group.name != "" && m.width >= 100 {
 		parts = append(parts, p.label.Bold(true).Render(group.name))
 	}
@@ -369,13 +385,16 @@ func (m Model) renderHints(group hintGroup) string {
 		if m.width < 80 && hint.action == "message" {
 			hint.action = "msg"
 		}
-		parts = append(parts, p.accent.Bold(true).Render(hint.key)+" "+p.normal.Render(hint.action))
+		if len(parts) > 0 {
+			x = lipgloss.Width(strings.Join(parts, gap)) + len(gap)
+		}
+		part := p.accent.Bold(true).Render(hint.key) + " " + p.normal.Render(hint.action)
+		if _, ok := hintKey(hint.key); ok {
+			buttons.add("key:"+hint.key, x, 0, lipgloss.Width(part), 1, zButton)
+		}
+		parts = append(parts, part)
 	}
-	gap := "  "
-	if m.width < 80 {
-		gap = " "
-	}
-	return strings.Join(parts, gap)
+	return strings.Join(parts, gap), buttons
 }
 
 // keyLines renders shortcuts for popups and the composer like the main
@@ -417,26 +436,6 @@ func (m Model) keyLines(hints []keyHint, w int) []string {
 		}
 	}
 	return lines
-}
-
-// footerHit reports a left click on label in a footer row, counted up from the
-// bottom row (0). The target comes from the rendered footer, so a hint dropped
-// for lack of room never leaves an invisible button behind.
-func (m Model) footerHit(v mouseMsg, fromBottom int, label string) bool {
-	if v.Y != m.height-1-fromBottom || v.Button != tea.MouseLeft || v.Action != mousePress {
-		return false
-	}
-	rows := strings.Split(m.footerView(), "\n")
-	if fromBottom >= len(rows) {
-		return false
-	}
-	row := ansi.Strip(rows[len(rows)-1-fromBottom])
-	at := strings.Index(row, label)
-	if at < 0 {
-		return false
-	}
-	start := ansi.StringWidth(row[:at])
-	return v.X >= start && v.X < start+ansi.StringWidth(label)
 }
 
 // spinnerShown reports whether any surface draws the spinner or the save

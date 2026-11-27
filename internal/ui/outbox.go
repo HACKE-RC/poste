@@ -1,13 +1,14 @@
 package ui
 
 import (
-	tea "charm.land/bubbletea/v2"
 	"errors"
 	"fmt"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 	"strings"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 type sendDue struct{ email, id string }
@@ -166,12 +167,6 @@ func (m *Model) sendPendingNow() tea.Cmd {
 	r = saved
 	m.outbox[r.ID] = r
 	return m.beginDelivery(sendDue{r.Email, r.ID})
-}
-func (m *Model) sendNowMouse(v mouseMsg) (tea.Cmd, bool) {
-	if !m.footerHit(v, 1, sendNowLabel) {
-		return nil, false
-	}
-	return m.sendPendingNow(), true
 }
 func (m Model) pendingNotice() string {
 	r, ok := m.pendingSend()

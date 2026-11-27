@@ -1,12 +1,15 @@
 package ui
 
 import (
-	"charm.land/bubbles/v2/textinput"
+	"fmt"
 	"strings"
+
+	"charm.land/bubbles/v2/textinput"
+
+	"poste/internal/account"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"poste/internal/account"
 )
 
 func (m *Model) openThemes() {
@@ -92,13 +95,15 @@ func (m *Model) themeKey(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func (m Model) themeView() string {
+func (m Model) themeView() (string, zones) {
 	s := themeStyles()
 	width := min(54, m.width-12)
 	rows := []string{s.accent.Bold(true).Render("Choose your colors"), s.quiet.Render("Live preview · your inbox, your palette"), ""}
 	count := max(1, m.height-12)
 	start := max(0, m.themeChoice-count+1)
+	var rowZones zones
 	for i := start; i < min(len(themes), start+count); i++ {
+		rowZones.add(fmt.Sprintf("theme:%d", i), 0, len(rows), width, 1, zPopupRow)
 		style, prefix := s.normal, "  "
 		if i == m.themeChoice {
 			style, prefix = s.accent.Bold(true).Background(s.selectedBG), "› "
@@ -113,30 +118,26 @@ func (m Model) themeView() string {
 	}
 	rows = append(rows, "", s.quiet.Render("↑/↓ preview · Enter save · Esc cancel"))
 	card := lipgloss.NewStyle().Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(s.line).Render(strings.Join(rows, "\n"))
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
+	// Rows span the card: placed past its border and top padding, widened by
+	// the border and side padding.
+	cardWidth, cardHeight := lipgloss.Width(card), lipgloss.Height(card)
+	var all zones
+	for _, z := range rowZones {
+		all.add(z.GetID(), (m.width-cardWidth)/2, (m.height-cardHeight)/2+2+z.GetY(), cardWidth, 1, zPopupRow)
+	}
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card), all
 }
 
-func (m *Model) themeMouse(v mouseMsg) tea.Cmd {
-	if v.Button == tea.MouseWheelDown {
+func (m *Model) themeMouse(v mouseMsg, t target) tea.Cmd {
+	switch {
+	case v.Button == tea.MouseWheelDown:
 		return m.themeKey(tea.KeyPressMsg{Code: tea.KeyDown})
-	}
-	if v.Button == tea.MouseWheelUp {
+	case v.Button == tea.MouseWheelUp:
 		return m.themeKey(tea.KeyPressMsg{Code: tea.KeyUp})
+	case v.Button == tea.MouseLeft && t.kind == "theme":
+		m.themeChoice = t.index
+		_ = SetTheme(themes[m.themeChoice].ID)
+		m.refreshTheme()
 	}
-	if v.Button != tea.MouseLeft || v.Action != mousePress {
-		return nil
-	}
-	count := max(1, m.height-12)
-	visible := min(len(themes), count)
-	top := (m.height-visible-9)/2 + 5
-	width := min(54, m.width-12) + 6
-	left := (m.width - width) / 2
-	if v.X < left || v.X >= left+width || v.Y < top || v.Y >= top+visible {
-		return nil
-	}
-	start := max(0, m.themeChoice-count+1)
-	m.themeChoice = start + v.Y - top
-	_ = SetTheme(themes[m.themeChoice].ID)
-	m.refreshTheme()
 	return nil
 }

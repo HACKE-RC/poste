@@ -7,7 +7,6 @@ import (
 	"strings"
 	"unicode"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
 
@@ -225,24 +224,4 @@ func (m Model) searchCompletionRows(width int) []string {
 		rows = append(rows, "  "+fillSurface(style.Render(marker+m.clip(text, max(1, width-6))), bg, max(1, width-4)))
 	}
 	return rows
-}
-
-func (m *Model) searchCompletionMouse(v mouseMsg) {
-	if v.Button != tea.MouseLeft || v.Action != mousePress {
-		return
-	}
-	left := 0
-	if m.mailboxRailVisible() {
-		left = 22
-	}
-	if v.X < left || v.X >= left+m.listWidth()-1 {
-		return
-	}
-	start, end := m.searchChoiceRange()
-	index := v.Y - mailTopPadding - 2 - len(m.searchControlLines()) + start
-	if index < start || index >= end {
-		return
-	}
-	m.searchChoice = index
-	m.completeSearch()
 }

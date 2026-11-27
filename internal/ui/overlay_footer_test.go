@@ -67,7 +67,7 @@ func TestContentSizedPopupRowsStayClickable(t *testing.T) {
 	}
 	for i, item := range m.menuItems() {
 		m.openMenu(menuNotifications)
-		m.menuMouse(mouseMsg{X: layout.x + 5, Y: layout.y + 5 + i, Button: tea.MouseLeft, Action: mousePress})
+		m.mouseEvent(mouseMsg{X: layout.x + 5, Y: layout.y + 5 + i, Button: tea.MouseLeft, Action: mousePress})
 		// The quiet hours row opens its editor; every other row toggles in place.
 		if item.id == "notify-hours" && m.menu.kind != menuEditNotifyHours || item.id != "notify-hours" && m.menu.cursor != i {
 			t.Fatalf("click on row %d (%s) landed elsewhere: kind=%s cursor=%d", i, item.id, m.menu.kind, m.menu.cursor)

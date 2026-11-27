@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
 
@@ -39,14 +38,18 @@ func (m Model) attachmentWidth() int {
 
 func (m Model) attachmentSidebar(h int) string {
 	w := m.attachmentSidebarWidth()
+	m.zone("pane:attachments", 0, 0, w, h, zPane)
 	var content string
 	if m.attachments.open {
-		content = m.attachmentReader(w-1, h)
+		var reader zones
+		content, reader = m.collect(func(m Model) string { return m.attachmentReader(w-1, h) })
+		m.placeZones(1, 0, reader) // right of the border
 	} else {
 		rows := []string{themeStyles().strong.Render("Attachments"), readerDivider(w - 5)}
 		parts := m.visibleLetter().Attachments
 		count := min(len(parts), max(1, (h-5)/2))
-		for _, part := range parts[:count] {
+		for i, part := range parts[:count] {
+			m.zone(fmt.Sprintf("attachment:%d", i), 0, len(rows), w, 2, zRow)
 			rows = append(rows, themeStyles().accent.Render(m.clip(oneLine(part.Name), w-5)), themeStyles().quiet.Render(fmt.Sprintf("%d KB", max(1, len(part.Data)/1024))))
 		}
 		if count < len(parts) {
@@ -56,26 +59,4 @@ func (m Model) attachmentSidebar(h int) string {
 		content = panel(lipgloss.NewStyle().Padding(0, 2).Render(strings.Join(rows, "\n")), w-1, h)
 	}
 	return lipgloss.NewStyle().BorderLeft(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(themeStyles().line).Render(content)
-}
-
-func (m *Model) attachmentSidebarMouse(v mouseMsg) tea.Cmd {
-	if v.Action == mousePress || v.Button == tea.MouseWheelDown || v.Button == tea.MouseWheelUp {
-		m.attachments.focused = true
-	}
-	if m.attachments.open {
-		return m.attachmentMouse(v)
-	}
-	if v.Action != mousePress || v.Button != tea.MouseLeft {
-		return nil
-	}
-	row := v.Y - mailTopPadding - 2
-	count := min(len(m.visibleLetter().Attachments), max(1, (m.contentHeight()-5)/2))
-	if row < 0 || row >= count*2 {
-		return nil
-	}
-	cmd := m.openAttachments()
-	if m.attachments.open && row/2 != 0 {
-		return m.selectAttachment(row / 2)
-	}
-	return cmd
 }

@@ -184,7 +184,7 @@ func TestHelpUsesSingleHeadingsAndSharedMouseRows(t *testing.T) {
 	}
 	m.openMenu(menuSettings)
 	layout := m.menuLayout()
-	m.menuMouse(mouseMsg{X: layout.x + 5, Y: layout.y + 6, Button: tea.MouseLeft, Action: mousePress})
+	m.mouseEvent(mouseMsg{X: layout.x + 5, Y: layout.y + 6, Button: tea.MouseLeft, Action: mousePress})
 	if m.menu.kind != menuAppearance {
 		t.Fatal("settings mouse hit does not match its visible row", m.menu.kind)
 	}

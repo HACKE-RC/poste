@@ -348,41 +348,24 @@ func (m Model) searchControlRows(width int) []string {
 	return lines
 }
 
-func (m *Model) searchControlsMouse(v mouseMsg) (tea.Cmd, bool) {
-	if !m.searchControlsActive() || v.X < m.listLeft() || v.X >= m.listLeft()+m.listWidth()-1 {
-		return nil, false
+// clickFilter acts on a click in the filter row: its ends step between
+// filters and remove one, and its text edits the focused filter.
+func (m *Model) clickFilter(part string) tea.Cmd {
+	count := len(searchFilterTerms(m.search.Value()))
+	if count == 0 {
+		return nil
 	}
-	row := v.Y - mailTopPadding - 1
-	if row < 0 || row >= len(m.searchControlLines()) {
-		return nil, false
+	wasFocused := m.searchUI.filterFocus
+	m.focusSearchFilter()
+	switch {
+	case part == "remove":
+		m.removeSearchFilter()
+	case part == "next":
+		m.searchUI.filter = (m.searchUI.filter + 1) % count
+	case part == "prev" && wasFocused:
+		m.searchUI.filter = (m.searchUI.filter + count - 1) % count
+	case wasFocused:
+		return m.editSearchFilter()
 	}
-	if v.Button != tea.MouseLeft || v.Action != mousePress {
-		return nil, true
-	}
-	var cmd tea.Cmd
-	if !m.searching {
-		cmd = m.startSearch()
-	}
-	switch row {
-	case 0:
-		m.toggleSearchScope()
-	case 1:
-		if len(searchFilterTerms(m.search.Value())) > 0 {
-			count := len(searchFilterTerms(m.search.Value()))
-			x := v.X - m.listLeft()
-			wasFocused := m.searchUI.filterFocus
-			m.focusSearchFilter()
-			switch {
-			case x >= m.listWidth()-3:
-				m.removeSearchFilter()
-			case x >= m.listWidth()-5:
-				m.searchUI.filter = (m.searchUI.filter + 1) % count
-			case x < 6 && wasFocused:
-				m.searchUI.filter = (m.searchUI.filter + count - 1) % count
-			case wasFocused:
-				cmd = m.editSearchFilter()
-			}
-		}
-	}
-	return cmd, true
+	return nil
 }

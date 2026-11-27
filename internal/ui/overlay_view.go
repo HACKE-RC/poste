@@ -139,14 +139,17 @@ func (m Model) menuView() string {
 
 // menuFrame floats the open popup over the screen it was opened from, which
 // stays in view but dimmed.
-func (m Model) menuFrame() string {
+func (m Model) menuFrame() (string, zones) {
 	under := m
 	under.menu = overlay{}
 	layout := m.menuLayout()
+	card, cardZones := m.collect(Model.menuCard)
+	var all zones
+	all.place(layout.x, layout.y, cardZones)
 	return lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(
 		lipgloss.NewLayer(dimmed(under.viewContent())),
-		lipgloss.NewLayer(m.menuCard()).X(layout.x).Y(layout.y).Z(1),
-	)).Render()
+		lipgloss.NewLayer(card).X(layout.x).Y(layout.y).Z(1),
+	)).Render(), all
 }
 
 // placeholderCells are Kitty picture cells: a placeholder character and the
@@ -201,6 +204,8 @@ func (m Model) menuCard() string {
 			rows = append(rows, p.label.Bold(true).Render(r.heading))
 			continue
 		}
+		// Inside the border, a row spans the padding on both sides.
+		m.zone(fmt.Sprintf("menuItem:%d", r.item), 1, 1+len(rows), w+2, 1, zPopupRow)
 		rows = append(rows, m.menuRowView(items[r.item], values[r.item], r.item == cursor, w, valueWidth))
 	}
 	if len(items) == 0 && spec.save == nil {
@@ -265,21 +270,14 @@ func (m Model) menuRowView(item menuItem, value string, selected bool, w, valueW
 	return line
 }
 
-func (m *Model) menuMouse(v mouseMsg) tea.Cmd {
-	if v.Button == tea.MouseWheelDown {
+func (m *Model) menuMouse(v mouseMsg, t target) tea.Cmd {
+	switch {
+	case v.Button == tea.MouseWheelDown:
 		return m.menuKey(tea.KeyPressMsg{Code: tea.KeyDown})
-	}
-	if v.Button == tea.MouseWheelUp {
+	case v.Button == tea.MouseWheelUp:
 		return m.menuKey(tea.KeyPressMsg{Code: tea.KeyUp})
-	}
-	if v.Action != mousePress || v.Button != tea.MouseLeft {
-		return nil
-	}
-	layout := m.menuLayout()
-	rows := m.menuRows(m.menuItems(), layout.capacity)
-	row := v.Y - layout.y - 5
-	if v.X > layout.x && v.X < layout.x+layout.w+3 && row >= 0 && row < len(rows) && rows[row].item >= 0 {
-		m.menu.cursor = rows[row].item
+	case v.Button == tea.MouseLeft && t.kind == "menuItem":
+		m.menu.cursor = t.index
 		return m.chooseMenu()
 	}
 	return nil

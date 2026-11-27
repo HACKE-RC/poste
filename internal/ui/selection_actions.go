@@ -5,9 +5,11 @@ import (
 	"slices"
 	"strings"
 
+	"poste/internal/mailbox"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"poste/internal/mailbox"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func selectionMenu() menuSpec {
@@ -116,24 +118,17 @@ func (m Model) selectionFooter() string {
 	if m.busy || m.failure {
 		status = fmt.Sprintf("%d selected · %s", len(m.batchSelection), m.status)
 	}
+	status = m.clip(status, m.width-2)
+	if at := strings.Index(ansi.Strip(status), sendNowLabel); at >= 0 {
+		m.zone("sendNow", 1+ansi.StringWidth(ansi.Strip(status)[:at]), 1, ansi.StringWidth(sendNowLabel), 1, zButton)
+	}
 	var buttons strings.Builder
 	buttons.WriteString(" ")
 	for _, button := range m.selectionButtons() {
+		m.zone("selection:"+button.id, button.start, 2, button.end-button.start, 1, zButton)
 		buttons.WriteString(lipgloss.NewStyle().Background(p.selectedBG).Foreground(p.sage).Bold(true).Render(" " + button.text + " "))
 		buttons.WriteString(" ")
 	}
-	return readerDivider(m.width) + "\n" + fillSurface(p.label.Bold(true).Render(" "+m.clip(status, m.width-2)), p.barBG, m.width) +
+	return readerDivider(m.width) + "\n" + fillSurface(p.label.Bold(true).Render(" "+status), p.barBG, m.width) +
 		"\n" + fillSurface(buttons.String(), p.barBG, m.width)
-}
-
-func (m *Model) selectionToolbarMouse(v mouseMsg) (tea.Cmd, bool) {
-	if !m.selectionToolbarVisible() || v.Y != m.height-1 || v.Action != mousePress || v.Button != tea.MouseLeft {
-		return nil, false
-	}
-	for _, button := range m.selectionButtons() {
-		if v.X >= button.start && v.X < button.end {
-			return m.selectionAction(button.id), true
-		}
-	}
-	return nil, true
 }
