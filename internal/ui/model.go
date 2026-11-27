@@ -48,6 +48,7 @@ type Model struct {
 	busy          bool
 	spin          spinner.Model
 	spinIdle      bool // the spinner stopped ticking because nothing showed it
+	quitting      bool // the user quit; the last frame withdraws the resume command
 	windowBlurred bool
 	refreshEpoch  int
 	themePicker   bool

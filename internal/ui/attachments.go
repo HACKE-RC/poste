@@ -121,7 +121,7 @@ func (m *Model) attachmentKey(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+c":
 		m.resetAttachments()
 		m.resetHTML()
-		return tea.Quit
+		return m.quit()
 	case "esc", "q", "a", "A":
 		return m.closeAttachments()
 	case "tab", "shift+tab", "enter":

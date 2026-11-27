@@ -54,7 +54,7 @@ func (m *Model) startReaderFind() tea.Cmd {
 func (m *Model) readerFindKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "ctrl+c":
-		return tea.Quit
+		return m.quit()
 	case "esc":
 		m.clearReaderFind()
 		m.renderReaderFind()

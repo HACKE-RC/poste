@@ -60,6 +60,8 @@ func (m Model) View() tea.View {
 	// Key releases let Hold Space dictation end when Space comes up.
 	v.KeyboardEnhancements.ReportEventTypes = true
 	v.WindowTitle = m.windowTitle()
+	v.ProgramStatus = m.programStatus()
+	v.ProgramResume = m.programResume()
 	// The terminal's own background, around and beyond the painted cells,
 	// is the theme's canvas.
 	v.BackgroundColor = themeStyles().ink

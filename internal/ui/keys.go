@@ -209,7 +209,7 @@ func (m *Model) mailKey(v tea.KeyPressMsg) tea.Cmd {
 	key := v.String()
 	switch key {
 	case "q", "ctrl+c":
-		return tea.Quit
+		return m.quit()
 	case "ctrl+b":
 		return m.toggleMailboxRail()
 	case "b":

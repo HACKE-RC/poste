@@ -273,6 +273,12 @@ Sixteen palettes include Poste, Tokyo Night (Night, Storm, Moon, Day), Dracula, 
 
 Colors derive from the official [Tokyo Night](https://github.com/folke/tokyonight.nvim/tree/main/extras/kitty), [Dracula](https://github.com/dracula/kitty), [Catppuccin](https://github.com/catppuccin/kitty/tree/main/themes), [Gruvbox](https://github.com/morhetz/gruvbox), [Nord](https://github.com/nordtheme/nord), [One Dark](https://github.com/joshdick/onedark.vim), and [Solarized](https://github.com/altercation/solarized) palettes, with supporting shades adjusted for mail readability.
 
+## Terminal status and resume
+
+In terminals that support the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) (OSC 7501), such as Rex, Poste reports what it is doing: working while it updates mail or sends, blocked on a question (send this message? keep this draft?) or on sign-in, and otherwise idle with the mailbox title. Quitting clears the report.
+
+Terminals that support the [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume) (OSC 7577) set `OSC7577_TOKEN`; Poste then tells them how to bring it back after the terminal restarts: the same account and, when one is open, the same message, found again by its provider ID. The command holds IDs only, never subjects or bodies, and **Hide email addresses** keeps the message out of it. Unsent writing comes back as a local draft. Quitting withdraws the command, so a Poste you closed stays closed. Without the token nothing is sent.
+
 ## Hindi in Kitty
 
 Direct Kitty 0.40+ uses its [text sizing protocol](https://sw.kovidgoyal.net/kitty/text-sizing-protocol/) to shape Devanagari groups with extra horizontal room. Use Noto Sans Devanagari in Kitty's configuration (already configured on this machine):

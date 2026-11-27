@@ -261,7 +261,7 @@ func (m *Model) moveMenuCursor(delta int) {
 func (m *Model) menuKey(k tea.KeyPressMsg) tea.Cmd {
 	key := k.String()
 	if key == "ctrl+c" {
-		return tea.Quit
+		return m.quit()
 	}
 	spec := m.menu.kind.spec()
 	if spec.save != nil {

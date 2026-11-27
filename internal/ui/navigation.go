@@ -94,7 +94,7 @@ func (m *Model) folderKey(k tea.KeyPressMsg) tea.Cmd {
 	case "k", "up":
 		m.folderChoice = max(0, m.folderChoice-1)
 	case "ctrl+c":
-		return tea.Quit
+		return m.quit()
 	case "enter":
 		if m.busy {
 			m.setStatus("Mailbox is still loading; choose again when it finishes", false)
@@ -214,7 +214,7 @@ func (m *Model) searchKey(v tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.applySearch(query)
 	case "ctrl+c":
-		return tea.Quit
+		return m.quit()
 	}
 	if m.searchUI.filterFocus {
 		m.editSearchFilter()

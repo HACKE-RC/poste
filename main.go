@@ -42,6 +42,7 @@ type options struct {
 	backgroundStatus   bool
 	notificationListen string
 	openMessage        string
+	resume             string
 }
 
 func parseOptions() options {
@@ -64,6 +65,7 @@ func parseOptions() options {
 	flag.BoolVar(&o.backgroundStatus, "background-status", false, "show background mail sync status")
 	flag.StringVar(&o.notificationListen, "notification-listen", "", "internal desktop notification listener")
 	flag.StringVar(&o.openMessage, "open-message", "", "open a private notification target")
+	flag.StringVar(&o.resume, "resume", "", "reopen the account and message a terminal restart left (sent by the terminal)")
 	flag.Parse()
 	return o
 }
@@ -139,7 +141,7 @@ func run(o options) error {
 	case o.logout:
 		return announce(account.Forget(), "Remembered account removed.")
 	}
-	return runTUI(o.demo, o.theme)
+	return runTUI(o.demo, o.theme, o.resume)
 }
 
 func interruptible() (context.Context, context.CancelFunc) {
@@ -202,7 +204,7 @@ func clearCache() error {
 	return announce(store.Clear(), "Cached mail removed.")
 }
 
-func runTUI(demo bool, theme string) error {
+func runTUI(demo bool, theme, resume string) error {
 	// Unreadable preferences or an unknown saved theme leave the built-in theme.
 	if prefs, err := account.LoadPreferences(); err == nil {
 		_ = ui.SetTheme(prefs.Theme)
@@ -211,6 +213,14 @@ func runTUI(demo bool, theme string) error {
 		if err := ui.SetTheme(theme); err != nil {
 			return err
 		}
+	}
+	app := ui.NewApp(demo)
+	if resume != "" && !demo {
+		resumed, err := ui.NewResumedApp(resume)
+		if err != nil {
+			return err
+		}
+		app = resumed
 	}
 	defer func() { fmt.Print(ui.ClearImages()) }()
 	defer notify.ClearPresence()
@@ -223,7 +233,7 @@ func runTUI(demo bool, theme string) error {
 		// so that colour must reach the terminal unreduced.
 		options = append(options, tea.WithColorProfile(colorprofile.TrueColor))
 	}
-	program := tea.NewProgram(ui.NewApp(demo), options...)
+	program := tea.NewProgram(app, options...)
 	final, err := program.Run()
 	if app, ok := final.(ui.App); ok {
 		app.CloseDictation()

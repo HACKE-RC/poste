@@ -83,7 +83,7 @@ func (m *Model) themeKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	case "ctrl+c":
-		return tea.Quit
+		return m.quit()
 	default:
 		return nil
 	}

@@ -226,7 +226,7 @@ func goOnline(email string, service mailbox.Service, remembered []mailbox.Folder
 func (m *Model) connectingKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "q", "esc", "ctrl+c":
-		return tea.Quit
+		return m.quit()
 	case "r", "R", "enter":
 		if !m.busy {
 			m.busy = true

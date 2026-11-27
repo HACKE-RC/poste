@@ -82,7 +82,7 @@ func (m *Model) leaveSetup(key string) tea.Cmd {
 		m.busy = false
 		return m.switchAccount(m.returnAccount)
 	}
-	return tea.Quit
+	return m.quit()
 }
 
 func (m *Model) focusSetupField(field int) {
