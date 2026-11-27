@@ -36,16 +36,18 @@ func (m *Model) refreshTheme() {
 	body.Focused.Text, body.Blurred.Text = s.normal, s.normal
 	body.Focused.Placeholder, body.Blurred.Placeholder = s.quiet, s.quiet
 	body.Focused.CursorLine = s.normal
+	body.Cursor.Color = s.paper
 	m.body.SetStyles(body)
 }
 
-// styleInput gives a text input the theme's text, prompt and placeholder
-// colors, focused or not.
+// styleInput gives a text input the theme's text, prompt, placeholder and
+// cursor colors, focused or not.
 func styleInput(input *textinput.Model, s *paletteStyles) {
 	styles := input.Styles()
 	for _, state := range []*textinput.StyleState{&styles.Focused, &styles.Blurred} {
 		state.Text, state.Prompt, state.Placeholder = s.normal, s.accent, s.quiet
 	}
+	styles.Cursor.Color = s.paper
 	input.SetStyles(styles)
 }
 
