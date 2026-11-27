@@ -318,9 +318,9 @@ func (m Model) searchControlLines() []string {
 	if len(filters) > 0 {
 		index := min(m.searchUI.filter, len(filters)-1)
 		term := filters[index]
-		prefix := "^F " + pageDots(index, len(filters)) + " "
+		prefix := fmt.Sprintf("^F %d/%d ", index+1, len(filters))
 		if m.searching && m.searchUI.filterFocus {
-			prefix = "‹ " + pageDots(index, len(filters)) + " "
+			prefix = fmt.Sprintf("‹ %d/%d ", index+1, len(filters))
 		}
 		lines = append(lines, prefix+string([]rune(query)[term.start:term.end]))
 	}
