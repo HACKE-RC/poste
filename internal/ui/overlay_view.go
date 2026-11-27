@@ -2,6 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
+	"regexp"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -130,7 +132,36 @@ func (m Model) menuCount(spec menuSpec, items []menuItem, cursor int) string {
 	return fmt.Sprintf("%d %s", len(items), many)
 }
 
+// menuView is the open popup, centered on an empty screen.
 func (m Model) menuView() string {
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, m.menuCard())
+}
+
+// menuFrame floats the open popup over the screen it was opened from, which
+// stays in view but dimmed.
+func (m Model) menuFrame() string {
+	under := m
+	under.menu = overlay{}
+	layout := m.menuLayout()
+	return lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(
+		lipgloss.NewLayer(dimmed(under.viewContent())),
+		lipgloss.NewLayer(m.menuCard()).X(layout.x).Y(layout.y).Z(1),
+	)).Render()
+}
+
+// placeholderCells are Kitty picture cells: a placeholder character and the
+// marks that number its row and column.
+var placeholderCells = regexp.MustCompile("\U0010EEEE\\p{Mn}*")
+
+// dimmed is a screen drawn faintly behind a popup: its text in the theme's
+// line colour, without pictures, links or other styling.
+func dimmed(screen string) string {
+	plain := placeholderCells.ReplaceAllString(ansi.Strip(screen), " ")
+	return lipgloss.NewStyle().Foreground(themeStyles().line).Render(plain)
+}
+
+// menuCard is the open popup's bordered card.
+func (m Model) menuCard() string {
 	p := themeStyles()
 	spec := m.menu.kind.spec()
 	layout := m.menuLayout()
@@ -213,8 +244,7 @@ func (m Model) menuView() string {
 		rows = append(rows, statusStyle.Render(m.clip(status, w)))
 	}
 	rows = append(rows, layout.keys...)
-	card := lipgloss.NewStyle().Width(w+4).Height(layout.h+2).Padding(0, 1).Border(lipgloss.RoundedBorder()).BorderForeground(p.line).Render(strings.Join(rows, "\n"))
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
+	return lipgloss.NewStyle().Width(w+4).Height(layout.h+2).Padding(0, 1).Border(lipgloss.RoundedBorder()).BorderForeground(p.accent.GetForeground()).Render(strings.Join(rows, "\n"))
 }
 
 // menuRowView is one row: its title on the left, its value or shortcut on

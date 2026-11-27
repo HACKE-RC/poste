@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -83,5 +84,40 @@ func TestPopupKeysBalanceAcrossLines(t *testing.T) {
 	a, b := len(ansi.Strip(lines[0])), len(ansi.Strip(lines[1]))
 	if a-b > 20 || b-a > 20 {
 		t.Fatalf("unbalanced key lines: %q", lines)
+	}
+}
+
+// A popup floats over the screen it was opened from. The mail stays readable
+// around the card, drawn in the theme's faint line colour, and the card
+// itself is whole.
+func TestPopupFloatsOverDimmedScreen(t *testing.T) {
+	m := fixture(t)
+	m.width, m.height = 160, 40
+	sender := m.messages[0].From
+	if i := strings.Index(sender, " <"); i > 0 {
+		sender = sender[:i]
+	}
+	if !strings.Contains(ansi.Strip(m.frame()), sender) {
+		t.Fatalf("fixture list does not show %q", sender)
+	}
+	m.openMenu(menuCommands)
+	frame := m.frame()
+	plain := ansi.Strip(frame)
+	if !strings.Contains(plain, "Command palette") || !strings.Contains(plain, sender) {
+		t.Fatalf("popup frame lacks the card or the mail behind it:\n%s", plain)
+	}
+	r, g, b, _ := themeStyles().line.RGBA()
+	faint := fmt.Sprintf("38;2;%d;%d;%d", r>>8, g>>8, b>>8)
+	for _, row := range strings.Split(frame, "\n") {
+		if strings.Contains(ansi.Strip(row), sender) && !strings.Contains(row, faint) {
+			t.Fatalf("mail behind the popup is not dimmed: %q", row)
+		}
+	}
+	card := strings.Split(ansi.Strip(m.menuView()), "\n")
+	for y, row := range card {
+		row = strings.TrimSpace(row)
+		if row != "" && !strings.Contains(plain, row) {
+			t.Fatalf("card row %d is not whole in the frame: %q", y, row)
+		}
 	}
 }

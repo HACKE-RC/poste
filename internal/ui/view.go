@@ -109,7 +109,7 @@ func (m Model) frame() string {
 }
 func (m Model) viewContent() string {
 	if m.menu.kind != menuNone && m.width >= 60 && m.height >= 18 {
-		return m.menuView()
+		return m.menuFrame()
 	}
 	if m.width < 60 || m.height < 18 {
 		return themeStyles().normal.Render("\n  poste\n\n  A little more room, please.\n  Resize to at least 60 × 18.\n\n  Ctrl+C to exit.")

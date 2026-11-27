@@ -57,9 +57,16 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		msg = scoped.value
 	}
+	popup := a.menu.kind != menuNone
 	next, cmd := target.Update(msg)
 	*target = next.(Model)
-	return a, scopeCommand(target.generation, cmd)
+	cmd = scopeCommand(target.generation, cmd)
+	if popup != (a.menu.kind != menuNone) {
+		// Kitty keeps a scaled heading through blank cells drawn over it.
+		// Opening or closing a popup repaints the screen from scratch.
+		cmd = tea.Batch(cmd, tea.ClearScreen)
+	}
+	return a, cmd
 }
 
 // Hidden accounts accept only their in-flight work. Reader previews and
