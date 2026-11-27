@@ -439,6 +439,17 @@ func (m Model) subjectHeading() string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// headingPlace describes where the reader draws a large subject: its column,
+// width and height, or "" when no large subject is on screen.
+func (m Model) headingPlace() string {
+	if m.menu.kind != menuNone || m.width < 60 || m.height < 18 || m.mode != modeMail || m.themePicker || m.folderPicker ||
+		m.attachments.open && m.attachmentSidebarWidth() == 0 || m.reading || m.thread.open && m.thread.reading || !m.largeSubject() {
+		return ""
+	}
+	return fmt.Sprint(m.readerLeft(), m.readerWidth(), m.subjectHeight())
+}
+
 func (m Model) largeSubject() bool {
 	l := m.visibleLetter()
 	return l != nil && terminaltext.Enabled() && terminaltext.HasScalableHeadingText(l.Subject) && m.readerWidth() >= 50 && m.height >= 24

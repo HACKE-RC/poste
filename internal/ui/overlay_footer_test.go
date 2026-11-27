@@ -7,6 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"poste/internal/mailbox"
+	"poste/internal/terminaltext"
 )
 
 func popupFooter(m Model) []string {
@@ -119,5 +121,40 @@ func TestPopupFloatsOverDimmedScreen(t *testing.T) {
 		if row != "" && !strings.Contains(plain, row) {
 			t.Fatalf("card row %d is not whole in the frame: %q", y, row)
 		}
+	}
+}
+
+func TestLeavingALargeSubjectRepaintsTheScreen(t *testing.T) {
+	enabled := terminaltext.Enabled()
+	terminaltext.Enable(true)
+	t.Cleanup(func() { terminaltext.Enable(enabled) })
+	m := fixture(t)
+	m.width, m.height = 160, 40
+	letter := mailbox.Letter{Message: m.messages[0], Body: "Hello", Attachments: []mailbox.Attachment{{Name: "a.txt", Data: []byte("a")}}}
+	letter.Subject = "A small idea for Friday"
+	m.letter = &letter
+	if m.headingPlace() == "" {
+		t.Fatal("fixture shows no large subject")
+	}
+	clears := func(cmd tea.Cmd) bool {
+		want := fmt.Sprintf("%T", tea.ClearScreen())
+		for _, msg := range run(cmd) {
+			if fmt.Sprintf("%T", msg) == want {
+				return true
+			}
+		}
+		return false
+	}
+	app := App{m}
+	next, cmd := app.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+	if !next.(App).attachments.open {
+		t.Fatal("attachments did not open")
+	}
+	if !clears(cmd) {
+		t.Fatal("opening attachments left the scaled subject on screen")
+	}
+	type unrelated struct{}
+	if _, cmd := (App{m}).Update(unrelated{}); clears(cmd) {
+		t.Fatal("an unchanged subject repainted the whole screen")
 	}
 }

@@ -62,13 +62,14 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		msg = scoped.value
 	}
-	popup := a.menu.kind != menuNone
+	popup, heading := a.menu.kind != menuNone, a.headingPlace()
 	next, cmd := target.Update(msg)
 	*target = next.(Model)
 	cmd = scopeCommand(target.generation, cmd)
-	if popup != (a.menu.kind != menuNone) {
-		// Kitty keeps a scaled heading through blank cells drawn over it.
-		// Opening or closing a popup repaints the screen from scratch.
+	if popup != (a.menu.kind != menuNone) || heading != "" && heading != a.headingPlace() {
+		// Kitty keeps a scaled heading through the blank cells Bubble Tea
+		// erases over it. When a popup opens or closes, or the heading leaves
+		// its place, the screen is repainted from scratch.
 		cmd = tea.Batch(cmd, tea.ClearScreen)
 	}
 	return a, cmd
