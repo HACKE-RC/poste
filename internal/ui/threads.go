@@ -97,6 +97,7 @@ func (m *Model) openThread() tea.Cmd {
 	}
 	m.updateBody()
 	m.viewport.GotoTop()
+	m.viewport.SetXOffset(0)
 	return tea.Batch(m.fetchThread(false), m.loadRemoteImages(false))
 }
 func (m *Model) fetchThread(older bool) tea.Cmd {
@@ -232,6 +233,7 @@ func (m *Model) closeThread() tea.Cmd {
 	m.resetThread()
 	m.updateBody()
 	m.viewport.GotoTop()
+	m.viewport.SetXOffset(0)
 	return tea.Batch(m.renderImages(), m.loadRemoteImages(false))
 }
 func (m *Model) threadKey(k tea.KeyPressMsg) tea.Cmd {
@@ -275,7 +277,7 @@ func (m *Model) threadKey(k tea.KeyPressMsg) tea.Cmd {
 	case "R", "ctrl+n", "ctrl+p", "[", "]", "b", "left", "right":
 		clear := m.closeThread()
 		return tea.Batch(clear, m.mailKey(k))
-	case "q", "ctrl+c", "j", "k", "up", "down", "pgup", "pgdown", "ctrl+f", "ctrl+b":
+	case "q", "ctrl+c", "j", "k", "up", "down", "pgup", "pgdown", "ctrl+f", "ctrl+b", "<", ">":
 		m.focus = paneReader
 		return m.mailKey(k)
 	}

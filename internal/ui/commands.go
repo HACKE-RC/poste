@@ -117,6 +117,8 @@ func (m Model) mailCommands() []command {
 		{"H", "READ", "Toggle original HTML", "Kitty original design or selectable styled text", "H", "H", (*Model).toggleHTML},
 		{"load-images", "READ", "Load remote images", "Fetch image assets for this email once", "i", "", func(m *Model) tea.Cmd { return m.loadRemoteImages(true) }},
 		{"trust-images", "READ", "Trust remote images from sender", "Future messages from this address load automatically", "Shift+I", "", (*Model).toggleTrustedImageSender},
+		{"scroll-left", "READ", "Scroll left", "Wide code and tables; Shift+wheel also scrolls sideways", "<", "", func(m *Model) tea.Cmd { m.scrollSideways(-1); return nil }},
+		{"scroll-right", "READ", "Scroll right", "Show the rest of lines too wide for the reader", ">", "", func(m *Model) tea.Cmd { m.scrollSideways(1); return nil }},
 		{"y", "READ", "Copy entire email", "Drag to copy a selection; click to open links", "y", "y", (*Model).copyMessage},
 		{"attachments", "FILES", attachmentsTitle, "Text, PDF and image previews; fullscreen keeps files on the right", "a", "", (*Model).toggleAttachments},
 		{"D", "FILES", "Save attachments", "Save to Downloads/poste", "D", "", (*Model).saveLetterAttachments},
@@ -326,6 +328,8 @@ func (m Model) guideApplies(item menuItem) bool {
 		return m.thread.open
 	case "Next search match", "Previous search match":
 		return m.query != "" || m.readerFind.query != ""
+	case "Scroll left", "Scroll right":
+		return m.readerWide
 	case "Load remote images", "Trust remote images from sender":
 		return len(m.remoteImages.refs) > 0
 	}

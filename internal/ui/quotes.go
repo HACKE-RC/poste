@@ -27,7 +27,8 @@ func renderReply(body string, width int, folded bool) string {
 			if i > 0 {
 				b.WriteByte('\n')
 			}
-			b.WriteString(themeStyles().quiet.Render("│ ") + themeStyles().normal.Render(line))
+			paints := themeStyles().paints()
+			b.WriteString(paints.rail(0) + paints.quoted.render(line))
 		}
 	}
 	return b.String()

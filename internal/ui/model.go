@@ -113,6 +113,7 @@ type Model struct {
 	readerFullscreen            bool
 	readerPreviousFocus         pane
 	selection                   readerSelection
+	readerWide                  bool // the reader has lines wider than itself, so < and > scroll
 	readerFind                  readerFind
 	readerLinks                 []string
 	showQuotes                  bool

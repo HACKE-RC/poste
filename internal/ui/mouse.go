@@ -40,6 +40,15 @@ func asMouse(msg tea.Msg) (mouseMsg, bool) {
 		return mouseMsg{}, false
 	}
 	mouse := msg.(tea.MouseMsg).Mouse()
+	if _, wheel := msg.(tea.MouseWheelMsg); wheel && mouse.Mod.Contains(tea.ModShift) {
+		// Shift turns the wheel sideways, as in browsers.
+		switch mouse.Button {
+		case tea.MouseWheelUp:
+			mouse.Button = tea.MouseWheelLeft
+		case tea.MouseWheelDown:
+			mouse.Button = tea.MouseWheelRight
+		}
+	}
 	return mouseMsg{X: mouse.X, Y: mouse.Y, Action: action, Button: mouse.Button}, true
 }
 
@@ -138,6 +147,16 @@ func (m *Model) mouse(v mouseMsg, t target) tea.Cmd {
 		return m.wheel(t.pane, -1)
 	case tea.MouseWheelDown:
 		return m.wheel(t.pane, 1)
+	case tea.MouseWheelLeft:
+		if t.pane == "reader" {
+			m.focus = paneReader
+			m.scrollSideways(-1)
+		}
+	case tea.MouseWheelRight:
+		if t.pane == "reader" {
+			m.focus = paneReader
+			m.scrollSideways(1)
+		}
 	case tea.MouseLeft:
 		if t.pane == "reader" {
 			m.focus = paneReader

@@ -134,6 +134,9 @@ func (f *footer) reading(m *Model) {
 		// Archive only works in Inbox; don't advertise it elsewhere.
 		f.dropHints(func(h keyHint) bool { return h.key == c("e") })
 	}
+	if m.focus == paneReader && !m.html.original && m.readerWide {
+		f.groups[0].keys = append(f.groups[0].keys, keyHint{"</>", "sideways"})
+	}
 	if m.html.original {
 		f.badge = "HTML"
 		f.groups[0] = hintGroup{"READ", []keyHint{{"j/k", "scroll"}, {c("H"), "text"}}}

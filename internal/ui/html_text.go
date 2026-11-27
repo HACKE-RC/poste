@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
 	"net/url"
 	"strconv"
 	"strings"
@@ -9,11 +10,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"poste/internal/htmlmail"
+	"poste/internal/mailbox"
+
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/net/html"
-	"poste/internal/htmlmail"
-	"poste/internal/mailbox"
 )
 
 type htmlTextRenderer struct {
@@ -22,9 +24,56 @@ type htmlTextRenderer struct {
 	folded, hasQuotes bool
 	hideEmails        bool
 	nodes             int
+	quotes            int // blockquotes around the node being drawn
 	destinations      linkDestinations
 	paints            *htmlPaints
-	rewrap            bool // wrap at every level, as if nothing were known to fit
+	rewrap            bool     // wrap at every level, as if nothing were known to fit
+	wide              []string // blocks kept at their own width; see keepWide
+}
+
+// Code and data tables lose their layout when wrapped, so a block wider than
+// the reader stands in the text as a mark on a line of its own, which no
+// wrapping breaks, and is put back unwrapped at the end. The reader scrolls
+// sideways to show it.
+const wideMarkOpen, wideMarkClose = "\uE000", "\uE001"
+
+// keepWide reports a mark for text, or false when the reader is too narrow
+// for the mark itself to survive wrapping.
+func (r *htmlTextRenderer) keepWide(text string, width int) (string, bool) {
+	if width < 8 {
+		return "", false
+	}
+	if r.hideEmails {
+		text = maskEmailAddresses(text)
+	}
+	r.wide = append(r.wide, text)
+	return "\n\n" + wideMarkOpen + strconv.Itoa(len(r.wide)-1) + wideMarkClose + "\n\n", true
+}
+
+// restoreWide puts each kept block back where its mark is, behind whatever
+// went before the mark on its line, such as a quote's bar.
+func (r *htmlTextRenderer) restoreWide(text string) string {
+	if len(r.wide) == 0 {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		start := strings.Index(line, wideMarkOpen)
+		end := strings.Index(line, wideMarkClose)
+		index := -1
+		if start >= 0 && end > start {
+			index, _ = strconv.Atoi(line[start+len(wideMarkOpen) : end])
+		}
+		if index < 0 || index >= len(r.wide) {
+			out = append(out, line)
+			continue
+		}
+		for wide := range strings.SplitSeq(r.wide[index], "\n") {
+			out = append(out, line[:start]+wide)
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 // paint is a style's Render for a mail's many small pieces of text. Lip Gloss
@@ -52,6 +101,14 @@ func (p paint) render(text string) string {
 // reduces their colours to the terminal's profile as it draws.
 type htmlPaints struct {
 	strong, italic, normal, quiet, accent, heading, link paint
+	quoted                                               paint   // quoted text in a plain-text reply
+	rails                                                []paint // quote bars, one colour per nesting level
+}
+
+// rail is the bar beside quoted text nested depth quotes deep (0 for the
+// outermost), so a quote inside a quote stands apart from its parent.
+func (p *htmlPaints) rail(depth int) string {
+	return p.rails[depth%len(p.rails)].render("▎ ")
 }
 
 func (p *paletteStyles) paints() *htmlPaints {
@@ -66,6 +123,10 @@ func (p *paletteStyles) paints() *htmlPaints {
 		accent:  newPaint(p.accent),
 		heading: newPaint(p.accent.Bold(true)),
 		link:    newPaint(p.link),
+		quoted:  newPaint(lipgloss.NewStyle().Foreground(p.secondary)),
+	}
+	for _, c := range []color.Color{p.sage, p.brass, p.labelColor} {
+		paints.rails = append(paints.rails, newPaint(lipgloss.NewStyle().Foreground(c)))
 	}
 	p.html.Store(paints)
 	return paints
@@ -173,7 +234,7 @@ func renderStyledHTML(raw string, width int, folded, hideEmails bool) styledText
 func (r *htmlTextRenderer) document(root *html.Node, width int) styledTextDocument {
 	body, fits := r.node(root, max(1, width), 0)
 	var text strings.Builder
-	text.WriteString(compactHTML(r.wrap(body, width, fits)))
+	text.WriteString(r.restoreWide(compactHTML(r.wrap(body, width, fits))))
 	if r.hasQuotes {
 		text.WriteString("\n\n" + themeStyles().quiet.Render(wrap("Quoted history · v expand", width)))
 	}
@@ -456,14 +517,26 @@ func (r *htmlTextRenderer) preformatted(n *html.Node, width int) (string, bool) 
 		}
 	}
 	plain(n)
-	return r.block(r.paints.normal.render(strings.ReplaceAll(strings.Trim(b.String(), "\n"), "\t", "    ")), width, false)
+	code := strings.ReplaceAll(strings.Trim(b.String(), "\n"), "\t", "    ")
+	if widest(code) > width {
+		var lines []string
+		for line := range strings.SplitSeq(code, "\n") {
+			lines = append(lines, r.paints.normal.render(line))
+		}
+		if mark, ok := r.keepWide(strings.Join(lines, "\n"), width); ok {
+			return mark, true
+		}
+	}
+	return r.block(r.paints.normal.render(code), width, false)
 }
 
 func (r *htmlTextRenderer) blockquote(n *html.Node, width, depth int) (string, bool) {
 	inner := max(1, width-2)
+	rail := r.paints.rail(r.quotes)
+	r.quotes++
 	text, fits := r.children(n, inner, depth)
+	r.quotes--
 	var lines []string
-	rail := r.paints.quiet.render("│ ")
 	for _, line := range strings.Split(r.wrap(compactHTML(text), inner, fits), "\n") {
 		lines = append(lines, rail+line)
 	}
@@ -612,14 +685,10 @@ func (r *htmlTextRenderer) table(n *html.Node, width, depth int) (string, bool) 
 		}
 	}
 	collect(n)
-	if nested || len(rows) < 2 || len(rows) > 100 || len(rows[0]) < 2 || len(rows[0]) > 4 {
+	if nested || len(rows) < 2 || len(rows) > 100 || len(rows[0]) < 2 || len(rows[0]) > 12 {
 		return "", false
 	}
 	cols := len(rows[0])
-	cellWidth := (width - (cols-1)*3) / cols
-	if cellWidth < 8 {
-		return "", false
-	}
 	for _, row := range rows {
 		if len(row) != cols {
 			return "", false
@@ -630,19 +699,40 @@ func (r *htmlTextRenderer) table(n *html.Node, width, depth int) (string, bool) 
 			}
 		}
 	}
+	cell := func(c *html.Node, width int) []string {
+		text, fits := r.children(c, width, depth+1)
+		text = compactHTML(text)
+		if c.Data == "th" {
+			text, fits = r.paints.strong.render(text), false
+		}
+		return strings.Split(r.wrap(text, width, fits), "\n")
+	}
+	widths := make([]int, cols)
+	if each := (width - (cols-1)*3) / cols; cols <= 4 && each >= 8 {
+		for i := range widths {
+			widths[i] = each
+		}
+	} else {
+		// Too many columns to share the reader: each takes the width its
+		// cells want, up to a point, and the table scrolls sideways.
+		for _, row := range rows {
+			for i, c := range row {
+				widths[i] = max(widths[i], min(40, widest(strings.Join(cell(c, 40), "\n"))))
+			}
+		}
+	}
+	total := (cols - 1) * 3
+	for _, w := range widths {
+		total += max(1, w)
+	}
 	var out []string
 	for _, row := range rows {
 		cells := make([][]string, cols)
 		height := 0
 		header := false
-		for i, cell := range row {
-			text, fits := r.children(cell, cellWidth, depth+1)
-			text = compactHTML(text)
-			if cell.Data == "th" {
-				text, fits = r.paints.strong.render(text), false
-				header = true
-			}
-			cells[i] = strings.Split(r.wrap(text, cellWidth, fits), "\n")
+		for i, c := range row {
+			cells[i] = cell(c, max(1, widths[i]))
+			header = header || c.Data == "th"
 			height = max(height, len(cells[i]))
 		}
 		for line := 0; line < height; line++ {
@@ -651,13 +741,28 @@ func (r *htmlTextRenderer) table(n *html.Node, width, depth int) (string, bool) 
 				if line < len(cells[i]) {
 					parts[i] = cells[i][line]
 				}
-				parts[i] = lipgloss.NewStyle().Width(cellWidth).Render(parts[i])
+				parts[i] = lipgloss.NewStyle().Width(max(1, widths[i])).Render(parts[i])
 			}
 			out = append(out, strings.Join(parts, themeStyles().quiet.Render(" │ ")))
 		}
 		if header {
-			out = append(out, readerDivider(width))
+			out = append(out, readerDivider(max(width, total)))
 		}
 	}
+	if total > width {
+		if mark, ok := r.keepWide(strings.Join(out, "\n"), width); ok {
+			return mark, true
+		}
+		return "", false
+	}
 	return strings.Join(out, "\n"), true
+}
+
+// widest is the width of text's widest line.
+func widest(text string) int {
+	w := 0
+	for line := range strings.SplitSeq(text, "\n") {
+		w = max(w, ansi.StringWidth(line))
+	}
+	return w
 }

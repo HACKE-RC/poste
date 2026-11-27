@@ -303,3 +303,66 @@ func TestTilesAreStackedAsOnePicture(t *testing.T) {
 		t.Fatal("a tile of 297 rows was reported as drawn")
 	}
 }
+
+// A quote inside a quote gets its own bar colour, so a reply chain reads as
+// levels rather than one block.
+func TestNestedQuotesGetTheirOwnBars(t *testing.T) {
+	paints := themeStyles().paints()
+	doc := renderStyledHTML("<p>new</p><blockquote>older<blockquote>oldest</blockquote></blockquote>", 60, false, false)
+	var outer, inner string
+	for _, line := range strings.Split(doc.text, "\n") {
+		switch strings.TrimSpace(ansi.Strip(line)) {
+		case "▎ older":
+			outer = line
+		case "▎ ▎ oldest":
+			inner = line
+		}
+	}
+	if !strings.HasPrefix(outer, paints.rail(0)) {
+		t.Fatalf("outer quote bar = %q", outer)
+	}
+	if !strings.HasPrefix(inner, paints.rail(0)) || !strings.Contains(inner, paints.rail(1)) || paints.rail(0) == paints.rail(1) {
+		t.Fatalf("nested quote bars = %q", inner)
+	}
+}
+
+// Code and data tables wider than the reader keep their lines, even inside a
+// quote, and the reader scrolls sideways to them; prose still wraps.
+func TestWideCodeAndTablesKeepTheirLines(t *testing.T) {
+	code := "for i := 0; i < len(items); i++ { total += items[i].price * items[i].quantity }"
+	table := "<table><tr><th>Region</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>Total</th></tr>" +
+		"<tr><td>North America</td><td>1,204</td><td>1,388</td><td>1,512</td><td>1,760</td><td>5,864</td></tr></table>"
+	html := "<p>" + strings.Repeat("word ", 30) + "</p><blockquote><pre>" + code + "</pre></blockquote>" + table
+	lines := strings.Split(ansi.Strip(renderStyledHTML(html, 40, false, false).text), "\n")
+	var quotedCode, row bool
+	for _, line := range lines {
+		quotedCode = quotedCode || line == "▎ "+code
+		row = row || strings.HasPrefix(line, "North America │ 1,204") && strings.Contains(line, "5,864")
+		if !strings.Contains(line, "│") && !strings.Contains(line, "i++") && !strings.HasPrefix(line, "──") && ansi.StringWidth(line) > 40 {
+			t.Fatalf("prose was not wrapped: %q", line)
+		}
+	}
+	if !quotedCode || !row {
+		t.Fatalf("wide lines were wrapped (code %v, table row %v):\n%s", quotedCode, row, strings.Join(lines, "\n"))
+	}
+
+	m := fixture(t)
+	m.width, m.height = 100, 30
+	l := *m.letter
+	l.HTML, l.HTMLKnown = "<pre>"+code+" // END</pre>", true
+	m.letter, m.focus = &l, paneReader
+	m.updateBody()
+	if !m.readerWide || strings.Contains(ansi.Strip(m.frame()), "// END") {
+		t.Fatal("the end of a wide line showed before scrolling")
+	}
+	m, _ = key(m, ">")
+	m, _ = key(m, ">")
+	if !strings.Contains(ansi.Strip(m.frame()), "// END") {
+		t.Fatal("> did not scroll to the end of the wide line")
+	}
+	m, _ = key(m, "<")
+	m, _ = key(m, "<")
+	if m.viewport.XOffset() != 0 {
+		t.Fatalf("< left the reader at column %d", m.viewport.XOffset())
+	}
+}

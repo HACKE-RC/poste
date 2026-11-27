@@ -236,6 +236,12 @@ func (m *Model) mailKey(v tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+f":
 		m.viewport.HalfPageDown()
 		return nil
+	case "<":
+		m.scrollSideways(-1)
+		return nil
+	case ">":
+		m.scrollSideways(1)
+		return nil
 	case "pgup":
 		if m.focus == paneList {
 			return m.turnPage(-1)

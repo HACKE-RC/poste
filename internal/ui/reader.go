@@ -38,6 +38,7 @@ func (m *Model) preview() tea.Cmd {
 	same := ok && m.letter != nil && m.letter.UID == selected.UID && m.letter.Validity == selected.Validity
 	if !same {
 		m.viewport.GotoTop()
+		m.viewport.SetXOffset(0)
 	}
 	m.previewToken++
 	m.letter = nil
@@ -130,6 +131,7 @@ func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
 // conversation rows, the styled body, the attachment list and inline images.
 func (m *Model) updateBody() {
 	m.selection = readerSelection{}
+	m.readerWide = false
 	l := m.visibleLetter()
 	if l == nil {
 		return
@@ -175,8 +177,10 @@ func (m *Model) updateBody() {
 		text += "\n\n" + threadRowsText(rows)
 	}
 	m.readerFind.source = text
+	m.readerWide = widest(text) > m.viewport.Width()
 	m.rebuildReaderFind()
 	m.viewport.SetYOffset(offset)
+	m.viewport.SetXOffset(m.viewport.XOffset()) // the new content may be narrower
 }
 
 // attachmentSummary lists a letter's files beneath its body.
@@ -189,4 +193,10 @@ func (m Model) attachmentSummary(attachments []mailbox.Attachment) string {
 		text += m.wrap("  ↳ "+name+size, m.viewport.Width()) + "\n"
 	}
 	return text + "\n" + wrap("a preview attachments · D save all to Downloads/poste.", m.viewport.Width())
+}
+
+// scrollSideways moves the reader a third of its width towards the code or
+// table lines too wide for it. Mail that fits does not move.
+func (m *Model) scrollSideways(direction int) {
+	m.viewport.ScrollRight(direction * max(4, m.viewport.Width()/3))
 }
