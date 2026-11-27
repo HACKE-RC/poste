@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -28,23 +29,52 @@ func paintFrame(content string, width, height int) string {
 		lines = append(lines, "")
 	}
 	bg := surfacePrefix(themeStyles().ink)
+	painted.Lock()
+	reuse := painted.width == width && painted.bg == bg
+	previous, current := painted.lines, make(map[string]string, len(lines))
 	for i, line := range lines {
-		line = ansi.Truncate(line, width, "")
-		padding := strings.Repeat(" ", max(0, width-ansi.StringWidth(line)))
-		line = sgrPattern.ReplaceAllStringFunc(line, func(code string) string {
-			if resetsBackground(code) {
-				return code + bg
+		if reuse {
+			if done, ok := previous[line]; ok {
+				current[line], lines[i] = done, done
+				continue
 			}
-			return code
-		})
-		lines[i] = bg + line + bg + padding + "\x1b[0m"
+		}
+		lines[i] = paintLine(line, width, bg)
+		current[line] = lines[i]
 	}
+	painted.width, painted.bg, painted.lines = width, bg, current
+	painted.Unlock()
 	// A tall heading and the row above it repaint together.
 	for i := len(lines) - 1; i > 0; i-- {
 		lines[i-1] = terminaltext.DependBelow(lines[i-1], lines[i])
 		lines[i] = terminaltext.Depend(lines[i], lines[i-1])
 	}
 	return strings.Join(lines, "\n")
+}
+
+// painted keeps the previous frame's painted rows. Measuring a row's width
+// segments every grapheme, which is costly for rows of Kitty image placeholders,
+// and scrolling mostly moves rows that were already painted.
+var painted struct {
+	sync.Mutex
+	width int
+	bg    string
+	lines map[string]string
+}
+
+func paintLine(line string, width int, bg string) string {
+	cells := ansi.StringWidth(line)
+	if cells > width {
+		line = ansi.Truncate(line, width, "")
+		cells = ansi.StringWidth(line)
+	}
+	line = sgrPattern.ReplaceAllStringFunc(line, func(code string) string {
+		if resetsBackground(code) {
+			return code + bg
+		}
+		return code
+	})
+	return bg + line + bg + strings.Repeat(" ", max(0, width-cells)) + "\x1b[0m"
 }
 
 // surfacePrefix is the SGR sequence that paints a background.
