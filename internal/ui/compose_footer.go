@@ -81,8 +81,12 @@ func (m Model) composeKeys() []keyHint {
 	if m.prefs.VimBindings {
 		closeKey = keyHint{"^C", "close"}
 	}
+	send := keyHint{"^X", "send"}
+	if m.fullKeys {
+		send.key = "⇧Enter"
+	}
 	// Most useful first: composeKeyLines drops from the end on small screens.
-	return []keyHint{{"^X", "send"}, {"^S", "save & close"}, {"^O", "attach"}, {"Alt+D", "dictate"}, {"^N", "contacts"}, {"Tab", "next field"}, {"^D", "files"}, {"^A", "from"}, closeKey}
+	return []keyHint{send, {"^S", "save & close"}, {"^O", "attach"}, {"Alt+D", "dictate"}, {"^N", "contacts"}, {"Tab", "next field"}, {"^D", "files"}, {"^A", "from"}, closeKey}
 }
 
 // composeKeyLines keeps the key block to two rows (one on short terminals) so

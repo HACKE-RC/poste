@@ -221,6 +221,11 @@ func (m *Model) vimCommand(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		m.vim.visual = ""
 		return nil, false
 	}
+	if key == "shift+enter" || key == "ctrl+enter" {
+		// Send, from either mode.
+		m.vimFinishInsert()
+		return nil, false
+	}
 	if !m.vim.normal {
 		if key == "esc" {
 			m.vimFinishInsert()

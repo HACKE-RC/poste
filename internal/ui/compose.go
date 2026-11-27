@@ -130,7 +130,7 @@ func (m *Model) composeKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "ctrl+s":
 		return m.saveDraft()
-	case "ctrl+x", "ctrl+enter", "alt+enter":
+	case "ctrl+x", "ctrl+enter", "shift+enter", "alt+enter":
 		if err := mailbox.ValidateDraft(m.service, m.mailAddress(), m.draft()); err != nil {
 			m.setStatus(err.Error(), true)
 			return nil
@@ -153,6 +153,15 @@ func (m *Model) composeKey(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+n":
 		m.openMenu(menuRecipients)
 		return nil
+	case "ctrl+i":
+		// Terminals that report keys in full tell Ctrl+I from Tab: Tab
+		// still moves on, and Ctrl+I indents the line in the message.
+		if m.composeField == 2 {
+			m.body.InsertString("    ")
+			return nil
+		}
+		m.cycleComposeField(1)
+		return textinput.Blink
 	case "tab":
 		m.cycleComposeField(1)
 		return textinput.Blink

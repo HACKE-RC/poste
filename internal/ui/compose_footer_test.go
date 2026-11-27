@@ -5,8 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestComposerModeGuidanceFitsBelowActions(t *testing.T) {
@@ -77,6 +79,48 @@ func TestComposerKeysGiveWayToPromptWithoutMovingBody(t *testing.T) {
 			if strings.Count(prompt, "\n") != strings.Count(editing, "\n") {
 				t.Fatalf("vim=%v %s: prompt changed the footer height", vim, confirm)
 			}
+		}
+	}
+}
+
+// In a terminal that reports keys in full, Shift+Enter sends while Enter
+// still breaks the line, and Ctrl+I indents the body while Tab moves on.
+func TestFullKeyReportingSendsWithShiftEnter(t *testing.T) {
+	press := func(m Model, k tea.KeyPressMsg) Model {
+		next, _ := m.Update(k)
+		return next.(Model)
+	}
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	for _, vim := range []bool{false, true} {
+		m := privacyFixture(t)
+		m.width, m.height = 120, 36
+		m.prefs.VimBindings = vim
+		m.openDraft(mailbox.Draft{To: "friend@example.com", Subject: "Hi", Body: "Line"})
+		next, _ := m.Update(tea.KeyboardEnhancementsMsg{Flags: 1})
+		m = next.(Model)
+		if !strings.Contains(ansi.Strip(m.composeBottom(84)), "⇧Enter send") {
+			t.Fatalf("vim=%v: footer does not offer Shift+Enter: %q", vim, ansi.Strip(m.composeBottom(84)))
+		}
+		m.composeField = 2
+		m.body.Focus()
+		m.body.CursorEnd()
+		m = press(m, enter)
+		m = press(m, tea.KeyPressMsg{Code: 'i', Mod: tea.ModCtrl})
+		m = press(m, textKey("x"))
+		if got := m.body.Value(); got != "Line\n    x" {
+			t.Fatalf("vim=%v: body = %q, want Enter to break the line and Ctrl+I to indent", vim, got)
+		}
+		if m.confirm != confirmNone {
+			t.Fatalf("vim=%v: Enter asked to send", vim)
+		}
+		m = press(m, tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift})
+		if m.confirm != confirmSend {
+			t.Fatalf("vim=%v: Shift+Enter did not ask to send", vim)
+		}
+		m.confirm = confirmNone
+		m = press(m, tea.KeyPressMsg{Code: tea.KeyTab})
+		if m.composeField == 2 {
+			t.Fatalf("vim=%v: Tab stayed in the body", vim)
 		}
 	}
 }

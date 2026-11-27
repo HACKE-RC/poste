@@ -147,7 +147,7 @@ func inConversation(key string) func(*Model) tea.Cmd {
 
 func composeCommands() []command {
 	return []command{
-		{"compose-send", "COMPOSER", "Review and send", "Validate the message, then ask for confirmation", "Ctrl+X", "", press(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})},
+		{"compose-send", "COMPOSER", "Review and send", "Validate the message, then ask for confirmation; Shift+Enter or Ctrl+Enter too, in terminals that report them", "Ctrl+X", "", press(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})},
 		{"compose-save", "COMPOSER", "Save and close", "Save this account's local draft and return to mail", "Ctrl+S", "", press(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})},
 		{"compose-attach", "COMPOSER", "Attach a file", "Open the local file picker", "Ctrl+O", "", press(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})},
 		{"compose-dictate", "COMPOSER", "Voice dictation", "Hold Space to record in the focused field; release to transcribe; Alt+D toggles, Esc cancels", "Hold Space / Alt+D", "", press(tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt})},
@@ -291,6 +291,7 @@ func (m Model) helpItems() []menuItem {
 		{"", "FILES", "Choose file / scroll preview", "While browsing attachments, Tab switches focus; [ / ] changes file", "Tab"},
 		{"", "FILES", "Previous / next PDF page", "Inside the attachment viewer; v switches image and extracted text", "p / n"},
 		{"", "COMPOSER", "Next / previous field", "Move through To, CC, BCC, subject and body", "Tab"},
+		{"", "COMPOSER", "Indent a line", "In the message body, in terminals that tell Ctrl+I from Tab", "Ctrl+I"},
 		{"", "COMPOSER", "Review and send", "Confirm, then z cancels or Ctrl+X sends at once during the send delay", "Ctrl+X"},
 		{"", "COMPOSER", "Save and close", "Drafts also autosave after a pause in typing", "Ctrl+S"},
 		{"", "COMPOSER", "Attach a file", "Local file picker; up to 18 MiB of attachments combined", "Ctrl+O"},

@@ -113,6 +113,7 @@ type Model struct {
 	readerFullscreen            bool
 	readerPreviousFocus         pane
 	selection                   readerSelection
+	fullKeys                    bool // the terminal tells Shift+Enter from Enter and Ctrl+I from Tab
 	readerWide                  bool // the reader has lines wider than itself, so < and > scroll
 	readerFind                  readerFind
 	readerLinks                 []string
@@ -199,6 +200,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case tea.KeyboardEnhancementsMsg:
 		keyReleases.Store(v.SupportsEventTypes())
+		m.fullKeys = v.SupportsKeyDisambiguation()
 		return nil
 	case mouseMsg:
 		if cmd, handled := m.mouseEvent(v); handled {
