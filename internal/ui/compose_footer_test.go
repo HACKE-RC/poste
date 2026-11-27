@@ -124,3 +124,58 @@ func TestFullKeyReportingSendsWithShiftEnter(t *testing.T) {
 		}
 	}
 }
+
+// The composer draws a curly underline under unknown words, recipients that
+// are not addresses, and a mention of an attachment when none is attached.
+func TestComposerSquigglesWhatLooksWrong(t *testing.T) {
+	old := misspellings
+	misspellings = func(list []string) []string {
+		var out []string
+		for _, w := range list {
+			if w == "recieve" {
+				out = append(out, w)
+			}
+		}
+		return out
+	}
+	t.Cleanup(func() { misspellings = old })
+	curly := "\x1b[4:3"
+	m := privacyFixture(t)
+	m.width, m.height = 120, 36
+	m.openDraft(mailbox.Draft{To: "friend@example.com, not an address", Subject: "Hi", Body: "Did you recieve it?\nThe plan is attached.\n> attached quoted"})
+	m.composeField = 2
+	m.body.Focus()
+	m.acceptSpelling(m.checkSpelling()().(spellChecked))
+	view, _ := m.composeScreen()
+	lines := strings.Split(view, "\n")
+	underlined := func(text string) bool {
+		for _, line := range lines {
+			if i := strings.Index(line, curly); i >= 0 && strings.Contains(ansi.Strip(line), text) && strings.Contains(ansi.Strip(line[i:]), text) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, want := range []string{"recieve", "attached.", "not an address"} {
+		if !underlined(strings.TrimSuffix(want, ".")) {
+			t.Fatalf("%q is not underlined:\n%s", want, view)
+		}
+	}
+	for _, line := range lines {
+		plain := ansi.Strip(line)
+		if strings.Contains(plain, "friend@example.com") && strings.Contains(ansi.Strip(line[strings.Index(line, curly):]), "friend") {
+			t.Fatal("a valid address was underlined")
+		}
+		if strings.Contains(plain, "> attached quoted") && strings.Contains(line, curly) {
+			t.Fatal("quoted text was underlined")
+		}
+	}
+	m.confirm = confirmSend
+	if !strings.Contains(ansi.Strip(m.composeBottom(84)), "no file is attached") {
+		t.Fatal("sending did not warn about the missing attachment")
+	}
+	m.draftFiles = []mailbox.Attachment{{Name: "plan.pdf", Data: []byte("x")}}
+	if strings.Contains(ansi.Strip(m.composeBottom(84)), "no file is attached") {
+		t.Fatal("warned with a file attached")
+	}
+}

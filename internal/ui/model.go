@@ -113,8 +113,9 @@ type Model struct {
 	readerFullscreen            bool
 	readerPreviousFocus         pane
 	selection                   readerSelection
-	fullKeys                    bool // the terminal tells Shift+Enter from Enter and Ctrl+I from Tab
-	readerWide                  bool // the reader has lines wider than itself, so < and > scroll
+	misspelled                  map[string]bool // body words the spell checker did not know
+	fullKeys                    bool            // the terminal tells Shift+Enter from Enter and Ctrl+I from Tab
+	readerWide                  bool            // the reader has lines wider than itself, so < and > scroll
 	readerFind                  readerFind
 	readerLinks                 []string
 	showQuotes                  bool
@@ -294,6 +295,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	// Drafts and sending.
 	case autosaveDue:
 		return m.acceptAutosave(v)
+	case spellChecked:
+		m.acceptSpelling(v)
+		return nil
 	case editDraftResult:
 		return m.acceptEditDraft(v)
 	case draftSyncResult:

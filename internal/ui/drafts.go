@@ -32,7 +32,7 @@ func (m *Model) acceptAutosave(v autosaveDue) tea.Cmd {
 		return nil
 	}
 	m.setStatus("Draft saved locally", false)
-	return m.syncDraftCmd(m.draftID)
+	return tea.Batch(m.syncDraftCmd(m.draftID), m.checkSpelling())
 }
 
 func (m *Model) persistDraft(state account.DraftState) error {

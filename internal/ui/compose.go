@@ -41,6 +41,7 @@ func (m *Model) openDraft(d mailbox.Draft) {
 	m.replyID = d.InReplyTo
 	m.draftReplyTo = d.ReplyTo
 	m.vim = composerVim{}
+	m.misspelled = nil
 	m.focusCompose(0)
 	m.resizeCompose()
 	m.setStatus("Autosaves locally", false)
@@ -309,6 +310,9 @@ func (m Model) composeScreen() (string, zones) {
 	var cursors zones
 	field := func(row, index int, address bool) string {
 		view, cursor := m.composeInputView(index, address)
+		if address {
+			view = m.markAddresses(view, m.compose[index].Value(), m.composeInputIndex() == index && m.composeField != 2)
+		}
 		cursors.cursor(cursor, 8, row)
 		return view
 	}

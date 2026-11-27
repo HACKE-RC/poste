@@ -26,6 +26,9 @@ func (m Model) composeBottom(width int) string {
 		if !m.online {
 			status = "Queue this message until you are online?"
 		}
+		if m.mentionsMissingAttachment() {
+			status, style = "The message mentions an attachment, but no file is attached. "+status, p.warning
+		}
 	} else if m.confirm == confirmSendConflict {
 		status, style = "The server copy of this draft changed or was removed. Send your version and leave that copy as it is?", p.warning
 		if !m.online {

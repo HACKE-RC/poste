@@ -88,9 +88,9 @@ func (m Model) inputView(input textinput.Model, address bool) (string, *tea.Curs
 
 func (m Model) bodyView() string {
 	if m.prefs.VimBindings {
-		return m.vimBodyView()
+		return m.markBody(m.vimBodyView())
 	}
-	return m.displayBody().View()
+	return m.markBody(m.displayBody().View())
 }
 
 // bodyCursorCell is the terminal cursor of the focused body, relative to it.
