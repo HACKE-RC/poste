@@ -3,7 +3,10 @@ package ui
 import (
 	"fmt"
 	"poste/internal/mailbox"
+	"slices"
 	"strings"
+
+	"charm.land/lipgloss/v2/tree"
 )
 
 type threadRow struct {
@@ -12,8 +15,11 @@ type threadRow struct {
 	active bool
 }
 
+// threadRows are the conversation's rows around the open message's body:
+// the banner and the tree down to the open message before it, the rest of
+// the tree after it.
 func (m Model) threadRows(width int, after bool) []threadRow {
-	t := m.thread
+	lines, order := m.threadTree(width)
 	var rows []threadRow
 	if !after {
 		for _, line := range strings.Split(themeStyles().accent.Render(m.wrap(m.threadBanner(), width)), "\n") {
@@ -21,42 +27,82 @@ func (m Model) threadRows(width int, after bool) []threadRow {
 		}
 		rows = append(rows, threadRow{target: -1})
 	}
-	for i, e := range t.entries {
-		if (!after && i > t.active) || (after && i <= t.active) {
+	open := slices.Index(order, m.thread.active)
+	for k, line := range lines {
+		if (!after && k > open) || (after && k <= open) {
 			continue
 		}
-		marker, style := "▸ ", themeStyles().quiet
-		if i == t.active {
-			marker, style = "▾ ", themeStyles().strong
-		} else if t.links[t.active].Parent == i {
-			style = themeStyles().accent
-		}
-		heading := fmt.Sprintf("%s#%d %s · %s", marker, i+1, oneLine(e.From), e.Date.Local().Format("Jan 2, 15:04"))
-		rows = append(rows, threadRow{style.Render(m.clip(heading, width)), i, i == t.active})
-		label, target := m.replyLabel(i), i
-		link := t.links[i]
-		if link.Parent >= 0 {
-			target = link.Parent
-		}
-		relationStyle := themeStyles().quiet
-		if i == t.active && link.Parent >= 0 {
-			relationStyle = themeStyles().accent.Bold(true)
-			label += " · P open"
-		}
-		for _, line := range strings.Split(m.wrap(label, max(1, width-2)), "\n") {
-			rows = append(rows, threadRow{relationStyle.Render("  " + line), target, false})
-		}
-		if i == t.active {
-			for _, child := range m.directReplies(i) {
-				label := fmt.Sprintf("↪ Replied by #%d · %s", child+1, oneLine(t.entries[child].From))
-				for _, line := range strings.Split(m.wrap(label, max(1, width-2)), "\n") {
-					rows = append(rows, threadRow{themeStyles().accent.Render("  " + line), child, false})
-				}
-			}
-		}
+		rows = append(rows, threadRow{line, order[k], order[k] == m.thread.active})
 	}
 	return rows
 }
+
+// threadTree draws the conversation as a reply tree, one line per message:
+// each reply under the message it answers, branches in date order. order
+// gives the message each line shows.
+func (m Model) threadTree(width int) (lines []string, order []int) {
+	t := m.thread
+	if t.active >= len(t.entries) || len(t.links) != len(t.entries) {
+		return nil, nil // the conversation has not loaded yet
+	}
+	p := themeStyles()
+	var roots []int
+	for i, link := range t.links {
+		if link.Parent < 0 {
+			roots = append(roots, i)
+		}
+	}
+	// A conversation with one start is that message's tree; several starts,
+	// such as replies whose parent is not loaded, hang off an invisible root.
+	indent := 0
+	if len(roots) > 1 {
+		indent = 1
+	}
+	var node func(i, depth int) any
+	node = func(i, depth int) any {
+		order = append(order, i)
+		e := t.entries[i]
+		text := fmt.Sprintf("#%d %s · %s", i+1, oneLine(e.From), e.Date.Local().Format("Jan 2, 15:04"))
+		if label := m.replyLabel(i); t.links[i].Parent < 0 && label != "Conversation start" {
+			text += " · " + label
+		}
+		style := p.quiet
+		switch {
+		case i == t.active:
+			style, text = p.strong, text+"  ◂"
+		case t.links[t.active].Parent == i:
+			style = p.accent
+		}
+		label := style.Render(m.clip(text, max(1, width-4*(depth+indent))))
+		replies := m.directReplies(i)
+		if len(replies) == 0 {
+			return label
+		}
+		branch := threadBranch(tree.Root(label))
+		for _, reply := range replies {
+			branch.Child(node(reply, depth+1))
+		}
+		return branch
+	}
+	var drawn string
+	if len(roots) == 1 {
+		drawn = fmt.Sprint(node(roots[0], 0))
+	} else {
+		forest := threadBranch(tree.New())
+		for _, root := range roots {
+			forest.Child(node(root, 0))
+		}
+		drawn = forest.String()
+	}
+	return strings.Split(drawn, "\n"), order
+}
+
+// threadBranch gives a branch of the conversation tree its quiet connectors.
+func threadBranch(t *tree.Tree) *tree.Tree {
+	quiet := themeStyles().quiet.PaddingRight(1) // as Lip Gloss pads its own connectors
+	return t.Enumerator(tree.RoundedEnumerator).EnumeratorStyle(quiet).IndenterStyle(quiet)
+}
+
 func (m Model) replyLabel(i int) string {
 	link := m.thread.links[i]
 	if link.Parent >= 0 {

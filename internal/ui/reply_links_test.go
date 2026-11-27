@@ -1,10 +1,12 @@
 package ui
 
 import (
-	tea "charm.land/bubbletea/v2"
 	"poste/internal/mailbox"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestReplyTargetIsVisibleAndParentShortcutOpensIt(t *testing.T) {
@@ -42,20 +44,31 @@ func TestSelfReferencingFirstMessageShowsItsDirectReplies(t *testing.T) {
 	if m.thread.links[0].Parent != -1 || m.thread.links[0].State != mailbox.ReplySelf {
 		t.Fatal("self-reference became a parent")
 	}
-	if !strings.Contains(m.frame(), "Conversation start · 1 reply") || !strings.Contains(m.frame(), "Replied by #2 · You") {
-		t.Fatal("starting message does not show the reply it received")
+	if !strings.Contains(m.frame(), "Conversation start · 1 reply") {
+		t.Fatal("starting message does not count the reply it received")
 	}
+	// The reply hangs under the starting message, which the tree draws first.
 	row := -1
-	for i, r := range m.threadRows(m.viewport.Width(), false) {
-		if strings.Contains(r.text, "Replied by #2") {
+	for i, r := range m.threadRows(m.viewport.Width(), true) {
+		if strings.Contains(ansi.Strip(r.text), "╰── #2 You") {
 			row = i
 			break
 		}
 	}
 	if row < 0 {
+		t.Fatal("reply not drawn under the starting message")
+	}
+	line := -1
+	for y, target := range m.thread.hitRows {
+		if target == 1 {
+			line = y
+		}
+	}
+	if line < 0 {
 		t.Fatal("reply link missing")
 	}
-	n, cmd = m.Update(mouseMsg{X: m.width - 10, Y: m.readerBodyTop() + row - m.viewport.YOffset(), Action: mousePress, Button: tea.MouseLeft})
+	m.viewport.SetYOffset(line)
+	n, cmd = m.Update(mouseMsg{X: m.width - 10, Y: m.readerBodyTop() + line - m.viewport.YOffset(), Action: mousePress, Button: tea.MouseLeft})
 	if cmd == nil || n.(Model).thread.active != 1 {
 		t.Fatal("reply link not clickable")
 	}
@@ -74,5 +87,30 @@ func TestClickPinnedReplyTargetOpensParent(t *testing.T) {
 	n, cmd = m.Update(mouseMsg{X: m.width - 10, Y: m.readerBodyTop() - 3, Action: mousePress, Button: tea.MouseLeft})
 	if n.(Model).thread.active != 1 || cmd == nil {
 		t.Fatal("pinned parent link not clickable")
+	}
+}
+
+// Two replies to the same message are siblings in the tree; the one after
+// the open message is drawn below its body.
+func TestConversationTreeDrawsBranches(t *testing.T) {
+	m := fixture(t)
+	cmd := m.openThread()
+	n, _ := m.Update(cmd())
+	m = n.(Model)
+	m.thread.links = []mailbox.ReplyLink{{Parent: -1, State: mailbox.ReplyNone}, {Parent: 0, State: mailbox.ReplyLinked}, {Parent: 0, State: mailbox.ReplyLinked}}
+	m.thread.active = 1
+	text := func(after bool) (out []string) {
+		for _, r := range m.threadRows(m.viewport.Width(), after) {
+			if r.target >= 0 {
+				out = append(out, strings.SplitN(ansi.Strip(r.text), " · ", 2)[0])
+			}
+		}
+		return out
+	}
+	if got := strings.Join(text(false), "|"); got != "#1 Mira Chen|├── #2 You" {
+		t.Fatalf("rows above the open reply = %q", got)
+	}
+	if got := strings.Join(text(true), "|"); got != "╰── #3 Mira Chen" {
+		t.Fatalf("rows below the open reply = %q", got)
 	}
 }
