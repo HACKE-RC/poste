@@ -202,3 +202,40 @@ func TestHeldDictationReleasePreservesStopAndCancelPrecedence(t *testing.T) {
 		})
 	}
 }
+
+// A terminal that reports key releases drives Hold Space without the keyboard
+// device: a quick tap types a space, and releasing a held Space stops the
+// recording it started.
+func TestHoldSpaceFollowsTerminalKeyReleases(t *testing.T) {
+	keyReleases.Store(true)
+	t.Cleanup(func() { keyReleases.Store(false) })
+
+	m := privacyFixture(t)
+	m.openDraft(mailbox.Draft{Body: "x"})
+	m.focusCompose(2)
+	m.body.CursorEnd()
+	m.dictationRuntime.spaceKey = nil
+	m.disableSpaceHold() // the device is unreadable
+
+	next, wait := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	m = next.(Model)
+	if m.spaceHold == nil || wait == nil {
+		t.Fatal("Space did not start a hold")
+	}
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " ", IsRepeat: true})
+	m = next.(Model)
+	next, _ = m.Update(tea.KeyReleaseMsg{Code: tea.KeySpace, Text: " "})
+	m = next.(Model)
+	if m.spaceHold != nil || m.body.Value() != "x " {
+		t.Fatalf("tap: hold=%p body=%q, want one space typed", m.spaceHold, m.body.Value())
+	}
+
+	s := dictationFixture(t, &m)
+	m.dictationPhase = dictationRecording
+	m.spaceHold = &spaceHoldState{session: s}
+	next, _ = m.Update(tea.KeyReleaseMsg{Code: tea.KeySpace, Text: " "})
+	m = next.(Model)
+	if m.spaceHold != nil || m.dictationPhase != dictationTranscribing {
+		t.Fatalf("release did not stop the held recording: hold=%p phase=%v", m.spaceHold, m.dictationPhase)
+	}
+}

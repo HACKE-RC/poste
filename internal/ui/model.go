@@ -184,6 +184,14 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch v := msg.(type) {
 	case tea.KeyPressMsg:
 		return m.keyPressed(v)
+	case tea.KeyReleaseMsg:
+		if v.Code == tea.KeySpace && m.spaceHold != nil {
+			return m.acceptSpaceHold(spaceHoldPoll{hold: m.spaceHold})
+		}
+		return nil
+	case tea.KeyboardEnhancementsMsg:
+		keyReleases.Store(v.SupportsEventTypes())
+		return nil
 	case mouseMsg:
 		if cmd, handled := m.mouseEvent(v); handled {
 			return cmd

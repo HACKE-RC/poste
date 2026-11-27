@@ -57,6 +57,8 @@ func (m Model) View() tea.View {
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.ReportFocus = true
+	// Key releases let Hold Space dictation end when Space comes up.
+	v.KeyboardEnhancements.ReportEventTypes = true
 	return v
 }
 

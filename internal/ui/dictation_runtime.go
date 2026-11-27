@@ -1,6 +1,15 @@
 package ui
 
-import "poste/internal/keyhold"
+import (
+	"sync/atomic"
+
+	"poste/internal/keyhold"
+)
+
+// keyReleases is set when the terminal reports key releases (the Kitty
+// keyboard protocol). Hold Space then follows the terminal's own release
+// event instead of polling the keyboard device.
+var keyReleases atomic.Bool
 
 type dictationRuntime struct {
 	spaceKey             *keyhold.SpaceKey
@@ -19,7 +28,7 @@ func (m Model) physicalSpaceKey() *keyhold.SpaceKey {
 }
 
 func (m Model) spaceHoldAvailable() bool {
-	return m.dictationRuntime != nil && !m.dictationRuntime.spaceHoldUnavailable
+	return m.dictationRuntime != nil && (keyReleases.Load() || !m.dictationRuntime.spaceHoldUnavailable)
 }
 
 func (m *Model) disableSpaceHold() {

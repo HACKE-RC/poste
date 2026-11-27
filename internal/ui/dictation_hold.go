@@ -29,6 +29,15 @@ func (m *Model) beginSpaceHold() tea.Cmd {
 }
 
 func (m Model) pollSpaceHold(hold *spaceHoldState) tea.Cmd {
+	if keyReleases.Load() {
+		// The terminal reports Space's release; there is nothing to poll.
+		// Until the hold is long enough to dictate, Space still counts as held.
+		if hold.session != nil {
+			return nil
+		}
+		wait := time.Until(hold.started.Add(time.Duration(m.prefs.DictationHoldMS) * time.Millisecond))
+		return tea.Tick(max(wait, 0), func(time.Time) tea.Msg { return spaceHoldPoll{hold: hold, pressed: true} })
+	}
 	key := m.physicalSpaceKey()
 	return func() tea.Msg {
 		time.Sleep(spacePollInterval)
