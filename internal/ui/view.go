@@ -238,7 +238,7 @@ func (m Model) screen() (string, zones) {
 			lipgloss.NewLayer(bar).X(0).Y(m.height-footerHeight-1).Z(1),
 		)).Render()
 	}
-	return protocol + m.drawToasts(screen, &all), all
+	return protocol + m.drawToasts(m.peekLayer(screen), &all), all
 }
 func (m Model) sidebar(w, h int) string {
 	m.zone("pane:folders", 0, 0, w, h, zPane)

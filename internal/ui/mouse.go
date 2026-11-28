@@ -75,8 +75,10 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 	}
 	if v.Action == mouseMotion && v.Button == tea.MouseNone && !m.selection.active {
 		m.pointer, m.pointerIn = screenPoint{v.X, v.Y}, true
-		return nil, true
+		return m.pointerMoved(), true
 	}
+	// Anything but a rest of the pointer puts the preview away.
+	m.hidePeek()
 	if v.Action != mousePress {
 		// Motion and release only drag a text selection, cell by cell.
 		if m.selection.active {

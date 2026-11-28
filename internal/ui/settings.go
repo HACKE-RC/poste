@@ -104,7 +104,7 @@ func (m Model) settings(section menuKind) []setting {
 				numberField{unit: "%", min: 25, max: 50, allowZero: true, at: func(p *account.Preferences) *int { return &p.ListWidth }}),
 			m.onOffSetting("density", "Compact message rows", "Drop the blank line between messages to fit more on screen.", func(p *account.Preferences) *bool { return &p.Compact }),
 			hideEmails,
-			m.onOffSetting("hover", "Highlight under the pointer", "Tint whatever a click would act on as the mouse moves over it.", func(p *account.Preferences) *bool { return &p.HoverHighlight }),
+			m.onOffSetting("hover", "Hover highlight and previews", "Tint what a click would hit; preview mail the pointer rests on.", func(p *account.Preferences) *bool { return &p.HoverHighlight }),
 			m.onOffSetting("unread-counts", "Show unread counts", "Unread totals beside folders and accounts. Per-message unread markers always show.", func(p *account.Preferences) *bool { return &p.ShowUnreadCounts }),
 		}
 	case menuReading:

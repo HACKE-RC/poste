@@ -55,6 +55,7 @@ type Model struct {
 	statusAt      time.Time // when the status was set
 	statusSeen    int       // the statusSeq a key press last dismissed
 	heldChanges   int       // queued changes held for review, shown as ⚠
+	peek          peekState // the card for the message under the pointer
 	busy          bool
 	spin          spinner.Model
 	spinIdle      bool // the spinner stopped ticking because nothing showed it
@@ -242,10 +243,16 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.BlurMsg:
 		m.windowBlurred = true
 		m.pointerIn = false
+		m.hidePeek()
 		return nil
 	case tea.FocusMsg:
 		return m.windowFocused()
 	case statusFade:
+		return nil
+	case peekDue:
+		return m.acceptPeekDue(v)
+	case peekLoaded:
+		m.acceptPeekLoaded(v)
 		return nil
 	case spotlightDue:
 		return m.acceptSpotlightDue(v)
