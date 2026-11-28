@@ -33,6 +33,9 @@ type toast struct {
 	text string
 	kind toastKind
 	born time.Time
+	// arrival is the one new message a new-mail toast announces; a click
+	// opens it.
+	arrival *mailbox.Message
 }
 
 const (
@@ -75,7 +78,7 @@ func (t toast) shown(now time.Time) (in, visible float64) {
 // frames that move it.
 func (m *Model) toast(text string, kind toastKind) {
 	m.toastSeq++
-	m.toasts = append([]toast{{m.toastSeq, text, kind, time.Now()}}, m.toasts...)
+	m.toasts = append([]toast{{id: m.toastSeq, text: text, kind: kind, born: time.Now()}}, m.toasts...)
 	if len(m.toasts) > toastMax {
 		m.toasts = m.toasts[:toastMax]
 	}
@@ -126,6 +129,33 @@ func (m *Model) acceptToastFrame() tea.Cmd {
 	cmd := m.toastTick()
 	m.toastTicking = cmd != nil
 	return cmd
+}
+
+// clickToast opens the message a new-mail toast announces, when the list
+// still shows it, and dismisses the toast.
+func (m *Model) clickToast(id int) tea.Cmd {
+	var arrival *mailbox.Message
+	for _, t := range m.toasts {
+		if t.id == id {
+			arrival = t.arrival
+		}
+	}
+	m.dismissToast(id)
+	if arrival == nil {
+		return nil
+	}
+	for i, msg := range m.messages {
+		if arrivalID(msg) == arrivalID(*arrival) {
+			var closed tea.Cmd
+			if m.thread.open {
+				closed = m.closeThread()
+			}
+			m.mailRange = mailRange{}
+			return tea.Batch(closed, m.jumpToMessage(i), m.openSelected())
+		}
+	}
+	m.setStatus("That message is no longer in this list", false)
+	return nil
 }
 
 func (m *Model) dismissToast(id int) {

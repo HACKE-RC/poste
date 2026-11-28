@@ -6,6 +6,9 @@ import (
 	"time"
 
 	"poste/internal/mailbox"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // A refresh of the Inbox that brings newer mail announces it in a toast; a
@@ -49,6 +52,26 @@ func TestInboxRefreshAnnouncesNewMail(t *testing.T) {
 	m = refresh(m, append([]mailbox.Message{arrival, back}, old...))
 	if len(m.toasts) != 1 || m.toasts[0].text != "Mira Chen · Lunch?" || m.toasts[0].kind != toastMail {
 		t.Fatalf("one arrival showed %+v", m.toasts)
+	}
+
+	// Clicking it opens that message in the reader.
+	m.width, m.height = 120, 34
+	m.toasts[0].born = time.Now().Add(-time.Second)
+	m.focus, m.cursor = paneList, len(m.messages)-1
+	frame := strings.Split(ansi.Strip(m.frame()), "\n")
+	y, x := -1, -1
+	for i, line := range frame {
+		if j := strings.Index(line, "Mira Chen · Lunch?"); j >= 0 {
+			y, x = i, ansi.StringWidth(line[:j])
+		}
+	}
+	if y < 0 {
+		t.Fatalf("the toast is not on screen:\n%s", strings.Join(frame, "\n"))
+	}
+	next, cmd := m.Update(mouseMsg{X: x, Y: y, Button: tea.MouseLeft, Action: mousePress})
+	m = runCmds(next.(Model), cmd)
+	if item, ok := m.selected(); !ok || item.GmailID != "new" || m.focus != paneReader || len(m.toasts) != 0 {
+		t.Fatalf("clicking the toast selected %+v, focus %v, toasts %d", item, m.focus, len(m.toasts))
 	}
 
 	// The same list again is not new mail; two arrivals are counted.

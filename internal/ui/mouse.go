@@ -187,8 +187,7 @@ func (m *Model) click(t target) (tea.Cmd, bool) {
 	case "selection":
 		return m.selectionAction(t.value), true
 	case "toast":
-		m.dismissToast(t.index)
-		return nil, true
+		return m.clickToast(t.index), true
 	case "sendNow":
 		return m.sendPendingNow(), true
 	case "readerFind":

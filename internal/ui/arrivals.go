@@ -42,6 +42,9 @@ func (m *Model) announceArrivals(v loaded, shownKey string, shown []mailbox.Mess
 		}
 		m.toast(from+" · "+oneLine(arrived[0].Subject), toastMail)
 	}
+	if len(arrived) == 1 {
+		m.toasts[0].arrival = &arrived[0]
+	}
 }
 
 func arrivalID(msg mailbox.Message) [2]string {
