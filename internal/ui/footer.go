@@ -320,7 +320,7 @@ func (m Model) footerView() string {
 	shortcuts := " " + actions + strings.Repeat(" ", gap) + settings + " "
 	rule, sending := m.sendBarView(m.width)
 	if !sending {
-		rule = readerDivider(m.width)
+		rule = m.footerRule()
 	}
 	return rule + "\n" + fillSurface(statusRow, p.barBG, m.width) + "\n" + shortcuts
 }
@@ -488,4 +488,28 @@ func (m Model) keyLines(hints []keyHint, w int) []string {
 func (m Model) spinnerShown() bool {
 	return m.busy || m.syncing || m.reading || m.thread.reading || m.thread.loading || m.html.loading ||
 		m.attachments.reading || m.dictation != nil || m.spaceHold != nil || m.mode == modeConnecting || m.savingMail()
+}
+
+// footerRule closes the panes: each divider above meets it in a ┴, so the
+// dividers run into the rule instead of stopping half a row short of it.
+func (m Model) footerRule() string {
+	var joins []int
+	switch {
+	case m.readerFullscreen:
+		if m.attachmentSidebarWidth() > 0 {
+			joins = append(joins, m.attachmentLeft())
+		}
+	default:
+		if m.mailboxRailVisible() {
+			joins = append(joins, mailboxRailWidth-1)
+		}
+		joins = append(joins, m.readerLeft()-1)
+	}
+	rule := []rune(strings.Repeat("─", max(0, m.width)))
+	for _, x := range joins {
+		if x >= 0 && x < len(rule) {
+			rule[x] = '┴'
+		}
+	}
+	return lipgloss.NewStyle().Foreground(themeStyles().line).Render(string(rule))
 }
