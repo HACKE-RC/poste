@@ -95,12 +95,8 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 	case m.mode == modeMail && left && t.kind == "key":
 		return m.click(t)
 	case m.mode == modeMail && m.searching:
-		switch t.kind {
-		case "searchScope", "filter", "completion", "accounts":
-			if left {
-				cmd, _ := m.click(t)
-				return cmd, true
-			}
+		if left {
+			return m.spotlightClick(t), true
 		}
 		return nil, true
 	case m.mailScreen() && t.pane == "attachments" && !m.attachments.open:
@@ -216,16 +212,6 @@ func (m *Model) click(t target) (tea.Cmd, bool) {
 			return m.closeThread(), true
 		}
 		return m.selectMessage(t.index), true
-	case "searchScope", "filter":
-		var cmd tea.Cmd
-		if !m.searching {
-			cmd = m.startSearch()
-		}
-		if t.kind == "searchScope" {
-			m.toggleSearchScope()
-			return cmd, true
-		}
-		return tea.Batch(cmd, m.clickFilter(t.value)), true
 	case "completion":
 		m.searchChoice = t.index
 		m.completeSearch()

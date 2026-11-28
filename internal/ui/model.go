@@ -98,7 +98,8 @@ type Model struct {
 	query             string
 	search            textinput.Model
 	searching         bool
-	searchClearArmed  bool // one Esc pressed on applied results; the next clears them
+	spot              spotlightState // the search spotlight's cached matches
+	searchClearArmed  bool           // one Esc pressed on applied results; the next clears them
 	searchChoices     []searchCompletion
 	searchChoice      int
 	searchChoiceMoved bool // ↑/↓ picked searchChoice since the last edit
@@ -187,6 +188,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if toasts := m.startToasts(); toasts != nil {
 		cmd = tea.Batch(cmd, toasts)
 	}
+	if spot := m.requestSpotlight(); spot != nil {
+		cmd = tea.Batch(cmd, spot)
+	}
 	if priorGeneration != m.generation || priorEmail != m.email {
 		priorExcerpts.stop()
 		priorLocalSearch.stop()
@@ -235,6 +239,11 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case tea.FocusMsg:
 		return m.windowFocused()
+	case spotlightDue:
+		return m.acceptSpotlightDue(v)
+	case spotlightResult:
+		m.acceptSpotlightResult(v)
+		return nil
 	case spinner.TickMsg:
 		if !m.spinnerShown() {
 			// Let the tick chain end: every tick repaints the whole screen.

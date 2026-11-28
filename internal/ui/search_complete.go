@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-
-	"charm.land/lipgloss/v2"
 )
 
 type searchCompletion struct{ value, description string }
@@ -152,7 +150,7 @@ func (m Model) searchChoiceRange() (int, int) {
 	if !m.searching || m.searchUI.filterFocus {
 		return 0, 0
 	}
-	count := min(len(m.searchChoices), min(5, max(0, m.contentHeight()-8-len(m.searchControlLines()))))
+	count := min(len(m.searchChoices), m.spotlightRows())
 	start := max(0, min(m.searchChoice-count+1, len(m.searchChoices)-count))
 	return start, start + count
 }
@@ -201,27 +199,4 @@ func (m *Model) completeSearch() {
 	m.search.SetCursor(start + len([]rune(choice)))
 	m.refreshSearchCompletions()
 	m.ensureVisible()
-}
-
-func (m Model) searchCompletionRows(width int) []string {
-	start, end := m.searchChoiceRange()
-	var rows []string
-	for i := start; i < end; i++ {
-		item := m.searchChoices[i]
-		p := themeStyles()
-		bg, fg, marker := p.ink, p.secondary, "  "
-		if i == m.searchChoice {
-			bg, fg, marker = p.selectedBG, p.sage, "› "
-		}
-		text := oneLine(item.value)
-		if item.description == "Recent search" {
-			text = "↺ " + text
-		}
-		if width >= 48 && item.description != "" {
-			text += "  · " + oneLine(item.description)
-		}
-		style := lipgloss.NewStyle().Background(bg).Foreground(fg)
-		rows = append(rows, "  "+fillSurface(style.Render(marker+m.clip(text, max(1, width-6))), bg, max(1, width-4)))
-	}
-	return rows
 }

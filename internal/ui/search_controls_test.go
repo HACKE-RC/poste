@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"poste/internal/account"
 	"poste/internal/mailbox"
 )
@@ -146,36 +145,6 @@ func TestSearchProviderFeedbackDoesNotChangeQueryOrRequest(t *testing.T) {
 	}
 }
 
-func TestSearchControlGeometryPrivacyAndMouse(t *testing.T) {
-	for _, width := range []int{60, 109, 140} {
-		m := fixture(t)
-		m.width, m.height = width, 18
-		m.email = "private-address@example.com"
-		m.prefs.HideEmailAddresses = true
-		m.query = `from:private-address@example.com`
-		m.startSearch()
-		for _, row := range strings.Split(ansi.Strip(m.messageList(m.listWidth(), m.contentHeight())), "\n") {
-			if ansi.StringWidth(row) > m.listWidth() || strings.Contains(row, "private-address") {
-				t.Fatal("search control overflow or unmasked identity")
-			}
-		}
-		before := m.folderPath()
-		m.mouseEvent(mouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 1, Button: tea.MouseLeft, Action: mousePress})
-		if m.folderPath() != before || m.search.Value() != m.query {
-			t.Fatal("scope click applied prematurely or changed query")
-		}
-		m.mouseEvent(mouseMsg{X: m.listLeft() + 3, Y: mailTopPadding + 2, Button: tea.MouseLeft, Action: mousePress})
-		if !m.searchUI.filterFocus {
-			t.Fatal("filter row hitbox missed")
-		}
-		next, _ := m.Update(mouseMsg{X: 3, Y: m.height - 4, Button: tea.MouseLeft, Action: mousePress})
-		m = next.(Model)
-		if m.menu.kind != menuAccounts {
-			t.Fatal("pinned account control did not use existing account picker")
-		}
-	}
-}
-
 func TestSearchControlsPreserveActiveEditAndLoadingState(t *testing.T) {
 	m := fixture(t)
 	m.query = "old"
@@ -199,26 +168,5 @@ func TestSearchControlsPreserveActiveEditAndLoadingState(t *testing.T) {
 	m.failure = true
 	if m.searchControlNotice() == empty {
 		t.Fatal("failed search claimed an empty result")
-	}
-}
-
-func TestSearchFilterMouseEditsAndRemovesOnlyItsTarget(t *testing.T) {
-	m := fixture(t)
-	m.query = "from:a is:unread"
-	m.startSearch()
-	click := func(x int) {
-		m.mouseEvent(mouseMsg{X: m.listLeft() + x, Y: mailTopPadding + 2, Button: tea.MouseLeft, Action: mousePress})
-	}
-	click(m.listWidth() - 5)
-	if m.searchUI.filter != 1 || !m.searchUI.filterFocus {
-		t.Fatal("next-filter hitbox selected wrong filter")
-	}
-	click(10)
-	if m.searchUI.filterFocus || !m.search.Focused() || m.search.Position() != len([]rune(m.query)) {
-		t.Fatal("filter click did not focus its raw query span")
-	}
-	click(m.listWidth() - 3)
-	if m.search.Value() != "from:a" || m.query != "from:a is:unread" || !m.searching {
-		t.Fatal("remove-filter click applied or removed the wrong query")
 	}
 }

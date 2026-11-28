@@ -165,6 +165,9 @@ func (m Model) screen() (string, zones) {
 	if m.width < 60 || m.height < 18 {
 		return themeStyles().normal.Render("\n  poste\n\n  A little more room, please.\n  Resize to at least 60 × 18.\n\n  Ctrl+C to exit."), nil
 	}
+	if m.mode == modeMail && m.searching {
+		return m.spotlightFrame()
+	}
 	if m.mode == modeConnecting {
 		return m.connectingView(), nil
 	}
@@ -274,20 +277,14 @@ func (m Model) messageList(w, h int) string {
 		title = "‹ " + title + " ›"
 	}
 	m.zone("pane:list", 0, 0, w, h, zPane)
-	if len(m.batchSelection) > 0 && !m.searching {
+	if len(m.batchSelection) > 0 {
 		m.zone("selection:actions", 0, 0, w-1, 1, zRow)
-	} else if !m.searching {
+	} else {
 		m.zone("search", 0, 0, w-1, 1, zRow)
 	}
 	var rows []string
-	if len(m.batchSelection) > 0 && !m.searching {
+	if len(m.batchSelection) > 0 {
 		rows = append(rows, themeStyles().accent.Bold(true).Render("  "+m.clip(fmt.Sprintf("%d selected · Actions ▾", len(m.batchSelection)), w-4)))
-	} else if m.searching {
-		input := m.search
-		input.SetWidth(max(1, w-7))
-		view, cursor := m.inputView(input, false)
-		m.cursorZone(cursor, 3, len(rows))
-		rows = append(rows, "   "+view)
 	} else if title == "" {
 		rows = append(rows, themeStyles().quiet.Render("   / Search"))
 	} else {
@@ -301,35 +298,17 @@ func (m Model) messageList(w, h int) string {
 		}
 	}
 	if lines := m.searchControlLines(); len(lines) > 0 {
-		m.zone("searchScope", 0, 1, w-1, 1, zRow)
-		if m.searching && len(searchFilterTerms(m.searchControlQuery())) > 0 {
-			// The filter row reads "‹ 1/2 term › ×": its ends step and remove.
-			m.zone("filter:edit", 0, 2, w-1, 1, zRow)
-			m.zone("filter:prev", 0, 2, 6, 1, zButton)
-			m.zone("filter:next", w-5, 2, 2, 1, zButton)
-			m.zone("filter:remove", w-3, 2, 2, 1, zButton)
-		}
+		m.zone("search", 0, 1, w-1, 1, zRow)
 	}
 	rows = append(rows, m.searchControlRows(w)...)
-	divider := m.focusDivider(w-5, m.focus == paneList, 0)
-	if m.searching {
-		divider = themeStyles().accent.Render(strings.Repeat("─", max(0, w-5)))
-	}
-	rows = append(rows, "  "+divider)
-	start, _ := m.searchChoiceRange()
-	for i := range m.searchCompletionRows(w) {
-		m.zone(fmt.Sprintf("completion:%d", start+i), 0, len(rows)+i, w-1, 1, zRow)
-	}
-	rows = append(rows, m.searchCompletionRows(w)...)
+	rows = append(rows, "  "+m.focusDivider(w-5, m.focus == paneList, 0))
 	rows = append(rows, "")
 	capacity := m.listCapacity()
-	start = min(m.offset, max(0, len(m.messages)-capacity))
+	start := min(m.offset, max(0, len(m.messages)-capacity))
 	if len(m.messages) == 0 {
 		text := "Nothing here.\n\n  Enjoy a little quiet."
 		if m.busy || m.syncing {
 			text = "Fetching 20 messages…"
-		} else if m.searching {
-			text = "Edit query, then Enter to search."
 		} else if m.query != "" || m.unreadFilter {
 			if m.failure {
 				text = "Search could not finish.\n\n  R retries."
@@ -525,8 +504,7 @@ func (m Model) readerMetaLine(address string, date time.Time, width int) string 
 func (m Model) contentHeight() int         { return m.height - 3 - mailTopPadding }
 func (m Model) sidebarFolderCapacity() int { return max(1, m.contentHeight()-8) }
 func (m Model) listHeaderHeight() int {
-	start, end := m.searchChoiceRange()
-	return 3 + len(m.searchControlLines()) + end - start
+	return 3 + len(m.searchControlLines())
 }
 func (m Model) accountSwitcher(w int) string {
 	return themeStyles().quiet.Render("  " + m.clip(m.accountAddressLabel(), w-6) + " ▾")
@@ -578,7 +556,7 @@ func (m Model) subjectHeading() string {
 // headingPlace describes where the reader draws a large subject: its column,
 // width and height, or "" when no large subject is on screen.
 func (m Model) headingPlace() string {
-	if m.menu.kind != menuNone || m.width < 60 || m.height < 18 || m.mode != modeMail || m.themePicker || m.folderPicker ||
+	if m.menu.kind != menuNone || m.searching || m.width < 60 || m.height < 18 || m.mode != modeMail || m.themePicker || m.folderPicker ||
 		m.attachments.open && m.attachmentSidebarWidth() == 0 || m.reading || m.thread.open && m.thread.reading || !m.largeSubject() {
 		return ""
 	}

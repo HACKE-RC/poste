@@ -1,11 +1,8 @@
 package ui
 
 import (
-	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"poste/internal/mailbox"
 )
 
@@ -65,36 +62,6 @@ func TestSearchSuggestionsValuesAndSubmit(t *testing.T) {
 	m, _ = key(m, "esc")
 	if m.query != "is:starred" {
 		t.Fatal("Escape changed the applied filter")
-	}
-}
-
-func TestSearchDropdownGeometryAndMouse(t *testing.T) {
-	for _, width := range []int{60, 109, 140} {
-		m := fixture(t)
-		m.width = width
-		m.startSearch()
-		start, end := m.searchChoiceRange()
-		if m.listHeaderHeight() != 3+len(m.searchControlLines())+end-start || end <= start {
-			t.Fatal("suggestions did not reserve list space")
-		}
-		for _, row := range strings.Split(ansi.Strip(m.messageList(m.listWidth(), m.contentHeight())), "\n") {
-			if ansi.StringWidth(row) > m.listWidth() {
-				t.Fatalf("width %d overflow: %q", width, row)
-			}
-		}
-		left := 0
-		if m.mailboxRailVisible() {
-			left = 22
-		}
-		n, _ := m.Update(mouseMsg{X: left + 3, Y: mailTopPadding + 3 + len(m.searchControlLines()), Button: tea.MouseLeft, Action: mousePress})
-		m = n.(Model)
-		if m.search.Value() != "is:starred " {
-			t.Fatalf("clicked wrong row: %q", m.search.Value())
-		}
-		m, _ = key(m, "esc")
-		if m.listHeaderHeight() != 3 {
-			t.Fatal("dropdown left space after closing search")
-		}
 	}
 }
 

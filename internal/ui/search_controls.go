@@ -136,13 +136,6 @@ func searchFilterTerms(query string) []searchTerm {
 	return filters
 }
 
-func (m Model) searchControlQuery() string {
-	if m.searching {
-		return m.search.Value()
-	}
-	return m.effectiveQuery()
-}
-
 func (m *Model) focusSearchFilter() {
 	filters := searchFilterTerms(m.search.Value())
 	if len(filters) == 0 {
@@ -270,14 +263,10 @@ func (m Model) searchProviderFeedback(query, path string) (string, bool) {
 }
 
 func (m Model) searchControlsActive() bool {
-	return m.searching || m.query != "" || m.unreadFilter
+	return m.query != "" || m.unreadFilter
 }
 
 func (m Model) searchControlNotice() string {
-	if m.searching {
-		feedback, _ := m.searchProviderFeedback(m.search.Value(), m.searchScopePath())
-		return feedback
-	}
 	if m.failure {
 		return "Search unavailable"
 	}
@@ -302,71 +291,19 @@ func (m Model) searchControlNotice() string {
 	return fmt.Sprintf("%d matches", m.total)
 }
 
-// The scope is always the first control row. Filter tools appear only while
-// editing; applied results keep one quiet scope/status line above the rule.
+// An applied search keeps one quiet line above the list: where it looked
+// and what it found. Editing happens in the spotlight.
 func (m Model) searchControlLines() []string {
 	if !m.searchControlsActive() {
 		return nil
 	}
-	lines := []string{m.searchScopeName() + " ▾"}
-	if !m.searching {
-		lines[0] = m.searchScopeName() + " · " + m.searchControlNotice()
-		return lines
-	}
-	query := m.searchControlQuery()
-	filters := searchFilterTerms(query)
-	if len(filters) > 0 {
-		index := min(m.searchUI.filter, len(filters)-1)
-		term := filters[index]
-		prefix := fmt.Sprintf("^F %d/%d ", index+1, len(filters))
-		if m.searching && m.searchUI.filterFocus {
-			prefix = fmt.Sprintf("‹ %d/%d ", index+1, len(filters))
-		}
-		lines = append(lines, prefix+string([]rune(query)[term.start:term.end]))
-	}
-	if notice := m.searchControlNotice(); notice != "" {
-		lines = append(lines, notice)
-	}
-	return lines
+	return []string{m.searchScopeName() + " · " + m.searchControlNotice()}
 }
 
 func (m Model) searchControlRows(width int) []string {
 	lines := m.searchControlLines()
 	for i, line := range lines {
-		style := themeStyles().quiet
-		if i == 0 && m.searching {
-			style = themeStyles().label
-		}
-		if i == 1 && m.searchUI.filterFocus && m.searching {
-			style = themeStyles().accent.Background(themeStyles().selectedBG)
-		}
-		if i == 1 && m.searching && len(searchFilterTerms(m.searchControlQuery())) > 0 {
-			lines[i] = "  " + style.Width(max(0, width-8)).Render(m.clip(oneLine(line), max(0, width-8))) + style.Render(" › ×")
-			continue
-		}
-		lines[i] = "  " + style.Render(m.clip(oneLine(line), max(0, width-4)))
+		lines[i] = "  " + themeStyles().quiet.Render(m.clip(oneLine(line), max(0, width-4)))
 	}
 	return lines
-}
-
-// clickFilter acts on a click in the filter row: its ends step between
-// filters and remove one, and its text edits the focused filter.
-func (m *Model) clickFilter(part string) tea.Cmd {
-	count := len(searchFilterTerms(m.search.Value()))
-	if count == 0 {
-		return nil
-	}
-	wasFocused := m.searchUI.filterFocus
-	m.focusSearchFilter()
-	switch {
-	case part == "remove":
-		m.removeSearchFilter()
-	case part == "next":
-		m.searchUI.filter = (m.searchUI.filter + 1) % count
-	case part == "prev" && wasFocused:
-		m.searchUI.filter = (m.searchUI.filter + count - 1) % count
-	case wasFocused:
-		return m.editSearchFilter()
-	}
-	return nil
 }
