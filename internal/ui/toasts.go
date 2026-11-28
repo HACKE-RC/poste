@@ -25,6 +25,7 @@ const (
 	toastDone toastKind = iota
 	toastUndo
 	toastFailed
+	toastMail
 )
 
 type toast struct {
@@ -45,9 +46,10 @@ const (
 // toastFrame redraws toasts that are moving or fading.
 type toastFrame struct{}
 
-// stay is how long a toast stays put; a failure is read more slowly.
+// stay is how long a toast stays put; a failure or new mail is read more
+// slowly.
 func (t toast) stay() time.Duration {
-	if t.kind == toastFailed {
+	if t.kind == toastFailed || t.kind == toastMail {
 		return 2 * toastStay
 	}
 	return toastStay
@@ -190,6 +192,8 @@ func toastCard(t toast, maxWidth int, visible float64, p *paletteStyles) string 
 		icon, accent = "↶", p.brass
 	case toastFailed:
 		icon, accent = "✗", p.warning.GetForeground()
+	case toastMail:
+		icon, accent = "●", p.senderColor
 	}
 	fade := func(c color.Color) color.Color {
 		steps := lipgloss.Blend1D(11, p.ink, c)

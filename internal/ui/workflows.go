@@ -127,6 +127,8 @@ func (m *Model) afterConnection(v connected) tea.Cmd {
 
 func (m *Model) afterPage(v loaded) tea.Cmd {
 	notification := m.checkNotificationPage(v)
+	shownKey, shown := m.displayedKey, m.messages
 	cmd := m.acceptPage(v)
+	m.announceArrivals(v, shownKey, shown)
 	return tea.Batch(cmd, notification, m.resumeNotificationTarget(), m.listFolders(), m.syncDraftsAfterConnecting())
 }
