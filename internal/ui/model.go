@@ -54,6 +54,7 @@ type Model struct {
 	statusSeq     int
 	statusAt      time.Time // when the status was set
 	statusSeen    int       // the statusSeq a key press last dismissed
+	heldChanges   int       // queued changes held for review, shown as ⚠
 	busy          bool
 	spin          spinner.Model
 	spinIdle      bool // the spinner stopped ticking because nothing showed it

@@ -200,6 +200,7 @@ func (m *Model) acceptOfflineReplay(result offlineReplayResult) tea.Cmd {
 	if result.generation != m.generation {
 		return nil
 	}
+	m.countHeldChanges()
 	applied, review, pending := 0, 0, 0
 	for _, report := range result.reports {
 		applied += len(report.Applied)
@@ -367,6 +368,7 @@ func (m *Model) acceptOfflineUndo(result offlineUndoResult) tea.Cmd {
 	if result.generation != m.generation {
 		return nil
 	}
+	m.countHeldChanges()
 	if result.err != nil {
 		m.setStatus("Local operation: "+result.err.Error(), true)
 		return nil
@@ -396,4 +398,19 @@ func (m *Model) acknowledgeJournalOperation(id string) tea.Cmd {
 	}
 	m.setStatus("Local operation not found", true)
 	return nil
+}
+
+// countHeldChanges counts this account's queued changes held for review,
+// which the footer marks with ⚠ until they are resolved in Recent actions.
+func (m *Model) countHeldChanges() {
+	m.heldChanges = 0
+	if m.demo {
+		return
+	}
+	operations, _ := account.LoadOperations(m.email)
+	for _, op := range operations {
+		if op.State == account.OperationReview {
+			m.heldChanges++
+		}
+	}
 }

@@ -37,3 +37,24 @@ func TestFooterStatusTakesOverTheKeysForAMoment(t *testing.T) {
 		t.Fatalf("a key press did not dismiss the failure: %q", f)
 	}
 }
+
+// A queued change held for review leaves a ⚠ count in the footer, and a
+// click on it opens Recent actions, where it is resolved.
+func TestFooterMarksHeldChangesAndOpensRecentActions(t *testing.T) {
+	m := fixture(t)
+	m.width, m.height = 120, 30
+	if strings.Contains(ansi.Strip(m.frame()), "⚠") {
+		t.Fatal("a ⚠ with nothing held")
+	}
+	m.heldChanges = 2
+	rows := strings.Split(ansi.Strip(m.frame()), "\n")
+	last := rows[len(rows)-1]
+	i := strings.Index(last, "⚠ 2")
+	if i < 0 {
+		t.Fatalf("no ⚠ count in the footer: %q", last)
+	}
+	m = spotlightClickAt(m, ansi.StringWidth(last[:i]), m.height-1)
+	if m.menu.kind != menuHistory {
+		t.Fatalf("clicking ⚠ opened %q, not Recent actions", m.menu.kind)
+	}
+}

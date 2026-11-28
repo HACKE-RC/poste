@@ -299,6 +299,11 @@ func (m Model) footerView() string {
 	bar := lipgloss.NewStyle().Background(p.barBG).Foreground(p.secondary)
 	settings, settingsZones := m.footerSettingsHints()
 	right := m.footerContext(bar)
+	held := ""
+	if m.heldChanges > 0 {
+		held = p.warning.Bold(true).Render(fmt.Sprintf("⚠ %d", m.heldChanges)) + "  "
+		right = held + right
+	}
 	if settings != "" {
 		right = settings + "    " + right
 	}
@@ -340,8 +345,14 @@ func (m Model) footerView() string {
 		left += actions
 	}
 	gap := max(1, m.width-lipgloss.Width(left)-lipgloss.Width(right))
+	at := lipgloss.Width(left) + gap
 	if settings != "" {
-		m.placeZones(lipgloss.Width(left)+gap, 0, settingsZones)
+		m.placeZones(at, 0, settingsZones)
+		at += lipgloss.Width(settings) + 4
+	}
+	if held != "" {
+		// A click opens Recent actions, where a held change is resolved.
+		m.zone("key:Z", at, 0, lipgloss.Width(held)-2, 1, zButton)
 	}
 	return fillSurface(left+strings.Repeat(" ", gap)+right, p.barBG, m.width)
 }
