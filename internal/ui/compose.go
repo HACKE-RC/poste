@@ -324,8 +324,10 @@ func (m Model) composeScreen() (string, zones) {
 		styles.quiet.Render("Bcc     ") + field(5, 3, true) + "\n" +
 		styles.quiet.Render("Subject ") + field(6, 1, false) + bodyGap +
 		styles.quiet.Render(strings.Repeat("─", w-4)) + "\n" +
-		m.bodyView() + "\n" +
-		bottom
+		m.bodyView() + "\n"
+	// The Files row, first in bottom, opens the attachments list.
+	cursors.add("composeFiles", 0, strings.Count(text, "\n"), w-4, 1, zButton)
+	text += bottom
 	cursors.cursor(m.bodyCursorCell(), 0, 6+strings.Count(bodyGap, "\n")+1)
 	card := lipgloss.NewStyle().Width(w+2).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(text)
 	var all zones

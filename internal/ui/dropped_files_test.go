@@ -84,7 +84,22 @@ func TestComposerAttachmentsShowAndRemove(t *testing.T) {
 			t.Fatalf("Files row %q lacks %q", row, want)
 		}
 	}
-	m, _ = key(m, "ctrl+d")
+	// A click on the Files row opens the list, as ^D does.
+	frame := strings.Split(ansi.Strip(m.frame()), "\n")
+	y := -1
+	for i, line := range frame {
+		if strings.Contains(line, "Files   a.pdf") {
+			y = i
+		}
+	}
+	if y < 0 {
+		t.Fatalf("no Files row on screen:\n%s", strings.Join(frame, "\n"))
+	}
+	x := ansi.StringWidth(frame[y][:strings.Index(frame[y], "a.pdf")])
+	n, _ := m.Update(mouseMsg{X: x, Y: y, Button: tea.MouseLeft, Action: mousePress})
+	if m = n.(Model); m.menu.kind != menuComposeFiles {
+		t.Fatal("clicking the Files row did not open the attachments list")
+	}
 	m, _ = key(m, "x")
 	if m.menu.kind != menuComposeFiles || len(m.draftFiles) != 1 || m.draftFiles[0].Name != "b.jpg" {
 		t.Fatalf("after one removal: menu %q, files %+v", m.menu.kind, m.draftFiles)

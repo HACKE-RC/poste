@@ -113,6 +113,9 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 		return m.attachmentMouse(v, t), true
 	case m.mailScreen():
 		return m.mouse(v, t), true
+	case m.mode == modeCompose && left && t.kind == "composeFiles" && m.confirm == confirmNone:
+		m.openMenu(menuComposeFiles)
+		return nil, true
 	}
 	return nil, false
 }
