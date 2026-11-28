@@ -71,6 +71,9 @@ func (journal *operationJournal) find(id string) *Operation {
 type ReplayReport struct {
 	Applied              []Operation
 	Pending, NeedsReview int
+	// NewReviews counts the operations that came to need review in this
+	// pass; NeedsReview also counts ones still waiting from earlier passes.
+	NewReviews int
 }
 
 // Provider serialization is separate from the short-lived journal lock. Always
@@ -418,8 +421,11 @@ type replayClaim struct {
 	reconcile bool
 }
 
-func (pass *replayPass) needsReview(identity string) {
+func (pass *replayPass) needsReview(identity string, before OperationState) {
 	pass.report.NeedsReview++
+	if before != OperationReview {
+		pass.report.NewReviews++
+	}
 	pass.blocked[identity] = true
 }
 
@@ -444,7 +450,7 @@ func (pass *replayPass) replay(id string) error {
 	case OperationApplied:
 		pass.report.Applied = append(pass.report.Applied, committed)
 	case OperationReview:
-		pass.needsReview(identity)
+		pass.needsReview(identity, claim.op.State)
 	default:
 		pass.report.Pending++
 		pass.blocked[identity] = true
@@ -469,16 +475,17 @@ func (pass *replayPass) claim(id string) (replayClaim, bool, error) {
 			return nil
 		}
 		if op.UndoStarted {
-			pass.needsReview(identity)
+			pass.needsReview(identity, op.State)
 			return nil
 		}
 		if _, _, err := NativeOperation(pass.key, op.Mutation); err != nil {
+			before := op.State
 			op.State, op.Error, op.Updated = OperationReview, err.Error(), operationTime(journal, op)
-			pass.needsReview(identity)
+			pass.needsReview(identity, before)
 			return saveOperationJournal(journal)
 		}
 		if op.State == OperationReview && op.Mutation.Kind != mailbox.MutationMove {
-			pass.needsReview(identity)
+			pass.needsReview(identity, op.State)
 			return nil
 		}
 		claim.reconcile = op.Mutation.Kind == mailbox.MutationMove && (op.State == OperationApplying || op.State == OperationReview)

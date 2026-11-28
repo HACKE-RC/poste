@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -194,6 +195,23 @@ func (m *Model) acceptRemoteImages(v remoteImageResult) tea.Cmd {
 		m.setStatus(v.notice, false)
 	}
 	return nil
+}
+
+// count writes n with its noun, or nothing when n is zero, so a status
+// never lists things that did not happen.
+func count(n int, one, many string) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// statusCounts joins the parts of a status that have something to say.
+func statusCounts(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), " · ")
 }
 
 func plural(n int) string {

@@ -144,11 +144,12 @@ func TestOperationUIDReuseNeverChangesReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	report, err := ReplayOperations(key, provider)
-	if err != nil || report.NeedsReview != 1 || !provider.current.Unread {
+	if err != nil || report.NeedsReview != 1 || report.NewReviews != 1 || !provider.current.Unread {
 		t.Fatalf("UIDVALIDITY reuse changed replacement: %#v %v", report, err)
 	}
-	if _, err := ReplayOperations(key, provider); err != nil || provider.calls != 1 {
-		t.Fatalf("identity conflict retried: %v calls=%d", err, provider.calls)
+	// The next pass still holds it, but it is no longer news.
+	if report, err = ReplayOperations(key, provider); err != nil || provider.calls != 1 || report.NeedsReview != 1 || report.NewReviews != 0 {
+		t.Fatalf("identity conflict retried or re-announced: %#v %v calls=%d", report, err, provider.calls)
 	}
 	if mailbox.SameNativeMessage("INBOX", change.Message, "Elsewhere", change.Message) {
 		t.Fatal("plain UID matched across folders")

@@ -203,16 +203,22 @@ func (m *Model) acceptOfflineReplay(result offlineReplayResult) tea.Cmd {
 	applied, review, pending := 0, 0, 0
 	for _, report := range result.reports {
 		applied += len(report.Applied)
-		review += report.NeedsReview
+		review += report.NewReviews
 		pending += report.Pending
 	}
-	if applied == 0 && review == 0 && pending == 0 && result.err == nil {
+	// Only news is announced: a change held for review was reported when
+	// it first stopped, and stays listed in Recent actions (Z) after that.
+	if applied == 0 && review == 0 && result.err == nil {
 		return nil
 	}
 	m.applyOfflineOperations()
-	status := fmt.Sprintf("Queued mail: %d confirmed · %d pending · %d need review", applied, pending, review)
+	status := statusCounts(
+		count(applied, "queued change synced", "queued changes synced"),
+		count(pending, "still queued", "still queued"),
+		count(review, "queued change needs review · Z shows it", "queued changes need review · Z shows them"),
+	)
 	if result.err != nil {
-		status += " · " + result.err.Error()
+		status = statusCounts(status, "Could not sync queued changes: "+result.err.Error())
 	}
 	m.setStatus(status, review > 0 || result.err != nil)
 	if applied > 0 {

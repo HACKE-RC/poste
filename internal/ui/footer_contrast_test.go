@@ -32,7 +32,7 @@ func TestFooterTextIsReadableOnTheBand(t *testing.T) {
 		}
 		m := fixture(t)
 		m.width, m.height = 140, 34
-		m.setStatus("Queued mail: 1 need review", true)
+		m.setStatus("1 queued change needs review · Z shows it", true)
 		band := luminance(lipgloss.Color(theme.Colors[12]))
 		for _, match := range foreground.FindAllStringSubmatch(m.footerView(), -1) {
 			rgb := [3]uint8{}

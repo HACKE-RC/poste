@@ -123,7 +123,7 @@ func TestOfflineMutationAcknowledgesLocalSaveBeforeProvider(t *testing.T) {
 		t.Fatalf("local acknowledgement did not persist the queued read: %#v %v", operations, err)
 	}
 	replay := model.acceptOfflineMutation(local)
-	if replay == nil || model.savingMail() || model.failure || !strings.Contains(model.status, "queued") || strings.Contains(model.status, "confirmed") {
+	if replay == nil || model.savingMail() || model.failure || !strings.Contains(model.status, "queued") || strings.Contains(model.status, "synced") {
 		t.Fatalf("local acknowledgement did not finish saving and schedule confirmation: %q", model.status)
 	}
 	select {
@@ -162,7 +162,7 @@ func TestOfflineMutationAcknowledgesLocalSaveBeforeProvider(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("background replay did not finish after the provider responded")
 	}
-	if provider.unread || model.messages[0].Unread || model.letter.Unread || model.failure || !strings.Contains(model.status, "confirmed") {
+	if provider.unread || model.messages[0].Unread || model.letter.Unread || model.failure || !strings.Contains(model.status, "synced") {
 		t.Fatalf("provider confirmation lost the read state: %q", model.status)
 	}
 }
@@ -318,7 +318,7 @@ func TestInactiveAccountAcknowledgementStillReplaysInItsScope(t *testing.T) {
 	}
 	next, _ = app.Update(result)
 	app = next.(App)
-	if provider.unread || saved.failure || !strings.Contains(saved.status, "confirmed") || app.status != "active account" || !app.messages[0].Unread {
+	if provider.unread || saved.failure || !strings.Contains(saved.status, "synced") || app.status != "active account" || !app.messages[0].Unread {
 		t.Fatal("inactive provider confirmation was lost or affected the active account")
 	}
 }

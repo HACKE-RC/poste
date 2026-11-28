@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -82,7 +81,10 @@ func (m *Model) acceptLocalWork(v localWorkResult) tea.Cmd {
 	if v.err != nil {
 		m.setStatus("Local background work: "+v.err.Error(), true)
 	} else if v.sent > 0 || v.failed > 0 {
-		m.setStatus(fmt.Sprintf("Outbox: %d sent · %d need review", v.sent, v.failed), v.failed > 0)
+		m.setStatus(statusCounts(
+			count(v.sent, "queued message sent", "queued messages sent"),
+			count(v.failed, "message could not be sent · O shows it", "messages could not be sent · O shows them"),
+		), v.failed > 0)
 	}
 	if v.rearm {
 		return localWorkTimer()
