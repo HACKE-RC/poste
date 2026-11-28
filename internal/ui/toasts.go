@@ -180,10 +180,13 @@ func toastCard(t toast, maxWidth int, visible float64, p *paletteStyles) string 
 		return steps[min(10, max(0, int(visible*10+0.5)))]
 	}
 	text := clip(oneLine(t.text), max(1, maxWidth-6))
-	body := lipgloss.NewStyle().Foreground(fade(accent)).Bold(true).Render(icon) + " " + lipgloss.NewStyle().Foreground(fade(p.paper)).Render(text)
-	return lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).BorderForeground(fade(accent)).BorderBackground(fade(p.barBG)).
-		Background(fade(p.barBG)).Padding(0, 1).Render(body)
+	// One surface, the screen's own background, under every cell: the
+	// border, its padding, and each styled span (a span's reset would
+	// otherwise drop to the terminal's default background).
+	bg := lipgloss.NewStyle().Background(p.ink)
+	body := bg.Foreground(fade(accent)).Bold(true).Render(icon) + bg.Render(" ") + bg.Foreground(fade(p.paper)).Render(text)
+	return bg.Border(lipgloss.RoundedBorder()).BorderForeground(fade(accent)).BorderBackground(p.ink).
+		Padding(0, 1).Render(body)
 }
 
 // overlayCells writes over cells of a drawn line from cell x on. It walks
