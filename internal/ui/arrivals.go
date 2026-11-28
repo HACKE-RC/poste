@@ -11,7 +11,7 @@ import (
 // desktop notifier keeps its own ledger, shared with the background worker,
 // so the toast follows what this screen shows instead.
 func (m *Model) announceArrivals(v loaded, shownKey string, shown []mailbox.Message) {
-	if v.err != nil || v.prefetch || v.request.anchor.before != 0 || v.request.query != "" ||
+	if !m.prefs.MailToasts || v.err != nil || v.prefetch || v.request.anchor.before != 0 || v.request.query != "" ||
 		len(shown) == 0 || shownKey == "" || m.displayedKey != shownKey || m.pageIndex != 0 || !m.inboxOpen() {
 		return
 	}

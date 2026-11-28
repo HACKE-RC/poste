@@ -45,7 +45,7 @@ var errNoPreview = errors.New("no cached preview for this account")
 // requestSpotlight asks for cached matches, after a short pause in typing,
 // whenever the query or the mailbox changed since the last request.
 func (m *Model) requestSpotlight() tea.Cmd {
-	if !m.searching || m.mode != modeMail {
+	if !m.searching || m.mode != modeMail || !m.prefs.LiveSearch {
 		return nil
 	}
 	query, scope := strings.TrimSpace(m.search.Value()), m.searchScopePath()
@@ -286,6 +286,9 @@ func (m Model) spotlightMatchRows(width, top int) []string {
 	p := themeStyles()
 	rows := make([]string, m.spotlightRows())
 	switch {
+	case !m.prefs.LiveSearch:
+		rows[0] = p.quiet.Render(m.clip("Live matches are off · Settings › Reading", width))
+		return rows
 	case m.spot.query == "":
 		rows[0] = p.quiet.Render(m.clip("Matches from cached mail appear here", width))
 		return rows

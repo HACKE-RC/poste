@@ -44,7 +44,7 @@ func (m *Model) styledBody(l *mailbox.Letter) string {
 	width, folded := m.viewport.Width(), m.thread.open && !m.showQuotes
 	m.readerLinks = nil
 	source := l.HTML
-	if source == "" && l.Body != "" {
+	if source == "" && l.Body != "" && m.prefs.RenderMarkdown {
 		if m.html.markdownSource != l.Body {
 			m.html.markdownSource, m.html.markdownHTML = l.Body, markdownHTML(l.Body)
 		}

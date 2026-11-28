@@ -28,7 +28,7 @@ var hoverable = map[string]bool{
 
 // hovered is the clickable zone under the pointer, if any.
 func (m Model) hovered(all zones) (target, bool) {
-	if !m.pointerIn || m.selection.active {
+	if !m.prefs.HoverHighlight || !m.pointerIn || m.selection.active {
 		return target{}, false
 	}
 	t := all.hit(m.pointer.x, m.pointer.y)

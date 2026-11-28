@@ -41,4 +41,10 @@ func TestPlainMarkdownMailIsRendered(t *testing.T) {
 	if got := read(plain); !strings.Contains(got, "It is **really** on.") || !strings.Contains(got, "- Anna") {
 		t.Errorf("plain mail was restyled:\n%s", got)
 	}
+
+	// Settings › Reading can turn it off: the body shows as written.
+	m.prefs.RenderMarkdown = false
+	if got := read("## Release v2.4\n\n- Toasts\n"); !strings.Contains(got, "## Release v2.4") {
+		t.Errorf("Markdown was formatted with the setting off:\n%s", got)
+	}
 }

@@ -175,7 +175,7 @@ type spellChecked struct {
 // checkSpelling asks the system spell checker about the body's words.
 func (m Model) checkSpelling() tea.Cmd {
 	body := m.body.Value()
-	if strings.TrimSpace(body) == "" {
+	if !m.prefs.SpellCheck || strings.TrimSpace(body) == "" {
 		return nil
 	}
 	var list []string

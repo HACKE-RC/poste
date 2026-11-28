@@ -18,10 +18,10 @@ type settingsSection struct {
 // switcher; every other section lists the settings returned by Model.settings.
 var settingsSections = []settingsSection{
 	{menuAccounts, "Accounts", "Switch, add, rename, reconnect, signatures"},
-	{menuAppearance, "Appearance", "Theme, pane width, density, hide email addresses"},
-	{menuReading, "Reading", "Read state, quoted history, HTML, remote images"},
+	{menuAppearance, "Appearance", "Theme, pane width, density, hover, hide email addresses"},
+	{menuReading, "Reading", "Read state, quotes, Markdown, live search, HTML, images"},
 	{menuSync, "Sync & storage", "Refresh, startup, cache"},
-	{menuNotifications, "Notifications", "Desktop alerts, sound, quiet hours, per-account mute"},
+	{menuNotifications, "Notifications", "Desktop alerts, new-mail toasts, sound, quiet hours"},
 	{menuComposing, "Composing", "Send delay, editor, spelling, sending identity"},
 	{menuDictation, "Dictation", "Voxtype voice input and push-to-talk behavior"},
 }
@@ -100,10 +100,11 @@ func (m Model) settings(section menuKind) []setting {
 		hideEmails.reload = func(m *Model) tea.Cmd { return tea.Batch(m.renderImages(), m.loadRemoteImages(false)) }
 		return []setting{
 			{id: "theme", title: "Theme", detail: "Open the theme picker.", value: themeStyles().theme.Name, run: (*Model).pickTheme},
-			m.numberSetting("width", "Message list width", "Share of the window for the message list · 0 = automatic, or 25–50%", width,
+			m.numberSetting("width", "Message list width", "Share of the window for the message list · 0 = automatic, or 25–50% · or drag the border", width,
 				numberField{unit: "%", min: 25, max: 50, allowZero: true, at: func(p *account.Preferences) *int { return &p.ListWidth }}),
 			m.onOffSetting("density", "Compact message rows", "Drop the blank line between messages to fit more on screen.", func(p *account.Preferences) *bool { return &p.Compact }),
 			hideEmails,
+			m.onOffSetting("hover", "Highlight under the pointer", "Tint whatever a click would act on as the mouse moves over it.", func(p *account.Preferences) *bool { return &p.HoverHighlight }),
 			m.onOffSetting("unread-counts", "Show unread counts", "Unread totals beside folders and accounts. Per-message unread markers always show.", func(p *account.Preferences) *bool { return &p.ShowUnreadCounts }),
 		}
 	case menuReading:
@@ -132,6 +133,8 @@ func (m Model) settings(section menuKind) []setting {
 					return nil
 				},
 			},
+			m.onOffSetting("markdown", "Format Markdown in plain-text mail", "Draw headings, lists, code and links in plain-text mail written in Markdown.", func(p *account.Preferences) *bool { return &p.RenderMarkdown }),
+			m.onOffSetting("live-search", "Live search matches", "The search popup lists cached mail that matches while you type.", func(p *account.Preferences) *bool { return &p.LiveSearch }),
 		}
 	case menuSync:
 		refresh := fmt.Sprintf("%d sec", p.RefreshSeconds)
@@ -161,6 +164,17 @@ func (m Model) settings(section menuKind) []setting {
 			{id: "clear", title: "Clear this account's disk cache", detail: "Keeps credentials, drafts and current view", value: "Clear…", run: (*Model).clearDiskCache},
 		}
 	case menuComposing:
+		spelling := m.onOffSetting("spelling", "Underline misspelled words", "Check the message body with the system spell checker after a pause in typing.", func(p *account.Preferences) *bool { return &p.SpellCheck })
+		spelling.reset = func(m *Model) tea.Cmd {
+			m.misspelled = nil
+			return nil
+		}
+		spelling.reload = func(m *Model) tea.Cmd {
+			if m.mode == modeCompose {
+				return m.checkSpelling()
+			}
+			return nil
+		}
 		editor := strings.Join(m.editorCommand(), " ")
 		if p.Editor == "" {
 			editor += " (from environment)"
@@ -169,7 +183,8 @@ func (m Model) settings(section menuKind) []setting {
 			m.numberSetting("delay", "Undo-send delay", "Time to cancel with z after sending · 0–30 seconds", fmt.Sprintf("%d sec", p.SendDelay),
 				numberField{unit: "seconds", min: 0, max: 30, allowZero: true, at: func(p *account.Preferences) *int { return &p.SendDelay }}),
 			{id: "vim", title: "Vim composer bindings", detail: "Edit drafts with Vim keys. Starts in Insert mode; Esc for Normal.", value: onOff(p.VimBindings), toggle: (*Model).toggleVimBindings},
-			{id: "editor", title: "External editor", detail: "Alt+E writes the message body here. Empty uses $VISUAL, then $EDITOR, then vi.", value: editor, edit: (*Model).openEditorSetting},
+			{id: "editor", title: "External editor", detail: "Editor command for writing the message body. Empty uses $VISUAL, then $EDITOR, then vi.", value: editor, edit: (*Model).openEditorSetting},
+			spelling,
 			m.onOffSetting("sync-drafts", "Sync drafts with mail provider", "Keep drafts in Gmail or Outlook too, so other mail apps see them.", func(p *account.Preferences) *bool { return &p.SyncDrafts }),
 			{id: "identities", title: "Sending accounts & signatures", detail: "Account selection and individual signatures", value: "Open ›", run: opens(menuAccounts)},
 		}
@@ -190,6 +205,7 @@ func (m Model) settings(section menuKind) []setting {
 		return []setting{
 			m.onOffSetting("notify", "Desktop notifications", "Local alerts for new mail. Needs Background mail sync to alert while Poste is closed.", func(p *account.Preferences) *bool { return &p.NotificationsEnabled }),
 			m.onOffSetting("notify-sound", "Notification sound", "Play a sound with new-mail alerts.", func(p *account.Preferences) *bool { return &p.NotificationSound }),
+			m.onOffSetting("mail-toasts", "New-mail toasts", "A corner notice for new Inbox mail; click it to open the message.", func(p *account.Preferences) *bool { return &p.MailToasts }),
 			m.onOffSetting("notify-quiet", "Quiet hours", "Silence alerts during the quiet hours window below.", func(p *account.Preferences) *bool { return &p.NotificationQuietHours }),
 			{id: "notify-hours", title: "Quiet hours window", detail: "Local time, written HH:MM-HH:MM, for example 22:00-08:00.", value: p.NotificationQuietStart + "–" + p.NotificationQuietEnd, run: (*Model).openQuietHours},
 			{id: "notify-account", title: "Mute this account", detail: "Suppress new-mail alerts for the current account.", value: onOff(p.MutedNotificationAccounts[strings.ToLower(m.email)]), toggle: (*Model).toggleAccountNotifications},

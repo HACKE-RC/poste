@@ -35,10 +35,13 @@ type Preferences struct {
 	Compact                   bool                `json:"compact"`
 	HideEmailAddresses        bool                `json:"hide_email_addresses"`
 	ShowUnreadCounts          bool                `json:"show_unread_counts"`
+	HoverHighlight            bool                `json:"hover_highlight"`
 	MarkRead                  bool                `json:"mark_read_on_preview"`
 	ExpandQuotes              bool                `json:"expand_quotes"`
 	RenderImages              bool                `json:"render_images"`
 	OriginalHTML              bool                `json:"original_html"`
+	RenderMarkdown            bool                `json:"render_markdown"`
+	LiveSearch                bool                `json:"live_search"`
 	RemoteImages              RemoteImagePolicy   `json:"remote_images"`
 	TrustedImageSenders       map[string][]string `json:"trusted_image_senders,omitempty"`
 	RefreshSeconds            int                 `json:"refresh_seconds"`
@@ -48,8 +51,10 @@ type Preferences struct {
 	VimBindings               bool                `json:"vim_bindings"`
 	SyncDrafts                bool                `json:"sync_drafts"`
 	Editor                    string              `json:"editor,omitempty"`
+	SpellCheck                bool                `json:"spell_check"`
 	NotificationsEnabled      bool                `json:"notifications_enabled"`
 	NotificationSound         bool                `json:"notification_sound"`
+	MailToasts                bool                `json:"mail_toasts"`
 	NotificationQuietHours    bool                `json:"notification_quiet_hours"`
 	NotificationQuietStart    string              `json:"notification_quiet_start"`
 	NotificationQuietEnd      string              `json:"notification_quiet_end"`
@@ -74,6 +79,11 @@ func DefaultPreferences() Preferences {
 		Startup:                 StartupLast,
 		SendDelay:               10,
 		SyncDrafts:              true,
+		HoverHighlight:          true,
+		RenderMarkdown:          true,
+		LiveSearch:              true,
+		SpellCheck:              true,
+		MailToasts:              true,
 		NotificationQuietStart:  "22:00",
 		NotificationQuietEnd:    "08:00",
 		DictationMode:           DictationHold,

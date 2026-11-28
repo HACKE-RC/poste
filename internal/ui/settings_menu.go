@@ -272,5 +272,10 @@ func (m *Model) saveEditorSetting() tea.Cmd {
 		return cmd
 	}
 	m.openMenu(menuComposing)
+	for i, item := range m.settingItems(menuComposing) {
+		if item.id == "editor" {
+			m.menu.cursor = i
+		}
+	}
 	return cmd
 }
