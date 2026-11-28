@@ -23,6 +23,8 @@ type htmlView struct {
 	styledWidth                 int
 	styledFolded                bool
 	styledPrivate               bool
+	// The last plain body read as Markdown, and its HTML ("" for none).
+	markdownSource, markdownHTML string
 }
 
 type htmlResult struct {
@@ -41,11 +43,18 @@ func (m *Model) resetHTML() {
 func (m *Model) styledBody(l *mailbox.Letter) string {
 	width, folded := m.viewport.Width(), m.thread.open && !m.showQuotes
 	m.readerLinks = nil
-	if l.HTML != "" {
-		if m.html.styledSource != l.HTML || m.html.styledWidth != width || m.html.styledFolded != folded || m.html.styledPrivate != m.prefs.HideEmailAddresses {
-			m.html.styledSource, m.html.styledWidth, m.html.styledFolded = l.HTML, width, folded
+	source := l.HTML
+	if source == "" && l.Body != "" {
+		if m.html.markdownSource != l.Body {
+			m.html.markdownSource, m.html.markdownHTML = l.Body, markdownHTML(l.Body)
+		}
+		source = m.html.markdownHTML
+	}
+	if source != "" {
+		if m.html.styledSource != source || m.html.styledWidth != width || m.html.styledFolded != folded || m.html.styledPrivate != m.prefs.HideEmailAddresses {
+			m.html.styledSource, m.html.styledWidth, m.html.styledFolded = source, width, folded
 			m.html.styledPrivate = m.prefs.HideEmailAddresses
-			doc := renderStyledHTML(l.HTML, width, folded, m.prefs.HideEmailAddresses)
+			doc := renderStyledHTML(source, width, folded, m.prefs.HideEmailAddresses)
 			m.html.styledContent, m.html.styledLinks, m.html.styledImages = doc.text, doc.links, doc.images
 			m.html.styledDestinations = doc.destinations
 		}
