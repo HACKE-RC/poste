@@ -389,7 +389,8 @@ func TestSendNowButtonCoversExactlyItsLabel(t *testing.T) {
 }
 
 // While a sent message waits, the rule above the footer is a bar that
-// drains with the undo delay; cancelling puts the plain rule back.
+// drains with the undo delay over the row above the footer; cancelling
+// flashes it red, then it goes.
 func TestSendBarDrainsWithTheUndoDelay(t *testing.T) {
 	m := fixture(t)
 	m.width, m.height = 120, 34
@@ -407,7 +408,7 @@ func TestSendBarDrainsWithTheUndoDelay(t *testing.T) {
 		t.Fatal("the opening spring never settled")
 	}
 	filled := func() int {
-		rule := strings.Split(ansi.Strip(m.footerView()), "\n")[0]
+		rule := strings.Split(ansi.Strip(m.frame()), "\n")[m.height-3]
 		return strings.Count(rule, "━")
 	}
 	shift := func(left time.Duration) {
@@ -425,8 +426,8 @@ func TestSendBarDrainsWithTheUndoDelay(t *testing.T) {
 	}
 	// z cancels: the whole line turns the warning colour, then goes.
 	m, done := key(m, "z")
-	rule := strings.Split(m.footerView(), "\n")[0]
-	if filled() != m.width || !strings.HasPrefix(rule, strings.TrimSuffix(themeStyles().warning.Render("━"), "━\x1b[m")) {
+	rule := strings.Split(m.frame(), "\n")[m.height-3]
+	if filled() != m.width || !strings.Contains(rule, strings.TrimSuffix(themeStyles().warning.Render("━"), "━\x1b[m")+"━") {
 		t.Fatalf("cancelling did not turn the whole line red: %q", rule)
 	}
 	if done == nil {
@@ -443,7 +444,7 @@ func TestSendBarDrainsWithTheUndoDelay(t *testing.T) {
 		n, _ := m.Update(msg)
 		m = n.(Model)
 	}
-	if filled() != 0 || !strings.HasPrefix(ansi.Strip(m.footerView()), "───") {
+	if filled() != 0 {
 		t.Fatal("the bar stayed after the send was cancelled")
 	}
 }

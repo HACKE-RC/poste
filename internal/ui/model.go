@@ -151,7 +151,8 @@ type Model struct {
 	composeField        int
 	composeToken        int
 	replyID             string
-	replyQuote          string // the original, quoted, for Alt+E to add below a reply
+	refreshedAt         time.Time // when the list last came back from the provider
+	replyQuote          string    // the original, quoted, for Alt+E to add below a reply
 	draftReplyTo        string
 	draftID             string
 	draftBaseGeneration uint64

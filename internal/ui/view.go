@@ -18,6 +18,9 @@ import (
 
 const mailTopPadding = 1
 
+// footerHeight is the band under the panes: a status row and a key row.
+const footerHeight = 2
+
 func clip(s string, w int) string {
 	return terminaltext.Truncate(terminaltext.Prepare(s), max(0, w), "…")
 }
@@ -218,6 +221,13 @@ func (m Model) screen() (string, zones) {
 		protocol = ""
 	}
 	screen := lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(strings.Repeat("\n", mailTopPadding) + content + "\n" + footer)
+	if bar, sending := m.sendBarView(m.width); sending {
+		// A waiting send drains across the row just above the footer.
+		screen = lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(
+			lipgloss.NewLayer(screen),
+			lipgloss.NewLayer(bar).X(0).Y(m.height-footerHeight-1).Z(1),
+		)).Render()
+	}
 	return protocol + m.drawToasts(screen, &all), all
 }
 func (m Model) sidebar(w, h int) string {
@@ -501,7 +511,7 @@ func (m Model) readerMetaLine(address string, date time.Time, width int) string 
 	gap := strings.Repeat(" ", max(1, width-terminaltext.Width(address)-stampWidth))
 	return themeStyles().quiet.Render(address + gap + stamp)
 }
-func (m Model) contentHeight() int         { return m.height - 3 - mailTopPadding }
+func (m Model) contentHeight() int         { return m.height - footerHeight - mailTopPadding }
 func (m Model) sidebarFolderCapacity() int { return max(1, m.contentHeight()-8) }
 func (m Model) listHeaderHeight() int {
 	return 3 + len(m.searchControlLines())

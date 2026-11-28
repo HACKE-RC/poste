@@ -120,15 +120,15 @@ func (m Model) selectionFooter() string {
 	}
 	status = m.clip(status, m.width-2)
 	if at := strings.Index(ansi.Strip(status), sendNowLabel); at >= 0 {
-		m.zone("sendNow", 1+ansi.StringWidth(ansi.Strip(status)[:at]), 1, ansi.StringWidth(sendNowLabel), 1, zButton)
+		m.zone("sendNow", 1+ansi.StringWidth(ansi.Strip(status)[:at]), 0, ansi.StringWidth(sendNowLabel), 1, zButton)
 	}
 	var buttons strings.Builder
 	buttons.WriteString(" ")
 	for _, button := range m.selectionButtons() {
-		m.zone("selection:"+button.id, button.start, 2, button.end-button.start, 1, zButton)
+		m.zone("selection:"+button.id, button.start, 1, button.end-button.start, 1, zButton)
 		buttons.WriteString(lipgloss.NewStyle().Background(p.selectedBG).Foreground(p.sage).Bold(true).Render(" " + button.text + " "))
 		buttons.WriteString(" ")
 	}
-	return readerDivider(m.width) + "\n" + fillSurface(p.label.Bold(true).Render(" "+status), p.barBG, m.width) +
+	return fillSurface(p.label.Bold(true).Render(" "+status), p.barBG, m.width) +
 		"\n" + fillSurface(buttons.String(), p.barBG, m.width)
 }

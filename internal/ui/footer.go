@@ -56,9 +56,6 @@ func (m Model) footerState() footer {
 		f.status = pending
 	}
 	f.dictating(&m)
-	if f.status == "" && !m.savingMail() {
-		f.status = "Ready"
-	}
 	keys := m.commandKeys()
 	for i := range f.groups {
 		f.groups[i].keys = keys.resolve(f.groups[i].keys)
@@ -309,39 +306,40 @@ func (m Model) footerView() string {
 	left := badge + statusStyle.Render(" "+status)
 	statusRow := left + strings.Repeat(" ", max(0, m.width-lipgloss.Width(left)-lipgloss.Width(right))) + right
 	if at := strings.Index(ansi.Strip(status), sendNowLabel); at >= 0 {
-		m.zone("sendNow", lipgloss.Width(badge)+1+ansi.StringWidth(ansi.Strip(status)[:at]), 1, ansi.StringWidth(sendNowLabel), 1, zButton)
+		m.zone("sendNow", lipgloss.Width(badge)+1+ansi.StringWidth(ansi.Strip(status)[:at]), 0, ansi.StringWidth(sendNowLabel), 1, zButton)
 	}
 
 	settings, settingsZones := m.footerSettingsHints()
 	actions, actionZones := m.fitHints(f.groups, m.width-lipgloss.Width(settings)-5)
 	gap := max(1, m.width-lipgloss.Width(actions)-lipgloss.Width(settings)-2)
-	m.placeZones(1, 2, actionZones)
-	m.placeZones(1+lipgloss.Width(actions)+gap, 2, settingsZones)
+	m.placeZones(1, 1, actionZones)
+	m.placeZones(1+lipgloss.Width(actions)+gap, 1, settingsZones)
 	shortcuts := " " + actions + strings.Repeat(" ", gap) + settings + " "
-	rule, sending := m.sendBarView(m.width)
-	if !sending {
-		rule = m.footerRule()
-	}
-	return rule + "\n" + fillSurface(statusRow, p.barBG, m.width) + "\n" + shortcuts
+	return fillSurface(statusRow, p.barBG, m.width) + "\n" + fillSurface(shortcuts, p.barBG, m.width)
 }
 
-// footerContext is the right end of the status row: where the user is, and
-// marks for work that is saving or syncing in the background.
+// footerContext is the right end of the status row: where the user is,
+// when mail was last checked, and marks for work saving in the background.
 func (m Model) footerContext(bar lipgloss.Style) string {
 	p := themeStyles()
-	context := fmt.Sprintf("%d/%d", m.pageIndex+1, max(1, (m.total+pageSize-1)/pageSize))
-	if m.width >= 100 {
-		context = p.theme.Name + "  │  Page " + context
-	}
+	context := m.footerPlace() + " · " + fmt.Sprintf("%d/%d", m.pageIndex+1, max(1, (m.total+pageSize-1)/pageSize))
 	if m.demo {
 		context = "Demo · " + context
 	}
 	if summary := m.reminderSummary(); summary != "" && m.width >= 100 {
 		context = summary + " · " + context
 	}
-	right := bar.Foreground(p.labelColor).Render(" " + context + " ")
-	if m.quietSync() {
-		right = bar.Foreground(p.sage).Render(" ↻ ") + right
+	right := bar.Foreground(p.secondary).Render(" " + context + " ")
+	if !m.refreshedAt.IsZero() || m.quietSync() {
+		sync := bar.Foreground(p.muted)
+		if m.quietSync() {
+			sync = bar.Foreground(p.sage)
+		}
+		when := ""
+		if !m.refreshedAt.IsZero() {
+			when = " " + m.refreshedAt.Format("15:04")
+		}
+		right += sync.Render("· ↻" + when + " ")
 	}
 	if m.savingMail() {
 		right = bar.Foreground(p.sage).Render(" "+m.saveProgressBar()+" ") + right
@@ -368,7 +366,7 @@ func (m Model) footerSettingsHints() (string, zones) {
 // fitHints renders as many groups as fit in room, trimming the first group
 // that does not: it gives up its label before its first keys.
 func (m Model) fitHints(groups []hintGroup, room int) (string, zones) {
-	separator := themeStyles().quiet.Render("  │  ")
+	separator := "    "
 	actions := ""
 	var placed zones
 	add := func(piece string, pieceZones zones) bool {
@@ -397,6 +395,17 @@ func (m Model) fitHints(groups []hintGroup, room int) (string, zones) {
 	return actions, placed
 }
 
+// footerPlace names the list on screen: its mailbox, or Search.
+func (m Model) footerPlace() string {
+	if m.query != "" {
+		return "Search"
+	}
+	if m.folder < len(m.folders) {
+		return m.clip(m.folders[m.folder].Name, 24)
+	}
+	return "Inbox"
+}
+
 func (m Model) savingMail() bool {
 	return len(m.pendingFlagValues) > 0 || len(m.pendingMoves) > 0
 }
@@ -421,7 +430,7 @@ func (m Model) renderHints(group hintGroup) (string, zones) {
 	}
 	x := 0
 	if group.name != "" && m.width >= 100 {
-		parts = append(parts, p.label.Bold(true).Render(group.name))
+		parts = append(parts, lipgloss.NewStyle().Foreground(p.line).Render(group.name))
 	}
 	for _, hint := range group.keys {
 		if m.width < 80 && group.name == "MOVE" && hint.key == "^N/^P" {
@@ -433,7 +442,7 @@ func (m Model) renderHints(group hintGroup) (string, zones) {
 		if len(parts) > 0 {
 			x = lipgloss.Width(strings.Join(parts, gap)) + len(gap)
 		}
-		part := p.accent.Bold(true).Render(hint.key) + " " + p.normal.Render(hint.action)
+		part := p.strong.Render(hint.key) + " " + p.quiet.Render(hint.action)
 		if _, ok := hintKey(hint.key); ok {
 			buttons.add("key:"+hint.key, x, 0, lipgloss.Width(part), 1, zButton)
 		}
@@ -488,28 +497,4 @@ func (m Model) keyLines(hints []keyHint, w int) []string {
 func (m Model) spinnerShown() bool {
 	return m.busy || m.syncing || m.reading || m.thread.reading || m.thread.loading || m.html.loading ||
 		m.attachments.reading || m.dictation != nil || m.spaceHold != nil || m.mode == modeConnecting || m.savingMail()
-}
-
-// footerRule closes the panes: each divider above meets it in a ┴, so the
-// dividers run into the rule instead of stopping half a row short of it.
-func (m Model) footerRule() string {
-	var joins []int
-	switch {
-	case m.readerFullscreen:
-		if m.attachmentSidebarWidth() > 0 {
-			joins = append(joins, m.attachmentLeft())
-		}
-	default:
-		if m.mailboxRailVisible() {
-			joins = append(joins, mailboxRailWidth-1)
-		}
-		joins = append(joins, m.readerLeft()-1)
-	}
-	rule := []rune(strings.Repeat("─", max(0, m.width)))
-	for _, x := range joins {
-		if x >= 0 && x < len(rule) {
-			rule[x] = '┴'
-		}
-	}
-	return lipgloss.NewStyle().Foreground(themeStyles().line).Render(string(rule))
 }

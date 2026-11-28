@@ -194,13 +194,13 @@ func (m Model) drawToasts(screen string, all *zones) string {
 		card := toastCard(t, min(48, m.width/2), visible, p)
 		width := lipgloss.Width(card)
 		rows := strings.Split(card, "\n")
-		if m.height-4-height-len(rows) < mailTopPadding {
+		if m.height-footerHeight-2-height-len(rows) < mailTopPadding {
 			break
 		}
 		height += len(rows)
 		cards = append(cards, placed{t, m.width - width - 2 + int((1-in)*float64(width+2)), width, rows})
 	}
-	row := m.height - 4 - height
+	row := m.height - footerHeight - 2 - height
 	for _, c := range cards {
 		for i, line := range c.rows {
 			if y := row + i; y < len(lines) && c.x < m.width {

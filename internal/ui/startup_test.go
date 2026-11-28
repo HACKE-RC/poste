@@ -405,7 +405,7 @@ func TestBrokerStartupKeepsDirectProviderLazyAndPageFresh(t *testing.T) {
 	}
 	next, followup := m.Update(page)
 	m = next.(Model)
-	if !m.online || m.syncing || !m.hasSnapshot || len(m.messages) != 1 || m.messages[0].UID != 8001 || !strings.HasPrefix(m.status, "Refreshed ") {
+	if !m.online || m.syncing || !m.hasSnapshot || len(m.messages) != 1 || m.messages[0].UID != 8001 || m.refreshedAt.IsZero() {
 		t.Fatal("live broker result did not become the fresh visible page")
 	}
 	listed, ok := messageFrom[foldersListed](followup)

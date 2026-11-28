@@ -321,7 +321,8 @@ func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
 	if !m.demo {
 		_ = account.SaveContacts(m.email, m.recipientCandidates())
 	}
-	m.setStatus("Refreshed "+time.Now().Format("15:04"), false)
+	m.refreshedAt = time.Now()
+	m.setStatus("", false)
 	if v.page.Notice != "" {
 		m.setStatus("Some accounts could not refresh · "+v.page.Notice, true)
 	}
