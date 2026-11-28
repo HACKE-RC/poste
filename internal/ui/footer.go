@@ -331,7 +331,7 @@ func (m Model) footerContext(bar lipgloss.Style) string {
 	}
 	right := bar.Foreground(p.secondary).Render(" " + context + " ")
 	if !m.refreshedAt.IsZero() || m.quietSync() {
-		sync := bar.Foreground(p.muted)
+		sync := bar.Foreground(p.secondary)
 		if m.quietSync() {
 			sync = bar.Foreground(p.sage)
 		}
@@ -430,7 +430,7 @@ func (m Model) renderHints(group hintGroup) (string, zones) {
 	}
 	x := 0
 	if group.name != "" && m.width >= 100 {
-		parts = append(parts, lipgloss.NewStyle().Foreground(p.line).Render(group.name))
+		parts = append(parts, p.quiet.Render(group.name))
 	}
 	for _, hint := range group.keys {
 		if m.width < 80 && group.name == "MOVE" && hint.key == "^N/^P" {
@@ -442,7 +442,7 @@ func (m Model) renderHints(group hintGroup) (string, zones) {
 		if len(parts) > 0 {
 			x = lipgloss.Width(strings.Join(parts, gap)) + len(gap)
 		}
-		part := p.strong.Render(hint.key) + " " + p.quiet.Render(hint.action)
+		part := p.strong.Render(hint.key) + " " + lipgloss.NewStyle().Foreground(p.secondary).Render(hint.action)
 		if _, ok := hintKey(hint.key); ok {
 			buttons.add("key:"+hint.key, x, 0, lipgloss.Width(part), 1, zButton)
 		}
