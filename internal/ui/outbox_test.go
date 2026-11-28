@@ -376,13 +376,13 @@ func TestSendNowButtonCoversExactlyItsLabel(t *testing.T) {
 	for x := range m.width {
 		trial := m
 		trial.outbox, trial.demoDrafts = maps.Clone(m.outbox), maps.Clone(m.demoDrafts)
-		next, _ := trial.Update(mouseMsg{X: x, Y: m.height - 2, Button: tea.MouseLeft, Action: mousePress})
+		next, _ := trial.Update(mouseMsg{X: x, Y: m.height - 1, Button: tea.MouseLeft, Action: mousePress})
 		if next.(Model).pendingNotice() == "Sending…" {
 			hits = append(hits, x)
 		}
 	}
 	rows := strings.Split(m.footerView(), "\n")
-	row := []rune(ansi.Strip(rows[len(rows)-2]))
+	row := []rune(ansi.Strip(rows[len(rows)-1]))
 	if len(hits) != len(sendNowLabel) || hits[len(hits)-1]-hits[0] != len(hits)-1 || string(row[hits[0]:hits[0]+len(hits)]) != sendNowLabel {
 		t.Fatalf("clickable columns %v do not match the label in %q", hits, string(row))
 	}
@@ -408,7 +408,7 @@ func TestSendBarDrainsWithTheUndoDelay(t *testing.T) {
 		t.Fatal("the opening spring never settled")
 	}
 	filled := func() int {
-		rule := strings.Split(ansi.Strip(m.frame()), "\n")[m.height-3]
+		rule := strings.Split(ansi.Strip(m.frame()), "\n")[m.height-2]
 		return strings.Count(rule, "━")
 	}
 	shift := func(left time.Duration) {
@@ -426,7 +426,7 @@ func TestSendBarDrainsWithTheUndoDelay(t *testing.T) {
 	}
 	// z cancels: the whole line turns the warning colour, then goes.
 	m, done := key(m, "z")
-	rule := strings.Split(m.frame(), "\n")[m.height-3]
+	rule := strings.Split(m.frame(), "\n")[m.height-2]
 	if filled() != m.width || !strings.Contains(rule, strings.TrimSuffix(themeStyles().warning.Render("━"), "━\x1b[m")+"━") {
 		t.Fatalf("cancelling did not turn the whole line red: %q", rule)
 	}

@@ -9,6 +9,8 @@ import (
 // an active dictation, then an open popup, then the current screen.
 func (m *Model) keyPressed(v tea.KeyPressMsg) tea.Cmd {
 	key := v.String()
+	// A key press is the answer to a failure on screen: it goes.
+	m.statusSeen = m.statusSeq
 	if key == "ctrl+c" && m.mode == modeCompose {
 		m.closeComposerDuringDictation()
 	}

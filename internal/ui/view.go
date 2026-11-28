@@ -18,8 +18,9 @@ import (
 
 const mailTopPadding = 1
 
-// footerHeight is the band under the panes: a status row and a key row.
-const footerHeight = 2
+// footerHeight is the band under the panes: one row of keys, which a
+// status takes over for a moment.
+const footerHeight = 1
 
 func clip(s string, w int) string {
 	return terminaltext.Truncate(terminaltext.Prepare(s), max(0, w), "…")

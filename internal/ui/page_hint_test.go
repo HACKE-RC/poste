@@ -33,7 +33,7 @@ func TestPageEndHintFitsAndOpensNextPage(t *testing.T) {
 					if y >= mailTopPadding+m.contentHeight() || strings.Trim(frame[y], " │") == "" {
 						t.Fatal("next-page hint clipped or missing")
 					}
-					if width < 110 && !strings.Contains(frame[height-3], m.email) {
+					if width < 110 && !strings.Contains(frame[height-2], m.email) {
 						t.Fatal("hint displaced account switcher")
 					}
 					x := 3

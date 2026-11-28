@@ -52,6 +52,8 @@ type Model struct {
 	status        string
 	failure       bool
 	statusSeq     int
+	statusAt      time.Time // when the status was set
+	statusSeen    int       // the statusSeq a key press last dismissed
 	busy          bool
 	spin          spinner.Model
 	spinIdle      bool // the spinner stopped ticking because nothing showed it
@@ -241,6 +243,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case tea.FocusMsg:
 		return m.windowFocused()
+	case statusFade:
+		return nil
 	case spotlightDue:
 		return m.acceptSpotlightDue(v)
 	case editorDone:
@@ -425,6 +429,26 @@ func (m *Model) resize(v tea.WindowSizeMsg) tea.Cmd {
 func (m *Model) setStatus(s string, fail bool) {
 	m.status, m.failure = mailbox.Clean(s), fail
 	m.statusSeq++
+	m.statusAt = time.Now()
+}
+
+// statusLife is how long an ordinary status stays in the footer.
+const statusLife = 4 * time.Second
+
+// statusFade repaints the footer once an ordinary status has had its time.
+type statusFade struct{}
+
+// statusShown reports whether the footer still shows the status: an
+// ordinary one for statusLife, or while work runs; a failure until the
+// next key press.
+func (m Model) statusShown() bool {
+	switch {
+	case m.status == "":
+		return false
+	case m.failure:
+		return m.statusSeq != m.statusSeen
+	}
+	return m.busy || time.Since(m.statusAt) < statusLife
 }
 
 func (m Model) folderPath() string {

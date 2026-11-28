@@ -17,7 +17,13 @@ func TestSelectionActionsStayVisibleAtEveryWidth(t *testing.T) {
 		m, _ = key(m, "j")
 		m.syncing = true
 		footer := ansi.Strip(m.footerView())
-		for _, want := range []string{"2 selected", "↑/↓ extend", "Esc clear", "Enter Actions", "e Archive", "s Star", "u Read", "# Trash"} {
+		// The one footer row keeps the count and Actions at every width,
+		// and every button once there is room.
+		wants := []string{"2 selected", "Enter Actions"}
+		if width >= 100 {
+			wants = append(wants, "e Archive", "s Star", "u Read", "# Trash", "m Move")
+		}
+		for _, want := range wants {
 			if !strings.Contains(footer, want) {
 				t.Fatalf("width %d missing %q: %s", width, want, footer)
 			}

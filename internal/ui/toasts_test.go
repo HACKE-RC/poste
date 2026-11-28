@@ -27,6 +27,9 @@ func runCmds(m Model, cmd tea.Cmd) Model {
 			queue = append(queue, batch...)
 			continue
 		}
+		if _, ok := msg.(statusFade); ok {
+			continue
+		}
 		if _, ok := msg.(toastFrame); ok {
 			continue
 		}

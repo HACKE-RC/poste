@@ -31,7 +31,7 @@ func TestAccountSwitcherPinnedBelowScrollingMailboxes(t *testing.T) {
 				if strings.TrimSpace(rows[0]) != "" {
 					t.Fatal("mail panes touch the top edge")
 				}
-				if !strings.Contains(rows[height-3], m.email+" ▾") || strings.Count(frame, m.email) != 1 {
+				if !strings.Contains(rows[height-2], m.email+" ▾") || strings.Count(frame, m.email) != 1 {
 					t.Fatal("account is not pinned exactly once at bottom-left")
 				}
 				if strings.Contains(frame, "24576 messages") || strings.Contains(frame, "Do not show this alias") {
@@ -42,10 +42,10 @@ func TestAccountSwitcherPinnedBelowScrollingMailboxes(t *testing.T) {
 				}
 				m.messages = nil
 				emptyRows := strings.Split(ansi.Strip(m.frame()), "\n")
-				if !strings.Contains(emptyRows[height-3], m.email+" ▾") {
+				if !strings.Contains(emptyRows[height-2], m.email+" ▾") {
 					t.Fatal("empty mailbox displaced account control")
 				}
-				next, _ := m.Update(mouseMsg{X: 3, Y: height - 3, Button: tea.MouseLeft, Action: mousePress})
+				next, _ := m.Update(mouseMsg{X: 3, Y: height - 2, Button: tea.MouseLeft, Action: mousePress})
 				if next.(Model).menu.kind != menuAccounts {
 					t.Fatal("visible account control is not clickable")
 				}

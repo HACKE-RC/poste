@@ -156,7 +156,7 @@ func TestFooterRetainsContextAndWholeShortcuts(t *testing.T) {
 			if mode != "search" && mode != "trash" && mode != "files" && (!strings.Contains(footer, "^K commands") || strings.Contains(footer, "… commands")) {
 				t.Fatal("lost complete settings shortcuts")
 			}
-			if width >= 80 && mode != "search" && mode != "trash" && mode != "files" && !strings.Contains(footer, ", settings") {
+			if width >= 140 && mode != "search" && mode != "trash" && mode != "files" && !strings.Contains(footer, ", settings") {
 				t.Fatal("lost settings shortcut")
 			}
 			if mode == "trash" && (!strings.Contains(footer, "y/Enter move") || !strings.Contains(footer, "Esc cancel")) {

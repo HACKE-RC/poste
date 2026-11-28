@@ -40,7 +40,10 @@ func (f *footer) dropHints(drop func(keyHint) bool) {
 // adjust them in turn. A later context is more specific and overrides an
 // earlier one, so the order of the calls is the order of precedence.
 func (m Model) footerState() footer {
-	f := footer{status: m.status, color: themeStyles().sage, groups: m.paneHints()}
+	f := footer{color: themeStyles().sage, groups: m.paneHints()}
+	if m.statusShown() {
+		f.status = m.status
+	}
 	f.reading(&m)
 	f.selecting(&m)
 	f.working(&m)
@@ -146,7 +149,7 @@ func (f *footer) selecting(m *Model) {
 		return
 	}
 	f.badge, f.status = "SELECT", fmt.Sprintf("%d messages selected", n)
-	if m.failure {
+	if m.failure && m.statusShown() {
 		f.status = m.status
 	}
 	f.groups = []hintGroup{
@@ -219,7 +222,9 @@ func (f *footer) sizingReader(m *Model) {
 		}
 		f.prepend(hintGroup{"VIEW", keys})
 	case !m.attachments.open:
-		f.groups[0].keys = append(f.groups[0].keys, keyHint{c("refresh"), "refresh"}, keyHint{c("fullscreen"), "expand"})
+		// Expanding the reader matters less than the mail keys; it goes last.
+		f.groups[0].keys = append(f.groups[0].keys, keyHint{c("refresh"), "refresh"})
+		f.groups = append(f.groups, hintGroup{"VIEW", []keyHint{{c("fullscreen"), "expand"}}})
 	}
 }
 
@@ -256,7 +261,7 @@ func (f *footer) confirmingTrash(m *Model) {
 	if m.confirm != confirmTrash {
 		return
 	}
-	f.badge, f.status = "TRASH", "Move this message to Trash?"
+	f.badge, f.status = "TRASH", "Trash this message?"
 	if n := len(m.batchSelection); n > 0 {
 		f.status = fmt.Sprintf("Move %d selected messages to Trash?", n)
 	}
@@ -292,39 +297,66 @@ func (m Model) footerView() string {
 	p := themeStyles()
 	f := m.footerState()
 	bar := lipgloss.NewStyle().Background(p.barBG).Foreground(p.secondary)
-	badge := ""
-	if f.badge != "" {
-		badge = lipgloss.NewStyle().Background(f.color).Foreground(p.ink).Bold(true).Render(" " + f.badge + " ")
-	}
-	right := m.footerContext(bar)
-	room := max(0, m.width-lipgloss.Width(badge)-lipgloss.Width(right)-2)
-	statusStyle := bar
-	if m.failure || m.confirm == confirmTrash {
-		statusStyle = bar.Foreground(f.color)
-	}
-	status := m.clip(f.status, room)
-	left := badge + statusStyle.Render(" "+status)
-	statusRow := left + strings.Repeat(" ", max(0, m.width-lipgloss.Width(left)-lipgloss.Width(right))) + right
-	if at := strings.Index(ansi.Strip(status), sendNowLabel); at >= 0 {
-		m.zone("sendNow", lipgloss.Width(badge)+1+ansi.StringWidth(ansi.Strip(status)[:at]), 0, ansi.StringWidth(sendNowLabel), 1, zButton)
-	}
-
 	settings, settingsZones := m.footerSettingsHints()
-	actions, actionZones := m.fitHints(f.groups, m.width-lipgloss.Width(settings)-5)
-	gap := max(1, m.width-lipgloss.Width(actions)-lipgloss.Width(settings)-2)
-	m.placeZones(1, 1, actionZones)
-	m.placeZones(1+lipgloss.Width(actions)+gap, 1, settingsZones)
-	shortcuts := " " + actions + strings.Repeat(" ", gap) + settings + " "
-	return fillSurface(statusRow, p.barBG, m.width) + "\n" + fillSurface(shortcuts, p.barBG, m.width)
+	right := m.footerContext(bar)
+	if settings != "" {
+		right = settings + "    " + right
+	}
+	room := max(0, m.width-lipgloss.Width(right)-3)
+
+	// A context with a badge, such as FIND or TRASH, keeps its keys beside
+	// its status; any other status takes the keys' place until it clears.
+	left, x := " ", 1
+	if f.badge != "" {
+		badge := lipgloss.NewStyle().Background(f.color).Foreground(p.ink).Bold(true).Render(" " + f.badge + " ")
+		left, x = badge+" ", lipgloss.Width(badge)+1
+	}
+	if f.status != "" {
+		statusStyle := p.normal
+		if m.failure || m.confirm == confirmTrash {
+			statusStyle = lipgloss.NewStyle().Foreground(f.color)
+		}
+		status := m.clip(f.status, max(0, room-x))
+		if at := strings.Index(ansi.Strip(status), sendNowLabel); at >= 0 {
+			m.zone("sendNow", x+ansi.StringWidth(ansi.Strip(status)[:at]), 0, ansi.StringWidth(sendNowLabel), 1, zButton)
+		}
+		left += statusStyle.Render(status)
+		x = lipgloss.Width(left) + 2
+	}
+	if f.status == "" || f.badge != "" {
+		groups := f.groups
+		if f.badge != "" {
+			// The badge already names the context; its keys need no label.
+			groups = make([]hintGroup, len(f.groups))
+			for i, g := range f.groups {
+				groups[i] = hintGroup{keys: g.keys}
+			}
+		}
+		if f.status != "" {
+			left += "  "
+		}
+		actions, actionZones := m.fitHints(groups, max(0, room-x))
+		m.placeZones(x, 0, actionZones)
+		left += actions
+	}
+	gap := max(1, m.width-lipgloss.Width(left)-lipgloss.Width(right))
+	if settings != "" {
+		m.placeZones(lipgloss.Width(left)+gap, 0, settingsZones)
+	}
+	return fillSurface(left+strings.Repeat(" ", gap)+right, p.barBG, m.width)
 }
 
 // footerContext is the right end of the status row: where the user is,
 // when mail was last checked, and marks for work saving in the background.
 func (m Model) footerContext(bar lipgloss.Style) string {
 	p := themeStyles()
-	context := m.footerPlace() + " · " + fmt.Sprintf("%d/%d", m.pageIndex+1, max(1, (m.total+pageSize-1)/pageSize))
-	if m.demo {
-		context = "Demo · " + context
+	// Narrow screens keep the page; the list header already names the place.
+	context := fmt.Sprintf("%d/%d", m.pageIndex+1, max(1, (m.total+pageSize-1)/pageSize))
+	if m.width >= 100 {
+		context = m.footerPlace() + " · " + context
+		if m.demo {
+			context = "Demo · " + context
+		}
 	}
 	if summary := m.reminderSummary(); summary != "" && m.width >= 100 {
 		context = summary + " · " + context
@@ -336,7 +368,7 @@ func (m Model) footerContext(bar lipgloss.Style) string {
 			sync = bar.Foreground(p.sage)
 		}
 		when := ""
-		if !m.refreshedAt.IsZero() {
+		if !m.refreshedAt.IsZero() && m.width >= 100 {
 			when = " " + m.refreshedAt.Format("15:04")
 		}
 		right += sync.Render("· ↻" + when + " ")
@@ -353,11 +385,13 @@ func (m Model) footerSettingsHints() (string, zones) {
 	if m.searching || m.confirm != confirmNone || m.attachments.open {
 		return "", nil
 	}
+	// The mail keys come first on the one footer row; these get what is
+	// left on wide screens.
 	keys := []keyHint{{"^K", "commands"}}
-	if m.width >= 80 {
+	if m.width >= 140 {
 		keys = append([]keyHint{{c("settings"), "settings"}}, keys...)
 	}
-	if m.width >= 100 {
+	if m.width >= 160 {
 		keys = append(keys, keyHint{"q", "quit"})
 	}
 	return m.renderHints(hintGroup{"", m.commandKeys().resolve(keys)})
@@ -429,9 +463,6 @@ func (m Model) renderHints(group hintGroup) (string, zones) {
 		gap = " "
 	}
 	x := 0
-	if group.name != "" && m.width >= 100 {
-		parts = append(parts, p.quiet.Render(group.name))
-	}
 	for _, hint := range group.keys {
 		if m.width < 80 && group.name == "MOVE" && hint.key == "^N/^P" {
 			continue

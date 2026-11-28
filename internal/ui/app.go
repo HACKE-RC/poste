@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -62,7 +63,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		msg = scoped.value
 	}
-	popup, heading := a.menu.kind != menuNone, a.headingPlace()
+	popup, heading, status := a.menu.kind != menuNone, a.headingPlace(), a.statusSeq
 	next, cmd := target.Update(msg)
 	*target = next.(Model)
 	cmd = scopeCommand(target.generation, cmd)
@@ -71,6 +72,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// erases over it. When a popup opens or closes, or the heading leaves
 		// its place, the screen is repainted from scratch.
 		cmd = tea.Batch(cmd, tea.ClearScreen)
+	}
+	if a.statusSeq != status && a.status != "" && !a.failure {
+		// Repaint once the new status has had its time, so it clears.
+		cmd = tea.Batch(cmd, tea.Tick(statusLife+50*time.Millisecond, func(time.Time) tea.Msg { return statusFade{} }))
 	}
 	return a, cmd
 }

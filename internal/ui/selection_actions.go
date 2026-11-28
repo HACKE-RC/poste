@@ -89,7 +89,7 @@ func (m Model) selectionButtons() []selectionButton {
 		{id: "l", text: "l Label"},
 		{id: "clear", text: "Esc Clear"},
 	}
-	x := 1
+	x := len(fmt.Sprintf(" %d selected ", len(m.batchSelection)))
 	var result []selectionButton
 	for _, button := range choices {
 		if button.id == "l" && m.isMicrosoft() {
@@ -107,28 +107,32 @@ func (m Model) selectionButtons() []selectionButton {
 
 func (m Model) selectionFooter() string {
 	p := themeStyles()
-	hint := "Space toggle · V range · * page · Esc clear"
-	if m.mailRange.active {
-		hint = "↑/↓ extend · V keep · Esc clear"
-	}
-	status := fmt.Sprintf("%d selected · %s", len(m.batchSelection), hint)
+	count := fmt.Sprintf(" %d selected ", len(m.batchSelection))
+	status := ""
 	if pending := m.pendingNotice(); pending != "" {
-		status = fmt.Sprintf("%d selected · %s", len(m.batchSelection), pending)
+		status = pending
 	}
-	if m.busy || m.failure {
-		status = fmt.Sprintf("%d selected · %s", len(m.batchSelection), m.status)
+	if m.busy || m.failure && m.statusShown() {
+		status = m.status
 	}
-	status = m.clip(status, m.width-2)
-	if at := strings.Index(ansi.Strip(status), sendNowLabel); at >= 0 {
-		m.zone("sendNow", 1+ansi.StringWidth(ansi.Strip(status)[:at]), 0, ansi.StringWidth(sendNowLabel), 1, zButton)
+	line := p.label.Bold(true).Render(count)
+	if status != "" {
+		// Work in progress and failures take the buttons' place.
+		line += p.quiet.Render("· ")
+		count += "· "
+		status = m.clip(status, max(0, m.width-lipgloss.Width(count)-2))
+		if at := strings.Index(ansi.Strip(status), sendNowLabel); at >= 0 {
+			m.zone("sendNow", lipgloss.Width(count)+ansi.StringWidth(ansi.Strip(status)[:at]), 0, ansi.StringWidth(sendNowLabel), 1, zButton)
+		}
+		style := p.normal
+		if m.failure {
+			style = p.warning
+		}
+		return fillSurface(line+style.Render(status), p.barBG, m.width)
 	}
-	var buttons strings.Builder
-	buttons.WriteString(" ")
 	for _, button := range m.selectionButtons() {
-		m.zone("selection:"+button.id, button.start, 1, button.end-button.start, 1, zButton)
-		buttons.WriteString(lipgloss.NewStyle().Background(p.selectedBG).Foreground(p.sage).Bold(true).Render(" " + button.text + " "))
-		buttons.WriteString(" ")
+		m.zone("selection:"+button.id, button.start, 0, button.end-button.start, 1, zButton)
+		line += lipgloss.NewStyle().Background(p.selectedBG).Foreground(p.sage).Bold(true).Render(" "+button.text+" ") + " "
 	}
-	return fillSurface(p.label.Bold(true).Render(" "+status), p.barBG, m.width) +
-		"\n" + fillSurface(buttons.String(), p.barBG, m.width)
+	return fillSurface(line, p.barBG, m.width)
 }
