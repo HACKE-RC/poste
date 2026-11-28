@@ -6,7 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"poste/internal/mailbox"
+
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Dropping files on the composer attaches them, whichever way the terminal
@@ -63,5 +66,34 @@ func TestDroppingFilesOnTheComposerAttachesThem(t *testing.T) {
 				t.Fatalf("the status line says %q after the drop", m.status)
 			}
 		})
+	}
+}
+
+// The composer lists its files with sizes, and ^D removes them one at a time
+// while the list stays open.
+func TestComposerAttachmentsShowAndRemove(t *testing.T) {
+	m := fixture(t)
+	m, _ = key(m, "c")
+	if row := ansi.Strip(m.composeBottom(84)); !strings.Contains(row, "Files   none") {
+		t.Fatalf("no empty Files row: %q", row)
+	}
+	m.draftFiles = []mailbox.Attachment{{Name: "a.pdf", Data: make([]byte, 3000)}, {Name: "b.jpg", Data: make([]byte, 5)}}
+	row := ansi.Strip(m.composeBottom(84))
+	for _, want := range []string{"a.pdf 3 KB", "b.jpg 5 B", "2 files"} {
+		if !strings.Contains(row, want) {
+			t.Fatalf("Files row %q lacks %q", row, want)
+		}
+	}
+	m, _ = key(m, "ctrl+d")
+	m, _ = key(m, "x")
+	if m.menu.kind != menuComposeFiles || len(m.draftFiles) != 1 || m.draftFiles[0].Name != "b.jpg" {
+		t.Fatalf("after one removal: menu %q, files %+v", m.menu.kind, m.draftFiles)
+	}
+	if row := ansi.Strip(m.composeBottom(84)); !strings.Contains(row, "1 file ") {
+		t.Fatalf("Files row %q does not count one file", row)
+	}
+	m, _ = key(m, "enter")
+	if m.menu.kind != menuNone || len(m.draftFiles) != 0 {
+		t.Fatal("removing the last file did not return to the composer")
 	}
 }

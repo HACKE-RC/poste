@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"poste/internal/mailbox"
+
 	"charm.land/lipgloss/v2"
 )
 
@@ -40,7 +42,7 @@ func (m Model) composeBottom(width int) string {
 			status = "Keep your changes to this draft?"
 		}
 	}
-	attachments := fmt.Sprintf("%d attachments", len(m.draftFiles))
+	attachments := m.composeFilesRow(width)
 	keys := m.composeKeyLines(width)
 	// Reserve the rows the editing keys need, so a prompt never moves the body.
 	editing := m
@@ -49,7 +51,7 @@ func (m Model) composeBottom(width int) string {
 	for len(keys) < len(editing.composeKeyLines(width)) {
 		keys = append(keys, "")
 	}
-	return p.link.Render(attachments) + "\n" + style.Render(m.wrap(status, width)) + "\n" + strings.Join(keys, "\n")
+	return attachments + "\n" + style.Render(m.wrap(status, width)) + "\n" + strings.Join(keys, "\n")
 }
 
 // composeKeys are the composer's own shortcuts. Vim editing keys stay in
@@ -139,4 +141,65 @@ func (m Model) composeMode() string {
 		return "NORMAL"
 	}
 	return "INSERT"
+}
+
+// composeFilesRow is the line above the status: the attached files with
+// their sizes and the total against the provider's limit, or how to attach
+// one. It lines up with the header's 8-cell labels.
+func (m Model) composeFilesRow(width int) string {
+	p := themeStyles()
+	label := p.quiet.Render("Files   ")
+	if len(m.draftFiles) == 0 {
+		return label + p.quiet.Render(m.clip("none · ^O to attach, or drop files on the terminal", width-8))
+	}
+	total := 0
+	for _, a := range m.draftFiles {
+		total += len(a.Data)
+	}
+	limits := mailbox.AttachmentLimitsFor(m.service)
+	totalStyle := p.quiet
+	if int64(total) > limits.TotalBytes*9/10 {
+		totalStyle = p.warning
+	}
+	summary := fmt.Sprintf("  %s · %s of %s · ^D manage", fmt.Sprintf("%d file%s", len(m.draftFiles), plural(len(m.draftFiles))), sizeText(total), sizeText(int(limits.TotalBytes)))
+	names := make([]string, len(m.draftFiles))
+	for i, a := range m.draftFiles {
+		names[i] = p.link.Render(m.privateText(oneLine(a.Name))) + p.quiet.Render(" "+sizeText(len(a.Data)))
+	}
+	// Whole names while they fit, then a count of the rest.
+	room := width - 8 - lipgloss.Width(summary)
+	list := ""
+	for i, name := range names {
+		next := list
+		if i > 0 {
+			next += p.quiet.Render(" · ")
+		}
+		next += name
+		rest := ""
+		if i < len(names)-1 {
+			rest = fmt.Sprintf(" · +%d more", len(names)-1-i)
+		}
+		if lipgloss.Width(next+rest) > room {
+			if list == "" {
+				list = clip(name, room)
+			} else {
+				list += p.quiet.Render(fmt.Sprintf(" · +%d more", len(names)-i))
+			}
+			break
+		}
+		list = next
+	}
+	list += strings.Repeat(" ", max(0, room-lipgloss.Width(list)))
+	return label + list + totalStyle.Render(summary)
+}
+
+// sizeText is a file size the way people read one.
+func sizeText(n int) string {
+	switch {
+	case n < 1000:
+		return fmt.Sprintf("%d B", n)
+	case n < 1000*1024:
+		return fmt.Sprintf("%d KB", (n+1023)/1024)
+	}
+	return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/(1<<20)), ".0") + " MB"
 }

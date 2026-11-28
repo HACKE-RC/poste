@@ -106,6 +106,8 @@ func (m Model) fileItems() []menuItem {
 	if err != nil {
 		return []menuItem{{"", "ERROR", "Cannot read folder", err.Error(), ""}}
 	}
+	// Folders first, as file managers list them.
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].IsDir() && !entries[j].IsDir() })
 	for _, entry := range entries {
 		if strings.HasPrefix(entry.Name(), ".") {
 			continue
@@ -115,7 +117,14 @@ func (m Model) fileItems() []menuItem {
 			kind = "FOLDER"
 		}
 		path := filepath.Join(m.menu.target, entry.Name())
-		items = append(items, menuItem{path, kind, entry.Name(), path, ""})
+		value := "›"
+		if !entry.IsDir() {
+			value = ""
+			if info, err := entry.Info(); err == nil {
+				value = sizeText(int(info.Size()))
+			}
+		}
+		items = append(items, menuItem{path, kind, entry.Name(), path, value})
 	}
 	return items
 }
@@ -176,28 +185,63 @@ func (m *Model) attachFile(path string) tea.Cmd {
 		return nil
 	}
 	m.draftFiles = append(m.draftFiles, mailbox.Attachment{Name: filepath.Base(path), Data: data})
+	m.setStatus("Attached "+filepath.Base(path)+" · "+sizeText(len(data)), false)
 	return m.closeComposerMenu()
 }
 
 func composeFilesMenu() menuSpec {
 	return menuSpec{
 		title: "Attachments",
-		hints: hints(keyHint{"Enter", "remove"}, keyHint{"↑/↓", "choose"}, keyHint{"Esc", "back"}),
+		context: func(m Model, width int) string {
+			p := themeStyles()
+			if len(m.draftFiles) == 0 {
+				return p.quiet.Render(m.clip("No files yet. ^O attaches one, or drop files on the terminal.", width))
+			}
+			total := 0
+			for _, a := range m.draftFiles {
+				total += len(a.Data)
+			}
+			limits := mailbox.AttachmentLimitsFor(m.service)
+			return p.quiet.Render(m.clip(fmt.Sprintf("%d file%s · %s of %s %s allows", len(m.draftFiles), plural(len(m.draftFiles)), sizeText(total), sizeText(int(limits.TotalBytes)), limits.Provider), width))
+		},
+		hints: hints(keyHint{"Enter/x", "remove"}, keyHint{"^O", "attach another"}, keyHint{"↑/↓", "choose"}, keyHint{"Esc", "back"}),
 		items: func(m Model) []menuItem {
 			var items []menuItem
 			for i, a := range m.draftFiles {
-				items = append(items, menuItem{strconv.Itoa(i), "FILE", a.Name, fmt.Sprintf("%d KiB", len(a.Data)/1024), ""})
+				items = append(items, menuItem{strconv.Itoa(i), "FILE", a.Name, "Enter or x removes it from this message", sizeText(len(a.Data))})
 			}
 			return items
 		},
-		choose: func(m *Model, item menuItem) tea.Cmd {
-			i, err := strconv.Atoi(item.id)
-			if err == nil && i >= 0 && i < len(m.draftFiles) {
-				m.draftFiles = append(m.draftFiles[:i], m.draftFiles[i+1:]...)
+		choose: (*Model).removeDraftFile,
+		key: func(m *Model, key string) tea.Cmd {
+			switch key {
+			case "x", "d", "delete", "backspace":
+				if item, ok := m.menuSelection(); ok {
+					return m.removeDraftFile(item)
+				}
+			case "ctrl+o":
+				m.openFilePicker()
 			}
-			return m.closeComposerMenu()
+			return nil
 		},
 	}
+}
+
+// removeDraftFile drops one file from the draft and keeps the list open
+// while files remain.
+func (m *Model) removeDraftFile(item menuItem) tea.Cmd {
+	i, err := strconv.Atoi(item.id)
+	if err != nil || i < 0 || i >= len(m.draftFiles) {
+		return nil
+	}
+	name := m.draftFiles[i].Name
+	m.draftFiles = append(m.draftFiles[:i:i], m.draftFiles[i+1:]...)
+	m.setStatus("Removed "+name, false)
+	if len(m.draftFiles) == 0 {
+		return m.closeComposerMenu()
+	}
+	m.menu.cursor = min(m.menu.cursor, len(m.draftFiles)-1)
+	return m.autosaveTimer()
 }
 
 func recipientsMenu() menuSpec {

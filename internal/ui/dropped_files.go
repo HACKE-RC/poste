@@ -32,12 +32,8 @@ func (m *Model) dropFiles(paste tea.PasteMsg) (tea.Cmd, bool) {
 			break // attachFile put the reason in the status line
 		}
 	}
-	switch added := m.draftFiles[start:]; len(added) {
-	case 0:
-	case 1:
-		m.setStatus("Attached "+added[0].Name, false)
-	default:
-		m.setStatus(fmt.Sprintf("Attached %d files", len(added)), false)
+	if added := len(m.draftFiles) - start; added > 1 {
+		m.setStatus(fmt.Sprintf("Attached %d files", added), false)
 	}
 	return cmd, true
 }
