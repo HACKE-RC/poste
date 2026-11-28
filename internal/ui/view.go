@@ -84,7 +84,9 @@ func (m Model) View() tea.View {
 	v := tea.NewView(frame)
 	v.Cursor = cursor
 	v.AltScreen = true
-	v.MouseMode = tea.MouseModeCellMotion
+	// Every pointer move, for hover feedback; FilterMotion drops the ones
+	// that change nothing.
+	v.MouseMode = tea.MouseModeAllMotion
 	v.ReportFocus = true
 	// Key releases let Hold Space dictation end when Space comes up.
 	v.KeyboardEnhancements.ReportEventTypes = true
@@ -138,7 +140,10 @@ func (m Model) frame() string {
 // frameAndCursor is the frame and the terminal cursor of its focused input.
 func (m Model) frameAndCursor() (string, *tea.Cursor) {
 	content, all := m.screen()
-	frame := m.selectionView(content)
+	if m.drawn != nil {
+		*m.drawn = all
+	}
+	frame := m.selectionView(m.hoverView(content, all))
 	if m.prefs.HideEmailAddresses {
 		frame = ClearImages() + m.privateText(frame)
 	}

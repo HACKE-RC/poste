@@ -70,6 +70,10 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 	if m.spaceHold != nil || m.dictation != nil {
 		return nil, true
 	}
+	if v.Action == mouseMotion && v.Button == tea.MouseNone && !m.selection.active {
+		m.pointer, m.pointerIn = screenPoint{v.X, v.Y}, true
+		return nil, true
+	}
 	if v.Action != mousePress {
 		// Motion and release only drag a text selection, cell by cell.
 		if m.selection.active {

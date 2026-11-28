@@ -78,6 +78,7 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 	}
 
 	m := Model{
+		drawn:            new(zones),
 		generation:       generation.Add(1),
 		demo:             demo,
 		width:            120,

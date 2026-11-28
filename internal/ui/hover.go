@@ -1,0 +1,115 @@
+package ui
+
+import (
+	"fmt"
+	"image/color"
+	"strings"
+
+	"poste/internal/terminaltext"
+
+	"charm.land/lipgloss/v2"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// Hover feedback: whatever a click would act on lights up under the
+// pointer, so the screen shows what is clickable before you click. The
+// terminal reports every pointer move; the frame tints the zone under it.
+
+// hoverable are the zones a click acts on. Panes, the cursor and plain text
+// are not.
+var hoverable = map[string]bool{
+	"message": true, "folder": true, "threadMessage": true, "attachment": true,
+	"key": true, "toast": true, "sendNow": true, "readerFind": true,
+	"search": true, "searchScope": true, "filter": true, "completion": true,
+	"accounts": true, "nextPage": true, "menuItem": true, "theme": true,
+	"composeFiles": true, "selection": true,
+}
+
+// hovered is the clickable zone under the pointer, if any.
+func (m Model) hovered(all zones) (target, bool) {
+	if !m.pointerIn || m.selection.active {
+		return target{}, false
+	}
+	t := all.hit(m.pointer.x, m.pointer.y)
+	return t, hoverable[t.kind]
+}
+
+// alreadyLit reports a zone the screen already highlights, such as the
+// selected message, which a hover tint would only dim.
+func (m Model) alreadyLit(t target) bool {
+	switch t.kind {
+	case "message":
+		return t.index == m.cursor || t.index < len(m.messages) && m.batchSelection[m.messages[t.index].UID]
+	case "folder":
+		return t.index == m.folder
+	case "menuItem":
+		return t.index == m.menu.cursor
+	case "theme":
+		return t.index == m.themeChoice
+	}
+	return false
+}
+
+// hoverView tints the cells of the zone under the pointer.
+func (m Model) hoverView(content string, all zones) string {
+	t, ok := m.hovered(all)
+	if !ok || m.alreadyLit(t) {
+		return content
+	}
+	p := themeStyles()
+	tint := lipgloss.Blend1D(5, p.ink, p.selectedBG)[3]
+	// Spans that paint the canvas colour themselves, as list rows do, take
+	// the tint instead; other surfaces, such as a badge, keep theirs.
+	canvas, tinted := sgrColor(p.ink), sgrColor(tint)
+	rows := strings.Split(content, "\n")
+	left, right := t.bounds.Min.X, t.bounds.Max.X
+	for y := max(0, t.bounds.Min.Y); y < min(len(rows), t.bounds.Max.Y); y++ {
+		row := rows[y]
+		cells := strings.ReplaceAll(cutCells(row, left, right), canvas, tinted)
+		rows[y] = cutCells(row, 0, left) + fillSurface(cells, tint, right-left) + cutCells(row, right, max(right, terminaltext.Width(row)))
+	}
+	return strings.Join(rows, "\n")
+}
+
+// hoverKey names the zone under a point in the last drawn frame, or "" for
+// none: two points with the same key look the same.
+func hoverKey(all zones, x, y int) string {
+	t := all.hit(x, y)
+	if !hoverable[t.kind] {
+		return ""
+	}
+	return fmt.Sprint(t.kind, t.value, t.bounds)
+}
+
+// FilterMotion drops a pointer move that stays on the same zone, so moving
+// the mouse redraws the screen only when the highlight changes.
+func FilterMotion(model tea.Model, msg tea.Msg) tea.Msg {
+	motion, ok := msg.(tea.MouseMotionMsg)
+	if !ok {
+		return msg
+	}
+	var m Model
+	switch v := model.(type) {
+	case App:
+		m = v.Model
+	case Model:
+		m = v
+	default:
+		return msg
+	}
+	mouse := motion.Mouse()
+	if m.drawn == nil || mouse.Button != tea.MouseNone || m.selection.active || !m.pointerIn {
+		return msg
+	}
+	if hoverKey(*m.drawn, mouse.X, mouse.Y) == hoverKey(*m.drawn, m.pointer.x, m.pointer.y) {
+		return nil
+	}
+	return msg
+}
+
+// sgrColor is the parameters that set c as a background, such as
+// "48;2;24;27;32".
+func sgrColor(c color.Color) string {
+	return strings.TrimSuffix(strings.TrimPrefix(surfacePrefix(c), "\x1b["), "m")
+}

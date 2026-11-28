@@ -41,7 +41,10 @@ type Model struct {
 
 	// Screen.
 	width, height int
-	hits          *zones // where the block being drawn records its clickable zones; nil when nobody asks
+	hits          *zones      // where the block being drawn records its clickable zones; nil when nobody asks
+	drawn         *zones      // the last frame's zones, shared by every copy, for FilterMotion
+	pointer       screenPoint // where the mouse pointer last moved
+	pointerIn     bool        // the pointer is over the window
 	mode          appMode
 	menu          overlay
 	confirm       confirmKind
@@ -227,6 +230,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.resize(v)
 	case tea.BlurMsg:
 		m.windowBlurred = true
+		m.pointerIn = false
 		return nil
 	case tea.FocusMsg:
 		return m.windowFocused()

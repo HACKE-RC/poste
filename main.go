@@ -227,7 +227,7 @@ func runTUI(demo bool, theme, resume string) error {
 	terminaltext.Enable(ui.KittyTextSizingAvailable())
 	output := terminaltext.NewWriter(os.Stdout)
 	defer output.Flush()
-	options := []tea.ProgramOption{tea.WithOutput(output)}
+	options := []tea.ProgramOption{tea.WithOutput(output), tea.WithFilter(ui.FilterMotion)}
 	if ui.KittyGraphics() {
 		// Kitty finds a picture by the 24-bit colour of its placeholder cells,
 		// so that colour must reach the terminal unreduced.
