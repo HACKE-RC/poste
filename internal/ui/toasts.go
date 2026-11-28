@@ -144,30 +144,39 @@ func (m Model) drawToasts(screen string, all *zones) string {
 	now := time.Now()
 	p := themeStyles()
 	lines := strings.Split(screen, "\n")
-	// Stack from the bottom right, newest lowest, one row above the
-	// separator over the status bar.
-	bottom := m.height - 4
-	for i := len(m.toasts) - 1; i >= 0; i-- {
-		t := m.toasts[i]
+	// Stack at the bottom right, one row above the separator over the
+	// status bar, newest (first) on top. When the cards don't fit, the
+	// oldest go first.
+	type placed struct {
+		t    toast
+		x, w int
+		rows []string
+	}
+	var cards []placed
+	height := 0
+	for _, t := range m.toasts {
 		in, visible := t.shown(now)
 		if visible <= 0 {
 			continue
 		}
 		card := toastCard(t, min(48, m.width/2), visible, p)
 		width := lipgloss.Width(card)
-		x := m.width - width - 2 + int((1-in)*float64(width+2))
 		rows := strings.Split(card, "\n")
-		row := bottom - len(rows)
-		if row < mailTopPadding {
+		if m.height-4-height-len(rows) < mailTopPadding {
 			break
 		}
-		for i, line := range rows {
-			if y := row + i; y < len(lines) && x < m.width {
-				lines[y] = overlayCells(lines[y], x, ansi.Truncate(line, m.width-x, ""))
+		height += len(rows)
+		cards = append(cards, placed{t, m.width - width - 2 + int((1-in)*float64(width+2)), width, rows})
+	}
+	row := m.height - 4 - height
+	for _, c := range cards {
+		for i, line := range c.rows {
+			if y := row + i; y < len(lines) && c.x < m.width {
+				lines[y] = overlayCells(lines[y], c.x, ansi.Truncate(line, m.width-c.x, ""))
 			}
 		}
-		all.add(fmt.Sprintf("toast:%d", t.id), x, row, min(width, m.width-x), len(rows), zPopup)
-		bottom = row
+		all.add(fmt.Sprintf("toast:%d", c.t.id), c.x, row, min(c.w, m.width-c.x), len(c.rows), zPopup)
+		row += len(c.rows)
 	}
 	return strings.Join(lines, "\n")
 }

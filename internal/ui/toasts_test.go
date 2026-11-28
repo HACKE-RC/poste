@@ -81,6 +81,18 @@ func TestToastsAnnounceChangesOverTheScreen(t *testing.T) {
 	if len(m.toasts) != 0 || strings.Contains(ansi.Strip(m.frame()), "Message sent") {
 		t.Fatal("an old toast stayed on screen")
 	}
+
+	// The newest toast sits on top of the stack.
+	m.toast("Older toast", toastDone)
+	m.toast("Newer toast", toastDone)
+	for i := range m.toasts {
+		m.toasts[i].born = time.Now().Add(-time.Second)
+	}
+	frame := ansi.Strip(m.frame())
+	older, newer := strings.Index(frame, "Older toast"), strings.Index(frame, "Newer toast")
+	if older < 0 || newer < 0 || newer > older {
+		t.Fatalf("want the newer toast above the older one:\n%s", frame)
+	}
 }
 
 // A toast over a Kitty heading keeps each heading chunk whole or turns it
