@@ -48,6 +48,15 @@ func readerDivider(width int) string {
 }
 
 // The reader's focus marker grows from the left with its scroll progress.
+// listProgress is how far down the loaded list the selection is: the
+// list's focus bar grows with it, as the reader's grows with scrolling.
+func (m Model) listProgress() float64 {
+	if len(m.messages) < 2 {
+		return 1
+	}
+	return float64(m.cursor) / float64(len(m.messages)-1)
+}
+
 func (m Model) focusDivider(width int, focused bool, progress float64) string {
 	if !focused {
 		return readerDivider(width)
@@ -312,7 +321,7 @@ func (m Model) messageList(w, h int) string {
 		m.zone("search", 0, 1, w-1, 1, zRow)
 	}
 	rows = append(rows, m.searchControlRows(w)...)
-	rows = append(rows, "  "+m.focusDivider(w-5, m.focus == paneList, 0))
+	rows = append(rows, "  "+m.focusDivider(w-5, m.focus == paneList, m.listProgress()))
 	rows = append(rows, "")
 	capacity := m.listCapacity()
 	start := min(m.offset, max(0, len(m.messages)-capacity))

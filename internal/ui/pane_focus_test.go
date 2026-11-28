@@ -108,3 +108,27 @@ func TestReadingDividerPreservesWidth(t *testing.T) {
 		}
 	}
 }
+
+// The list's focus bar grows as the selection moves down the list.
+func TestListFocusBarFollowsTheSelection(t *testing.T) {
+	m := fixture(t)
+	m.width, m.height = 120, 34
+	m.focus = paneList
+	bar := func() int {
+		for _, row := range strings.Split(ansi.Strip(m.messageList(m.listWidth(), m.contentHeight())), "\n") {
+			if n := strings.Count(row, "━"); n > 0 {
+				return n
+			}
+		}
+		return 0
+	}
+	m.cursor = 0
+	top := bar()
+	m.cursor = len(m.messages) / 2
+	middle := bar()
+	m.cursor = len(m.messages) - 1
+	bottom := bar()
+	if !(top < middle && middle < bottom) || bottom != m.listWidth()-5 {
+		t.Fatalf("bar cells at top, middle, bottom = %d, %d, %d; full is %d", top, middle, bottom, m.listWidth()-5)
+	}
+}
