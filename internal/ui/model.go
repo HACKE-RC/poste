@@ -219,6 +219,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if cmd, handled := m.mouseEvent(v); handled {
 			return cmd
 		}
+	case tea.PasteMsg:
+		if cmd, dropped := m.dropFiles(v); dropped {
+			return cmd
+		}
 	case tea.WindowSizeMsg:
 		return m.resize(v)
 	case tea.BlurMsg:
