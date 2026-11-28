@@ -122,6 +122,8 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 	case m.mode == modeCompose && left && t.kind == "composeFiles" && m.confirm == confirmNone:
 		m.openMenu(menuComposeFiles)
 		return nil, true
+	case m.mode == modeCompose && left && t.kind == "composeQuote" && m.confirm == confirmNone:
+		return m.toggleQuote(), true
 	}
 	return nil, false
 }

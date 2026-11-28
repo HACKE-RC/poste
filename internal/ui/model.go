@@ -156,6 +156,7 @@ type Model struct {
 	replyID             string
 	refreshedAt         time.Time // when the list last came back from the provider
 	replyQuote          string    // the original, quoted, for Alt+E to add below a reply
+	replyQuoteFrom      string    // who wrote it and when, for the Quote row
 	draftReplyTo        string
 	draftID             string
 	draftBaseGeneration uint64

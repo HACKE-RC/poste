@@ -39,7 +39,7 @@ func (m *Model) openDraft(d mailbox.Draft) {
 	m.compose[3].SetValue(d.BCC)
 	m.body.SetValue(d.Body)
 	m.replyID = d.InReplyTo
-	m.replyQuote = ""
+	m.replyQuote, m.replyQuoteFrom = "", ""
 	m.draftReplyTo = d.ReplyTo
 	m.vim = composerVim{}
 	m.misspelled = nil
@@ -58,7 +58,7 @@ func (m *Model) startCompose(reply bool) tea.Cmd {
 	}
 	d := mailbox.Draft{}
 	d.Body = m.signature()
-	quote := ""
+	quote, quoteFrom := "", ""
 	if reply {
 		item, ok := m.selected()
 		if m.thread.open {
@@ -85,11 +85,16 @@ func (m *Model) startCompose(reply bool) tea.Cmd {
 		d.InReplyTo = item.MessageID
 		if l := m.visibleLetter(); l != nil && l.MessageID == item.MessageID && l.UID == item.UID {
 			quote = m.quoteLetter(l)
+			from := oneLine(l.From)
+			if from == "" {
+				from = m.privateText(l.Address)
+			}
+			quoteFrom = from + " · " + l.Date.Local().Format("Mon 2 Jan 15:04")
 		}
 	}
 	m.openDraft(d)
 	if reply {
-		m.replyQuote = quote
+		m.replyQuote, m.replyQuoteFrom = quote, quoteFrom
 		m.compose[0].Blur()
 		m.composeField = 2
 		m.body.Focus()
@@ -126,8 +131,11 @@ func (m *Model) composeKey(k tea.KeyPressMsg) tea.Cmd {
 	case confirmDraft:
 		return m.confirmCloseKey(key)
 	}
-	if key == "alt+e" {
+	switch key {
+	case "alt+e":
 		return m.openEditor()
+	case "alt+q":
+		return m.toggleQuote()
 	}
 	if m.prefs.VimBindings {
 		if cmd, handled := m.vimKey(k); handled {
@@ -334,8 +342,12 @@ func (m Model) composeScreen() (string, zones) {
 		styles.quiet.Render("Subject ") + field(6, 1, false) + bodyGap +
 		styles.quiet.Render(strings.Repeat("─", w-4)) + "\n" +
 		m.bodyView() + "\n"
-	// The Files row, first in bottom, opens the attachments list.
+	// The Files row, first in bottom, opens the attachments list; the
+	// Quote row under it on a reply puts the original in or takes it out.
 	cursors.add("composeFiles", 0, strings.Count(text, "\n"), w-4, 1, zButton)
+	if m.replyQuote != "" {
+		cursors.add("composeQuote", 0, strings.Count(text, "\n")+1, w-4, 1, zButton)
+	}
 	text += bottom
 	cursors.cursor(m.bodyCursorCell(), 0, 6+strings.Count(bodyGap, "\n")+1)
 	card := lipgloss.NewStyle().Width(w+2).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(text)

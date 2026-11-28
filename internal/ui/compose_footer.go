@@ -43,6 +43,9 @@ func (m Model) composeBottom(width int) string {
 		}
 	}
 	attachments := m.composeFilesRow(width)
+	if row := m.composeQuoteRow(width); row != "" {
+		attachments += "\n" + row
+	}
 	keys := m.composeKeyLines(width)
 	// Reserve the rows the editing keys need, so a prompt never moves the body.
 	editing := m

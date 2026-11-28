@@ -10,6 +10,7 @@ import (
 	"poste/internal/mailbox"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // Alt+E hands the message body to your own editor. Bubble Tea gives the
@@ -118,4 +119,50 @@ func (m *Model) acceptEditor(v editorDone) tea.Cmd {
 	m.vim = composerVim{normal: m.vim.normal}
 	m.toast("Message updated from "+m.editorCommand()[0], toastDone)
 	return tea.Batch(m.autosaveTimer(), m.checkSpelling())
+}
+
+// quoteIncluded reports whether the reply's body already holds the quoted
+// original, found by its attribution line.
+func (m Model) quoteIncluded() bool {
+	attribution, _, _ := strings.Cut(m.replyQuote, "\n")
+	return m.replyQuote != "" && strings.Contains(m.body.Value(), attribution)
+}
+
+// composeQuoteRow, under Files on a reply, folds the original to one line:
+// who wrote it and how long it is, and whether it goes in this message.
+func (m Model) composeQuoteRow(width int) string {
+	if m.replyQuote == "" {
+		return ""
+	}
+	p := themeStyles()
+	_, rest, _ := strings.Cut(m.replyQuote, "\n")
+	lines := strings.Count(rest, "\n") + 1
+	action := " · Alt+Q add below your text"
+	if m.quoteIncluded() {
+		action = " · in the message · Alt+Q remove"
+	}
+	summary := fmt.Sprintf(" · %d line%s%s", lines, plural(lines), action)
+	who := m.clip(m.replyQuoteFrom, max(1, width-8-2-lipgloss.Width(summary)))
+	return p.quiet.Render("Quote   ") + lipgloss.NewStyle().Foreground(p.secondary).Render("▸ "+who) + p.quiet.Render(summary)
+}
+
+// toggleQuote puts the quoted original below the body, or takes it out
+// again as long as it is still exactly as it was put in.
+func (m *Model) toggleQuote() tea.Cmd {
+	if m.replyQuote == "" {
+		return nil
+	}
+	body := m.body.Value()
+	if m.quoteIncluded() {
+		block := "\n\n" + m.replyQuote
+		if !strings.Contains(body, block) {
+			m.setStatus("The quote was edited · remove it by hand", true)
+			return nil
+		}
+		m.body.SetValue(strings.Replace(body, block, "", 1))
+	} else {
+		m.body.SetValue(strings.TrimRight(body, "\n") + "\n\n" + m.replyQuote)
+	}
+	m.focusCompose(2)
+	return m.autosaveTimer()
 }

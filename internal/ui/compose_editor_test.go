@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // The editor's file comes back as the body of the draft it was taken
@@ -101,5 +102,48 @@ func TestEditorQuotesTheOriginalOfAReply(t *testing.T) {
 	m.body.SetValue("Hello")
 	if got := m.editorText(); got != "Hello" {
 		t.Fatalf("a new message quotes something: %q", got)
+	}
+}
+
+// A reply shows its original folded in a Quote row. Alt+Q or a click puts
+// it below the text and takes it out again; a new message has no row.
+func TestQuoteRowTogglesTheOriginalInTheBody(t *testing.T) {
+	m := fixture(t)
+	m.width, m.height = 120, 34
+	m, _ = key(m, "r")
+	m.body.SetValue("Sounds good.")
+	screen := func() string { return ansi.Strip(m.frame()) }
+	if s := screen(); !strings.Contains(s, "Quote   ▸ ") || !strings.Contains(s, "Alt+Q add below") {
+		t.Fatalf("no folded Quote row:\n%s", s)
+	}
+	altQ := func() { n, _ := m.Update(tea.KeyPressMsg{Code: 'q', Mod: tea.ModAlt}); m = n.(Model) }
+	altQ()
+	if got := m.body.Value(); got != "Sounds good.\n\n"+m.replyQuote || !strings.Contains(screen(), "in the message") {
+		t.Fatalf("Alt+Q did not add the quote: %q", got)
+	}
+	altQ()
+	if got := m.body.Value(); got != "Sounds good." {
+		t.Fatalf("Alt+Q did not take the quote out: %q", got)
+	}
+
+	var x, y int
+	for row, line := range strings.Split(screen(), "\n") {
+		if i := strings.Index(line, "Quote   ▸"); i >= 0 {
+			x, y = ansi.StringWidth(line[:i]), row
+		}
+	}
+	m = spotlightClickAt(m, x+2, y)
+	if !m.quoteIncluded() {
+		t.Fatal("a click on the Quote row did not add the quote")
+	}
+	m.body.SetValue(strings.Replace(m.body.Value(), "\n> ", "\n> edited ", 1))
+	if altQ(); !m.quoteIncluded() || !m.failure {
+		t.Fatal("an edited quote was removed")
+	}
+
+	m.mode = modeMail
+	m, _ = key(m, "c")
+	if strings.Contains(screen(), "Quote   ") {
+		t.Fatal("a new message shows a Quote row")
 	}
 }

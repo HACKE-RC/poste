@@ -296,6 +296,7 @@ func (m Model) helpItems() []menuItem {
 		{"", "COMPOSER", "Review and send", "Confirm, then z cancels or Ctrl+X sends at once during the send delay", "Ctrl+X"},
 		{"", "COMPOSER", "Save and close", "Drafts also autosave after a pause in typing", "Ctrl+S"},
 		{"", "COMPOSER", "Attach a file", "Local file picker; up to 18 MiB of attachments combined", "Ctrl+O"},
+		{"", "COMPOSER", "Quote the original", "On a reply, put the quoted message below your text, or take it out", "Alt+Q"},
 		{"", "COMPOSER", "Write in your editor", "Settings › Composing picks it; otherwise $VISUAL, then $EDITOR", "Alt+E"},
 		{"", "COMPOSER", "Voice dictation", "Hold Space to record in the focused field; release to transcribe; Alt+D toggles, Esc cancels", "Hold Space / Alt+D"},
 		{"", "COMPOSER", "Remove attachment", "Choose an attached file, then Enter removes it", "Ctrl+D"},
