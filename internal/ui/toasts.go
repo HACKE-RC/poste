@@ -15,7 +15,7 @@ import (
 )
 
 // A toast tells of something that just happened, such as a sent message or
-// an archived one, in a card that slides in at the top right of the mail
+// an archived one, in a card that slides in at the bottom right of the mail
 // screen and fades out. The footer's status line keeps hints and work in
 // progress.
 
@@ -135,8 +135,8 @@ func (m *Model) dismissToast(id int) {
 	}
 }
 
-// drawToasts lays the cards over the top right of a drawn screen, behind its
-// first rows, and makes each one a target that dismisses it.
+// drawToasts lays the cards over the bottom right of a drawn screen, above
+// its status bar, and makes each one a target that dismisses it.
 func (m Model) drawToasts(screen string, all *zones) string {
 	if len(m.toasts) == 0 {
 		return screen
@@ -144,8 +144,11 @@ func (m Model) drawToasts(screen string, all *zones) string {
 	now := time.Now()
 	p := themeStyles()
 	lines := strings.Split(screen, "\n")
-	row := mailTopPadding + 1
-	for _, t := range m.toasts {
+	// Stack from the bottom right, newest lowest, one row above the
+	// separator over the status bar.
+	bottom := m.height - 4
+	for i := len(m.toasts) - 1; i >= 0; i-- {
+		t := m.toasts[i]
 		in, visible := t.shown(now)
 		if visible <= 0 {
 			continue
@@ -154,13 +157,17 @@ func (m Model) drawToasts(screen string, all *zones) string {
 		width := lipgloss.Width(card)
 		x := m.width - width - 2 + int((1-in)*float64(width+2))
 		rows := strings.Split(card, "\n")
+		row := bottom - len(rows)
+		if row < mailTopPadding {
+			break
+		}
 		for i, line := range rows {
 			if y := row + i; y < len(lines) && x < m.width {
 				lines[y] = overlayCells(lines[y], x, ansi.Truncate(line, m.width-x, ""))
 			}
 		}
 		all.add(fmt.Sprintf("toast:%d", t.id), x, row, min(width, m.width-x), len(rows), zPopup)
-		row += len(rows)
+		bottom = row
 	}
 	return strings.Join(lines, "\n")
 }

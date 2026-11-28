@@ -37,7 +37,7 @@ func runCmds(m Model, cmd tea.Cmd) Model {
 	return m
 }
 
-// A mail change appears in a toast at the top right, which a click
+// A mail change appears in a toast at the bottom right, which a click
 // dismisses; opening a message, which marks it read, shows none.
 func TestToastsAnnounceChangesOverTheScreen(t *testing.T) {
 	t.Setenv("POSTE_NO_IMAGES", "1")
@@ -57,13 +57,13 @@ func TestToastsAnnounceChangesOverTheScreen(t *testing.T) {
 	m.toasts[0].born = time.Now().Add(-time.Second) // fully slid in
 	lines := strings.Split(ansi.Strip(m.frame()), "\n")
 	row, x := -1, -1
-	for y, line := range lines[:6] {
+	for y, line := range lines {
 		if i := strings.Index(line, "✓ Archived · z undo"); i >= 0 {
 			row, x = y, ansi.StringWidth(line[:i])
 		}
 	}
-	if row < 0 || x < 120/2 {
-		t.Fatalf("no toast at the top right:\n%s", strings.Join(lines[:6], "\n"))
+	if row < 34/2 || x < 120/2 {
+		t.Fatalf("no toast at the bottom right:\n%s", strings.Join(lines, "\n"))
 	}
 	if m.status != "" {
 		t.Fatalf("the footer repeated the toast: %q", m.status)
