@@ -70,6 +70,9 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 	if m.spaceHold != nil || m.dictation != nil {
 		return nil, true
 	}
+	if m.resizing {
+		return m.dragDivider(v), true
+	}
 	if v.Action == mouseMotion && v.Button == tea.MouseNone && !m.selection.active {
 		m.pointer, m.pointerIn = screenPoint{v.X, v.Y}, true
 		return nil, true
@@ -115,6 +118,9 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 			m.attachments.focused = t.pane == "attachments"
 		}
 		return m.attachmentMouse(v, t), true
+	case m.mailScreen() && left && t.kind == "divider":
+		m.resizing = true
+		return nil, true
 	case m.mailScreen():
 		return m.mouse(v, t), true
 	case m.mode == modeCompose && left && t.kind == "composeFiles" && m.confirm == confirmNone:

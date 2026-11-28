@@ -23,7 +23,7 @@ var hoverable = map[string]bool{
 	"key": true, "toast": true, "sendNow": true, "readerFind": true,
 	"search": true, "searchScope": true, "filter": true, "completion": true,
 	"accounts": true, "nextPage": true, "menuItem": true, "theme": true,
-	"composeFiles": true, "selection": true,
+	"composeFiles": true, "selection": true, "divider": true,
 }
 
 // hovered is the clickable zone under the pointer, if any.

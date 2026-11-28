@@ -201,6 +201,8 @@ func (m Model) screen() (string, zones) {
 		}
 		draw(m.listLeft(), list)
 		draw(m.readerLeft(), reader)
+		// The list's right border is a handle that resizes it.
+		all.add("divider", m.readerLeft()-1, mailTopPadding, 1, h, zButton)
 	}
 	content := lipgloss.JoinHorizontal(lipgloss.Top, blocks...)
 	footer, footerZones := m.collect(Model.footerView)
