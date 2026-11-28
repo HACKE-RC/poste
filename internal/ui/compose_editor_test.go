@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -56,5 +57,49 @@ func TestEditorCommandPrefersSettingThenEnvironment(t *testing.T) {
 	m.prefs.Editor = "hx"
 	if got := m.editorCommand(); got[0] != "hx" {
 		t.Fatalf("setting: %q", got)
+	}
+}
+
+// Alt+E on a reply opens the original quoted below the body, once: after
+// the editor returns it, the quote is part of the body and is not added
+// again. A new message has nothing to quote.
+func TestEditorQuotesTheOriginalOfAReply(t *testing.T) {
+	m := fixture(t)
+	original := m.letter
+	m, _ = key(m, "r")
+	if m.mode != modeCompose || m.replyID == "" {
+		t.Fatal("setup: r did not start a reply")
+	}
+	m.body.SetValue("Sounds good.")
+	text := m.editorText()
+	first := strings.Split(strings.TrimSpace(original.Body), "\n")[0]
+	if !strings.HasPrefix(text, "Sounds good.\n\nOn ") || !strings.Contains(text, original.From+" <"+original.Address+"> wrote:\n> "+first) {
+		t.Fatalf("editor text:\n%s", text)
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n")[3:] {
+		if !strings.HasPrefix(line, ">") {
+			t.Fatalf("an unquoted line in the quote: %q\n%s", line, text)
+		}
+	}
+
+	path := filepath.Join(t.TempDir(), "body.txt")
+	if err := os.WriteFile(path, []byte("Saturday works.\n"+text[len("Sounds good."):]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.acceptEditor(editorDone{id: m.draftID, path: path})
+	if got := m.editorText(); got != m.body.Value() || strings.Count(got, " wrote:") != 1 || !strings.HasPrefix(got, "Saturday works.") {
+		t.Fatalf("the quote came back twice or the body was lost:\n%s", got)
+	}
+
+	m.prefs.HideEmailAddresses = true
+	if strings.Contains(m.quoteLetter(original), original.Address) {
+		t.Fatal("the quote shows the sender's address with addresses hidden")
+	}
+
+	m.mode = modeMail
+	m, _ = key(m, "c")
+	m.body.SetValue("Hello")
+	if got := m.editorText(); got != "Hello" {
+		t.Fatalf("a new message quotes something: %q", got)
 	}
 }

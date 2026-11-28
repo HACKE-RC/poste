@@ -39,6 +39,7 @@ func (m *Model) openDraft(d mailbox.Draft) {
 	m.compose[3].SetValue(d.BCC)
 	m.body.SetValue(d.Body)
 	m.replyID = d.InReplyTo
+	m.replyQuote = ""
 	m.draftReplyTo = d.ReplyTo
 	m.vim = composerVim{}
 	m.misspelled = nil
@@ -57,6 +58,7 @@ func (m *Model) startCompose(reply bool) tea.Cmd {
 	}
 	d := mailbox.Draft{}
 	d.Body = m.signature()
+	quote := ""
 	if reply {
 		item, ok := m.selected()
 		if m.thread.open {
@@ -81,9 +83,13 @@ func (m *Model) startCompose(reply bool) tea.Cmd {
 			d.Subject = "Re: " + d.Subject
 		}
 		d.InReplyTo = item.MessageID
+		if l := m.visibleLetter(); l != nil && l.MessageID == item.MessageID && l.UID == item.UID {
+			quote = m.quoteLetter(l)
+		}
 	}
 	m.openDraft(d)
 	if reply {
+		m.replyQuote = quote
 		m.compose[0].Blur()
 		m.composeField = 2
 		m.body.Focus()

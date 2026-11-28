@@ -2,9 +2,12 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+
+	"poste/internal/mailbox"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -29,10 +32,54 @@ func (m Model) editorCommand() []string {
 	return []string{"vi"}
 }
 
+// quoteLetter is a reply's original as mail clients quote it: an
+// attribution line, then every line of the message marked with ">".
+func (m Model) quoteLetter(l *mailbox.Letter) string {
+	body := l.Body
+	if strings.TrimSpace(body) == "" && l.HTML != "" {
+		body = plainHTMLBody(l.HTML)
+	}
+	body = strings.TrimSpace(strings.ReplaceAll(body, "\r\n", "\n"))
+	if body == "" {
+		return ""
+	}
+	who := oneLine(l.From)
+	if who == "" {
+		who = l.Address
+	} else if l.Address != "" && !m.prefs.HideEmailAddresses {
+		who += " <" + l.Address + ">"
+	}
+	var quoted strings.Builder
+	fmt.Fprintf(&quoted, "On %s, %s wrote:\n", l.Date.Local().Format("Mon, 2 Jan 2006 at 15:04"), who)
+	for line := range strings.SplitSeq(body, "\n") {
+		line = strings.TrimRight(line, " \t")
+		if line == "" || strings.HasPrefix(line, ">") {
+			quoted.WriteString(">" + line + "\n")
+		} else {
+			quoted.WriteString("> " + line + "\n")
+		}
+	}
+	return strings.TrimSuffix(quoted.String(), "\n")
+}
+
+// editorText is what the editor opens: the body, and below it the quoted
+// original of a reply, unless the body already has it.
+func (m Model) editorText() string {
+	body := m.body.Value()
+	if m.replyQuote == "" {
+		return body
+	}
+	attribution, _, _ := strings.Cut(m.replyQuote, "\n")
+	if strings.Contains(body, attribution) {
+		return body
+	}
+	return strings.TrimRight(body, "\n") + "\n\n" + m.replyQuote + "\n"
+}
+
 func (m *Model) openEditor() tea.Cmd {
 	file, err := os.CreateTemp("", "poste-*.txt")
 	if err == nil {
-		_, err = file.WriteString(m.body.Value())
+		_, err = file.WriteString(m.editorText())
 		err = errors.Join(err, file.Close())
 	}
 	if err != nil {
