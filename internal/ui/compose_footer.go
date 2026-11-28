@@ -91,7 +91,7 @@ func (m Model) composeKeys() []keyHint {
 		send.key = "⇧Enter"
 	}
 	// Most useful first: composeKeyLines drops from the end on small screens.
-	return []keyHint{send, {"^S", "save & close"}, {"^O", "attach"}, {"Alt+D", "dictate"}, {"^N", "contacts"}, {"Tab", "next field"}, {"^D", "files"}, {"^A", "from"}, closeKey}
+	return []keyHint{send, {"^S", "save & close"}, {"^O", "attach"}, {"Alt+D", "dictate"}, {"^N", "contacts"}, {"Alt+E", "editor"}, {"Tab", "next field"}, {"^D", "files"}, {"^A", "from"}, closeKey}
 }
 
 // composeKeyLines keeps the key block to two rows (one on short terminals) so

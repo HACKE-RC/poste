@@ -22,7 +22,7 @@ var settingsSections = []settingsSection{
 	{menuReading, "Reading", "Read state, quoted history, HTML, remote images"},
 	{menuSync, "Sync & storage", "Refresh, startup, cache"},
 	{menuNotifications, "Notifications", "Desktop alerts, sound, quiet hours, per-account mute"},
-	{menuComposing, "Composing", "Send delay and sending identity"},
+	{menuComposing, "Composing", "Send delay, editor, spelling, sending identity"},
 	{menuDictation, "Dictation", "Voxtype voice input and push-to-talk behavior"},
 }
 
@@ -161,10 +161,15 @@ func (m Model) settings(section menuKind) []setting {
 			{id: "clear", title: "Clear this account's disk cache", detail: "Keeps credentials, drafts and current view", value: "Clear…", run: (*Model).clearDiskCache},
 		}
 	case menuComposing:
+		editor := strings.Join(m.editorCommand(), " ")
+		if p.Editor == "" {
+			editor += " (from environment)"
+		}
 		return []setting{
 			m.numberSetting("delay", "Undo-send delay", "Time to cancel with z after sending · 0–30 seconds", fmt.Sprintf("%d sec", p.SendDelay),
 				numberField{unit: "seconds", min: 0, max: 30, allowZero: true, at: func(p *account.Preferences) *int { return &p.SendDelay }}),
 			{id: "vim", title: "Vim composer bindings", detail: "Edit drafts with Vim keys. Starts in Insert mode; Esc for Normal.", value: onOff(p.VimBindings), toggle: (*Model).toggleVimBindings},
+			{id: "editor", title: "External editor", detail: "Alt+E writes the message body here. Empty uses $VISUAL, then $EDITOR, then vi.", value: editor, edit: (*Model).openEditorSetting},
 			m.onOffSetting("sync-drafts", "Sync drafts with mail provider", "Keep drafts in Gmail or Outlook too, so other mail apps see them.", func(p *account.Preferences) *bool { return &p.SyncDrafts }),
 			{id: "identities", title: "Sending accounts & signatures", detail: "Account selection and individual signatures", value: "Open ›", run: opens(menuAccounts)},
 		}

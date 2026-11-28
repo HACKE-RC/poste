@@ -241,6 +241,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.windowFocused()
 	case spotlightDue:
 		return m.acceptSpotlightDue(v)
+	case editorDone:
+		return m.acceptEditor(v)
 	case spotlightResult:
 		m.acceptSpotlightResult(v)
 		return nil

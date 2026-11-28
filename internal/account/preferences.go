@@ -47,6 +47,7 @@ type Preferences struct {
 	SendDelay                 int                 `json:"send_delay_seconds"`
 	VimBindings               bool                `json:"vim_bindings"`
 	SyncDrafts                bool                `json:"sync_drafts"`
+	Editor                    string              `json:"editor,omitempty"`
 	NotificationsEnabled      bool                `json:"notifications_enabled"`
 	NotificationSound         bool                `json:"notification_sound"`
 	NotificationQuietHours    bool                `json:"notification_quiet_hours"`

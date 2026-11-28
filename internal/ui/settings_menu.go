@@ -252,3 +252,25 @@ func (m *Model) saveDictationModel() tea.Cmd {
 	m.openMenu(menuDictation)
 	return cmd
 }
+
+func (m *Model) openEditorSetting() {
+	m.openPrompt(menuEditEditor, "", m.prefs.Editor)
+	m.menu.filter.Placeholder = "Editor command, e.g. nvim or code -w (empty = $VISUAL/$EDITOR)"
+	m.menu.filter.CharLimit = 200
+}
+
+func editorPrompt() menuSpec {
+	return menuSpec{title: "Editor", parent: menuComposing, save: (*Model).saveEditorSetting}
+}
+
+func (m *Model) saveEditorSetting() tea.Cmd {
+	before := m.prefs
+	m.prefs.Editor = strings.TrimSpace(m.menu.filter.Value())
+	s, _ := m.findSetting("editor")
+	cmd := m.persistSettings(before, s)
+	if m.failure {
+		return cmd
+	}
+	m.openMenu(menuComposing)
+	return cmd
+}

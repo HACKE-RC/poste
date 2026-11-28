@@ -120,6 +120,9 @@ func (m *Model) composeKey(k tea.KeyPressMsg) tea.Cmd {
 	case confirmDraft:
 		return m.confirmCloseKey(key)
 	}
+	if key == "alt+e" {
+		return m.openEditor()
+	}
 	if m.prefs.VimBindings {
 		if cmd, handled := m.vimKey(k); handled {
 			return cmd
