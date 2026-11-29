@@ -152,6 +152,7 @@ type Model struct {
 	remember         bool
 	microsoftSetup   bool
 	setupProvider    string // the password provider the setup form signs in to; "" is Gmail
+	setupSplitAuth   bool   // show optional separate IMAP/SMTP login fields on CustomProvider
 	microsoftLogin   *account.MicrosoftLogin
 	cancelMicrosoft  context.CancelFunc
 	microsoftAttempt uint64

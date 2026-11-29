@@ -1,0 +1,277 @@
+package mailbox
+
+import (
+	"bufio"
+	"encoding/base64"
+	"net"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/emersion/go-imap"
+	"github.com/emersion/go-imap/backend/memory"
+	"github.com/emersion/go-imap/server"
+)
+
+type fakeSMTP struct {
+	addr     string
+	listener net.Listener
+	mu       sync.Mutex
+	authMech string
+	authUser string
+	authPass string
+	mailFrom string
+	rcptTo   []string
+	data     string
+}
+
+func startFakeSMTP(t *testing.T, advertisedAuth, wantUser, wantPass string) *fakeSMTP {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeSMTP{addr: ln.Addr().String(), listener: ln}
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go f.handle(conn, advertisedAuth, wantUser, wantPass)
+		}
+	}()
+	t.Cleanup(func() { _ = ln.Close() })
+	return f
+}
+
+func (f *fakeSMTP) handle(conn net.Conn, advertisedAuth, wantUser, wantPass string) {
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	r := bufio.NewReader(conn)
+	write := func(s string) { _, _ = conn.Write([]byte(s + "\r\n")) }
+	write("220 fake-smtp ESMTP")
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return
+		}
+		line = strings.TrimRight(line, "\r\n")
+		upper := strings.ToUpper(line)
+		switch {
+		case strings.HasPrefix(upper, "EHLO "):
+			write("250-fake-smtp")
+			write("250 AUTH " + advertisedAuth)
+		case strings.HasPrefix(upper, "AUTH PLAIN"):
+			payload := strings.TrimSpace(line[len("AUTH PLAIN"):])
+			if payload == "" {
+				write("334 ")
+				payload, err = r.ReadString('\n')
+				if err != nil {
+					return
+				}
+				payload = strings.TrimSpace(payload)
+			}
+			raw, _ := base64.StdEncoding.DecodeString(payload)
+			parts := strings.Split(string(raw), "\x00")
+			if len(parts) == 3 && parts[1] == wantUser && parts[2] == wantPass {
+				f.mu.Lock()
+				f.authMech, f.authUser, f.authPass = "PLAIN", parts[1], parts[2]
+				f.mu.Unlock()
+				write("235 Authentication succeeded")
+			} else {
+				write("535 Authentication failed")
+			}
+		case upper == "AUTH LOGIN":
+			write("334 " + base64.StdEncoding.EncodeToString([]byte("Username:")))
+			uLine, err := r.ReadString('\n')
+			if err != nil {
+				return
+			}
+			uBytes, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(uLine))
+			write("334 " + base64.StdEncoding.EncodeToString([]byte("Password:")))
+			pLine, err := r.ReadString('\n')
+			if err != nil {
+				return
+			}
+			pBytes, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(pLine))
+			if string(uBytes) == wantUser && string(pBytes) == wantPass {
+				f.mu.Lock()
+				f.authMech, f.authUser, f.authPass = "LOGIN", string(uBytes), string(pBytes)
+				f.mu.Unlock()
+				write("235 Authentication succeeded")
+			} else {
+				write("535 Authentication failed")
+			}
+		case strings.HasPrefix(upper, "MAIL FROM:"):
+			f.mu.Lock()
+			f.mailFrom = strings.Trim(line[len("MAIL FROM:"):], "<> ")
+			f.mu.Unlock()
+			write("250 OK")
+		case strings.HasPrefix(upper, "RCPT TO:"):
+			f.mu.Lock()
+			f.rcptTo = append(f.rcptTo, strings.Trim(line[len("RCPT TO:"):], "<> "))
+			f.mu.Unlock()
+			write("250 OK")
+		case upper == "DATA":
+			write("354 End data with <CR><LF>.<CR><LF>")
+			var body strings.Builder
+			for {
+				dl, err := r.ReadString('\n')
+				if err != nil {
+					return
+				}
+				if dl == ".\r\n" || dl == ".\n" {
+					break
+				}
+				body.WriteString(dl)
+			}
+			f.mu.Lock()
+			f.data = body.String()
+			f.mu.Unlock()
+			write("250 Queued")
+		case upper == "QUIT":
+			write("221 Bye")
+			return
+		default:
+			write("250 OK")
+		}
+	}
+}
+
+func TestSameMailDomain(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"imap.gmail.com", "smtp.gmail.com"},
+		{"imap.mail.me.com", "smtp.mail.me.com"},
+		{"imap.fastmail.com", "smtp.fastmail.com"},
+		{"imap.mail.yahoo.com", "smtp.mail.yahoo.com"},
+		{"127.0.0.1", "127.0.0.1"},
+	} {
+		if !sameMailDomain(pair[0], pair[1]) {
+			t.Fatalf("expected same mail domain for %v", pair)
+		}
+	}
+	for _, pair := range [][2]string{
+		{"imap.gmail.com", "smtp.mx.cloudflare.net"},
+		{"imap.fastmail.com", "email-smtp.us-east-1.amazonaws.com"},
+		{"mail.example.org", "smtp.resend.com"},
+	} {
+		if sameMailDomain(pair[0], pair[1]) {
+			t.Fatalf("expected distinct mail domains for %v", pair)
+		}
+	}
+}
+
+func TestVerifySMTPAndSendWithSplitCredentialsAndAuthLogin(t *testing.T) {
+	for _, mech := range []string{"PLAIN", "LOGIN"} {
+		t.Run(mech, func(t *testing.T) {
+			srv := startFakeSMTP(t, mech, "cf-smtp-user", "cf-smtp-secret")
+			g := &Gmail{
+				Email:        "rc@rcx86.me",
+				Password:     "imap-password",
+				IMAPUser:     "me@gmail.com",
+				SMTPUser:     "cf-smtp-user",
+				SMTPPassword: "cf-smtp-secret",
+				Server: Server{
+					Name:     "imap.gmail.com",
+					IMAPHost: "imap.gmail.com",
+					IMAPPort: 993,
+					SMTPHost: "127.0.0.1",
+					SMTPPort: 465,
+				},
+				dialTLS: func(string) (net.Conn, error) { return net.Dial("tcp", srv.addr) },
+			}
+			if err := g.VerifySMTP(); err != nil {
+				t.Fatalf("VerifySMTP(%s) failed: %v", mech, err)
+			}
+			// Wrong SMTP password must be rejected cleanly.
+			bad := &Gmail{
+				Email:        g.Email,
+				Password:     g.Password,
+				IMAPUser:     g.IMAPUser,
+				SMTPUser:     g.SMTPUser,
+				SMTPPassword: "wrong",
+				Server:       g.Server,
+				dialTLS:      g.dialTLS,
+			}
+			if err := bad.VerifySMTP(); err == nil {
+				t.Fatalf("VerifySMTP(%s) accepted wrong password", mech)
+			}
+			if err := g.Send(Draft{To: "alice@example.com", Subject: "Hello", Body: "Test body"}); err != nil {
+				t.Fatalf("Send(%s) failed: %v", mech, err)
+			}
+			srv.mu.Lock()
+			defer srv.mu.Unlock()
+			if srv.authMech != mech || srv.authUser != "cf-smtp-user" || srv.authPass != "cf-smtp-secret" {
+				t.Fatalf("SMTP auth = %s %q/%q", srv.authMech, srv.authUser, srv.authPass)
+			}
+			if srv.mailFrom != "rc@rcx86.me" || !strings.Contains(srv.data, "From: <rc@rcx86.me>") {
+				t.Fatalf("MAIL FROM=%q data=%q", srv.mailFrom, srv.data)
+			}
+		})
+	}
+}
+
+func TestSplitRelaySendAppendsCopyToIMAPSent(t *testing.T) {
+	// Local IMAP server using separate IMAP username ("username"/"password" in memory backend).
+	mem := memory.New()
+	imapSrv := server.New(mem)
+	imapSrv.AllowInsecureAuth = true
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = imapSrv.Serve(ln) }()
+	t.Cleanup(func() {
+		_ = imapSrv.Close()
+		_ = ln.Close()
+	})
+	// Create a Sent folder on the memory backend.
+	u, err := mem.Login(nil, "username", "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.CreateMailbox("Sent"); err != nil {
+		t.Fatal(err)
+	}
+
+	smtpSrv := startFakeSMTP(t, "PLAIN", "relay-user", "relay-pass")
+	g := &Gmail{
+		Email:        "rc@rcx86.me",
+		Password:     "password",
+		IMAPUser:     "username",
+		SMTPUser:     "relay-user",
+		SMTPPassword: "relay-pass",
+		Server: Server{
+			Name:     "imap.example.org",
+			IMAPHost: "imap.example.org",
+			IMAPPort: 993,
+			SMTPHost: "127.0.0.1",
+			SMTPPort: 465,
+		},
+		dialTLS: func(addr string) (net.Conn, error) {
+			if strings.HasPrefix(addr, "imap.example.org:") {
+				return net.Dial("tcp", ln.Addr().String())
+			}
+			return net.Dial("tcp", smtpSrv.addr)
+		},
+	}
+	defer g.Close()
+	g.SeedFolders([]Folder{{Name: "Sent", Path: "Sent", Role: FolderSent}})
+
+	if err := g.Send(Draft{To: "bob@example.com", Subject: "Relay copy", Body: "Saved in Sent."}); err != nil {
+		t.Fatalf("Send failed: %v", err)
+	}
+	sentBox, err := u.GetMailbox("Sent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := sentBox.Status([]imap.StatusItem{imap.StatusMessages})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Messages != 1 {
+		t.Fatalf("Sent folder messages = %d, want 1", status.Messages)
+	}
+}

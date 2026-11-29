@@ -12,8 +12,12 @@ import (
 	"github.com/zalando/go-keyring"
 )
 
-// passwordKeyring stores the passwords of IMAP accounts by address.
-const passwordKeyring = "poste"
+// passwordKeyring stores IMAP passwords and smtpPasswordKeyring stores optional
+// separate SMTP passwords for custom-server accounts, both keyed by address.
+const (
+	passwordKeyring     = "poste"
+	smtpPasswordKeyring = "poste-smtp"
+)
 
 type Config struct {
 	Email      string `json:"email"`
@@ -42,6 +46,12 @@ func Save(c Config, password string) error {
 // SaveMail remembers an account that signs in with a password: its provider
 // and servers in the registry, and the password in the system keyring.
 func SaveMail(identity Identity, password string) error {
+	return SaveMailCredentials(identity, password, "")
+}
+
+// SaveMailCredentials remembers an IMAP/SMTP account and optionally stores a
+// separate SMTP password in the system keyring when smtpPassword is non-empty.
+func SaveMailCredentials(identity Identity, password, smtpPassword string) error {
 	r, err := Accounts()
 	if err != nil {
 		return err
@@ -52,6 +62,13 @@ func SaveMail(identity Identity, password string) error {
 	}
 	if err := secrets.Set(passwordKeyring, identity.Email, password); err != nil {
 		return errors.New("system keyring unavailable; connected for this session only")
+	}
+	if smtpPassword != "" {
+		if err := secrets.Set(smtpPasswordKeyring, identity.Email, smtpPassword); err != nil {
+			return errors.New("system keyring unavailable; connected for this session only")
+		}
+	} else {
+		_ = secrets.Delete(smtpPasswordKeyring, identity.Email)
 	}
 	if identity.Provider == GmailProvider {
 		identity.Provider = "" // as Gmail accounts have always been saved
@@ -69,6 +86,16 @@ func SaveMail(identity Identity, password string) error {
 
 func Password(email string) (string, error) {
 	return secrets.Get(passwordKeyring, email)
+}
+
+// SMTPPassword returns the optional separate SMTP password stored for email,
+// or "" when the account shares its IMAP password.
+func SMTPPassword(email string) (string, error) {
+	password, err := secrets.Get(smtpPasswordKeyring, email)
+	if errors.Is(err, keyring.ErrNotFound) {
+		return "", nil
+	}
+	return password, err
 }
 
 func Forget() error {
@@ -96,6 +123,9 @@ func Remove(email string) error {
 		return withMicrosoftLock(a.Email, func() error {
 			return forgetAccount(r, i, microsoftKeyring, strings.ToLower(a.Email))
 		})
+	}
+	if err := secrets.Delete(smtpPasswordKeyring, a.Email); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		return err
 	}
 	return forgetAccount(r, i, passwordKeyring, a.Email)
 }

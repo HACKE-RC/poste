@@ -40,6 +40,9 @@ const defaultAbandonGrace = 3 * time.Second
 type Gmail struct {
 	Email        string
 	Password     string `json:"-"`
+	IMAPUser     string // login for IMAP; defaults to Email
+	SMTPUser     string // login for SMTP; defaults to IMAPUser (then Email)
+	SMTPPassword string `json:"-"` // password for SMTP; defaults to Password
 	Server       Server
 	dialTLS      func(string) (net.Conn, error)
 	abandonGrace time.Duration // defaultAbandonGrace when zero
@@ -65,6 +68,28 @@ type Gmail struct {
 
 	folderMu sync.Mutex
 	drafts   string // the Drafts mailbox as of the last folder listing
+	sent     string // the Sent mailbox as of the last folder listing
+}
+
+func (g *Gmail) imapUsername() string {
+	if g.IMAPUser != "" {
+		return g.IMAPUser
+	}
+	return g.Email
+}
+
+func (g *Gmail) smtpUsername() string {
+	if g.SMTPUser != "" {
+		return g.SMTPUser
+	}
+	return g.imapUsername()
+}
+
+func (g *Gmail) smtpPassword() string {
+	if g.SMTPPassword != "" {
+		return g.SMTPPassword
+	}
+	return g.Password
 }
 
 // gmailSession is one authenticated connection, running one command at a time.
@@ -140,7 +165,7 @@ func (g *Gmail) connectLocked(s *gmailSession) (*client.Client, error) {
 	}
 	c.Timeout = 30 * time.Second
 	c.ErrorLog = log.New(io.Discard, "", 0)
-	if err = signIn(c, g.Email, g.Password); err != nil {
+	if err = signIn(c, g.imapUsername(), g.Password); err != nil {
 		c.Terminate()
 		return nil, loginFailure(g.server(), err)
 	}
@@ -547,14 +572,18 @@ func (g *Gmail) Folders() ([]Folder, error) {
 }
 
 func (g *Gmail) rememberFolders(folders []Folder) {
-	drafts := ""
+	var drafts, sent string
 	for _, folder := range folders {
-		if folder.Role == FolderDrafts {
+		switch folder.Role {
+		case FolderDrafts:
 			drafts = folder.Path
+		case FolderSent:
+			sent = folder.Path
 		}
 	}
 	g.folderMu.Lock()
 	g.drafts = drafts
+	g.sent = sent
 	g.folderMu.Unlock()
 }
 

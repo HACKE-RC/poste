@@ -57,10 +57,18 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 	address.Focus()
 	password.Placeholder = "16-letter Google app password"
 	password.EchoMode = textinput.EchoPassword
+	password.EchoCharacter = '•'
+	password.CharLimit = 256
 	imapServer, smtpServer := textinput.New(), textinput.New()
 	imapServer.Placeholder, smtpServer.Placeholder = "imap.example.com:993", "smtp.example.com:465"
-	password.EchoCharacter = '•'
-	password.CharLimit = 64
+	imapServer.CharLimit, smtpServer.CharLimit = 256, 256
+	imapUser, smtpUser, smtpPassword := textinput.New(), textinput.New(), textinput.New()
+	imapUser.Placeholder, smtpUser.Placeholder = "same as email", "same as IMAP"
+	imapUser.CharLimit, smtpUser.CharLimit = 254, 254
+	smtpPassword.Placeholder = "same as IMAP password"
+	smtpPassword.EchoMode = textinput.EchoPassword
+	smtpPassword.EchoCharacter = '•'
+	smtpPassword.CharLimit = 256
 
 	to, subject, cc, bcc := textinput.New(), textinput.New(), textinput.New(), textinput.New()
 	to.Placeholder = "name@example.com"
@@ -75,7 +83,7 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 	body.ShowLineNumbers = false
 	// The terminal draws the cursor of every field poste places on screen.
 	body.SetVirtualCursor(false)
-	for _, input := range []*textinput.Model{&search, &readerSearch, &address, &password, &imapServer, &smtpServer, &to, &subject, &cc, &bcc} {
+	for _, input := range []*textinput.Model{&search, &readerSearch, &address, &password, &imapServer, &smtpServer, &imapUser, &smtpUser, &smtpPassword, &to, &subject, &cc, &bcc} {
 		input.SetVirtualCursor(false)
 	}
 
@@ -90,7 +98,7 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 		spin:             spin,
 		search:           search,
 		readerFind:       readerFind{input: readerSearch, current: -1},
-		inputs:           []textinput.Model{address, password, imapServer, smtpServer},
+		inputs:           []textinput.Model{address, password, imapServer, smtpServer, imapUser, smtpUser, smtpPassword},
 		remember:         true,
 		compose:          []textinput.Model{to, subject, cc, bcc},
 		body:             body,
@@ -359,7 +367,10 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 		m.mode = modeMail
 	}
 	m.selectFolder(oldFolder)
-	m.inputs[1].Reset()
+	m.inputs[setupFieldPassword].Reset()
+	if len(m.inputs) > setupFieldSMTPPassword {
+		m.inputs[setupFieldSMTPPassword].Reset()
+	}
 	m.connectionNotice = v.notice
 	if v.startup != nil && m.folderPath() == v.startup.Inbox && m.effectiveQuery() == "" && m.pageIndex == 0 {
 		// Route the supplied page through the normal loaded-message path, including

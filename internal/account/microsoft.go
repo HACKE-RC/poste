@@ -404,7 +404,18 @@ func OpenService(email string) (mailbox.Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: unlock your system keyring or enter your app password again", mailbox.ErrAuthentication)
 	}
-	return &mailbox.Gmail{Email: identity.Email, Password: password, Server: identity.MailServer()}, nil
+	var smtpPassword string
+	if identity.Provider == CustomProvider {
+		smtpPassword, _ = SMTPPassword(identity.Email)
+	}
+	return &mailbox.Gmail{
+		Email:        identity.Email,
+		Password:     password,
+		IMAPUser:     identity.IMAPUser,
+		SMTPUser:     identity.SMTPUser,
+		SMTPPassword: smtpPassword,
+		Server:       identity.MailServer(),
+	}, nil
 }
 
 type MicrosoftConnection struct {

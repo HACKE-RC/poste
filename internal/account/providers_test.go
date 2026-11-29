@@ -63,3 +63,52 @@ func TestParseServer(t *testing.T) {
 		}
 	}
 }
+
+func TestCustomAccountSavesAndRemovesSplitIMAPAndSMTPCredentials(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	keyring.MockInit()
+	identity := Identity{
+		Provider: CustomProvider,
+		Email:    "rc@rcx86.me",
+		IMAPHost: "imap.gmail.com",
+		IMAPPort: 993,
+		IMAPUser: "me@gmail.com",
+		SMTPHost: "smtp.mx.cloudflare.net",
+		SMTPPort: 465,
+		SMTPUser: "cf-smtp-user",
+	}
+	if err := SaveMailCredentials(identity, "imap-app-pass", "cf-smtp-token-longer-than-64-chars-0123456789012345678901234567890123456789"); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := OpenService("rc@rcx86.me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := svc.(*mailbox.Gmail)
+	if g.Email != "rc@rcx86.me" || g.IMAPUser != "me@gmail.com" || g.Password != "imap-app-pass" ||
+		g.SMTPUser != "cf-smtp-user" || g.SMTPPassword != "cf-smtp-token-longer-than-64-chars-0123456789012345678901234567890123456789" ||
+		g.Server.IMAPHost != "imap.gmail.com" || g.Server.SMTPHost != "smtp.mx.cloudflare.net" {
+		t.Fatalf("opened split credentials mismatch: %+v", g)
+	}
+	// Re-saving with empty SMTP password removes the separate SMTP keyring secret.
+	identity.SMTPUser = ""
+	if err := SaveMailCredentials(identity, "imap-app-pass", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := SMTPPassword("rc@rcx86.me"); err != nil || got != "" {
+		t.Fatalf("stale SMTP password remained: %q %v", got, err)
+	}
+	// Re-save with separate SMTP password, then Remove deletes both keyring secrets.
+	if err := SaveMailCredentials(identity, "imap-app-pass", "smtp-secret"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Remove("rc@rcx86.me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Password("rc@rcx86.me"); err == nil {
+		t.Fatal("IMAP password survived Remove")
+	}
+	if got, err := SMTPPassword("rc@rcx86.me"); err != nil || got != "" {
+		t.Fatalf("SMTP password survived Remove: %q %v", got, err)
+	}
+}
