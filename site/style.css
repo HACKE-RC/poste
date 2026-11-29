@@ -311,7 +311,7 @@ figcaption { margin-top: 12px; font-size: .9rem; color: var(--muted); }
   gap: 24px 48px;
   margin-bottom: 28px;
 }
-.themes-head p { margin-top: 12px; color: var(--ink-2); }
+.themes-head p { max-width: 62ch; margin-top: 12px; color: var(--ink-2); }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .tabs button {
   font: 500 .9rem/1.4 var(--sans);
