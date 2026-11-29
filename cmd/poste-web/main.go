@@ -7,9 +7,10 @@
 //	posteResize(cols, rows)   the terminal's new size
 //	posteOutput(text)         set by the page; receives everything poste draws
 //
-// The page calls posteStart(cols, rows) once posteOutput is set, and
-// posteStop() to end it early. When the demo ends either way, posteExit() is
-// called so the page can offer to start again.
+// The page calls posteStart(cols, rows, theme) once posteOutput is set, and
+// posteStop() to end it early. theme is a poste theme ID and may be left out
+// for the default. When the demo ends either way, posteExit() is called so
+// the page can offer to start again.
 // scripts/wasm.sh builds it; no account, network, or disk is touched.
 package main
 
@@ -56,8 +57,12 @@ func main() {
 		return nil
 	}))
 	js.Global().Set("posteStart", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		if program != nil || len(args) != 2 {
+		if program != nil || len(args) < 2 {
 			return nil
+		}
+		if len(args) > 2 {
+			// An unknown ID leaves the theme as it was.
+			_ = ui.SetTheme(args[2].String())
 		}
 		var reader *io.PipeReader
 		reader, input = io.Pipe()

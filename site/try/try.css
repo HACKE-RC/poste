@@ -6,7 +6,7 @@ body.try { min-height: 100dvh; display: grid; grid-template-rows: auto minmax(0,
 .try-bar {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 24px;
   height: 60px; padding: 0 clamp(16px, 3vw, 32px);
-  border-bottom: 1px solid var(--line); background: rgb(16 18 21 / .9);
+  border-bottom: 1px solid var(--line); background: rgb(17 17 27 / .9);
 }
 .try-note { margin: 0; color: var(--muted); font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .try-actions { display: flex; gap: 8px; }
@@ -19,12 +19,12 @@ body.try { min-height: 100dvh; display: grid; grid-template-rows: auto minmax(0,
   padding: 20px clamp(12px, 3vw, 32px) 20px;
 }
 .try-window { flex: 1; display: flex; flex-direction: column; min-height: 320px; }
-.try-screen { position: relative; flex: 1; min-height: 0; background: #181B20; }
+.try-screen { position: relative; flex: 1; min-height: 0; background: var(--term); }
 #terminal { position: absolute; inset: 12px 14px; }
 #terminal .xterm { height: 100%; }
-#terminal .xterm-viewport { background: #181B20 !important; overflow: hidden; }
+#terminal .xterm-viewport { background: var(--term) !important; overflow: hidden; }
 
-.try-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #181B20; padding: 24px; }
+.try-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: var(--term); padding: 24px; }
 .try-progress { width: min(320px, 100%); }
 .try-progress p, .try-message p { margin: 0 0 12px; font: 400 13px/1.5 var(--mono); color: var(--text-2); }
 .try-progress .track { height: 2px; background: var(--line-strong); overflow: hidden; }

@@ -1,5 +1,5 @@
-/* poste site. A pale paper page so the dark terminal screens carry the weight.
-   Dark tokens for site/try/ are scoped to body.try at the end. */
+/* poste site. A pale paper page so the terminal screens carry the weight, and
+   Catppuccin Mocha in dark mode. site/try/ is always dark: body.try at the end. */
 
 @font-face { font-family: "Geist"; src: url("fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
@@ -15,9 +15,22 @@
   --ink: #141619;
   --ink-2: #464c53;
   --muted: #6b7279;
-  --pine: #2b5a3f;
-  --pine-hover: #1d412c;
-  --term: #181b20;
+  --accent: #2b5a3f;
+  --accent-hover: #1d412c;
+  --accent-line: rgb(43 90 63 / .4);
+  --masthead: rgb(246 246 243 / .86);
+  --masthead-line: rgb(20 22 24 / .07);
+  --window-line: rgb(20 22 24 / .18);
+  /* Terminal chrome in Catppuccin Mocha, the theme every screen is captured
+     in (site/tools/capture.py), in light and dark mode alike. */
+  --term: #1e1e2e;
+  --term-bar: #181825;
+  --term-edge: #11111b;
+  --term-surface: #313244;
+  --term-surface-2: #45475a;
+  --term-text: #cdd6f4;
+  --term-muted: #7f849c;
+  --term-accent: #cba6f7;
   --radius: 10px;
   --radius-sm: 6px;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -28,6 +41,32 @@
     0 32px 64px -32px rgb(20 24 22 / .34);
   --gutter: clamp(20px, 4vw, 40px);
   color-scheme: light;
+}
+
+/* Dark mode: Catppuccin Mocha. Crust for the page, so the screens (base) sit
+   above it; mauve for the accent, as in poste's own Catppuccin theme. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #11111b;
+    --paper-2: #313244;
+    --card: #181825;
+    --rule: #313244;
+    --rule-strong: #45475a;
+    --ink: #cdd6f4;
+    --ink-2: #bac2de;
+    --muted: #9399b2;
+    --accent: #cba6f7;
+    --accent-hover: #b4befe;
+    --accent-line: rgb(203 166 247 / .4);
+    --masthead: rgb(17 17 27 / .82);
+    --masthead-line: rgb(49 50 68 / .7);
+    --window-line: #313244;
+    --plate-shadow:
+      0 1px 2px rgb(0 0 0 / .3),
+      0 32px 64px -28px rgb(0 0 0 / .7);
+    color-scheme: dark;
+  }
+  ::selection { background: rgb(147 153 178 / .3); }
 }
 
 * { box-sizing: border-box; }
@@ -93,7 +132,7 @@ kbd {
   white-space: nowrap;
 }
 kbd + kbd { margin-left: .2em; }
-:focus-visible { outline: 2px solid var(--pine); outline-offset: 3px; border-radius: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
 
 .sr-only {
   position: absolute;
@@ -124,10 +163,10 @@ kbd + kbd { margin-left: .2em; }
   position: sticky;
   top: 0;
   z-index: 10;
-  background: rgb(246 246 243 / .86);
+  background: var(--masthead);
   backdrop-filter: blur(12px) saturate(1.4);
   -webkit-backdrop-filter: blur(12px) saturate(1.4);
-  border-bottom: 1px solid rgb(20 22 24 / .07);
+  border-bottom: 1px solid var(--masthead-line);
 }
 .masthead-row {
   height: 60px;
@@ -205,7 +244,7 @@ kbd + kbd { margin-left: .2em; }
   transition: background .2s, transform .1s;
 }
 .btn span { transition: transform .2s; }
-.btn:hover { background: var(--pine); }
+.btn:hover { background: var(--accent); }
 .btn:hover span { transform: translateX(3px); }
 .btn:active { transform: translateY(1px); }
 .plate.plate-hero { margin-top: clamp(56px, 6vw, 88px); }
@@ -230,8 +269,8 @@ kbd + kbd { margin-left: .2em; }
 .shell-dark {
   min-height: 50px;
   background: var(--term);
-  border: 1px solid #2a3038;
-  color: #e4e0d8;
+  border: 1px solid var(--term-surface);
+  color: var(--term-text);
 }
 .shell-line code,
 .shell-dark code {
@@ -258,14 +297,14 @@ kbd + kbd { margin-left: .2em; }
   border: 1px solid var(--rule-strong);
 }
 .shell-line .copy-btn:hover { border-color: var(--ink); }
-.shell-line .copy-btn.done { background: var(--pine); color: var(--paper); border-color: var(--pine); }
+.shell-line .copy-btn.done { background: var(--accent); color: var(--paper); border-color: var(--accent); }
 .shell-dark .copy-btn {
-  background: #232830;
-  color: #e4e0d8;
-  border: 1px solid #343b45;
+  background: var(--term-surface);
+  color: var(--term-text);
+  border: 1px solid var(--term-surface-2);
 }
-.shell-dark .copy-btn:hover { background: #2c333d; border-color: #6b7480; }
-.shell-dark .copy-btn.done { background: #b1c9aa; color: #111a14; border-color: #b1c9aa; }
+.shell-dark .copy-btn:hover { background: var(--term-surface-2); border-color: var(--term-muted); }
+.shell-dark .copy-btn.done { background: var(--term-accent); color: var(--term-edge); border-color: var(--term-accent); }
 
 /* Terminal plates. A screen's font scales with its window so that every
    capture shows exactly --cols columns. */
@@ -287,7 +326,7 @@ kbd + kbd { margin-left: .2em; }
   min-width: 0;
   container-type: inline-size;
   background: var(--term-bg, var(--term));
-  border: 1px solid rgb(20 22 24 / .18);
+  border: 1px solid var(--window-line);
   border-radius: var(--radius);
   overflow: hidden;
   box-shadow: var(--plate-shadow);
@@ -298,13 +337,13 @@ kbd + kbd { margin-left: .2em; }
   height: 32px;
   padding: 0 14px;
   font: 400 11.5px/1 var(--mono);
-  color: #848c95;
-  background: #121418;
-  border-bottom: 1px solid #23282f;
+  color: var(--term-muted);
+  background: var(--term-bar);
+  border-bottom: 1px solid var(--term-edge);
   white-space: nowrap;
   overflow: hidden;
 }
-.window .bar b { color: #e4e0d8; font-weight: 500; }
+.window .bar b { color: var(--term-text); font-weight: 500; }
 .window.is-light .bar {
   background: #eee8d5;
   color: #657b83;
@@ -312,7 +351,7 @@ kbd + kbd { margin-left: .2em; }
 }
 .window.is-light .bar b { color: #073642; }
 .term {
-  --term-fg: #e4e0d8;
+  --term-fg: var(--term-text);
   margin: 0;
   padding: 1.1em 1.2em;
   font-family: var(--mono);
@@ -337,7 +376,7 @@ kbd + kbd { margin-left: .2em; }
   gap: 10px;
   margin-bottom: 16px;
   font: 500 .8rem/1 var(--mono);
-  color: var(--pine);
+  color: var(--accent);
 }
 .kicker::before {
   content: "";
@@ -355,8 +394,8 @@ kbd + kbd { margin-left: .2em; }
 }
 .copy .kicker,
 .section-head .kicker { margin-bottom: -2px; }
-.copy > p,
-.section-head > p { color: var(--ink-2); max-width: 60ch; }
+.copy > p:not(.kicker),
+.section-head > p:not(.kicker) { color: var(--ink-2); max-width: 60ch; }
 .section-head { max-width: 760px; margin-bottom: clamp(40px, 5vw, 64px); }
 .section-head h2 { max-width: 22ch; }
 
@@ -395,20 +434,20 @@ kbd + kbd { margin-left: .2em; }
 .providers tr:last-child td { border-bottom: 1px solid var(--rule); }
 .providers th { font-weight: 500; color: var(--ink); padding-right: 20px; }
 .providers td { color: var(--ink-2); }
-.fn { color: var(--pine); text-decoration: none; margin-left: 2px; }
+.fn { color: var(--accent); text-decoration: none; margin-left: 2px; }
 .note { font-size: .85rem; color: var(--muted); }
 .copy > p.note { color: var(--muted); margin-top: -6px; }
 .note a,
 .needs a,
 .after-install a {
-  color: var(--pine);
+  color: var(--accent);
   text-underline-offset: 3px;
-  text-decoration-color: rgb(43 90 63 / .4);
+  text-decoration-color: var(--accent-line);
   transition: color .15s, text-decoration-color .15s;
 }
 .note a:hover,
 .needs a:hover,
-.after-install a:hover { color: var(--pine-hover); text-decoration-color: currentColor; }
+.after-install a:hover { color: var(--accent-hover); text-decoration-color: currentColor; }
 
 /* Reading: feature points beside the receipt */
 .points {
@@ -487,7 +526,7 @@ kbd + kbd { margin-left: .2em; }
   border-bottom-color: var(--ink);
 }
 .theme-tabs button:focus-visible,
-.install-tabs button:focus-visible { outline: 2px solid var(--pine); outline-offset: 4px; }
+.install-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .dot {
   width: 8px;
   height: 8px;
@@ -531,8 +570,8 @@ kbd + kbd { margin-left: .2em; }
   top: 1.05em;
   width: 9px;
   height: 5px;
-  border-left: 1.5px solid var(--pine);
-  border-bottom: 1.5px solid var(--pine);
+  border-left: 1.5px solid var(--accent);
+  border-bottom: 1.5px solid var(--accent);
   transform: rotate(-45deg);
 }
 .checks em { font-style: normal; font-weight: 500; color: var(--ink); }
@@ -603,18 +642,19 @@ kbd + kbd { margin-left: .2em; }
 }
 .footer-links a:hover { color: var(--ink); }
 
-/* Dark theme tokens preserved for site/try/index.html, which loads ../style.css. */
+/* site/try/index.html loads this file too; it is always dark, in the same
+   Catppuccin Mocha as the page's dark mode. */
 body.try {
-  --bg: #101215;
-  --surface: #15181c;
-  --raised: #1b1f24;
-  --line: #262b31;
-  --line-strong: #343a41;
-  --text: #e4e0d8;
-  --text-2: #a4aaa5;
-  --muted: #7d858b;
-  --accent: #b1c9aa;
-  --accent-ink: #14201a;
+  --bg: #11111b;
+  --surface: #181825;
+  --raised: #313244;
+  --line: #313244;
+  --line-strong: #45475a;
+  --text: #cdd6f4;
+  --text-2: #a6adc8;
+  --muted: #9399b2;
+  --accent: #cba6f7;
+  --accent-ink: #11111b;
   --radius: 10px;
   --radius-sm: 6px;
   --shadow: 0 1px 0 rgb(255 255 255 / .03) inset, 0 30px 80px -30px rgb(0 0 0 / .7);
@@ -626,7 +666,7 @@ body.try {
 }
 body.try .wordmark { color: var(--accent); font-size: 1.15rem; }
 body.try .window { border-color: var(--line); box-shadow: var(--shadow); }
-body.try .window .bar { height: 34px; padding: 0 14px; font-size: 12px; background: #121417; border-bottom-color: var(--line); }
+body.try .window .bar { height: 34px; padding: 0 14px; font-size: 12px; border-bottom-color: var(--line); }
 body.try .window .bar b { color: var(--text-2); font-weight: 400; }
 body.try .button,
 body.try .copy {

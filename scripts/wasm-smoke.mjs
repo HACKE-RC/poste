@@ -1,6 +1,6 @@
 // Runs the browser demo built by scripts/wasm.sh under Node, through the same
-// globals site/try/try.js uses, and checks that it draws the inbox, moves to
-// another message, and quits.
+// globals site/try/try.js uses, and checks that it draws the inbox in the
+// theme the page asks for, moves to another message, and quits.
 //
 //   node scripts/wasm-smoke.mjs [dir]     # dir defaults to site/try
 import fs from "node:fs";
@@ -15,7 +15,7 @@ let screen = "";
 let exited = false;
 globalThis.posteOutput = (text) => { screen += text; };
 globalThis.posteExit = () => { exited = true; };
-globalThis.posteReady = () => globalThis.posteStart(120, 32);
+globalThis.posteReady = () => globalThis.posteStart(120, 32, "catppuccin-mocha");
 
 const until = (what, ok) => new Promise((resolve, reject) => {
   const deadline = Date.now() + 15000;
@@ -34,6 +34,8 @@ go.run(instance);
 
 try {
   await until("the inbox", () => screen.includes("Mira Chen") && screen.includes("A small idea for Friday"));
+  // Painted on Catppuccin Mocha's base (#1e1e2e), not poste's default.
+  if (!/48[;:]2[;:]{1,2}30[;:]30[;:]46(?![0-9])/.test(screen)) throw new Error("the inbox is not in the requested theme");
   screen = "";
   // Studio North, two rows down, is the HTML mail.
   globalThis.posteInput("j");

@@ -25,11 +25,14 @@
     convertEol: true,
     macOptionIsMeta: true,
     allowProposedApi: true,
+    // Catppuccin Mocha, as on the rest of the site; posteStart is given the
+    // same theme so poste paints in it too.
     theme: {
-      background: "#181B20", foreground: "#e4e0d8", cursor: "#b1c9aa", cursorAccent: "#181B20",
-      selectionBackground: "#3a4a3f",
+      background: "#1e1e2e", foreground: "#cdd6f4", cursor: "#f5e0dc", cursorAccent: "#1e1e2e",
+      selectionBackground: "#585b70",
     },
   });
+  const theme = "catppuccin-mocha";
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   // Measure text by grapheme cluster, as poste does, so a Devanagari vowel
@@ -96,7 +99,7 @@
     restart.hidden = false;
     term.reset();
     size();
-    window.posteStart(term.cols, term.rows);
+    window.posteStart(term.cols, term.rows, theme);
     term.focus();
   }
 
