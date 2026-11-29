@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/mailbox"
@@ -20,18 +21,17 @@ func TestCustomSetupTwoColumnFormSecurityAndCursorAlignment(t *testing.T) {
 
 	rendered := ansi.Strip(m.setupView())
 	for _, want := range []string{
-		"Other IMAP / SMTP",
-		"Email address",
-		"IMAP server",
-		"IMAP port",
-		"IMAP security",
-		"IMAP username",
-		"IMAP password",
-		"SMTP server",
-		"SMTP port",
-		"SMTP security",
-		"SMTP username",
-		"SMTP password",
+		"Other IMAP · SMTP",
+		"INCOMING · IMAP",
+		"OUTGOING · SMTP",
+		"Email",
+		"Server",
+		"Port",
+		"Security",
+		"Username",
+		"Password",
+		"● tls",
+		"○ starttls",
 	} {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("custom setup missing %q:\n%s", want, rendered)
@@ -48,17 +48,17 @@ func TestCustomSetupTwoColumnFormSecurityAndCursorAlignment(t *testing.T) {
 		field int
 		label string
 	}{
-		{setupFieldEmail, "Email address"},
-		{setupFieldIMAPServer, "IMAP server"},
-		{setupFieldIMAPPort, "IMAP port"},
-		{setupFieldIMAPSecurity, "IMAP security"},
-		{setupFieldIMAPUser, "IMAP username"},
-		{setupFieldPassword, "IMAP password"},
-		{setupFieldSMTPServer, "SMTP server"},
-		{setupFieldSMTPPort, "SMTP port"},
-		{setupFieldSMTPSecurity, "SMTP security"},
-		{setupFieldSMTPUser, "SMTP username"},
-		{setupFieldSMTPPassword, "SMTP password"},
+		{setupFieldEmail, "Email"},
+		{setupFieldIMAPServer, "Server"},
+		{setupFieldIMAPPort, "Port"},
+		{setupFieldIMAPSecurity, "Security"},
+		{setupFieldIMAPUser, "Username"},
+		{setupFieldPassword, "Password"},
+		{setupFieldSMTPServer, "Server"},
+		{setupFieldSMTPPort, "Port"},
+		{setupFieldSMTPSecurity, "Security"},
+		{setupFieldSMTPUser, "Username"},
+		{setupFieldSMTPPassword, "Password"},
 	}
 	for i, step := range wantOrder {
 		if m.field != step.field {
@@ -92,8 +92,29 @@ func TestCustomSetupTwoColumnFormSecurityAndCursorAlignment(t *testing.T) {
 		m, _ = key(m, "tab")
 	}
 
-	// Changing SMTP port to 587 auto-switches SMTP security to starttls, and
-	// left/right/space toggles explicitly between tls and starttls.
+	// Clicking a Security row focuses and toggles it; clicking Remember toggles keyring saving.
+	_, zs := m.screen()
+	for _, z := range zs {
+		if z.id == "setupField:10" { // setupFieldSMTPSecurity
+			next, _ := m.Update(mouseMsg{X: z.bounds.Min.X + 2, Y: z.bounds.Min.Y, Action: mousePress, Button: tea.MouseLeft})
+			m = next.(Model)
+			if m.field != setupFieldSMTPSecurity || m.setupSMTPSecurity != mailbox.SecuritySTARTTLS {
+				t.Fatalf("click on SMTP security row: field=%d sec=%q", m.field, m.setupSMTPSecurity)
+			}
+		}
+		if z.id == "setupRemember" {
+			before := m.remember
+			next, _ := m.Update(mouseMsg{X: z.bounds.Min.X + 2, Y: z.bounds.Min.Y, Action: mousePress, Button: tea.MouseLeft})
+			m = next.(Model)
+			if m.remember == before {
+				t.Fatal("click on Remember row did not toggle remember")
+			}
+		}
+	}
+
+	// Reset manual flag, then verify changing SMTP port to 587 auto-switches to starttls.
+	m.setupSMTPSecurity = mailbox.SecurityTLS
+	m.setupSMTPSecurityManual = false
 	m.focusSetupField(setupFieldSMTPPort)
 	m.inputs[setupFieldSMTPPort].SetValue("58")
 	m.inputs[setupFieldSMTPPort].CursorEnd()

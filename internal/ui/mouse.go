@@ -126,6 +126,11 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 		return nil, true
 	case m.mode == modeCompose && left && t.kind == "composeQuote" && m.confirm == confirmNone:
 		return m.toggleQuote(), true
+	case m.mode == modeSetup && !m.busy && left && t.kind == "setupField":
+		return m.clickSetupField(t.index), true
+	case m.mode == modeSetup && !m.busy && left && t.kind == "setupRemember":
+		m.remember = !m.remember
+		return nil, true
 	}
 	return nil, false
 }

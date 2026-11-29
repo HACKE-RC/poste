@@ -33,7 +33,7 @@ const (
 	setupFieldSMTPSecurity = 10
 )
 
-const customSetupLabelWidth = 18
+const customSetupLabelWidth = 13
 
 func isSetupPasswordField(field int) bool {
 	return field == setupFieldPassword || field == setupFieldSMTPPassword
@@ -289,6 +289,24 @@ func (m *Model) focusSetupField(field int) {
 	}
 }
 
+func (m *Model) clickSetupField(field int) tea.Cmd {
+	if !slices.Contains(m.setupFieldOrder(), field) {
+		return nil
+	}
+	m.focusSetupField(field)
+	switch field {
+	case setupFieldIMAPSecurity:
+		m.setupIMAPSecurity = toggleSecurity(m.setupIMAPSecurity)
+		m.setupIMAPSecurityManual = true
+		return nil
+	case setupFieldSMTPSecurity:
+		m.setupSMTPSecurity = toggleSecurity(m.setupSMTPSecurity)
+		m.setupSMTPSecurityManual = true
+		return nil
+	}
+	return textinput.Blink
+}
+
 func parseCustomServer(hostInput, portInput string, defaultPort int) (string, int, error) {
 	hostText := strings.TrimSpace(hostInput)
 	portText := strings.TrimSpace(portInput)
@@ -502,11 +520,12 @@ func (m Model) setupScreen() (string, zones) {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card), all
 }
 
-// customSetupScreen renders the aligned two-column Other IMAP / SMTP form in
-// Poste's signature card: one crisp row per field, explicit TLS / STARTTLS
-// security controls, and optional separate IMAP/SMTP credentials.
+// customSetupScreen renders the Other IMAP / SMTP card in Poste's native UI
+// grammar: ruled INCOMING/OUTGOING sections, compact aligned fields with click
+// targets, and Poste's ● / ○ segmented TLS/STARTTLS selector.
 func (m Model) customSetupScreen() (string, zones) {
 	styles := themeStyles()
+	ruleStyle := lipgloss.NewStyle().Foreground(styles.line)
 	w := min(70, m.width-8)
 	innerWidth := max(24, w-4)
 	valWidth := max(10, innerWidth-customSetupLabelWidth-1)
@@ -530,30 +549,19 @@ func (m Model) customSetupScreen() (string, zones) {
 
 	var cursors zones
 	lines := []string{
-		wordmark() + styles.quiet.Render("  /  make room for your mail"),
-		"",
-		styles.strong.Render("Other IMAP / SMTP"),
+		wordmark() + styles.quiet.Render("  /  Other IMAP · SMTP"),
 		"",
 	}
-	addNumbered := func(num, text string) {
-		wrapped := strings.Split(m.wrap(text, max(1, innerWidth-3)), "\n")
-		for i, line := range wrapped {
-			if i == 0 {
-				lines = append(lines, styles.quiet.Render(num+" ")+styles.normal.Render(line))
-			} else {
-				lines = append(lines, "   "+styles.normal.Render(line))
-			}
-		}
+	section := func(title string) {
+		prefix := styles.quiet.Render(title + " ")
+		rem := max(1, innerWidth-lipgloss.Width(prefix))
+		lines = append(lines, prefix+ruleStyle.Render(strings.Repeat("─", rem)))
 	}
-	addNumbered("1.", "Enter your provider's IMAP and SMTP servers, ports, and TLS or STARTTLS.")
-	addNumbered("2.", "Leave optional logins blank to reuse your email or IMAP credentials.")
-	lines = append(lines, "")
-
 	rowLabel := func(label string, focused bool) string {
 		if focused {
-			return styles.accent.Render(fmt.Sprintf("› %-16s", label))
+			return styles.accent.Render(fmt.Sprintf("› %-11s", label))
 		}
-		return styles.quiet.Render(fmt.Sprintf("  %-16s", label))
+		return styles.quiet.Render(fmt.Sprintf("  %-11s", label))
 	}
 	inputRow := func(label string, idx int, address bool) {
 		in := m.inputs[idx]
@@ -566,6 +574,7 @@ func (m Model) customSetupScreen() (string, zones) {
 		} else {
 			view, cursor = m.inputView(in, address)
 		}
+		cursors.add("setupField:"+strconv.Itoa(idx), 0, len(lines), innerWidth, 1, zButton)
 		cursors.cursor(cursor, customSetupLabelWidth, len(lines))
 		lines = append(lines, rowLabel(label, m.field == idx)+view)
 	}
@@ -574,33 +583,59 @@ func (m Model) customSetupScreen() (string, zones) {
 			value = mailbox.SecurityTLS
 		}
 		focused := m.field == idx
-		val := styles.normal.Render(value)
-		if focused {
-			val = styles.accent.Bold(true).Render(value) + styles.quiet.Render("  ←/→")
+		tlsMark, starttlsMark := "○ tls", "○ starttls"
+		tlsStyle, starttlsStyle := styles.quiet, styles.quiet
+		if value == mailbox.SecuritySTARTTLS {
+			starttlsMark = "● starttls"
+			starttlsStyle = styles.normal
+			if focused {
+				starttlsStyle = styles.accent.Bold(true)
+			}
+		} else {
+			tlsMark = "● tls"
+			tlsStyle = styles.normal
+			if focused {
+				tlsStyle = styles.accent.Bold(true)
+			}
 		}
+		val := tlsStyle.Render(tlsMark) + "   " + starttlsStyle.Render(starttlsMark)
+		if focused {
+			val += styles.quiet.Render("   ←/→")
+		}
+		cursors.add("setupField:"+strconv.Itoa(idx), 0, len(lines), innerWidth, 1, zButton)
 		lines = append(lines, rowLabel(label, focused)+val)
 	}
 
-	inputRow("Email address", setupFieldEmail, true)
-	inputRow("IMAP server", setupFieldIMAPServer, false)
-	inputRow("IMAP port", setupFieldIMAPPort, false)
-	securityRow("IMAP security", setupFieldIMAPSecurity, m.setupIMAPSecurity)
-	inputRow("IMAP username", setupFieldIMAPUser, true)
-	inputRow("IMAP password", setupFieldPassword, false)
-	inputRow("SMTP server", setupFieldSMTPServer, false)
-	inputRow("SMTP port", setupFieldSMTPPort, false)
-	securityRow("SMTP security", setupFieldSMTPSecurity, m.setupSMTPSecurity)
-	inputRow("SMTP username", setupFieldSMTPUser, true)
-	inputRow("SMTP password", setupFieldSMTPPassword, false)
-
+	inputRow("Email", setupFieldEmail, true)
+	lines = append(lines, "")
+	section("INCOMING · IMAP")
+	inputRow("Server", setupFieldIMAPServer, false)
+	inputRow("Port", setupFieldIMAPPort, false)
+	securityRow("Security", setupFieldIMAPSecurity, m.setupIMAPSecurity)
+	inputRow("Username", setupFieldIMAPUser, true)
+	inputRow("Password", setupFieldPassword, false)
+	lines = append(lines, "")
+	section("OUTGOING · SMTP")
+	inputRow("Server", setupFieldSMTPServer, false)
+	inputRow("Port", setupFieldSMTPPort, false)
+	securityRow("Security", setupFieldSMTPSecurity, m.setupSMTPSecurity)
+	inputRow("Username", setupFieldSMTPUser, true)
+	inputRow("Password", setupFieldSMTPPassword, false)
 	lines = append(lines,
 		"",
-		"  "+styles.accent.Render(check+" Remember in system keyring")+styles.quiet.Render("  ctrl+r"),
+		ruleStyle.Render(strings.Repeat("─", innerWidth)),
+	)
+	rememberLeft := "  " + styles.accent.Render(check+" Remember in system keyring")
+	rememberRight := styles.quiet.Render("ctrl+r")
+	rememberGap := strings.Repeat(" ", max(2, innerWidth-lipgloss.Width(rememberLeft)-lipgloss.Width(rememberRight)))
+	cursors.add("setupRemember", 0, len(lines), innerWidth, 1, zButton)
+	lines = append(lines,
+		rememberLeft+rememberGap+rememberRight,
 		"",
 		status,
 		"",
-		styles.accent.Render("enter connect")+styles.quiet.Render("   ↑/↓ fields   ←/→ security   esc back"),
-		styles.accent.Render("ctrl+p  Outlook, iCloud, Fastmail, Yahoo, Proton or IMAP"),
+		styles.accent.Render("enter connect")+styles.quiet.Render(" · ↑/↓ fields · ←/→ security · esc back"),
+		styles.accent.Render("ctrl+p")+styles.quiet.Render("  Outlook, iCloud, Fastmail, Yahoo, Proton or IMAP"),
 	)
 	content := strings.Join(lines, "\n")
 	card := lipgloss.NewStyle().Padding(1, 2).Width(w + 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(content)

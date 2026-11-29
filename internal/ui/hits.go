@@ -39,6 +39,8 @@ type drawnSnapshot struct {
 type drawnKey struct {
 	width, height      int
 	mode               appMode
+	setupProvider      string
+	microsoftSetup     bool
 	menuKind           menuKind
 	menuCursor         int
 	menuFilter         string
@@ -109,6 +111,8 @@ func (m Model) drawnKey() drawnKey {
 		width:              m.width,
 		height:             m.height,
 		mode:               m.mode,
+		setupProvider:      m.setupProvider,
+		microsoftSetup:     m.microsoftSetup,
 		menuKind:           m.menu.kind,
 		menuCursor:         m.menu.cursor,
 		menuFilter:         m.menu.filter.Value(),

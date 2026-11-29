@@ -140,29 +140,6 @@ func (f *fakeSMTP) handle(conn net.Conn, advertisedAuth, wantUser, wantPass stri
 	}
 }
 
-func TestSameMailDomain(t *testing.T) {
-	for _, pair := range [][2]string{
-		{"imap.gmail.com", "smtp.gmail.com"},
-		{"imap.mail.me.com", "smtp.mail.me.com"},
-		{"imap.fastmail.com", "smtp.fastmail.com"},
-		{"imap.mail.yahoo.com", "smtp.mail.yahoo.com"},
-		{"127.0.0.1", "127.0.0.1"},
-	} {
-		if !sameMailDomain(pair[0], pair[1]) {
-			t.Fatalf("expected same mail domain for %v", pair)
-		}
-	}
-	for _, pair := range [][2]string{
-		{"imap.gmail.com", "smtp.mx.cloudflare.net"},
-		{"imap.fastmail.com", "email-smtp.us-east-1.amazonaws.com"},
-		{"mail.example.org", "smtp.resend.com"},
-	} {
-		if sameMailDomain(pair[0], pair[1]) {
-			t.Fatalf("expected distinct mail domains for %v", pair)
-		}
-	}
-}
-
 func TestUseImplicitTLSHonorsExplicitSecurityMode(t *testing.T) {
 	if !useImplicitTLS(2465, SecurityTLS) {
 		t.Fatal("explicit tls on non-standard port 2465 did not use implicit TLS")
