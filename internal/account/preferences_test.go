@@ -9,7 +9,7 @@ import (
 func TestThemePreferencesRemainSeparateFromAccount(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", root)
-	if p, err := LoadPreferences(); err != nil || p.Theme != "poste" || p.RemoteImages != RemoteImagesAsk {
+	if p, err := LoadPreferences(); err != nil || p.Theme != "poste" || p.RemoteImages != RemoteImagesAlways {
 		t.Fatalf("default preference: %+v %v", p, err)
 	}
 	if err := write("account.json", []byte(`{"email":"demo@example.com"}`)); err != nil {
@@ -47,24 +47,26 @@ func TestRemoteImageTrustPreferencesRoundTrip(t *testing.T) {
 	}
 }
 
-func TestImageRenderingRequiresExplicitOptIn(t *testing.T) {
+func TestImagesRenderByDefaultUntilTurnedOff(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if p, err := LoadPreferences(); err != nil || p.RenderImages {
-		t.Fatalf("image rendering enabled by default: %+v %v", p, err)
+	if p, err := LoadPreferences(); err != nil || !p.RenderImages || p.RemoteImages != RemoteImagesAlways {
+		t.Fatalf("images not on by default: %+v %v", p, err)
 	}
+	// Settings saved before render_images existed keep their remote image
+	// policy and get image rendering.
 	if err := write("preferences.json", []byte(`{"remote_images":"trusted","original_html":true}`)); err != nil {
 		t.Fatal(err)
 	}
 	p, err := LoadPreferences()
-	if err != nil || p.RenderImages {
-		t.Fatalf("legacy settings bypassed opt-in: %+v %v", p, err)
+	if err != nil || !p.RenderImages || p.RemoteImages != RemoteImagesTrusted {
+		t.Fatalf("older settings: %+v %v", p, err)
 	}
-	p.RenderImages = true
+	p.RenderImages, p.RemoteImages = false, RemoteImagesAsk
 	if err = SavePreferences(p); err != nil {
 		t.Fatal(err)
 	}
-	if p, err = LoadPreferences(); err != nil || !p.RenderImages {
-		t.Fatalf("opt-in was not saved: %+v %v", p, err)
+	if p, err = LoadPreferences(); err != nil || p.RenderImages || p.RemoteImages != RemoteImagesAsk {
+		t.Fatalf("opt-out was not kept: %+v %v", p, err)
 	}
 }
 

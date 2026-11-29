@@ -25,7 +25,7 @@ func TestSettingsCyclePlainValuesAndEditNumbers(t *testing.T) {
 	}
 	m.openMenu(menuReading)
 	m.menu.cursor = 4
-	for _, want := range []string{"Trusted senders", "Never", "Ask"} {
+	for _, want := range []string{"Trusted senders", "Ask", "Never", "Always"} {
 		m, _ = key(m, "right")
 		if got := m.menuItems()[4].key; got != want {
 			t.Fatalf("remote image mode = %q want %q", got, want)

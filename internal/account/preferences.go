@@ -9,6 +9,7 @@ import (
 type RemoteImagePolicy string
 
 const (
+	RemoteImagesAlways  RemoteImagePolicy = "always"
 	RemoteImagesAsk     RemoteImagePolicy = "ask"
 	RemoteImagesNever   RemoteImagePolicy = "never"
 	RemoteImagesTrusted RemoteImagePolicy = "trusted"
@@ -73,7 +74,8 @@ const (
 func DefaultPreferences() Preferences {
 	return Preferences{
 		Theme:                   "poste",
-		RemoteImages:            RemoteImagesAsk,
+		RenderImages:            true,
+		RemoteImages:            RemoteImagesAlways,
 		RefreshSeconds:          120,
 		CacheMB:                 128,
 		Startup:                 StartupLast,
@@ -112,8 +114,10 @@ func normalizePreferences(p *Preferences) {
 	if p.Theme == "" {
 		p.Theme = "poste"
 	}
-	if p.RemoteImages != RemoteImagesNever && p.RemoteImages != RemoteImagesTrusted {
-		p.RemoteImages = RemoteImagesAsk
+	switch p.RemoteImages {
+	case RemoteImagesAlways, RemoteImagesAsk, RemoteImagesNever, RemoteImagesTrusted:
+	default:
+		p.RemoteImages = RemoteImagesAlways
 	}
 	if p.TrustedImageSenders == nil {
 		p.TrustedImageSenders = make(map[string][]string)

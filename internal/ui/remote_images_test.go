@@ -115,6 +115,7 @@ func TestRemoteImageShortcutsLoadOnceAndTrustSender(t *testing.T) {
 
 	m = fixture(t)
 	m.prefs.RenderImages = true
+	m.prefs.RemoteImages = account.RemoteImagesAsk
 	m.letter.HTML = `<img src="https://cdn.example.com/logo.png" alt="Logo">`
 	m.updateBody()
 	m, cmd = key(m, "I")
@@ -291,6 +292,23 @@ func TestRemoteImageLoadGatePreservesFeedbackAndCancellation(t *testing.T) {
 					t.Fatal("silent image loading replaced existing feedback")
 				}
 			})
+		}
+	}
+}
+
+func TestAlwaysPolicyLoadsRemoteImagesWithoutTrust(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("TERM", "xterm-kitty")
+	t.Setenv("TMUX", "")
+	t.Setenv("POSTE_NO_IMAGES", "")
+	for _, policy := range []account.RemoteImagePolicy{account.RemoteImagesAlways, account.RemoteImagesAsk} {
+		m := fixture(t)
+		m.prefs.RenderImages, m.prefs.RemoteImages = true, policy
+		m.letter.HTML = `<p>Hello</p><img src="https://cdn.example.com/logo.png" alt="Logo">`
+		m.updateBody()
+		loaded := m.loadRemoteImages(false) != nil
+		if want := policy == account.RemoteImagesAlways; loaded != want || m.remoteImages.loading != want {
+			t.Fatalf("policy %q: automatic load = %v, want %v", policy, loaded, want)
 		}
 	}
 }

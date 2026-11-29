@@ -15,6 +15,7 @@ func TestImageRenderingMasterSwitch(t *testing.T) {
 	t.Setenv("POSTE_NO_IMAGES", "")
 	m := fixture(t)
 	m.letter.HTML = `<p>Hello</p><img src="https://cdn.example.com/logo.png">`
+	m.prefs.RenderImages = false
 	m.prefs.RemoteImages = account.RemoteImagesTrusted
 	m.prefs.TrustedImageSenders = map[string][]string{strings.ToLower(m.email): {m.letter.Address}}
 	m.updateBody()

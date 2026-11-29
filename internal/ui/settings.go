@@ -122,12 +122,12 @@ func (m Model) settings(section menuKind) []setting {
 			renderImages,
 			m.onOffSetting("html", "Prefer original HTML in Kitty", "Open HTML mail in the sender's design; H switches back to text.", func(p *account.Preferences) *bool { return &p.OriginalHTML }),
 			{
-				id: "images", title: "Remote images", detail: "Requires Image rendering. Ask loads with i; trusted senders load automatically.",
+				id: "images", title: "Remote images", detail: "Requires Image rendering. Always loads them; Ask waits for i; Trusted senders loads only theirs.",
 				value:  remoteImageMode(p.RemoteImages),
 				toggle: (*Model).cycleRemoteImages,
 				reset:  (*Model).remoteImagePolicyChanged,
 				reload: func(m *Model) tea.Cmd {
-					if m.prefs.RemoteImages == account.RemoteImagesTrusted {
+					if m.prefs.RemoteImages == account.RemoteImagesTrusted || m.prefs.RemoteImages == account.RemoteImagesAlways {
 						return m.loadRemoteImages(false)
 					}
 					return nil
@@ -216,6 +216,8 @@ func (m Model) settings(section menuKind) []setting {
 
 func remoteImageMode(value account.RemoteImagePolicy) string {
 	switch value {
+	case account.RemoteImagesAlways:
+		return "Always"
 	case account.RemoteImagesTrusted:
 		return "Trusted senders"
 	case account.RemoteImagesNever:
@@ -318,12 +320,14 @@ func (m *Model) toggleVimBindings() bool {
 
 func (m *Model) cycleRemoteImages() bool {
 	switch m.prefs.RemoteImages {
-	case account.RemoteImagesAsk:
+	case account.RemoteImagesAlways:
 		m.prefs.RemoteImages = account.RemoteImagesTrusted
 	case account.RemoteImagesTrusted:
+		m.prefs.RemoteImages = account.RemoteImagesAsk
+	case account.RemoteImagesAsk:
 		m.prefs.RemoteImages = account.RemoteImagesNever
 	default:
-		m.prefs.RemoteImages = account.RemoteImagesAsk
+		m.prefs.RemoteImages = account.RemoteImagesAlways
 	}
 	return true
 }
