@@ -87,9 +87,23 @@ if (film && filmLink && film.showModal) {
     film.showModal();
     video.play().catch(() => {});
   });
-  // A click outside the video lands on the dialog itself.
-  film.addEventListener("click", (event) => {
-    if (event.target === film) film.close();
+  // Close on a click outside the video, but only one that started there: a
+  // drag along the seek bar that ends outside must not close the player.
+  let pressedOutside = false;
+  film.addEventListener("pointerdown", (event) => {
+    pressedOutside = event.target === film;
   });
+  film.addEventListener("click", (event) => {
+    if (pressedOutside && event.target === film) film.close();
+  });
+  // ← and → step five seconds, as most players do. They are taken before
+  // the video's own controls see them, which step a hundredth of the video.
+  film.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: -5, ArrowRight: 5 }[event.key];
+    if (!step || event.target.closest("button")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + step));
+  }, true);
   film.addEventListener("close", () => video.pause());
 }

@@ -20,7 +20,7 @@ go install github.com/hacke-rc/poste@latest
 
 From a checkout, `make install` builds and installs it; `poste --update` later rebuilds from that checkout.
 
-The [site](https://hacke-rc.github.io/poste/) lives in `site/`. Its terminal screens are captured from `poste --demo` by `python3 site/tools/capture.py`; rerun it after UI changes. Its fonts are cut down to the characters pages use by `python3 site/tools/fonts.py` (needs `pip install fonttools brotli`), which deploys run and a local preview needs once. The [try it in your browser](https://hacke-rc.github.io/poste/try/) page runs the same demo compiled to WebAssembly: `scripts/wasm.sh` builds it into `site/try` and `node scripts/wasm-smoke.mjs` checks it.
+The [site](https://hacke-rc.github.io/poste/) lives in `site/`. Its terminal screens are captured from `poste --demo` by `python3 site/tools/capture.py`; rerun it after UI changes. Its fonts are cut down to the characters pages use by `python3 site/tools/fonts.py` (needs `pip install fonttools brotli`), which deploys run and a local preview needs once. Preview it with a server that answers range requests, such as `npx http-server site`: under `python3 -m http.server` the launch video cannot seek. The [try it in your browser](https://hacke-rc.github.io/poste/try/) page runs the same demo compiled to WebAssembly: `scripts/wasm.sh` builds it into `site/try` and `node scripts/wasm-smoke.mjs` checks it.
 
 ### Releasing
 
