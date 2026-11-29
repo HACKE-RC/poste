@@ -14,10 +14,19 @@ func fetchState(c *client.Client, folder string, msg Message) (MailState, error)
 	if err := selectMessage(c, folder, msg, false); err != nil {
 		return MailState{}, err
 	}
+	gmail, err := c.Support("X-GM-EXT-1")
+	if err != nil {
+		return MailState{}, err
+	}
 	state := MailState{Folder: folder, Message: msg}
 	found := false
 	var parseErr error
 	items := []imap.FetchItem{imap.FetchUid, imap.FetchFlags, "X-GM-MSGID", "X-GM-LABELS"}
+	if !gmail {
+		// Plain IMAP has no labels and no permanent message ID; the
+		// Message-ID header is what identifies the message across mailboxes.
+		items = []imap.FetchItem{imap.FetchUid, imap.FetchFlags, imap.FetchEnvelope}
+	}
 	fetchErr := uidFetch(c, uidSet(msg.UID), items, func(raw *imap.Message) {
 		// Unsolicited flag updates can accompany FETCH. They are not the row
 		// being checked and must not replace its identity or captured labels.
@@ -25,7 +34,13 @@ func fetchState(c *client.Client, folder string, msg Message) (MailState, error)
 			return
 		}
 		found = true
-		state.Message.GmailID = extensionID(raw.Items["X-GM-MSGID"])
+		if !gmail {
+			if raw.Envelope != nil {
+				state.Message.MessageID = raw.Envelope.MessageId
+			}
+		} else {
+			state.Message.GmailID = extensionID(raw.Items["X-GM-MSGID"])
+		}
 		state.Message.Unread = true
 		state.Message.Starred = false
 		for _, f := range raw.Flags {
@@ -35,6 +50,9 @@ func fetchState(c *client.Client, folder string, msg Message) (MailState, error)
 			if f == imap.FlaggedFlag {
 				state.Message.Starred = true
 			}
+		}
+		if !gmail {
+			return
 		}
 		labels, err := gmailLabels(raw)
 		state.Labels = append(state.Labels, labels...)
@@ -50,6 +68,12 @@ func fetchState(c *client.Client, folder string, msg Message) (MailState, error)
 	}
 	if !found {
 		return MailState{}, ErrMessageGone
+	}
+	if !gmail {
+		if msg.MessageID != "" && state.Message.MessageID != msg.MessageID {
+			return MailState{}, ErrMailboxChanged
+		}
+		return state, nil
 	}
 	if state.Message.GmailID == "" {
 		return MailState{}, fmt.Errorf("could not establish Gmail message identity")
@@ -85,32 +109,64 @@ func gmailLabels(raw *imap.Message) ([]string, error) {
 	return labels, failure
 }
 
+// traceable reports whether msg can be found again after its UID changes: by
+// its Gmail message ID, or on other servers by its Message-ID header.
+func traceable(c *client.Client, msg Message) (bool, error) {
+	gmail, err := c.Support("X-GM-EXT-1")
+	if err != nil {
+		return false, err
+	}
+	if gmail {
+		return msg.GmailID != "" && extensionID(msg.GmailID) == msg.GmailID, nil
+	}
+	return msg.MessageID != "", nil
+}
+
 func findState(c *client.Client, folder string, msg Message) (MailState, error) {
-	if extensionID(msg.GmailID) != msg.GmailID || msg.GmailID == "" {
+	ok, err := traceable(c, msg)
+	if err != nil {
+		return MailState{}, err
+	}
+	if !ok {
 		return MailState{}, ErrUndoUnavailable
 	}
 	box, err := selectMailbox(c, folder, false)
 	if err != nil {
 		return MailState{}, err
 	}
-	cmd := &imap.Command{Name: "UID SEARCH", Arguments: []interface{}{imap.RawString("X-GM-MSGID"), imap.RawString(msg.GmailID)}}
-	search := new(responses.Search)
-	status, err := c.Execute(cmd, search)
-	if err != nil {
-		return MailState{}, err
+	var ids []uint32
+	if msg.GmailID != "" {
+		cmd := &imap.Command{Name: "UID SEARCH", Arguments: []interface{}{imap.RawString("X-GM-MSGID"), imap.RawString(msg.GmailID)}}
+		search := new(responses.Search)
+		status, err := c.Execute(cmd, search)
+		if err != nil {
+			return MailState{}, err
+		}
+		if err = status.Err(); err != nil {
+			return MailState{}, err
+		}
+		ids = search.Ids
+	} else {
+		criteria := imap.NewSearchCriteria()
+		criteria.Header.Add("Message-Id", msg.MessageID)
+		criteria.WithoutFlags = []string{imap.DeletedFlag}
+		if ids, err = c.UidSearch(criteria); err != nil {
+			return MailState{}, err
+		}
 	}
-	if err = status.Err(); err != nil {
-		return MailState{}, err
-	}
-	if len(search.Ids) != 1 {
+	if len(ids) != 1 {
 		return MailState{}, ErrMessageGone
 	}
-	msg.UID, msg.Validity = search.Ids[0], box.UidValidity
+	msg.UID, msg.Validity = ids[0], box.UidValidity
+	// fetchState confirms the exact Message-ID: HEADER search matches substrings.
 	return fetchState(c, folder, msg)
 }
 
 // setLabel adds or removes one Gmail label and leaves the others alone.
 func setLabel(c *client.Client, uid uint32, label string, present bool) error {
+	if gmail, err := c.Support("X-GM-EXT-1"); err != nil || !gmail {
+		return errors.Join(err, errors.New("labels need Gmail; use folders on this account"))
+	}
 	encoded, err := utf7.Encoding.NewEncoder().String(label)
 	if err != nil {
 		return err
@@ -144,10 +200,28 @@ func safeMove(c *client.Client, uid uint32, destination string) error {
 	if err != nil {
 		return err
 	}
-	if !supported {
-		return fmt.Errorf("server does not support safe MOVE")
+	if supported {
+		return c.UidMove(uidSet(uid), destination)
 	}
-	return c.UidMove(uidSet(uid), destination)
+	// Without MOVE, copy then expunge this one UID. A plain EXPUNGE would also
+	// remove any other mail already marked deleted, so UIDPLUS is required.
+	if supported, err = c.Support("UIDPLUS"); err != nil {
+		return err
+	}
+	if !supported {
+		return fmt.Errorf("server supports neither MOVE nor UIDPLUS; poste cannot move mail safely")
+	}
+	if err = c.UidCopy(uidSet(uid), destination); err != nil {
+		return err
+	}
+	if err = c.UidStore(uidSet(uid), imap.FormatFlagsOp(imap.AddFlags, true), []interface{}{imap.DeletedFlag}, nil); err != nil {
+		return err
+	}
+	status, err := c.Execute(&imap.Command{Name: "UID EXPUNGE", Arguments: []interface{}{uidSet(uid)}}, nil)
+	if err != nil {
+		return err
+	}
+	return status.Err()
 }
 
 // applyChange performs one mutation and names the mailbox that then holds the message.
@@ -171,7 +245,10 @@ func (g *Gmail) Apply(change Mutation) (Receipt, error) {
 	err := g.withClient(func(c *client.Client) error {
 		defer g.listings.invalidateSearches()
 		before, err := fetchState(c, change.Folder, change.Message)
-		if (errors.Is(err, ErrMessageGone) || errors.Is(err, ErrMailboxChanged)) && change.Message.GmailID != "" {
+		if errors.Is(err, ErrMessageGone) || errors.Is(err, ErrMailboxChanged) {
+			if ok, traceErr := traceable(c, change.Message); traceErr != nil || !ok {
+				return errors.Join(err, traceErr)
+			}
 			// A cached UID can become obsolete after moving a message out and
 			// back. Resolve its immutable Gmail ID within the requested folder.
 			before, err = findState(c, change.Folder, change.Message)

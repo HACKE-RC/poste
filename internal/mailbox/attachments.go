@@ -29,10 +29,14 @@ type AttachmentLimits struct {
 }
 
 func AttachmentLimitsForProvider(provider string) AttachmentLimits {
-	if provider == "microsoft" {
+	switch provider {
+	case "microsoft":
 		return AttachmentLimits{"Outlook", outlookAttachmentLimit, outlookAttachmentLimit}
+	case "", "gmail":
+		return AttachmentLimits{"Gmail", gmailAttachmentLimit, gmailAttachmentLimit}
 	}
-	return AttachmentLimits{"Gmail", gmailAttachmentLimit, gmailAttachmentLimit}
+	// Other IMAP servers take at least 20 MB; Gmail's margin keeps clear of it.
+	return AttachmentLimits{"Email", gmailAttachmentLimit, gmailAttachmentLimit}
 }
 
 func AttachmentLimitsFor(service Service) AttachmentLimits {
@@ -169,4 +173,20 @@ func mimeDraftSize(from string, d Draft, includeBCC bool) (int64, error) {
 func mimeAttachmentSize(n int) int64 {
 	encoded := int64(base64.StdEncoding.EncodedLen(n))
 	return encoded + ((encoded+75)/76)*2
+}
+
+// limitsProvider names this account's limits for AttachmentLimitsForProvider.
+func (g *Gmail) limitsProvider() string {
+	if g.Server.IMAPHost == "" {
+		return "gmail"
+	}
+	return "imap"
+}
+
+func (g *Gmail) AttachmentLimits() AttachmentLimits {
+	return AttachmentLimitsForProvider(g.limitsProvider())
+}
+
+func (g *Gmail) ValidateDraft(from string, d Draft) error {
+	return ValidateDraftForProvider(g.limitsProvider(), from, d)
 }

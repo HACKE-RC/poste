@@ -3,7 +3,6 @@ package mailbox
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -35,8 +34,12 @@ var ErrAuthentication = errors.New("mail sign-in needs attention")
 // off bounds the delay at twice the better choice.
 const defaultAbandonGrace = 3 * time.Second
 
+// Gmail is an IMAP account. Server names where its mail lives; left empty it
+// is Gmail, whose extensions (labels, conversations, X-GM-RAW search) are used
+// whenever a server announces X-GM-EXT-1, and plain IMAP is used otherwise.
 type Gmail struct {
 	Email, Password string
+	Server          Server
 	dialTLS         func(string) (net.Conn, error)
 	abandonGrace    time.Duration // defaultAbandonGrace when zero
 
@@ -128,21 +131,15 @@ func (g *Gmail) connectLocked(s *gmailSession) (*client.Client, error) {
 	}
 	g.loginMu.Lock()
 	defer g.loginMu.Unlock()
-	conn, err := g.dial("imap.gmail.com:993", "imap.gmail.com")
+	c, conn, err := g.openIMAP()
 	if err != nil {
-		return nil, fmt.Errorf("connect to Gmail: %w", err)
-	}
-	_ = conn.SetDeadline(time.Now().Add(45 * time.Second))
-	c, err := client.New(&greeted{Conn: conn})
-	if err != nil {
-		conn.Close()
 		return nil, err
 	}
 	c.Timeout = 30 * time.Second
 	c.ErrorLog = log.New(io.Discard, "", 0)
 	if err = signIn(c, g.Email, g.Password); err != nil {
 		c.Terminate()
-		return nil, loginFailure(err)
+		return nil, loginFailure(g.server(), err)
 	}
 	s.client, s.conn = c, conn
 	return c, nil
@@ -461,7 +458,8 @@ func gmailRole(info *imap.MailboxInfo) (role FolderRole, selectable bool) {
 		switch strings.ToLower(a) {
 		case `\noselect`, `\nonexistent`:
 			selectable = false
-		case `\all`:
+		case `\all`, `\archive`:
+			// Gmail's All Mail, and Archive on other servers, take what e archives.
 			role = FolderAll
 		case `\sent`:
 			role = FolderSent
@@ -520,6 +518,10 @@ func (g *Gmail) Resume(folders []Folder) error {
 
 // listFolders returns the selectable mailboxes in display order.
 func listFolders(c *client.Client) ([]Folder, error) {
+	gmail, err := c.Support("X-GM-EXT-1")
+	if err != nil {
+		return nil, err
+	}
 	var folders []Folder
 	ch := make(chan *imap.MailboxInfo, 32)
 	done := make(chan error, 1)
@@ -529,16 +531,27 @@ func listFolders(c *client.Client) ([]Folder, error) {
 		if !selectable {
 			continue
 		}
+		if !gmail && role == FolderLabel {
+			// Only Gmail's mailboxes are labels; elsewhere a message is in
+			// exactly one folder.
+			role = FolderRegular
+		}
 		name, system := gmailSystemNames[role]
 		if !system {
 			name = info.Name
+		}
+		if !gmail && role == FolderAll {
+			name = "Archive"
 		}
 		folders = append(folders, Folder{Name: Clean(name), Path: info.Name, Role: role})
 	}
 	if err := <-done; err != nil {
 		return nil, err
 	}
-	rank := map[FolderRole]int{FolderInbox: 0, FolderStarred: 1, FolderSent: 2, FolderDrafts: 3, FolderAll: 4, FolderImportant: 5, FolderLabel: 5, FolderSpam: 6, FolderTrash: 7}
+	if !gmail {
+		guessRoles(folders)
+	}
+	rank := map[FolderRole]int{FolderInbox: 0, FolderStarred: 1, FolderSent: 2, FolderDrafts: 3, FolderAll: 4, FolderImportant: 5, FolderLabel: 5, FolderRegular: 5, FolderSpam: 6, FolderTrash: 7}
 	sort.SliceStable(folders, func(i, j int) bool { return rank[folders[i].Role] < rank[folders[j].Role] })
 	return folders, nil
 }
@@ -716,17 +729,10 @@ func (g *Gmail) Move(folder string, msg Message, destination string) error {
 	})
 }
 
-func (g *Gmail) dial(addr, host string) (net.Conn, error) {
-	if g.dialTLS != nil {
-		return g.dialTLS(addr)
-	}
-	return tls.DialWithDialer(&net.Dialer{Timeout: 15 * time.Second}, "tcp", addr, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
-}
-
 // go-imap exposes rejected LOGIN replies as plain errors. Only recognized
 // credential rejections should route a returning user back to the setup form.
-func loginFailure(err error) error {
-	retry := errors.New("could not connect to Gmail; try again")
+func loginFailure(server Server, err error) error {
+	retry := fmt.Errorf("could not connect to %s; try again", server.Name)
 	var networkErr net.Error
 	if errors.As(err, &networkErr) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return retry
@@ -734,8 +740,50 @@ func loginFailure(err error) error {
 	message := strings.ToLower(err.Error())
 	for _, reason := range []string{"invalid credentials", "authentication failed", "authenticationfailed", "password", "web login required", "log in via your web browser", "account is disabled"} {
 		if strings.Contains(message, reason) {
-			return fmt.Errorf("%w. Check your app password at myaccount.google.com/apppasswords", ErrAuthentication)
+			if server.PasswordHelp == "" {
+				return fmt.Errorf("%w. Check the password for %s", ErrAuthentication, server.Name)
+			}
+			return fmt.Errorf("%w. Check %s", ErrAuthentication, server.PasswordHelp)
 		}
 	}
 	return retry
+}
+
+// commonNames are the names servers without special-use attributes give
+// their system folders, lower-cased.
+var commonNames = map[string]FolderRole{
+	"sent": FolderSent, "sent items": FolderSent, "sent mail": FolderSent, "sent messages": FolderSent,
+	"drafts": FolderDrafts, "draft": FolderDrafts,
+	"trash": FolderTrash, "deleted items": FolderTrash, "deleted messages": FolderTrash, "bin": FolderTrash,
+	"junk": FolderSpam, "spam": FolderSpam, "junk e-mail": FolderSpam, "junk mail": FolderSpam, "bulk mail": FolderSpam,
+	"archive": FolderAll, "archives": FolderAll,
+}
+
+// guessRoles gives the system roles no folder announced to the folder with
+// the usual name, such as "Sent" or "INBOX.Sent", and only to one.
+func guessRoles(folders []Folder) {
+	have := map[FolderRole]bool{}
+	for _, f := range folders {
+		have[f.Role] = true
+	}
+	for i, f := range folders {
+		if f.Role != FolderRegular {
+			continue
+		}
+		name := strings.ToLower(f.Path)
+		if cut := strings.LastIndexAny(name, "./"); cut >= 0 {
+			name = name[cut+1:]
+		}
+		role, ok := commonNames[name]
+		if !ok || have[role] {
+			continue
+		}
+		have[role] = true
+		folders[i].Role = role
+		if role == FolderAll {
+			folders[i].Name = "Archive"
+		} else {
+			folders[i].Name = gmailSystemNames[role]
+		}
+	}
 }

@@ -2,7 +2,9 @@ package mailbox
 
 import (
 	"fmt"
+	"net"
 	"net/smtp"
+	"strconv"
 	"time"
 )
 
@@ -12,19 +14,14 @@ func (g *Gmail) Send(d Draft) error {
 		return err
 	}
 	defer g.listings.invalidateSearches()
-	conn, err := g.dial("smtp.gmail.com:465", "smtp.gmail.com")
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(45 * time.Second))
-	c, err := smtp.NewClient(conn, "smtp.gmail.com")
+	server := g.server()
+	c, err := g.openSMTP(server)
 	if err != nil {
 		return err
 	}
 	defer c.Close()
-	if err = c.Auth(smtp.PlainAuth("", g.Email, g.Password, "smtp.gmail.com")); err != nil {
-		return fmt.Errorf("Gmail rejected SMTP sign-in; check your app password")
+	if err = c.Auth(smtp.PlainAuth("", g.Email, g.Password, server.SMTPHost)); err != nil {
+		return fmt.Errorf("%s rejected SMTP sign-in; check your app password", server.Name)
 	}
 	if err = c.Mail(g.Email); err != nil {
 		return err
@@ -47,4 +44,37 @@ func (g *Gmail) Send(d Draft) error {
 	// DATA acceptance is success; a later QUIT failure must not encourage a duplicate.
 	_ = c.Quit()
 	return nil
+}
+
+// openSMTP connects to the account's SMTP server. Ports other than 465 start
+// in plain text and must upgrade with STARTTLS before the password is sent.
+func (g *Gmail) openSMTP(server Server) (*smtp.Client, error) {
+	addr := net.JoinHostPort(server.SMTPHost, strconv.Itoa(server.SMTPPort))
+	var conn net.Conn
+	var err error
+	if implicitTLS(server.SMTPPort) {
+		conn, err = g.dialServer(addr, server.SMTPHost, server)
+	} else {
+		conn, err = g.dialPlain(addr)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("connect to %s: %w", server.Name, err)
+	}
+	_ = conn.SetDeadline(time.Now().Add(45 * time.Second))
+	c, err := smtp.NewClient(conn, server.SMTPHost)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	if !implicitTLS(server.SMTPPort) {
+		if ok, _ := c.Extension("STARTTLS"); !ok {
+			c.Close()
+			return nil, fmt.Errorf("%s does not offer STARTTLS on port %d; poste will not send your password unencrypted", server.Name, server.SMTPPort)
+		}
+		if err = c.StartTLS(server.tlsConfig(server.SMTPHost)); err != nil {
+			c.Close()
+			return nil, fmt.Errorf("secure %s connection: %w", server.Name, err)
+		}
+	}
+	return c, nil
 }

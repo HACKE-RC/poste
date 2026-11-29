@@ -28,7 +28,7 @@ func ReconcileMutation(service Service, change Mutation) (Receipt, error) {
 }
 
 func (g *Gmail) ReconcileMutation(change Mutation) (Receipt, error) {
-	if change.Kind != MutationMove || change.Message.GmailID == "" {
+	if change.Kind != MutationMove || change.Message.GmailID == "" && change.Message.MessageID == "" {
 		return Receipt{}, ErrReconcileUnavailable
 	}
 	var after MailState

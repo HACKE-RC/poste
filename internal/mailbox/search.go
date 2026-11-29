@@ -35,11 +35,64 @@ func searchUIDs(c *client.Client, query string) ([]uint32, error) {
 			return result.Ids, nil
 		}
 	}
+	return c.UidSearch(plainSearchCriteria(query))
+}
+
+// plainSearchCriteria reads the few Gmail operators that standard IMAP SEARCH
+// can express, so from:, to:, subject: and is: work on every server. Other
+// words, quoted phrases included, must all appear somewhere in the message.
+func plainSearchCriteria(query string) *imap.SearchCriteria {
 	criteria := imap.NewSearchCriteria()
-	if query != "" {
-		criteria.Text = []string{query}
+	for _, word := range searchWords(query) {
+		op, value, ok := strings.Cut(word, ":")
+		lower := strings.ToLower(value)
+		switch strings.ToLower(op) {
+		case "from", "to", "cc", "subject":
+			if ok && value != "" {
+				criteria.Header.Add(op, value)
+				continue
+			}
+		case "is":
+			switch lower {
+			case "unread":
+				criteria.WithoutFlags = append(criteria.WithoutFlags, imap.SeenFlag)
+				continue
+			case "read":
+				criteria.WithFlags = append(criteria.WithFlags, imap.SeenFlag)
+				continue
+			case "starred", "flagged":
+				criteria.WithFlags = append(criteria.WithFlags, imap.FlaggedFlag)
+				continue
+			}
+		}
+		criteria.Text = append(criteria.Text, word)
 	}
-	return c.UidSearch(criteria)
+	return criteria
+}
+
+// searchWords splits a query at spaces, keeping "quoted phrases" whole and
+// unquoted, including after an operator such as subject:"two words".
+func searchWords(query string) []string {
+	var words []string
+	var word strings.Builder
+	quoted := false
+	for _, r := range query {
+		switch {
+		case r == '"':
+			quoted = !quoted
+		case r == ' ' && !quoted:
+			if word.Len() > 0 {
+				words = append(words, word.String())
+				word.Reset()
+			}
+		default:
+			word.WriteRune(r)
+		}
+	}
+	if word.Len() > 0 {
+		words = append(words, word.String())
+	}
+	return words
 }
 
 // searchUIDPage slices a sorted, immutable snapshot without copying or sorting

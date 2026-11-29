@@ -106,7 +106,7 @@ func TestLoginFailureSeparatesCredentialsFromConnectivity(t *testing.T) {
 		err  error
 		auth bool
 	}{{errors.New("Invalid credentials (Failure)"), true}, {errors.New("Application-specific password required"), true}, {errors.New("temporarily unavailable"), false}, {io.EOF, false}} {
-		if got := errors.Is(loginFailure(tc.err), ErrAuthentication); got != tc.auth {
+		if got := errors.Is(loginFailure(gmailServer, tc.err), ErrAuthentication); got != tc.auth {
 			t.Fatalf("%v classified auth=%v", tc.err, got)
 		}
 	}
