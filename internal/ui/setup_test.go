@@ -49,7 +49,8 @@ func TestCustomSetupSplitLoginsToggleNavigationAndDictation(t *testing.T) {
 		t.Fatalf("expanded custom setup card overflows %d-row screen (%d rows)", m.height, rows)
 	}
 
-	// Tab walks all 7 fields in visual top-to-bottom order.
+	// Tab walks all 7 fields in visual top-to-bottom order and aligns the
+	// terminal cursor on the exact "> " input row for every field.
 	m.focusSetupField(setupFieldEmail)
 	wantOrder := []int{
 		setupFieldEmail,
@@ -63,6 +64,22 @@ func TestCustomSetupSplitLoginsToggleNavigationAndDictation(t *testing.T) {
 	for i, want := range wantOrder {
 		if m.field != want {
 			t.Fatalf("tab step %d: field=%d want %d", i, m.field, want)
+		}
+		frame, cur := m.frameAndCursor()
+		if cur == nil {
+			t.Fatalf("field %d produced nil cursor", want)
+		}
+		rows := strings.Split(ansi.Strip(frame), "\n")
+		if cur.Y < 0 || cur.Y >= len(rows) {
+			t.Fatalf("field %d cursor Y=%d out of range", want, cur.Y)
+		}
+		if !strings.Contains(rows[cur.Y], "> ") {
+			t.Fatalf("field %d cursor landed on wrong row %d: %q", want, cur.Y, rows[cur.Y])
+		}
+		promptIdx := strings.Index(rows[cur.Y], "> ")
+		promptCol := ansi.StringWidth(rows[cur.Y][:promptIdx])
+		if cur.X != promptCol+2 {
+			t.Fatalf("field %d cursor X=%d, want %d on row %q", want, cur.X, promptCol+2, rows[cur.Y])
 		}
 		m, _ = key(m, "tab")
 	}

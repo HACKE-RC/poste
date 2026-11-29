@@ -331,10 +331,16 @@ func (m Model) setupScreen() (string, zones) {
 	if p.ID == account.CustomProvider {
 		connectWhat = "your mail server"
 	}
+	innerWidth := max(1, w-4)
 	var cursors zones
 	lines := []string{
 		wordmark() + styles.quiet.Render("  /  make room for your mail"),
 		"",
+	}
+	addWrapped := func(style lipgloss.Style, text string) {
+		for line := range strings.SplitSeq(m.wrap(text, innerWidth), "\n") {
+			lines = append(lines, style.Render(line))
+		}
 	}
 	field := func(label string, i int, address, gap bool) {
 		var view string
@@ -352,11 +358,9 @@ func (m Model) setupScreen() (string, zones) {
 		}
 	}
 	if p.ID == account.CustomProvider && m.setupSplitAuth {
-		lines = append(lines,
-			styles.normal.Render("Connect "+connectWhat+" with separate logins."),
-			styles.quiet.Render("Leave optional logins blank to reuse your email or IMAP password."),
-			"",
-		)
+		addWrapped(styles.normal, "Connect "+connectWhat+" with separate logins.")
+		addWrapped(styles.quiet, "Blank logins reuse your email or IMAP password.")
+		lines = append(lines, "")
 		field("EMAIL ADDRESS  From", setupFieldEmail, true, true)
 		field("IMAP SERVER  host:port", setupFieldIMAPServer, false, false)
 		field("IMAP USERNAME  optional", setupFieldIMAPUser, true, false)
@@ -369,13 +373,11 @@ func (m Model) setupScreen() (string, zones) {
 			styles.accent.Render("[✓] Separate IMAP / SMTP logins")+styles.quiet.Render("  ctrl+l"),
 		)
 	} else {
-		lines = append(lines,
-			styles.strong.Render("Your inbox. A little quieter."),
-			"",
-			styles.normal.Render("Connect "+connectWhat+" in one small step."),
-			styles.quiet.Render("Use your email address and "+article(p.Password)+" "+p.Password+"."),
-			"",
-		)
+		addWrapped(styles.strong, "Your inbox. A little quieter.")
+		lines = append(lines, "")
+		addWrapped(styles.normal, "Connect "+connectWhat+" in one small step.")
+		addWrapped(styles.quiet, "Use your email address and "+article(p.Password)+" "+p.Password+".")
+		lines = append(lines, "")
 		field("EMAIL ADDRESS", setupFieldEmail, true, true)
 		field(strings.ToUpper(p.Password), setupFieldPassword, false, true)
 		if p.ID == account.CustomProvider {
