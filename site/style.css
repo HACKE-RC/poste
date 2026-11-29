@@ -205,13 +205,13 @@ kbd + kbd { margin-left: .2em; }
 .hero-row {
   margin-top: clamp(28px, 3.5vw, 44px);
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  gap: 32px 72px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 56px;
   align-items: start;
 }
 .hero-copy { display: grid; gap: 16px; min-width: 0; }
 .lede {
-  max-width: 44ch;
+  max-width: 48ch;
   font-size: clamp(1.06rem, 1rem + .3vw, 1.2rem);
   line-height: 1.55;
   color: var(--ink-2);
@@ -279,7 +279,7 @@ kbd + kbd { margin-left: .2em; }
 .shell-dark code {
   flex: 1;
   min-width: 0;
-  font-size: .84rem;
+  font-size: .8rem;
   white-space: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
