@@ -1,8 +1,9 @@
-// Copy buttons, interactive screenshot switchers, install tabs, and scroll reveal.
-// Every section remains readable without JavaScript.
+// Copy buttons, theme preview switcher, and install method tabs.
+// Everything on the page reads cleanly without JavaScript.
 
 for (const box of document.querySelectorAll("[data-copy]")) {
-  const button = box.querySelector(".copy");
+  const button = box.querySelector(".copy-btn");
+  if (!button) continue;
   button.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(box.dataset.copy);
@@ -18,16 +19,12 @@ for (const box of document.querySelectorAll("[data-copy]")) {
   });
 }
 
-function wireTabList(list, select, orientation) {
+function wireTabs(list, select) {
   const tabs = [...list.querySelectorAll('[role="tab"]')];
-  const prevKey = orientation === "vertical" ? "ArrowUp" : "ArrowLeft";
-  const nextKey = orientation === "vertical" ? "ArrowDown" : "ArrowRight";
   tabs.forEach((tab, i) => {
     tab.addEventListener("click", () => select(tab));
     tab.addEventListener("keydown", (event) => {
-      let step = 0;
-      if (event.key === nextKey || event.key === "ArrowRight") step = 1;
-      if (event.key === prevKey || event.key === "ArrowLeft") step = -1;
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
       if (!step) return;
       event.preventDefault();
       const next = tabs[(i + step + tabs.length) % tabs.length];
@@ -38,31 +35,11 @@ function wireTabList(list, select, orientation) {
   return tabs;
 }
 
-// Reading views switcher
-const stageList = document.querySelector(".stage-tabs");
-if (stageList) {
-  const labelEl = document.querySelector(".stage-label");
-  const keysEl = document.querySelector(".stage-keys");
-  const tabs = wireTabList(stageList, (tab) => {
-    const view = tab.dataset.view;
-    for (const t of tabs) t.setAttribute("aria-selected", String(t === tab));
-    for (const pane of document.querySelectorAll(".stage-window .pane")) {
-      const active = pane.dataset.view === view;
-      pane.classList.toggle("is-active", active);
-      if (active) {
-        if (labelEl) labelEl.textContent = pane.dataset.label || "";
-        if (keysEl) keysEl.textContent = pane.dataset.keys || "";
-      }
-    }
-  }, "vertical");
-}
-
-// Theme preview switcher
 const themeList = document.querySelector(".theme-tabs");
 if (themeList) {
   const nameEl = document.querySelector(".theme-name");
   const win = document.querySelector(".theme-window");
-  const tabs = wireTabList(themeList, (tab) => {
+  const tabs = wireTabs(themeList, (tab) => {
     const theme = tab.dataset.theme;
     for (const t of tabs) t.setAttribute("aria-selected", String(t === tab));
     for (const pane of document.querySelectorAll(".theme-pane")) {
@@ -71,35 +48,19 @@ if (themeList) {
     const term = document.querySelector(`.theme-pane[data-theme="${theme}"] .term`);
     if (term && win) {
       win.style.setProperty("--term-bg", getComputedStyle(term).getPropertyValue("--term-bg"));
+      win.classList.toggle("is-light", tab.dataset.light === "true");
     }
     if (nameEl) nameEl.textContent = theme;
-  }, "horizontal");
+  });
 }
 
-// Install method switcher
-const installList = document.querySelector(".install .tabs");
+const installList = document.querySelector(".install-tabs");
 if (installList) {
-  const tabs = wireTabList(installList, (tab) => {
+  const tabs = wireTabs(installList, (tab) => {
     for (const t of tabs) {
       const selected = t === tab;
       t.setAttribute("aria-selected", String(selected));
       document.getElementById(t.getAttribute("aria-controls")).hidden = !selected;
     }
-  }, "horizontal");
-}
-
-// Subtle scroll reveal
-if (matchMedia("(prefers-reduced-motion: no-preference)").matches && "IntersectionObserver" in window) {
-  const seen = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) {
-        entry.target.classList.add("seen");
-        seen.unobserve(entry.target);
-      }
-    }
-  }, { rootMargin: "0px 0px -8% 0px" });
-  for (const el of document.querySelectorAll(".section .wrap > *, .why-grid")) {
-    el.classList.add("reveal");
-    seen.observe(el);
-  }
+  });
 }

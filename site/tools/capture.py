@@ -37,18 +37,18 @@ THEMES = dict(re.findall(r'\{"([a-z-]+)", "[^"]+", \[13\]string\{"(#[0-9A-Fa-f]{
 # ("type", text), or ("wait", seconds).
 SCENES = {
     "inbox": ("poste", 116, 28, []),
-    "receipt": ("poste", 104, 26, ["Down", "Down", "Down", "Down", "Down", "Down", "Down", ("wait", 0.5)]),
-    "thread": ("poste", 104, 26, ["t", ("wait", 0.6)]),
-    "attach": ("poste", 104, 26, ["a", ("wait", 0.6), "Down", "Down"]),
-    "palette": ("poste", 88, 24, ["C-k", ("wait", 0.4), ("type", "arch")]),
-    "search": ("poste", 96, 24, ["/", ("wait", 0.4), ("type", "weekend")]),
-    "compose": ("poste", 92, 24, ["r", ("wait", 0.8), ("type", "Saturday works. Bringing coffee and the trail map.")]),
-    "providers": ("poste", 78, 22, ["C-a", ("wait", 0.4), "+"]),
-    "theme-poste": ("poste", 116, 26, ["Down", "Down", "Down", "Down", ("wait", 0.5)]),
-    "theme-tokyo-night": ("tokyo-night", 116, 26, ["Down", "Down", "Down", "Down", ("wait", 0.5)]),
-    "theme-catppuccin-mocha": ("catppuccin-mocha", 116, 26, ["Down", "Down", "Down", "Down", ("wait", 0.5)]),
-    "theme-gruvbox-dark": ("gruvbox-dark", 116, 26, ["Down", "Down", "Down", "Down", ("wait", 0.5)]),
-    "theme-solarized-light": ("solarized-light", 116, 26, ["Down", "Down", "Down", "Down", ("wait", 0.5)]),
+    "providers": ("poste", 74, 21, ["C-a", ("wait", 0.4), "+"]),
+    "receipt": ("poste", 94, 24, ["Down", "Down", "Down", "Down", "Down", "Down", "Down", ("wait", 0.5)]),
+    "attach": ("poste", 92, 24, ["a", ("wait", 0.6), "Down", "Down"]),
+    "thread": ("poste", 106, 26, ["t", ("wait", 0.6)]),
+    "palette": ("poste", 84, 22, ["C-k", ("wait", 0.4), ("type", "arch")]),
+    "search": ("poste", 92, 22, ["/", ("wait", 0.4), ("type", "weekend")]),
+    "compose": ("poste", 94, 23, ["r", ("wait", 0.8), ("type", "Saturday works. Bringing coffee and the trail map.")]),
+    "theme-poste": ("poste", 116, 25, ["Down", "Down", "Down", "Down", ("wait", 0.5)]),
+    "theme-tokyo-night": ("tokyo-night", 116, 25, ["Down", "Down", "Down", "Down", ("wait", 0.5)]),
+    "theme-catppuccin-mocha": ("catppuccin-mocha", 116, 25, ["Down", "Down", "Down", "Down", ("wait", 0.5)]),
+    "theme-gruvbox-dark": ("gruvbox-dark", 116, 25, ["Down", "Down", "Down", "Down", ("wait", 0.5)]),
+    "theme-solarized-light": ("solarized-light", 116, 25, ["Down", "Down", "Down", "Down", ("wait", 0.5)]),
 }
 
 SGR = re.compile(r"\x1b\[([0-9;:]*)m")
