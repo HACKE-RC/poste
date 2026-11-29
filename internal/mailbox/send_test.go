@@ -2,6 +2,7 @@ package mailbox
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/base64"
 	"net"
 	"strings"
@@ -24,6 +25,7 @@ type fakeSMTP struct {
 	mailFrom string
 	rcptTo   []string
 	data     string
+	onData   func(data string) // runs when DATA ends, before the reply
 }
 
 func startFakeSMTP(t *testing.T, advertisedAuth, wantUser, wantPass string) *fakeSMTP {
@@ -129,7 +131,11 @@ func (f *fakeSMTP) handle(conn net.Conn, advertisedAuth, wantUser, wantPass stri
 			}
 			f.mu.Lock()
 			f.data = body.String()
+			onData := f.onData
 			f.mu.Unlock()
+			if onData != nil {
+				onData(body.String())
+			}
 			write("250 Queued")
 		case upper == "QUIT":
 			write("221 Bye")
@@ -265,5 +271,82 @@ func TestSplitRelaySendAppendsCopyToIMAPSent(t *testing.T) {
 	}
 	if status.Messages != 1 {
 		t.Fatalf("Sent folder messages = %d, want 1", status.Messages)
+	}
+}
+
+// Sent holds exactly one copy of a sent message whether or not the server
+// files one itself; the old rule filed none when IMAP and SMTP shared a host.
+func TestSendLeavesOneCopyInSent(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files bool
+	}{{"server files nothing", false}, {"server files its own copy", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			mem := memory.New()
+			imapSrv := server.New(movingBackend{Backend: mem, mu: &mu})
+			imapSrv.AllowInsecureAuth = true
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			go func() { _ = imapSrv.Serve(ln) }()
+			t.Cleanup(func() {
+				_ = imapSrv.Close()
+				_ = ln.Close()
+			})
+			u, err := mem.Login(nil, "username", "password")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := u.CreateMailbox("Sent"); err != nil {
+				t.Fatal(err)
+			}
+			smtpSrv := startFakeSMTP(t, "PLAIN", "username", "password")
+			if tc.files {
+				smtpSrv.mu.Lock()
+				smtpSrv.onData = func(data string) {
+					mu.Lock()
+					defer mu.Unlock()
+					box, err := u.GetMailbox("Sent")
+					if err == nil {
+						err = box.CreateMessage(nil, time.Now(), bytes.NewBufferString(data))
+					}
+					if err != nil {
+						t.Error(err)
+					}
+				}
+				smtpSrv.mu.Unlock()
+			}
+			g := &Gmail{
+				Email:        "me@example.com",
+				Password:     "password",
+				IMAPUser:     "username",
+				SMTPUser:     "username",
+				SMTPPassword: "password",
+				Server:       Server{Name: "127.0.0.1", IMAPHost: "127.0.0.1", IMAPPort: 993, SMTPHost: "127.0.0.1", SMTPPort: 465},
+				dialTLS: func(addr string) (net.Conn, error) {
+					if strings.HasSuffix(addr, ":993") {
+						return net.Dial("tcp", ln.Addr().String())
+					}
+					return net.Dial("tcp", smtpSrv.addr)
+				},
+			}
+			defer g.Close()
+			g.SeedFolders([]Folder{{Name: "Sent", Path: "Sent", Role: FolderSent}})
+			if err := g.Send(Draft{To: "bob@example.com", Subject: "Copy", Body: "Once."}); err != nil {
+				t.Fatalf("send: %v", err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			box, err := u.GetMailbox("Sent")
+			if err != nil {
+				t.Fatal(err)
+			}
+			status, err := box.Status([]imap.StatusItem{imap.StatusMessages})
+			if err != nil || status.Messages != 1 {
+				t.Fatalf("Sent holds %d messages, want 1 (%v)", status.Messages, err)
+			}
+		})
 	}
 }

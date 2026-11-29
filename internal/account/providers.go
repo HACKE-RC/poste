@@ -44,7 +44,7 @@ var mailProviders = []MailProvider{
 	},
 	{
 		ID: ICloudProvider, Name: "iCloud Mail", Password: "app-specific password", PasswordURL: "https://account.apple.com",
-		Server: mailbox.Server{Name: "iCloud", IMAPHost: "imap.mail.me.com", IMAPPort: 993, SMTPHost: "smtp.mail.me.com", SMTPPort: 587, PasswordHelp: "your app-specific password at account.apple.com"},
+		Server: mailbox.Server{Name: "iCloud", IMAPHost: "imap.mail.me.com", IMAPPort: 993, SMTPHost: "smtp.mail.me.com", SMTPPort: 587, PasswordHelp: "your app-specific password at account.apple.com", SavesSent: true},
 		Steps:  []string{"Open account.apple.com › Sign-In and Security", "Choose App-Specific Passwords and create one named “poste”", "Use your @icloud.com, @me.com or @mac.com address."},
 		// Apple shows it as xxxx-xxxx-xxxx-xxxx; the dashes are part of it.
 		Placeholder: "you@icloud.com",
@@ -57,7 +57,7 @@ var mailProviders = []MailProvider{
 	},
 	{
 		ID: YahooProvider, Name: "Yahoo Mail", Password: "app password", PasswordURL: "https://login.yahoo.com/account/security",
-		Server:            mailbox.Server{Name: "Yahoo", IMAPHost: "imap.mail.yahoo.com", IMAPPort: 993, SMTPHost: "smtp.mail.yahoo.com", SMTPPort: 465, PasswordHelp: "your app password at login.yahoo.com/account/security"},
+		Server:            mailbox.Server{Name: "Yahoo", IMAPHost: "imap.mail.yahoo.com", IMAPPort: 993, SMTPHost: "smtp.mail.yahoo.com", SMTPPort: 465, PasswordHelp: "your app password at login.yahoo.com/account/security", SavesSent: true},
 		Steps:             []string{"Open login.yahoo.com/account/security", "Choose Generate app password and name it “poste”", "Paste the 16-letter code. Spaces are okay."},
 		AppPasswordLength: 16, Placeholder: "you@yahoo.com",
 	},
@@ -65,7 +65,7 @@ var mailProviders = []MailProvider{
 		ID: ProtonProvider, Name: "Proton Mail", Password: "Bridge password",
 		// Bridge serves IMAP and SMTP on this machine with a certificate of
 		// its own making, and speaks STARTTLS on both ports.
-		Server:      mailbox.Server{Name: "Proton Mail Bridge", IMAPHost: "127.0.0.1", IMAPPort: 1143, SMTPHost: "127.0.0.1", SMTPPort: 1025, Insecure: true, PasswordHelp: "the password in Proton Mail Bridge › Mailbox details, and that Bridge is running"},
+		Server:      mailbox.Server{Name: "Proton Mail Bridge", IMAPHost: "127.0.0.1", IMAPPort: 1143, SMTPHost: "127.0.0.1", SMTPPort: 1025, Insecure: true, PasswordHelp: "the password in Proton Mail Bridge › Mailbox details, and that Bridge is running", SavesSent: true},
 		Steps:       []string{"Install and open Proton Mail Bridge (paid plans)", "Open your account › Mailbox details", "Use the password Bridge shows, not your Proton password."},
 		Placeholder: "you@proton.me",
 	},

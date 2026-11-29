@@ -34,9 +34,13 @@ type Server struct {
 	// PasswordHelp ends "Check …" after a rejected password, such as "your
 	// app password at myaccount.google.com/apppasswords".
 	PasswordHelp string
+	// SavesSent says the provider files what its own SMTP server sends in
+	// Sent, as Gmail, iCloud, Yahoo and Proton Mail Bridge do. Elsewhere poste
+	// files the copy itself.
+	SavesSent bool
 }
 
-var gmailServer = Server{Name: "Gmail", IMAPHost: "imap.gmail.com", IMAPPort: 993, SMTPHost: "smtp.gmail.com", SMTPPort: 465, PasswordHelp: "your app password at myaccount.google.com/apppasswords"}
+var gmailServer = Server{Name: "Gmail", IMAPHost: "imap.gmail.com", IMAPPort: 993, SMTPHost: "smtp.gmail.com", SMTPPort: 465, PasswordHelp: "your app password at myaccount.google.com/apppasswords", SavesSent: true}
 
 func (g *Gmail) server() Server {
 	if g.Server.IMAPHost == "" {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/mail"
 	"net/smtp"
 	"strconv"
 	"strings"
@@ -50,7 +51,7 @@ func (g *Gmail) Send(d Draft) error {
 	// DATA acceptance is success; a later QUIT or Sent-copy failure must not
 	// report delivery failure or encourage a duplicate send.
 	_ = c.Quit()
-	if g.shouldAppendSent(server) {
+	if !server.SavesSent {
 		g.appendSent(data)
 	}
 	return nil
@@ -145,41 +146,6 @@ func (a *smtpLoginAuth) Next(fromServer []byte, more bool) ([]byte, error) {
 	}
 }
 
-// shouldAppendSent reports whether mail sent through an external SMTP relay
-// (different mail provider than IMAP) needs an explicit IMAP APPEND to Sent.
-func (g *Gmail) shouldAppendSent(server Server) bool {
-	if g.Server.IMAPHost == "" || g.Server.SMTPHost == "" {
-		return false
-	}
-	return !sameMailDomain(server.IMAPHost, server.SMTPHost)
-}
-
-func sameMailDomain(a, b string) bool {
-	return mailHostBase(a) == mailHostBase(b)
-}
-
-func mailHostBase(host string) string {
-	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
-	if net.ParseIP(h) != nil {
-		return h
-	}
-	prefixes := []string{"imap.", "smtp.", "mail.", "mx.", "submission.", "outbound.", "send."}
-	for {
-		trimmed := false
-		for _, p := range prefixes {
-			if rest, ok := strings.CutPrefix(h, p); ok && strings.Contains(rest, ".") {
-				h = rest
-				trimmed = true
-				break
-			}
-		}
-		if !trimmed {
-			break
-		}
-	}
-	return h
-}
-
 func (g *Gmail) sentFolder() string {
 	g.folderMu.Lock()
 	sent := g.sent
@@ -199,12 +165,28 @@ func (g *Gmail) sentFolder() string {
 	return ""
 }
 
+// appendSent files the sent message in Sent, unless a copy with its
+// Message-ID is already there: a server may file what its SMTP server sends
+// without saying so, and the message would show twice.
 func (g *Gmail) appendSent(data []byte) {
 	sent := g.sentFolder()
 	if sent == "" {
 		return
 	}
+	var id string
+	if m, err := mail.ReadMessage(bytes.NewReader(data)); err == nil {
+		id = m.Header.Get("Message-Id")
+	}
 	_ = g.withClient(func(c *client.Client) error {
+		if id != "" {
+			if _, err := selectMailbox(c, sent, true); err == nil {
+				criteria := imap.NewSearchCriteria()
+				criteria.Header.Add("Message-Id", id)
+				if uids, err := c.UidSearch(criteria); err == nil && len(uids) > 0 {
+					return nil
+				}
+			}
+		}
 		return c.Append(sent, []string{imap.SeenFlag}, time.Now(), bytes.NewReader(data))
 	})
 }
