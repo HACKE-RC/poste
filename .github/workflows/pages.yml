@@ -31,6 +31,9 @@ jobs:
           go-version-file: go.mod
       - name: Assemble
         run: |
+          python3 -m venv /tmp/fonts
+          /tmp/fonts/bin/pip install --quiet fonttools==4.69.1 brotli==1.2.1
+          /tmp/fonts/bin/python site/tools/fonts.py
           mkdir _site
           cp -R site/. _site/
           rm -rf _site/tools
