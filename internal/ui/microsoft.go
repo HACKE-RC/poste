@@ -22,7 +22,9 @@ type microsoftConnected struct {
 }
 
 func openMicrosoftSignIn() tea.Msg {
-	_ = exec.Command("xdg-open", "https://microsoft.com/devicelogin").Run()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = exec.CommandContext(ctx, "xdg-open", "https://microsoft.com/devicelogin").Run()
 	return nil
 }
 func (m *Model) startMicrosoft() tea.Cmd {

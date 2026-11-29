@@ -93,7 +93,7 @@ func (m Model) programResume() *tea.ProgramResume {
 		return nil
 	case m.demo:
 		return &tea.ProgramResume{Args: []string{executable(), "--demo"}}
-	case m.email == "" || m.email == allAccountsKey || m.mode == modeSetup:
+	case m.email == "" || m.email == allAccountsKey || m.mode == modeSetup || m.prefs.HideEmailAddresses:
 		return &tea.ProgramResume{Args: []string{executable()}}
 	}
 	place := resumePlace{Account: m.email}

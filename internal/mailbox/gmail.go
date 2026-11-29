@@ -38,10 +38,11 @@ const defaultAbandonGrace = 3 * time.Second
 // is Gmail, whose extensions (labels, conversations, X-GM-RAW search) are used
 // whenever a server announces X-GM-EXT-1, and plain IMAP is used otherwise.
 type Gmail struct {
-	Email, Password string
-	Server          Server
-	dialTLS         func(string) (net.Conn, error)
-	abandonGrace    time.Duration // defaultAbandonGrace when zero
+	Email        string
+	Password     string `json:"-"`
+	Server       Server
+	dialTLS      func(string) (net.Conn, error)
+	abandonGrace time.Duration // defaultAbandonGrace when zero
 
 	// Three sessions. Gmail answers a command about a third of a second
 	// after it is sent and go-imap v1 runs one command at a time per
@@ -685,27 +686,27 @@ func uidFetch(c *client.Client, set *imap.SeqSet, items []imap.FetchItem, each f
 
 func envelope(raw *imap.Message, validity uint32) Message {
 	e := raw.Envelope
-	m := Message{UID: raw.Uid, Validity: validity, Subject: Clean(e.Subject), Date: e.Date, MessageID: e.MessageId, Unread: true, Size: raw.Size}
+	m := Message{UID: raw.Uid, Validity: validity, Subject: Clean(e.Subject), Date: e.Date, MessageID: Clean(e.MessageId), Unread: true, Size: raw.Size}
 	m.ThreadID = extensionID(raw.Items["X-GM-THRID"])
 	m.GmailID = extensionID(raw.Items["X-GM-MSGID"])
 	m.InReplyTo = Clean(e.InReplyTo)
 	var cc []string
 	for _, a := range e.Cc {
-		cc = append(cc, a.Address())
+		cc = append(cc, Clean(a.Address()))
 	}
 	m.CC = strings.Join(cc, ", ")
 	if m.Subject == "" {
 		m.Subject = "(no subject)"
 	}
 	if len(e.From) > 0 {
-		m.Address = e.From[0].Address()
+		m.Address = Clean(e.From[0].Address())
 		m.From = Clean(e.From[0].PersonalName)
 		if m.From == "" {
-			m.From = Clean(m.Address)
+			m.From = m.Address
 		}
 	}
 	if len(e.ReplyTo) > 0 {
-		m.ReplyTo = e.ReplyTo[0].Address()
+		m.ReplyTo = Clean(e.ReplyTo[0].Address())
 	}
 	if len(e.To) > 0 {
 		to := make([]string, len(e.To))

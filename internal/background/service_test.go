@@ -27,3 +27,13 @@ func TestInstalledUsesUserSystemdDirectory(t *testing.T) {
 		t.Fatalf("path=%q err=%v", path, err)
 	}
 }
+
+func TestSystemdQuoteEscapesDollarAndRejectsRelativePath(t *testing.T) {
+	got, err := systemdQuote(`/home/me/$USER/poste`)
+	if err != nil || got != `"/home/me/$$USER/poste"` {
+		t.Fatalf("systemdQuote = %q, err=%v", got, err)
+	}
+	if _, err := systemdQuote(`relative/poste`); err == nil {
+		t.Fatal("systemdQuote accepted relative path")
+	}
+}

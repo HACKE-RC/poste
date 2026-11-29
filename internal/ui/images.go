@@ -474,17 +474,31 @@ func (b *imageContextBuffer) Write(p []byte) (int, error) {
 	return b.Buffer.Write(p)
 }
 
+type limitedOutputBuffer struct {
+	bytes.Buffer
+	limit int
+}
+
+func (b *limitedOutputBuffer) Write(p []byte) (int, error) {
+	if b.Len()+len(p) > b.limit {
+		return 0, fmt.Errorf("image output exceeds limit")
+	}
+	return b.Buffer.Write(p)
+}
+
 // Retain icat for formats whose animation/metadata needs its richer decoder.
 // Keep this entry point separate so protocol comparisons still exercise icat.
 func renderImagePartKitten(ctx context.Context, a mailbox.Attachment, id uint32, width, height, cw, ch int) imageResult {
 	result := imageResult{}
 	cmd := exec.CommandContext(ctx, "kitten", "icat", "--engine=builtin", "--unicode-placeholder", "--transfer-mode=stream", "--passthrough=none", "--stdin=yes", "--align=left", "--fit=both", "--loop=0", fmt.Sprintf("--image-id=%d", id), fmt.Sprintf("--use-window-size=%d,%d,%d,%d", width, height, width*cw, height*ch))
 	cmd.Stdin = bytes.NewReader(a.Data)
-	out, err := cmd.Output()
-	if err != nil {
+	stdout := &limitedOutputBuffer{limit: 32 << 20}
+	cmd.Stdout = stdout
+	if err := cmd.Run(); err != nil {
 		result.err = fmt.Errorf("Kitty preview unavailable; install kitten or use D to download")
 		return result
 	}
+	out := stdout.Bytes()
 	if len(out) == 0 {
 		// kitten reports success and prints nothing for an image it cannot
 		// place, such as one of 297 rows or more.

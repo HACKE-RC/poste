@@ -140,6 +140,11 @@ func (c Colors) valid() bool {
 	return true
 }
 
+const (
+	maxExpandedHTML  = 16 << 20
+	maxDocumentNodes = 50_000
+)
+
 func Document(l mailbox.Letter, folded bool, colors Colors) (string, error) {
 	if !colors.valid() {
 		return "", fmt.Errorf("invalid HTML theme colors")
@@ -162,6 +167,7 @@ func Document(l mailbox.Letter, folded bool, colors Colors) (string, error) {
 		override:  override,
 		rawAssets: rawAssets,
 		assets:    make(map[string]string, len(rawAssets)),
+		baseBytes: len(l.HTML),
 	}
 	s.clean(root, 0)
 	head := lastHead(root)
@@ -170,7 +176,7 @@ func Document(l mailbox.Letter, folded bool, colors Colors) (string, error) {
 	}
 	installPolicy(head)
 	var out documentBuffer
-	out.b.Grow(len(l.HTML) + s.inlinedBytes + 2048)
+	out.b.Grow(min(len(l.HTML)+s.inlinedBytes+2048, maxExpandedHTML))
 	err = html.Render(&out, root)
 	return out.String(), err
 }
@@ -183,17 +189,22 @@ type sanitizer struct {
 	// encoded data: URL only for Content-IDs actually referenced by <img>.
 	rawAssets    map[string][]byte
 	assets       map[string]string
+	baseBytes    int
 	inlinedBytes int
+	nodes        int
 }
 
 func (s *sanitizer) clean(n *html.Node, depth int) {
 	for child := n.FirstChild; child != nil; {
 		next := child.NextSibling
-		if s.unwanted(child, depth) {
+		s.nodes++
+		if s.nodes > maxDocumentNodes || s.unwanted(child, depth) {
 			n.RemoveChild(child)
 		} else {
 			if child.Type == html.ElementNode {
 				s.rewriteAttributes(child)
+			} else if child.Type == html.TextNode && n.Type == html.ElementNode && n.Data == "style" {
+				child.Data = sanitizeCSS(child.Data)
 			}
 			s.clean(child, depth+1)
 		}
@@ -215,6 +226,9 @@ func (s *sanitizer) rewriteAttributes(element *html.Node) {
 	var attrs []html.Attribute
 	for _, a := range element.Attr {
 		if a.Namespace == "" && allowedAttributes[a.Key] {
+			if a.Key == "style" {
+				a.Val = sanitizeCSS(a.Val)
+			}
 			attrs = append(attrs, a)
 		}
 	}
@@ -239,6 +253,9 @@ const UnsizedImagePixels = "160"
 // would need a fetch is reduced to its alt text.
 func (s *sanitizer) imageAttributes(img *html.Node) []html.Attribute {
 	imageURL := s.embeddedImage(Attr(img, "src"))
+	if imageURL != "" && s.baseBytes+s.inlinedBytes+len(imageURL) > maxExpandedHTML {
+		imageURL = ""
+	}
 	alt := mailbox.Clean(Attr(img, "alt"))
 	if imageURL == "" && alt == "" {
 		alt = "[image blocked]"
@@ -338,10 +355,171 @@ type documentBuffer struct{ b strings.Builder }
 func (b *documentBuffer) String() string { return b.b.String() }
 
 func (b *documentBuffer) Write(p []byte) (int, error) {
-	if b.b.Len()+len(p) > 16<<20 {
+	if b.b.Len()+len(p) > maxExpandedHTML {
 		return 0, fmt.Errorf("Expanded HTML is too large to preview")
 	}
 	return b.b.Write(p)
+}
+
+// sanitizeCSS removes comments (including unclosed /* that could swallow
+// subsequent theme overrides), @import rules, and url()/image-set() calls so
+// CSS cannot bypass rasterURL validation or trigger external/SVG loads.
+func sanitizeCSS(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	// First strip CSS comments, including unclosed /* through EOF.
+	var noComments strings.Builder
+	noComments.Grow(len(raw))
+	for i := 0; i < len(raw); {
+		if i+1 < len(raw) && raw[i] == '/' && raw[i+1] == '*' {
+			end := strings.Index(raw[i+2:], "*/")
+			if end < 0 {
+				break
+			}
+			i += 2 + end + 2
+			noComments.WriteByte(' ')
+			continue
+		}
+		noComments.WriteByte(raw[i])
+		i++
+	}
+	s := noComments.String()
+	var out strings.Builder
+	out.Grow(len(s))
+	for i := 0; i < len(s); {
+		if s[i] == '@' {
+			ident, next := readCSSIdent(s, i+1)
+			if strings.EqualFold(ident, "import") {
+				i = skipCSSStatement(s, next)
+				continue
+			}
+		}
+		if isCSSIdentStart(s[i]) {
+			ident, next := readCSSIdent(s, i)
+			if strings.EqualFold(ident, "url") || strings.EqualFold(ident, "image-set") || strings.EqualFold(ident, "-webkit-image-set") {
+				ws := next
+				for ws < len(s) && (s[ws] == ' ' || s[ws] == '\t' || s[ws] == '\n' || s[ws] == '\r') {
+					ws++
+				}
+				if ws < len(s) && s[ws] == '(' {
+					out.WriteString("none")
+					i = skipCSSParens(s, ws)
+					continue
+				}
+			}
+			out.WriteString(s[i:next])
+			i = next
+			continue
+		}
+		out.WriteByte(s[i])
+		i++
+	}
+	return out.String()
+}
+
+func isCSSIdentStart(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_' || c == '\\'
+}
+
+func isCSSIdentCont(c byte) bool {
+	return isCSSIdentStart(c) || (c >= '0' && c <= '9')
+}
+
+// readCSSIdent decodes a CSS identifier (including hex/backslash escapes like \75 rl)
+// so obfuscated url() or @import directives cannot slip past.
+func readCSSIdent(s string, i int) (string, int) {
+	var b strings.Builder
+	for i < len(s) {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+			hexStart := i
+			for i < len(s) && i-hexStart < 6 && isHexDigit(s[i]) {
+				i++
+			}
+			if i > hexStart {
+				if v, err := strconv.ParseUint(s[hexStart:i], 16, 32); err == nil && v > 0 && v < 0x110000 {
+					b.WriteRune(rune(v))
+				}
+				if i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
+					i++
+				}
+			} else {
+				b.WriteByte(s[i])
+				i++
+			}
+			continue
+		}
+		if !isCSSIdentCont(s[i]) {
+			break
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String(), i
+}
+
+func isHexDigit(c byte) bool {
+	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+}
+
+func skipCSSStatement(s string, i int) int {
+	var quote byte
+	for i < len(s) {
+		c := s[i]
+		if quote != 0 {
+			if c == '\\' && i+1 < len(s) {
+				i += 2
+				continue
+			}
+			if c == quote {
+				quote = 0
+			}
+			i++
+			continue
+		}
+		if c == '\'' || c == '"' {
+			quote = c
+		} else if c == ';' {
+			return i + 1
+		} else if c == '}' {
+			return i
+		}
+		i++
+	}
+	return i
+}
+
+func skipCSSParens(s string, i int) int {
+	depth := 0
+	var quote byte
+	for i < len(s) {
+		c := s[i]
+		if quote != 0 {
+			if c == '\\' && i+1 < len(s) {
+				i += 2
+				continue
+			}
+			if c == quote {
+				quote = 0
+			}
+			i++
+			continue
+		}
+		switch c {
+		case '\'', '"':
+			quote = c
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth <= 0 {
+				return i + 1
+			}
+		}
+		i++
+	}
+	return i
 }
 
 func rasterURL(data []byte) string {

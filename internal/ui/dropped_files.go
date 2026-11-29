@@ -72,12 +72,34 @@ func droppedPaths(text string) []string {
 		if !filepath.IsAbs(word) {
 			return nil
 		}
-		if info, err := os.Stat(word); err != nil || !info.Mode().IsRegular() {
+		word = filepath.Clean(word)
+		if !safeDropPath(word) {
+			return nil
+		}
+		// Use Lstat so pasted paths never silently follow symlinks to sensitive
+		// files or pseudo-filesystems.
+		if info, err := os.Lstat(word); err != nil || !info.Mode().IsRegular() {
 			return nil
 		}
 		words[i] = word
 	}
 	return words
+}
+
+// safeDropPath rejects Linux pseudo-filesystems and hidden dotfiles/dot-dirs
+// (such as ~/.ssh, ~/.aws, ~/.config, .env) on implicit paste-to-attach.
+func safeDropPath(path string) bool {
+	for _, prefix := range []string{"/proc/", "/sys/", "/dev/"} {
+		if strings.HasPrefix(path, prefix) {
+			return false
+		}
+	}
+	for part := range strings.SplitSeq(filepath.ToSlash(path), "/") {
+		if strings.HasPrefix(part, ".") && part != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // shellWords splits text the way a shell would: single quotes keep

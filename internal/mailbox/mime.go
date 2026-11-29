@@ -27,7 +27,7 @@ func Clean(s string) string {
 		if r == utf8.RuneError && size == 1 {
 			return clean(s)
 		}
-		if r <= 0x9f || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
+		if r <= 0x9f || r == 0x10eeee || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
 			return clean(s)
 		}
 		i += size - 1
@@ -41,7 +41,7 @@ func clean(s string) string {
 		if r == '\n' || r == '\t' {
 			return r
 		}
-		if unicode.IsControl(r) || r == 0x7f || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
+		if unicode.IsControl(r) || r == 0x7f || r == 0x10eeee || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
 			return -1
 		}
 		return r
@@ -118,9 +118,28 @@ func Parse(r io.Reader, msg Message) (Letter, error) {
 }
 
 // mailContent gathers a message's parts in MIME order.
+const maxDecodedMessage = 32 << 20
+
 type mailContent struct {
 	plain, html []string
 	attachments []Attachment
+	decoded     int64
+}
+
+func (m *mailContent) readPart(r io.Reader) ([]byte, error) {
+	remaining := maxDecodedMessage - m.decoded
+	if remaining <= 0 {
+		return nil, fmt.Errorf("decoded message exceeds 32 MB")
+	}
+	data, err := io.ReadAll(io.LimitReader(r, remaining+1))
+	if err != nil {
+		return nil, err
+	}
+	m.decoded += int64(len(data))
+	if m.decoded > maxDecodedMessage {
+		return nil, fmt.Errorf("decoded message exceeds 32 MB")
+	}
+	return data, nil
 }
 
 func (m *mailContent) add(p *mail.Part) error {
@@ -129,19 +148,19 @@ func (m *mailContent) add(p *mail.Part) error {
 		kind, params, _ := h.ContentType()
 		switch {
 		case kind == "text/plain":
-			data, err := io.ReadAll(p.Body)
+			data, err := m.readPart(p.Body)
 			if err != nil {
 				return err
 			}
 			m.plain = append(m.plain, Clean(string(data)))
 		case kind == "text/html":
-			data, err := io.ReadAll(p.Body)
+			data, err := m.readPart(p.Body)
 			if err != nil {
 				return err
 			}
 			m.html = append(m.html, string(data))
 		case strings.HasPrefix(kind, "image/"):
-			data, err := io.ReadAll(p.Body)
+			data, err := m.readPart(p.Body)
 			if err != nil {
 				return err
 			}
@@ -156,7 +175,7 @@ func (m *mailContent) add(p *mail.Part) error {
 		if name == "" {
 			name = "attachment"
 		}
-		data, err := io.ReadAll(p.Body)
+		data, err := m.readPart(p.Body)
 		if err != nil {
 			return err
 		}
@@ -170,6 +189,12 @@ func receivedAttachment(name string, data []byte, kind, contentID string) Attach
 	return Attachment{Name: Clean(name), Data: data, ContentID: strings.Trim(contentID, "<> "), ContentType: kind}
 }
 
+const (
+	maxQuoteDepth    = 16
+	maxHTMLWalkDepth = 256
+	maxHTMLTextBytes = 2 << 20
+)
+
 func htmlText(raw string) string {
 	root, err := html.Parse(strings.NewReader(raw))
 	if err != nil {
@@ -179,15 +204,24 @@ func htmlText(raw string) string {
 	b.Grow(min(len(raw)/2, 64<<10))
 	quoteDepth := 0
 	newline := func() {
+		if b.Len() >= maxHTMLTextBytes {
+			return
+		}
 		b.WriteByte('\n')
-		for range quoteDepth {
+		for range min(quoteDepth, maxQuoteDepth) {
 			b.WriteString("> ")
 		}
 	}
 	writeCollapsed := func(s string) {
+		if b.Len() >= maxHTMLTextBytes {
+			return
+		}
 		inSpace := true
 		wrote := false
 		for _, r := range s {
+			if b.Len() >= maxHTMLTextBytes {
+				return
+			}
 			if unicode.IsSpace(r) {
 				inSpace = true
 				continue
@@ -201,8 +235,11 @@ func htmlText(raw string) string {
 		}
 		b.WriteByte(' ')
 	}
-	var walk func(*html.Node)
-	walk = func(n *html.Node) {
+	var walk func(*html.Node, int)
+	walk = func(n *html.Node, depth int) {
+		if depth > maxHTMLWalkDepth || b.Len() >= maxHTMLTextBytes {
+			return
+		}
 		if n.Type == html.ElementNode {
 			switch n.Data {
 			case "script", "style", "head", "svg":
@@ -217,10 +254,10 @@ func htmlText(raw string) string {
 		if n.Type == html.TextNode {
 			writeCollapsed(n.Data)
 		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			walk(c)
+		for c := n.FirstChild; c != nil && b.Len() < maxHTMLTextBytes; c = c.NextSibling {
+			walk(c, depth+1)
 		}
-		if n.Type == html.ElementNode && n.Data == "a" {
+		if n.Type == html.ElementNode && n.Data == "a" && b.Len() < maxHTMLTextBytes {
 			for _, a := range n.Attr {
 				if a.Key == "href" && (strings.HasPrefix(a.Val, "https://") || strings.HasPrefix(a.Val, "http://")) {
 					b.WriteString(" <")
@@ -239,7 +276,7 @@ func htmlText(raw string) string {
 			}
 		}
 	}
-	walk(root)
+	walk(root, 0)
 	return Clean(b.String())
 }
 

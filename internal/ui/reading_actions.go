@@ -91,16 +91,56 @@ func cutCells(text string, left, right int) string {
 	return b.String()
 }
 
+func sanitizeOpenLink(href string) (string, error) {
+	href = strings.TrimSpace(href)
+	if href == "" || len(href) > 4096 || strings.ContainsAny(href, "\r\n\x00") {
+		return "", fmt.Errorf("Unsupported link")
+	}
+	u, err := url.Parse(href)
+	if err != nil {
+		return "", fmt.Errorf("Unsupported link")
+	}
+	switch u.Scheme {
+	case "http", "https":
+		if u.Host == "" || u.User != nil {
+			return "", fmt.Errorf("Unsupported link")
+		}
+		return href, nil
+	case "mailto":
+		if strings.TrimSpace(u.Opaque) == "" && u.RawQuery == "" {
+			return "", fmt.Errorf("Unsupported link")
+		}
+		if u.RawQuery != "" {
+			q, err := url.ParseQuery(u.RawQuery)
+			if err != nil {
+				return "", fmt.Errorf("Unsupported link")
+			}
+			safe := url.Values{}
+			for k, vals := range q {
+				switch strings.ToLower(k) {
+				case "subject", "body", "cc", "bcc", "in-reply-to":
+					safe[k] = vals
+				}
+			}
+			u.RawQuery = safe.Encode()
+			return u.String(), nil
+		}
+		return href, nil
+	default:
+		return "", fmt.Errorf("Unsupported link")
+	}
+}
+
 func openLink(href string) tea.Cmd {
 	return func() tea.Msg {
-		u, err := url.Parse(href)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "mailto") {
-			return readingActionResult{err: fmt.Errorf("Unsupported link")}
+		target, err := sanitizeOpenLink(href)
+		if err != nil {
+			return readingActionResult{err: err}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		// Pass the complete destination as one argument, never through a shell.
-		err = exec.CommandContext(ctx, "xdg-open", href).Run()
+		err = exec.CommandContext(ctx, "xdg-open", target).Run()
 		return readingActionResult{action: "Opened link", err: err}
 	}
 }

@@ -130,7 +130,7 @@ func (m Model) windowTitle() string {
 	}
 	folder, path := "Inbox", "inbox"
 	if m.folder < len(m.folders) {
-		folder, path = m.folders[m.folder].Name, m.folders[m.folder].Path
+		folder, path = oneLine(m.folders[m.folder].Name), m.folders[m.folder].Path
 	}
 	if m.query != "" {
 		folder = "Search"

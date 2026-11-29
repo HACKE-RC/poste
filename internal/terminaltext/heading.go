@@ -11,9 +11,9 @@ import (
 	"github.com/rivo/uniseg"
 )
 
-const (
-	headingMarker       = "\x1b_poste-heading;"
-	headingNativeMarker = "\x1b_poste-heading-native;"
+var (
+	headingMarker       = "\x1b_poste-heading-" + markerNonce + ";"
+	headingNativeMarker = "\x1b_poste-heading-native-" + markerNonce + ";"
 )
 
 // headingChunkCanScale reports whether Kitty's text-sizing protocol can safely
@@ -118,12 +118,18 @@ func decodeHeadingMarker(s, marker string, minWidth, maxWidth int) (seq string, 
 	if err != nil {
 		return
 	}
+	decoded := string(text)
+	for _, r := range decoded {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+			return
+		}
+	}
 	padding := strings.Repeat("\u00a0", w)
 	if !strings.HasPrefix(s[stop+len(markerEnd):], padding) {
 		return
 	}
 	n = stop + len(markerEnd) + len(padding)
-	return s[:n], w, n, string(text)
+	return s[:n], w, n, decoded
 }
 
 func HasLarge(s string) bool { return strings.Contains(s, headingMarker) }

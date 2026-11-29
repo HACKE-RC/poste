@@ -152,13 +152,15 @@ func decodeDraft(data []byte) (Draft, string, string, string, error) {
 		return d, "", "", "", err
 	}
 	defer r.Close()
-	d.To = r.Header.Get("To")
-	d.CC = r.Header.Get("Cc")
-	d.BCC = r.Header.Get("Bcc")
-	d.ReplyTo = r.Header.Get("Reply-To")
-	d.InReplyTo = r.Header.Get("In-Reply-To")
-	d.Subject, _ = r.Header.Subject()
+	d.To = Clean(r.Header.Get("To"))
+	d.CC = Clean(r.Header.Get("Cc"))
+	d.BCC = Clean(r.Header.Get("Bcc"))
+	d.ReplyTo = Clean(r.Header.Get("Reply-To"))
+	d.InReplyTo = Clean(r.Header.Get("In-Reply-To"))
+	subject, _ := r.Header.Subject()
+	d.Subject = Clean(subject)
 	var plain, html []string
+	var decoded int64
 	for {
 		p, e := r.NextPart()
 		if e == io.EOF {
@@ -167,15 +169,23 @@ func decodeDraft(data []byte) (Draft, string, string, string, error) {
 		if e != nil {
 			return d, "", "", "", e
 		}
-		b, e := io.ReadAll(p.Body)
+		remaining := maxDecodedMessage - decoded
+		if remaining <= 0 {
+			return d, "", "", "", fmt.Errorf("decoded draft exceeds 32 MB")
+		}
+		b, e := io.ReadAll(io.LimitReader(p.Body, remaining+1))
 		if e != nil {
 			return d, "", "", "", e
+		}
+		decoded += int64(len(b))
+		if decoded > maxDecodedMessage {
+			return d, "", "", "", fmt.Errorf("decoded draft exceeds 32 MB")
 		}
 		switch h := p.Header.(type) {
 		case *messagemail.InlineHeader:
 			kind, params, _ := h.ContentType()
 			if kind == "text/plain" {
-				plain = append(plain, string(b))
+				plain = append(plain, Clean(string(b)))
 			} else if kind == "text/html" {
 				html = append(html, string(b))
 			} else {
@@ -183,12 +193,12 @@ func decodeDraft(data []byte) (Draft, string, string, string, error) {
 				if name == "" {
 					name = "inline"
 				}
-				d.Attachments = append(d.Attachments, Attachment{Name: name, Data: b, ContentType: draftAttachmentType(kind, params), ContentID: strings.Trim(h.Get("Content-ID"), "<> ")})
+				d.Attachments = append(d.Attachments, Attachment{Name: Clean(name), Data: b, ContentType: draftAttachmentType(kind, params), ContentID: strings.Trim(h.Get("Content-ID"), "<> ")})
 			}
 		case *messagemail.AttachmentHeader:
 			name, _ := h.Filename()
 			kind, params, _ := h.ContentType()
-			d.Attachments = append(d.Attachments, Attachment{Name: name, Data: b, ContentType: draftAttachmentType(kind, params), ContentID: strings.Trim(h.Get("Content-ID"), "<> ")})
+			d.Attachments = append(d.Attachments, Attachment{Name: Clean(name), Data: b, ContentType: draftAttachmentType(kind, params), ContentID: strings.Trim(h.Get("Content-ID"), "<> ")})
 		}
 	}
 	d.Body = strings.ReplaceAll(strings.Join(plain, "\n"), "\r\n", "\n")

@@ -50,6 +50,16 @@ func saveAttachments(attachments []mailbox.Attachment) savedAttachments {
 	if err = os.MkdirAll(root, 0700); err != nil {
 		return savedAttachments{err: err}
 	}
+	info, err := os.Lstat(root)
+	if err != nil {
+		return savedAttachments{err: err}
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return savedAttachments{err: fmt.Errorf("download folder is not a real directory")}
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		_ = os.Chmod(root, 0700)
+	}
 	dir, err := os.MkdirTemp(root, "mail-")
 	if err != nil {
 		return savedAttachments{err: err}
@@ -57,7 +67,7 @@ func saveAttachments(attachments []mailbox.Attachment) savedAttachments {
 	result := savedAttachments{path: dir}
 	for i, a := range attachments {
 		name := oneLine(filepath.Base(strings.ReplaceAll(a.Name, "\\", "/")))
-		if name == "." || name == "" || name == "/" || len(name) > 150 {
+		if name == "." || name == ".." || name == "" || name == "/" || len(name) > 150 {
 			name = "attachment"
 		}
 		path := filepath.Join(dir, fmt.Sprintf("%02d-%s", i+1, name))

@@ -43,8 +43,18 @@ func (g *Gmail) ProviderName() string { return g.server().Name }
 
 func implicitTLS(port int) bool { return port == 993 || port == 465 }
 
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 func (s Server) tlsConfig(host string) *tls.Config {
-	return &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, InsecureSkipVerify: s.Insecure} //nolint:gosec // Bridge only
+	// Only permit skipping certificate verification for local loopback bridges
+	// (such as Proton Mail Bridge on 127.0.0.1); never for remote hosts.
+	return &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, InsecureSkipVerify: s.Insecure && isLoopbackHost(host)} //nolint:gosec // Loopback Bridge only
 }
 
 // dialPlain opens an unencrypted connection that STARTTLS will upgrade.

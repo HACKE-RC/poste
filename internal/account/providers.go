@@ -97,25 +97,54 @@ func MailProviderFor(id string) (MailProvider, bool) {
 // ParseServer reads "host:port", or a bare host given the port its protocol
 // uses with TLS.
 func ParseServer(text string, defaultPort int) (string, int, error) {
+	if strings.ContainsAny(text, "\r\n\x00") {
+		return "", 0, fmt.Errorf("%q has no valid host", text)
+	}
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return "", 0, fmt.Errorf("enter a server")
 	}
 	host, portText, err := net.SplitHostPort(text)
+	port := defaultPort
 	if err != nil {
-		if strings.Contains(text, ":") && !strings.Contains(text, "]") {
-			return "", 0, fmt.Errorf("%q is not host:port", text)
+		if strings.HasPrefix(text, "[") && strings.HasSuffix(text, "]") {
+			host = text[1 : len(text)-1]
+			if net.ParseIP(host) == nil {
+				return "", 0, fmt.Errorf("%q has no valid host", text)
+			}
+		} else {
+			if strings.ContainsAny(text, ":[]") {
+				return "", 0, fmt.Errorf("%q is not host:port", text)
+			}
+			host = text
 		}
-		return strings.Trim(text, "[]"), defaultPort, nil
+	} else {
+		p, err := strconv.Atoi(portText)
+		if err != nil || p < 1 || p > 65535 {
+			return "", 0, fmt.Errorf("%q has no valid port", text)
+		}
+		port = p
 	}
-	port, err := strconv.Atoi(portText)
-	if err != nil || port < 1 || port > 65535 {
-		return "", 0, fmt.Errorf("%q has no valid port", text)
-	}
-	if host == "" {
-		return "", 0, fmt.Errorf("%q has no host", text)
+	if !validServerHost(host) {
+		return "", 0, fmt.Errorf("%q has no valid host", text)
 	}
 	return host, port, nil
+}
+
+func validServerHost(host string) bool {
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	for i := 0; i < len(host); i++ {
+		c := host[i]
+		if c <= ' ' || c >= 0x7f || c == '/' || c == '\\' || c == ':' || c == '[' || c == ']' || c == '@' || c == '?' || c == '#' {
+			return false
+		}
+	}
+	return true
 }
 
 // MailServer is where this account's mail is read and sent, for accounts

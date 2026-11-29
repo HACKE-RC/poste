@@ -134,8 +134,12 @@ func findState(c *client.Client, folder string, msg Message) (MailState, error) 
 	if err != nil {
 		return MailState{}, err
 	}
+	gmail, err := c.Support("X-GM-EXT-1")
+	if err != nil {
+		return MailState{}, err
+	}
 	var ids []uint32
-	if msg.GmailID != "" {
+	if gmail && msg.GmailID != "" && extensionID(msg.GmailID) == msg.GmailID {
 		cmd := &imap.Command{Name: "UID SEARCH", Arguments: []interface{}{imap.RawString("X-GM-MSGID"), imap.RawString(msg.GmailID)}}
 		search := new(responses.Search)
 		status, err := c.Execute(cmd, search)

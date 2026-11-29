@@ -93,11 +93,18 @@ func gmailDecodeDraft(raw *imap.Message, gmail bool, folder string, validity uin
 	if r == nil {
 		return out, fmt.Errorf("Gmail draft body missing")
 	}
-	data, err := io.ReadAll(io.LimitReader(r, maxMessage+1))
+	limit := int64(maxMessage)
+	if !full {
+		limit = 256 << 10
+	}
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
 		return out, err
 	}
-	if len(data) > maxMessage {
+	if int64(len(data)) > limit {
+		if !full {
+			return out, fmt.Errorf("draft header exceeds 256 KiB")
+		}
 		return out, fmt.Errorf("draft exceeds 25 MiB")
 	}
 	if full {
@@ -114,7 +121,7 @@ func gmailDecodeDraft(raw *imap.Message, gmail bool, folder string, validity uin
 		subject, _ := header.Header.Subject()
 		out.Ref.Key = header.Header.Get("X-Poste-Draft")
 		out.Operation = header.Header.Get("X-Poste-Operation")
-		out.Draft = Draft{Subject: subject, To: header.Header.Get("To")}
+		out.Draft = Draft{Subject: Clean(subject), To: Clean(header.Header.Get("To"))}
 	}
 	if out.Ref.Key == "" {
 		out.Ref.Key = provider + "-" + id
@@ -193,6 +200,9 @@ func (g *Gmail) ListDrafts() ([]RemoteDraft, error) {
 		}
 		if len(uids) == 0 {
 			return nil
+		}
+		if len(uids) > maxListedDrafts {
+			uids = uids[len(uids)-maxListedDrafts:]
 		}
 		set := new(imap.SeqSet)
 		set.AddNum(uids...)

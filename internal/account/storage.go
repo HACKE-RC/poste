@@ -56,7 +56,20 @@ func ensureDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return d, os.MkdirAll(d, 0700)
+	if err = os.MkdirAll(d, 0700); err != nil {
+		return "", err
+	}
+	info, err := os.Lstat(d)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("config directory %s is not a real directory", d)
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		_ = os.Chmod(d, 0700)
+	}
+	return d, nil
 }
 
 // readFile returns the error of os.ReadFile unwrapped, so callers decide what

@@ -111,6 +111,9 @@ func queueListenerJob(path string, job listenerJob) error {
 	for _, file := range files {
 		info, err := file.entry.Info()
 		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
 			return err
 		}
 		if time.Since(info.ModTime()) > time.Minute {

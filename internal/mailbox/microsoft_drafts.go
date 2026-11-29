@@ -78,23 +78,25 @@ func (v graphDraftMessage) remote() RemoteDraft {
 		CC:      graphAddresses(v.CCRecipients),
 		BCC:     graphAddresses(v.BCCRecipients),
 		ReplyTo: graphAddresses(v.ReplyTo),
-		Subject: v.Subject,
+		Subject: Clean(v.Subject),
 		Body:    v.Body.Content,
 	}
 	warning := ""
 	if strings.EqualFold(v.Body.ContentType, "html") {
 		d.Body = htmlText(d.Body)
 		warning = htmlDraftWarning
+	} else {
+		d.Body = Clean(d.Body)
 	}
 	for _, h := range v.InternetMessageHeaders {
 		if strings.EqualFold(h.Name, "In-Reply-To") {
-			d.InReplyTo = h.Value
+			d.InReplyTo = Clean(h.Value)
 		}
 	}
 	if d.InReplyTo == "" {
 		for _, p := range v.SingleValueExtendedProperties {
 			if p.ID == graphInReplyToProperty {
-				d.InReplyTo = p.Value
+				d.InReplyTo = Clean(p.Value)
 			}
 		}
 	}
@@ -120,6 +122,12 @@ func graphDraftError(err error) error {
 	return err
 }
 
+const (
+	maxDraftPages       = 200
+	maxListedDrafts     = 5000
+	maxDraftAttachments = 256
+)
+
 func (g *Microsoft) ListDrafts() ([]RemoteDraft, error) {
 	q := graphDraftQuery()
 	q.Set("$top", "100")
@@ -128,7 +136,7 @@ func (g *Microsoft) ListDrafts() ([]RemoteDraft, error) {
 	var out []RemoteDraft
 	seen := map[string]bool{}
 	for next != "" {
-		if seen[next] {
+		if seen[next] || len(seen) >= maxDraftPages {
 			return nil, fmt.Errorf("Microsoft repeated a draft page")
 		}
 		seen[next] = true
@@ -142,6 +150,9 @@ func (g *Microsoft) ListDrafts() ([]RemoteDraft, error) {
 		for _, v := range page.Value {
 			if v.IsDraft {
 				out = append(out, v.remote())
+				if len(out) >= maxListedDrafts {
+					return out, nil
+				}
 			}
 		}
 		next = page.Next
@@ -185,7 +196,7 @@ func (g *Microsoft) readDraftAttachments(id string) ([]Attachment, error) {
 	seen := map[string]bool{}
 	total := 0
 	for next != "" {
-		if seen[next] {
+		if seen[next] || len(seen) >= maxDraftPages {
 			return nil, fmt.Errorf("Microsoft repeated attachment page")
 		}
 		seen[next] = true
@@ -201,6 +212,9 @@ func (g *Microsoft) readDraftAttachments(id string) ([]Attachment, error) {
 			return nil, err
 		}
 		for _, a := range page.Value {
+			if len(attachments) >= maxDraftAttachments {
+				return nil, fmt.Errorf("draft has too many attachments; open it in Outlook")
+			}
 			if a.Type != "#microsoft.graph.fileAttachment" {
 				return nil, fmt.Errorf("draft contains an attached Outlook item or cloud reference; open it in Outlook to preserve it")
 			}
@@ -215,7 +229,7 @@ func (g *Microsoft) readDraftAttachments(id string) ([]Attachment, error) {
 			if total > maxMessage {
 				return nil, fmt.Errorf("draft attachments exceed 25 MiB; open it in Outlook")
 			}
-			attachments = append(attachments, Attachment{Name: a.Name, ContentType: a.ContentType, ContentID: a.ContentID, Data: data})
+			attachments = append(attachments, Attachment{Name: Clean(a.Name), ContentType: a.ContentType, ContentID: strings.Trim(a.ContentID, "<> "), Data: data})
 		}
 		next = page.Next
 	}

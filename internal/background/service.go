@@ -120,10 +120,11 @@ WantedBy=default.target
 }
 
 func systemdQuote(value string) (string, error) {
-	if strings.ContainsAny(value, "\n\r\x00") {
+	if !filepath.IsAbs(value) || strings.ContainsAny(value, "\n\r\x00") {
 		return "", fmt.Errorf("executable path contains an unsupported character")
 	}
 	value = strings.ReplaceAll(value, "%", "%%")
+	value = strings.ReplaceAll(value, "$", "$$")
 	value = strings.ReplaceAll(value, "\\", "\\\\")
 	value = strings.ReplaceAll(value, `"`, `\"`)
 	return `"` + value + `"`, nil

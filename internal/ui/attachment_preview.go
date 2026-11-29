@@ -106,7 +106,7 @@ func previewPDF(ctx context.Context, a mailbox.Attachment, r attachmentResult, p
 		return r
 	}
 	var info previewBuffer
-	cmd := exec.CommandContext(ctx, "pdfinfo", path)
+	cmd := exec.CommandContext(ctx, "pdfinfo", "--", path)
 	cmd.Stdout = &info
 	if err = cmd.Run(); err != nil {
 		r.err = fmt.Errorf("Cannot preview this PDF: it may be damaged or password-protected. Press D to save it")
@@ -124,7 +124,7 @@ func previewPDF(ctx context.Context, a mailbox.Attachment, r attachmentResult, p
 	p := strconv.Itoa(max(1, min(page, r.pages)))
 	if kitty {
 		prefix := filepath.Join(dir, "page")
-		cmd = exec.CommandContext(ctx, "pdftoppm", "-f", p, "-l", p, "-singlefile", "-scale-to", "1600", "-png", path, prefix)
+		cmd = exec.CommandContext(ctx, "pdftoppm", "-f", p, "-l", p, "-singlefile", "-scale-to", "1600", "-png", "--", path, prefix)
 		if err := cmd.Run(); err == nil {
 			if data, err := os.ReadFile(prefix + ".png"); err == nil {
 				// Fit PDFs to the pane width; let the viewport scroll the page
@@ -141,7 +141,7 @@ func previewPDF(ctx context.Context, a mailbox.Attachment, r attachmentResult, p
 		}
 	}
 	var text previewBuffer
-	cmd = exec.CommandContext(ctx, "pdftotext", "-f", p, "-l", p, "-layout", "-enc", "UTF-8", path, "-")
+	cmd = exec.CommandContext(ctx, "pdftotext", "-f", p, "-l", p, "-layout", "-enc", "UTF-8", "--", path, "-")
 	cmd.Stdout = &text
 	textErr := cmd.Run()
 	if textErr != nil {

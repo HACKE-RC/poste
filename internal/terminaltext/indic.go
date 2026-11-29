@@ -4,6 +4,8 @@ package terminaltext
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"strconv"
@@ -22,10 +24,18 @@ var markerEndBytes = []byte(markerEnd)
 // Poste's private markers are APC sequences: Bubble Tea's cell renderer drops
 // unknown OSC sequences but carries terminated APC sequences to the terminal
 // with the next cell. The output writer turns them into Kitty OSC 66.
-const (
-	marker       = "\x1b_poste-indic;"
-	markerEnd    = "\x1b\\"
-	redrawMarker = "\x1b_poste-redraw;"
+// A per-process random nonce prevents untrusted text from forging markers.
+const markerEnd = "\x1b\\"
+
+var markerNonce = func() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}()
+
+var (
+	marker       = "\x1b_poste-indic-" + markerNonce + ";"
+	redrawMarker = "\x1b_poste-redraw-" + markerNonce + ";"
 )
 
 var enabled, scaled atomic.Bool

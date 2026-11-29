@@ -301,6 +301,27 @@ func (g *Microsoft) parsedBase() *url.URL {
 	g.mu.Unlock()
 	return base
 }
+func hasPathTraversal(rawPath, decodedPath string) bool {
+	for _, candidate := range []string{rawPath, decodedPath} {
+		if candidate == "" {
+			continue
+		}
+		if strings.Contains(candidate, "\\") {
+			return true
+		}
+		for seg := range strings.SplitSeq(candidate, "/") {
+			if seg == "." || seg == ".." {
+				return true
+			}
+			lower := strings.ToLower(seg)
+			if strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") || lower == "%2e" || lower == "%2e%2e" || lower == ".%2e" || lower == "%2e." {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (g *Microsoft) safeURL(path string) (string, error) {
 	if strings.HasPrefix(path, "/") {
 		path = g.base + path
@@ -310,7 +331,7 @@ func (g *Microsoft) safeURL(path string) (string, error) {
 		return "", errors.New("invalid Microsoft URL")
 	}
 	base := g.parsedBase()
-	if base == nil || u.Scheme != base.Scheme || u.Host != base.Host || u.User != nil || !strings.HasPrefix(u.Path, base.Path+"/") {
+	if base == nil || u.Scheme != base.Scheme || u.Host != base.Host || u.User != nil || !strings.HasPrefix(u.Path, base.Path+"/") || hasPathTraversal(u.RawPath, u.Path) {
 		return "", errors.New("Microsoft returned an unexpected URL")
 	}
 	return u.String(), nil

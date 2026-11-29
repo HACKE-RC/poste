@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"image"
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -18,6 +20,24 @@ import (
 	"github.com/hacke-rc/poste/internal/mailbox"
 	_ "golang.org/x/image/webp"
 )
+
+var errTrackingPixelBlocked = errors.New("tracking pixel blocked")
+
+var blockedRemotePrefixes = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("255.255.255.255/32"),
+	netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("100::/64"),
+	netip.MustParsePrefix("2001:db8::/32"),
+}
 
 // The original HTML view's remote images, fetched by poste itself (see
 // html_images.go): at most this many bytes each.
@@ -97,7 +117,7 @@ func normalizeRemoteImage(data []byte) ([]byte, error) {
 		return nil, fmt.Errorf("unsupported image")
 	}
 	if cfg.Width <= 2 && cfg.Height <= 2 {
-		return nil, fmt.Errorf("tracking pixel blocked")
+		return nil, errTrackingPixelBlocked
 	}
 	if int64(cfg.Width)*int64(cfg.Height) > 16_000_000 {
 		return nil, fmt.Errorf("image dimensions are too large")
@@ -128,6 +148,9 @@ func remoteImageClient() *http.Client {
 			host, port, err := net.SplitHostPort(address)
 			if err != nil {
 				return nil, err
+			}
+			if port != "443" {
+				return nil, fmt.Errorf("non-standard image port blocked")
 			}
 			if strings.EqualFold(host, "localhost") {
 				return nil, fmt.Errorf("private image host blocked")
@@ -166,5 +189,21 @@ func remoteImageClient() *http.Client {
 }
 
 func unsafeRemoteIP(ip net.IP) bool {
-	return ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast()
+	if ip == nil {
+		return true
+	}
+	addr, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return true
+	}
+	addr = addr.Unmap()
+	if !addr.IsValid() || addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsUnspecified() || addr.IsMulticast() {
+		return true
+	}
+	for _, prefix := range blockedRemotePrefixes {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }

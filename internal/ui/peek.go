@@ -104,13 +104,13 @@ func (m Model) peekCard() string {
 	w := min(peekWidth, m.width-4)
 	from := oneLine(msg.From)
 	if from == "" {
-		from = m.privateText(msg.Address)
+		from = m.privateText(oneLine(msg.Address))
 	}
 	date := msg.Date.Local().Format("Mon 2 Jan 15:04")
 	head := p.sender.Bold(true).Render(m.clip(from, w-lipgloss.Width(date)-2))
 	head += strings.Repeat(" ", max(1, w-lipgloss.Width(head)-lipgloss.Width(date))) + p.quiet.Render(date)
 	rows := []string{head, p.normal.Render(m.clip(oneLine(msg.Subject), w))}
-	if address := m.privateText(msg.Address); address != "" && address != from {
+	if address := m.privateText(oneLine(msg.Address)); address != "" && address != from {
 		rows = append(rows, p.quiet.Render(m.clip(address, w)))
 	}
 	rows = append(rows, p.quiet.Render(strings.Repeat("─", w)))

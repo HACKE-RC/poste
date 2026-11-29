@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/hacke-rc/poste/internal/mailbox"
@@ -18,8 +19,8 @@ import (
 // the editor exits; the body is then read back into the composer.
 
 type editorDone struct {
-	id, path string
-	err      error
+	id, dir, path string
+	err           error
 }
 
 // editorCommand is the editor to run: the one set in Settings, else
@@ -78,19 +79,26 @@ func (m Model) editorText() string {
 }
 
 func (m *Model) openEditor() tea.Cmd {
-	file, err := os.CreateTemp("", "poste-*.txt")
+	dir, err := os.MkdirTemp("", "poste-editor-")
+	if err != nil {
+		m.setStatus("Cannot open the editor: "+err.Error(), true)
+		return nil
+	}
+	path := filepath.Join(dir, "message.txt")
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err == nil {
 		_, err = file.WriteString(m.editorText())
 		err = errors.Join(err, file.Close())
 	}
 	if err != nil {
+		_ = os.RemoveAll(dir)
 		m.setStatus("Cannot open the editor: "+err.Error(), true)
 		return nil
 	}
-	args := append(m.editorCommand(), file.Name())
-	id, path := m.draftID, file.Name()
+	args := append(m.editorCommand(), path)
+	id := m.draftID
 	return tea.ExecProcess(exec.Command(args[0], args[1:]...), func(err error) tea.Msg {
-		return editorDone{id, path, err}
+		return editorDone{id: id, dir: dir, path: path, err: err}
 	})
 }
 
@@ -100,7 +108,11 @@ func (m *Model) acceptEditor(v editorDone) tea.Cmd {
 		m.graphics.sent = ""
 	}
 	data, err := os.ReadFile(v.path)
-	os.Remove(v.path)
+	if v.dir != "" {
+		_ = os.RemoveAll(v.dir)
+	} else if v.path != "" {
+		_ = os.Remove(v.path)
+	}
 	if m.mode != modeCompose || v.id != m.draftID {
 		return nil
 	}

@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,20 +51,25 @@ func isGUID(s string) bool {
 	return true
 }
 
+func validMicrosoftTenant(tenant string) bool {
+	if tenant == "common" || tenant == "consumers" || tenant == "organizations" {
+		return true
+	}
+	return isGUID(tenant)
+}
+
 func ConfigureMicrosoftTenant(tenant string) error {
-	if tenant != "common" && tenant != "consumers" && tenant != "organizations" {
+	if !validMicrosoftTenant(tenant) {
 		if len(tenant) != 36 || strings.ContainsAny(tenant, "/\\?#&%") {
 			return errors.New("enter the Directory (tenant) ID")
 		}
-		if !isGUID(tenant) {
-			return errors.New("invalid tenant ID")
-		}
+		return errors.New("invalid tenant ID")
 	}
 	return write(microsoftTenantFile, []byte(tenant))
 }
 
 func microsoftTenant() string {
-	if tenant := os.Getenv("POSTE_MICROSOFT_TENANT"); tenant != "" && !strings.ContainsAny(tenant, "/\\?#&%") {
+	if tenant := strings.TrimSpace(os.Getenv("POSTE_MICROSOFT_TENANT")); validMicrosoftTenant(tenant) {
 		return tenant
 	}
 	data, err := readFile(microsoftTenantFile)
@@ -71,7 +77,7 @@ func microsoftTenant() string {
 		return "common"
 	}
 	tenant := strings.TrimSpace(string(data))
-	if tenant == "" || strings.ContainsAny(tenant, "/\\?#&%") {
+	if !validMicrosoftTenant(tenant) {
 		return "common"
 	}
 	return tenant
@@ -137,7 +143,16 @@ func microsoftConfig(id string, tenant string) *oauth2.Config {
 	}
 }
 func authContext(ctx context.Context) context.Context {
-	return context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Timeout: 30 * time.Second})
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	client := &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	return context.WithValue(ctx, oauth2.HTTPClient, client)
 }
 func BeginMicrosoft(ctx context.Context) (*MicrosoftLogin, error) {
 	id, err := microsoftClientID()

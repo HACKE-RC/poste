@@ -4,7 +4,9 @@ package update
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,20 +46,22 @@ func receiptPath() (string, error) {
 	return filepath.Join(root, "installation.json"), nil
 }
 
-// sourceDirectory prefers an explicit checkout, then the working directory,
-// then the checkout recorded by the previous installation.
+// sourceDirectory prefers an explicit checkout, then the checkout recorded by
+// the previous installation, and falls back to the working directory only on a
+// first install so running --update inside an unrelated checkout cannot hijack
+// an existing installation.
 func sourceDirectory(explicit string) (string, error) {
 	source := explicit
-	if source == "" {
-		cwd, err := os.Getwd()
-		if err == nil && isPosteCheckout(cwd) {
-			source = cwd
-		}
-	}
 	if source == "" {
 		var err error
 		if source, err = recordedSource(); err != nil {
 			return "", err
+		}
+	}
+	if source == "" {
+		cwd, err := os.Getwd()
+		if err == nil && isPosteCheckout(cwd) {
+			source = cwd
 		}
 	}
 	if source == "" {
@@ -166,13 +170,16 @@ func Run(ctx context.Context, options Options) error {
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	restart := func() error {
-		if !active {
-			return nil
+	previousChecksum, _ := fileHash(target)
+	restart := func(expected string) func() error {
+		return func() error {
+			if !active {
+				return nil
+			}
+			return restartDaemon(ctx, target, expected)
 		}
-		return restartDaemon(ctx, target, checksum)
 	}
-	if err = install(candidate.Name(), target, restart, func() error { return saveReceipt(receipt) }); err != nil {
+	if err = installWithRollback(candidate.Name(), target, restart(checksum), restart(previousChecksum), func() error { return saveReceipt(receipt) }); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "Installed %s\n  %s\n", target, info.String())
@@ -320,6 +327,10 @@ func fileHash(path string) (string, error) {
 // One same-directory rename replaces the executable without truncating a running
 // process's inode. Retain the original until daemon verification and receipt save.
 func install(candidate, target string, restart, record func() error) error {
+	return installWithRollback(candidate, target, restart, restart, record)
+}
+
+func installWithRollback(candidate, target string, restart, rollbackRestart, record func() error) error {
 	directory := filepath.Dir(target)
 	backup, err := preserveInstalled(target)
 	if err != nil {
@@ -353,8 +364,8 @@ func install(candidate, target string, restart, record func() error) error {
 		return fmt.Errorf("update failed (%v); rollback failed (previous binary at %s): %w", err, backup, rollback)
 	}
 	rollback = localfs.Sync(directory)
-	if backup != "" {
-		rollback = errors.Join(rollback, restart())
+	if backup != "" && rollbackRestart != nil {
+		rollback = errors.Join(rollback, rollbackRestart())
 	}
 	if rollback != nil {
 		return fmt.Errorf("update failed (%v); old binary restored but daemon recovery failed: %w", err, rollback)
@@ -362,28 +373,35 @@ func install(candidate, target string, restart, record func() error) error {
 	return fmt.Errorf("update failed; previous installation restored: %w", err)
 }
 
-// preserveInstalled hard-links the current executable under a fresh name and
-// returns that name, or "" when nothing is installed yet.
+// preserveInstalled hard-links the current executable under a fresh random name
+// without a create-remove-link race, or returns "" when nothing is installed yet.
 func preserveInstalled(target string) (string, error) {
-	_, err := os.Stat(target)
+	info, err := os.Lstat(target)
 	if os.IsNotExist(err) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	file, err := os.CreateTemp(filepath.Dir(target), ".poste-previous-*")
-	if err != nil {
-		return "", err
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("preserve installed executable: %s is not a regular file", target)
 	}
-	// CreateTemp only picks the unused name; a link cannot replace a file.
-	backup := file.Name()
-	file.Close()
-	os.Remove(backup)
-	if err = os.Link(target, backup); err != nil {
-		return "", fmt.Errorf("preserve installed executable: %w", err)
+	dir := filepath.Dir(target)
+	var suffix [12]byte
+	for range 16 {
+		if _, err := rand.Read(suffix[:]); err != nil {
+			return "", fmt.Errorf("preserve installed executable: %w", err)
+		}
+		backup := filepath.Join(dir, ".poste-previous-"+hex.EncodeToString(suffix[:]))
+		err = os.Link(target, backup)
+		if err == nil {
+			return backup, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return "", fmt.Errorf("preserve installed executable: %w", err)
+		}
 	}
-	return backup, nil
+	return "", fmt.Errorf("preserve installed executable: could not allocate backup name")
 }
 
 func commitInstall(directory string, restart, record func() error) error {

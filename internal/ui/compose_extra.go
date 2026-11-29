@@ -124,7 +124,7 @@ func (m Model) fileItems() []menuItem {
 				value = sizeText(int(info.Size()))
 			}
 		}
-		items = append(items, menuItem{path, kind, entry.Name(), path, value})
+		items = append(items, menuItem{path, kind, oneLine(entry.Name()), oneLine(path), value})
 	}
 	return items
 }

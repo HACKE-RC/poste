@@ -254,7 +254,7 @@ func findSearchExcerpt(letter mailbox.Letter, pattern *regexp.Regexp) searchExce
 		return excerpt
 	}
 	if letter.HTML != "" {
-		if excerpt, ok := excerptAround(html.UnescapeString(htmlTag.ReplaceAllString(letter.HTML, " ")), pattern); ok {
+		if excerpt, ok := excerptAround(mailbox.Clean(html.UnescapeString(htmlTag.ReplaceAllString(letter.HTML, " "))), pattern); ok {
 			return excerpt
 		}
 		labels := map[string]string{"alt": "image", "title": "title", "href": "link"}
@@ -264,7 +264,7 @@ func findSearchExcerpt(letter mailbox.Letter, pattern *regexp.Regexp) searchExce
 				if strings.ToLower(attr[1]) != want {
 					continue
 				}
-				if excerpt, ok := excerptAround(html.UnescapeString(attr[2]+attr[3]), pattern); ok {
+				if excerpt, ok := excerptAround(mailbox.Clean(html.UnescapeString(attr[2]+attr[3])), pattern); ok {
 					excerpt.where = labels[want]
 					return excerpt
 				}
@@ -283,6 +283,7 @@ func findSearchExcerpt(letter mailbox.Letter, pattern *regexp.Regexp) searchExce
 // excerptAround finds the first hit and keeps some context on each side,
 // collapsed onto one line. Trimmed ends carry an ellipsis.
 func excerptAround(text string, pattern *regexp.Regexp) (searchExcerpt, bool) {
+	text = mailbox.Clean(text)
 	loc := pattern.FindStringIndex(text)
 	if loc == nil {
 		return searchExcerpt{}, false

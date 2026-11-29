@@ -158,7 +158,7 @@ func deleteLabelMenu() menuSpec {
 		items: func(m Model) []menuItem {
 			return []menuItem{
 				{"cancel", "LABEL", "Keep label", "Return without changing the label", ""},
-				{"delete", "LABEL", "Delete label", m.menu.target + " · messages remain in Gmail", ""},
+				{"delete", "LABEL", "Delete label", oneLine(m.menu.target) + " · messages remain in Gmail", ""},
 			}
 		},
 		choose: func(m *Model, item menuItem) tea.Cmd {

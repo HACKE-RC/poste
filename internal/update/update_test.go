@@ -122,4 +122,14 @@ func TestCheckoutDiscoveryUsesRecordedWorktree(t *testing.T) {
 	if _, err = sourceDirectory(outside); err == nil {
 		t.Fatal("explicit unrelated source silently fell back to stored checkout")
 	}
+	// Even if CWD itself looks like a Poste checkout, recordedSource() takes priority
+	// over CWD so an untrusted directory cannot hijack `poste --update`.
+	untrusted := t.TempDir()
+	os.WriteFile(filepath.Join(untrusted, "go.mod"), []byte("module poste\n"), 0600)
+	os.WriteFile(filepath.Join(untrusted, ".git"), []byte("gitdir: /evil"), 0600)
+	t.Chdir(untrusted)
+	got, err = sourceDirectory("")
+	if err != nil || got != root {
+		t.Fatalf("untrusted CWD hijacked recorded checkout: got=%q want=%q err=%v", got, root, err)
+	}
 }

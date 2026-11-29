@@ -261,7 +261,7 @@ func (g *Microsoft) Folders() ([]Folder, error) {
 		lookup <- lookedUp{known, err}
 	}()
 	var walked []graphFolder
-	walkErr := g.walkFolders("id,displayName,childFolderCount", false, func(f graphFolder, repeated bool) error {
+	walkErr := g.walkFolders("id,displayName,childFolderCount", true, func(f graphFolder, repeated bool) error {
 		if !repeated {
 			walked = append(walked, f)
 		}

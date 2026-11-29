@@ -52,6 +52,16 @@ func (r *htmlTextRenderer) keepWide(text string, width int) (string, bool) {
 	return "\n\n" + wideMarkOpen + strconv.Itoa(len(r.wide)-1) + wideMarkClose + "\n\n", true
 }
 
+// stripWideMarks removes PUA sentinels from untrusted email text so remote
+// input can never spoof or multiply wide-block placeholders.
+func stripWideMarks(s string) string {
+	if !strings.Contains(s, wideMarkOpen) && !strings.Contains(s, wideMarkClose) {
+		return s
+	}
+	s = strings.ReplaceAll(s, wideMarkOpen, "")
+	return strings.ReplaceAll(s, wideMarkClose, "")
+}
+
 // restoreWide puts each kept block back where its mark is, behind whatever
 // went before the mark on its line, such as a quote's bar.
 func (r *htmlTextRenderer) restoreWide(text string) string {
@@ -59,6 +69,7 @@ func (r *htmlTextRenderer) restoreWide(text string) string {
 		return text
 	}
 	lines := strings.Split(text, "\n")
+	used := make([]bool, len(r.wide))
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
 		start := strings.Index(line, wideMarkOpen)
@@ -67,10 +78,11 @@ func (r *htmlTextRenderer) restoreWide(text string) string {
 		if start >= 0 && end > start {
 			index, _ = strconv.Atoi(line[start+len(wideMarkOpen) : end])
 		}
-		if index < 0 || index >= len(r.wide) {
+		if index < 0 || index >= len(r.wide) || used[index] {
 			out = append(out, line)
 			continue
 		}
+		used[index] = true
 		for wide := range strings.SplitSeq(r.wide[index], "\n") {
 			out = append(out, line[:start]+wide)
 		}
@@ -445,7 +457,7 @@ func (r *htmlTextRenderer) node(n *html.Node, width, depth int) (string, bool) {
 }
 
 func htmlNodeText(data string) string {
-	text := mailbox.Clean(data)
+	text := stripWideMarks(mailbox.Clean(data))
 	fields := strings.Fields(text)
 	if len(fields) == 0 {
 		if text != "" {
@@ -553,7 +565,7 @@ func (r *htmlTextRenderer) preformatted(n *html.Node, width int) (string, bool) 
 	var plain func(*html.Node)
 	plain = func(n *html.Node) {
 		if n.Type == html.TextNode {
-			b.WriteString(mailbox.Clean(n.Data))
+			b.WriteString(stripWideMarks(mailbox.Clean(n.Data)))
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			plain(c)
@@ -626,7 +638,8 @@ func (r *htmlTextRenderer) anchor(n *html.Node, width, depth int) string {
 			label = u.Opaque
 		}
 	}
-	if strings.HasPrefix(label, "http://") || strings.HasPrefix(label, "https://") {
+	plainLabel := strings.ToLower(strings.TrimSpace(ansi.Strip(label)))
+	if strings.HasPrefix(plainLabel, "http://") || strings.HasPrefix(plainLabel, "https://") {
 		label = shortLink(href)
 	}
 	idx, ok := r.linkIndex[href]
