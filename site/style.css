@@ -195,49 +195,47 @@ kbd + kbd { margin-left: .2em; }
 }
 .masthead nav a:hover { color: var(--ink); }
 
-/* Hero */
+/* Hero: the standard centred layout for text above a wide product shot.
+   Headline, subheadline, compatibility line, buttons, then the screenshot. */
 .hero {
   padding: clamp(56px, 9vw, 112px) 0 clamp(80px, 10vw, 136px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  text-align: center;
 }
 .hero h1 { max-width: 17ch; }
-.hero-row {
-  margin-top: clamp(28px, 3.5vw, 44px);
+.hero-copy {
+  margin-top: clamp(24px, 3vw, 32px);
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 32px 56px;
-  align-items: start;
+  justify-items: center;
+  gap: 12px;
+  max-width: 50rem;
 }
-.hero-copy { display: grid; gap: 16px; min-width: 0; }
 .lede {
-  max-width: 48ch;
   font-size: clamp(1.06rem, 1rem + .3vw, 1.2rem);
   line-height: 1.55;
   color: var(--ink-2);
   text-wrap: balance;
 }
-.works { max-width: 48ch; margin-top: 4px; font-size: .95rem; color: var(--muted); }
+.works { margin-top: 10px; font-size: .95rem; color: var(--muted); text-wrap: balance; }
 .works b { font-weight: 500; color: var(--ink); }
 .hero-actions {
-  display: grid;
-  gap: 18px;
-  justify-items: start;
-  min-width: 0;
-}
-.hero-try {
+  justify-self: stretch;
+  margin-top: clamp(28px, 3vw, 36px);
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 10px 16px;
-  font-size: .88rem;
-  color: var(--muted);
+  gap: 12px;
 }
+.hero-actions .shell-line { width: auto; flex: 0 1 auto; text-align: left; }
+.hero-note { margin-top: 14px; font-size: .88rem; color: var(--muted); }
 .btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 18px;
   background: var(--ink);
   color: var(--paper);
@@ -251,7 +249,8 @@ kbd + kbd { margin-left: .2em; }
 .btn:hover { background: var(--accent); }
 .btn:hover span { transform: translateX(3px); }
 .btn:active { transform: translateY(1px); }
-.plate.plate-hero { margin-top: clamp(56px, 6vw, 88px); }
+.plate.plate-hero { margin-top: clamp(56px, 6vw, 80px); justify-self: stretch; text-align: left; }
+.plate-hero figcaption { justify-self: center; text-align: center; }
 
 /* Shell lines and copy buttons */
 .shell-line,
@@ -703,7 +702,6 @@ body.try kbd + kbd { margin-left: 0; }
 }
 
 @media (max-width: 1000px) {
-  .hero-row,
   .split,
   .split-flip,
   .install { grid-template-columns: minmax(0, 1fr); }
