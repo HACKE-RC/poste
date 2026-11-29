@@ -110,6 +110,8 @@ p code, li code {
   border-radius: 4px;
   background: var(--paper-2);
   color: var(--ink);
+  /* Commands such as poste --demo must not break at their hyphens. */
+  white-space: nowrap;
 }
 kbd {
   display: inline-block;
@@ -448,6 +450,7 @@ figcaption { margin-top: 12px; font-size: .9rem; color: var(--muted); }
 .install-pane > * + * { margin-top: 10px; }
 .note { font-size: .9rem; color: var(--muted); }
 .demo-note { margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--rule); color: var(--ink-2); }
+.demo-note > * + * { margin-top: 12px; }
 .start-shot { margin-top: 8px; }
 
 /* Commands: a tinted panel with syntax colours, and an icon to copy. */

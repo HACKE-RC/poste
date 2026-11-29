@@ -36,7 +36,7 @@ jobs:
           /tmp/fonts/bin/python site/tools/fonts.py
           mkdir _site
           cp -R site/. _site/
-          rm -rf _site/tools
+          rm -rf _site/tools _site/go.mod
           cp scripts/install.sh _site/install.sh
           scripts/wasm.sh _site/try
       - uses: actions/configure-pages@v6
