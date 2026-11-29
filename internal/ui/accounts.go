@@ -236,6 +236,9 @@ func accountsMenu() menuSpec {
 			if item.id == "add" {
 				return m.addAccount()
 			}
+			if m.mode == modeCompose {
+				return m.switchComposeSender(item.id)
+			}
 			return m.switchAccount(item.id)
 		},
 		key: (*Model).accountMenuKey,

@@ -3,7 +3,6 @@ package ui
 import (
 	tea "charm.land/bubbletea/v2"
 	"fmt"
-	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/mailbox"
 	"github.com/hacke-rc/poste/internal/terminaltext"
 	"io"
@@ -45,30 +44,11 @@ func (m *Model) replyAll() tea.Cmd {
 	return cmd
 }
 func (m Model) recipientCandidates() []string {
-	seen := map[string]bool{}
-	var values []string
-	add := func(raw string) {
-		if addresses, err := mail.ParseAddressList(raw); err == nil {
-			for _, a := range addresses {
-				key := strings.ToLower(a.Address)
-				if key != strings.ToLower(m.mailAddress()) && !seen[key] {
-					seen[key] = true
-					values = append(values, a.String())
-				}
-			}
-		}
+	choices := m.buildRecipientChoices()
+	values := make([]string, len(choices))
+	for i, c := range choices {
+		values[i] = c.formatted
 	}
-	for _, item := range m.messages {
-		add(item.Address)
-		add(item.To)
-		add(item.CC)
-	}
-	if !m.demo {
-		for _, v := range account.Contacts(m.email) {
-			add(v)
-		}
-	}
-	sort.Strings(values)
 	return values
 }
 
@@ -275,4 +255,7 @@ func (m *Model) addRecipient(address string) {
 		prefix = value[:at+1] + " "
 	}
 	m.compose[index].SetValue(prefix + address)
+	m.compose[index].CursorEnd()
+	m.composeChoices = nil
+	m.composeChoice = 0
 }

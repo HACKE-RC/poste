@@ -104,6 +104,8 @@ type drawnKey struct {
 	restoring          bool
 	dictationActive    bool
 	replyQuoteNonEmpty bool
+	composeChoicesLen  int
+	composeChoice      int
 }
 
 func (m Model) drawnKey() drawnKey {
@@ -171,6 +173,8 @@ func (m Model) drawnKey() drawnKey {
 		restoring:          m.restoring,
 		dictationActive:    m.dictation != nil || m.spaceHold != nil,
 		replyQuoteNonEmpty: m.replyQuote != "",
+		composeChoicesLen:  len(m.composeChoices),
+		composeChoice:      m.composeChoice,
 	}
 	if l := m.visibleLetter(); l != nil {
 		k.hasLetter = true

@@ -3,7 +3,9 @@ package ui
 import (
 	"unicode/utf8"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/hacke-rc/poste/internal/account"
 )
 
 // Width of the mailbox panel when it is shown.
@@ -121,6 +123,21 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 		return nil, true
 	case m.mailScreen():
 		return m.mouse(v, t), true
+	case m.mode == modeCompose && left && t.kind == "composeFrom" && m.confirm == confirmNone:
+		if err := m.persistDraft(account.DraftStateDraft); err != nil {
+			m.setStatus(err.Error(), true)
+			return nil, true
+		}
+		m.openMenu(menuAccounts)
+		return nil, true
+	case m.mode == modeCompose && left && t.kind == "composeChoice" && m.confirm == confirmNone:
+		if t.index >= 0 && t.index < len(m.composeChoices) {
+			m.composeChoice = t.index
+			if m.acceptComposeCompletion() {
+				return tea.Batch(textinput.Blink, m.autosaveTimer()), true
+			}
+		}
+		return nil, true
 	case m.mode == modeCompose && left && t.kind == "composeFiles" && m.confirm == confirmNone:
 		m.openMenu(menuComposeFiles)
 		return nil, true

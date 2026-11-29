@@ -32,6 +32,7 @@ func (m *Model) queueSend() (tea.Cmd, error) {
 	if err := m.draftStoreFor(m.email).save(r, m.draftBaseGeneration); err != nil {
 		return nil, err
 	}
+	m.rememberSentContacts(r.Draft)
 	if m.outbox == nil {
 		m.outbox = map[string]account.DraftRecord{}
 	}

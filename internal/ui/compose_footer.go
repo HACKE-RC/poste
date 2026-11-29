@@ -131,7 +131,7 @@ func (m Model) composeBodyHeight(bottom string) int {
 	if m.height < 22 {
 		headerRows--
 	}
-	return max(1, m.height-headerRows-lipgloss.Height(bottom)-3-2*m.composePadding())
+	return max(1, m.height-headerRows-m.composeSuggestionRows()-lipgloss.Height(bottom)-3-2*m.composePadding())
 }
 
 func (m Model) composeMode() string {

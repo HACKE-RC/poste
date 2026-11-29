@@ -165,6 +165,9 @@ type Model struct {
 	body                textarea.Model
 	composeField        int
 	composeToken        int
+	composeContacts     []recipientChoice
+	composeChoices      []recipientChoice
+	composeChoice       int
 	replyID             string
 	refreshedAt         time.Time // when the list last came back from the provider
 	replyQuote          string    // the original, quoted, for Alt+E to add below a reply

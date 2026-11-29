@@ -43,9 +43,63 @@ func (m *Model) openDraft(d mailbox.Draft) {
 	m.draftReplyTo = d.ReplyTo
 	m.vim = composerVim{}
 	m.misspelled = nil
+	m.composeContacts = m.buildRecipientChoices()
+	m.composeChoices = nil
+	m.composeChoice = 0
 	m.focusCompose(0)
 	m.resizeCompose()
 	m.setStatus("Autosaves locally", false)
+}
+
+// switchComposeSender moves the message being composed to another logged-in
+// account so the user can change From without losing recipients, text, or files.
+func (m *Model) switchComposeSender(targetKey string) tea.Cmd {
+	if strings.EqualFold(targetKey, m.email) {
+		m.menu = overlay{}
+		return nil
+	}
+	if m.busy && !m.restoring {
+		m.setStatus("Wait for the current operation to finish", true)
+		return nil
+	}
+	draft := m.draft()
+	replyQuote, replyQuoteFrom := m.replyQuote, m.replyQuoteFrom
+	oldSig := m.signature()
+	prevField := m.composeField
+	oldEmail, oldDraftID := m.email, m.draftID
+	hadOriginal := m.draftOriginal != nil
+	origDraft := m.draftOriginal
+	// Leave the old account's cached snapshot in mail view so switching back
+	// later does not show a duplicate copy of this moved draft.
+	m.clearComposeBuffers()
+	m.body.SetValue("")
+	m.mode = modeMail
+	m.menu = overlay{}
+
+	switchCmd := m.switchAccount(targetKey)
+	if !strings.EqualFold(m.email, targetKey) {
+		errStatus, isErr := m.status, m.failure
+		m.openDraft(draft)
+		m.draftID = oldDraftID
+		m.draftOriginal = origDraft
+		m.replyQuote, m.replyQuoteFrom = replyQuote, replyQuoteFrom
+		m.focusCompose(prevField)
+		m.status, m.failure = errStatus, isErr
+		return nil
+	}
+	if !hadOriginal && oldDraftID != "" {
+		_ = m.draftStoreFor(oldEmail).delete(oldDraftID)
+	}
+	if oldSig != "" && strings.HasSuffix(draft.Body, oldSig) {
+		draft.Body = strings.TrimSuffix(draft.Body, oldSig) + m.signature()
+	} else if draft.Body == "" && m.signature() != "" {
+		draft.Body = m.signature()
+	}
+	m.openDraft(draft)
+	m.replyQuote, m.replyQuoteFrom = replyQuote, replyQuoteFrom
+	m.focusCompose(prevField)
+	m.setStatus("Sending from "+m.accountAddressLabel(), false)
+	return tea.Batch(switchCmd, textarea.Blink, m.autosaveTimer())
 }
 
 func (m *Model) startCompose(reply bool) tea.Cmd {
@@ -136,6 +190,24 @@ func (m *Model) composeKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.openEditor()
 	case "alt+q":
 		return m.toggleQuote()
+	}
+	if m.isRecipientField() && len(m.composeChoices) > 0 && (!m.prefs.VimBindings || !m.vim.normal) {
+		switch key {
+		case "down":
+			m.composeChoice = (m.composeChoice + 1) % len(m.composeChoices)
+			return nil
+		case "up":
+			m.composeChoice = (m.composeChoice + len(m.composeChoices) - 1) % len(m.composeChoices)
+			return nil
+		case "tab", "enter":
+			if m.acceptComposeCompletion() {
+				return tea.Batch(textinput.Blink, m.autosaveTimer())
+			}
+		case "esc":
+			m.composeChoices = nil
+			m.composeChoice = 0
+			return nil
+		}
 	}
 	if m.prefs.VimBindings {
 		if cmd, handled := m.vimKey(k); handled {
@@ -232,6 +304,9 @@ func (m *Model) clearComposeBuffers() {
 	m.replyQuote = ""
 	m.replyQuoteFrom = ""
 	m.misspelled = nil
+	m.composeContacts = nil
+	m.composeChoices = nil
+	m.composeChoice = 0
 	clear(m.vim.undo[:])
 	clear(m.vim.redo[:])
 	m.draftRecords = nil
@@ -283,6 +358,9 @@ func (m *Model) updateComposeField(msg tea.Msg) tea.Cmd {
 	} else {
 		index := m.composeInputIndex()
 		m.compose[index], cmd = m.compose[index].Update(msg)
+		if m.isRecipientField() {
+			m.refreshComposeCompletions()
+		}
 	}
 	return cmd
 }
@@ -316,6 +394,8 @@ func (m *Model) focusCompose(field int) {
 	}
 	m.body.Blur()
 	m.composeField = field
+	m.composeChoices = nil
+	m.composeChoice = 0
 	if field == 2 {
 		m.body.Focus()
 	} else {
@@ -353,14 +433,25 @@ func (m Model) composeScreen() (string, zones) {
 		cursors.cursor(cursor, 8, row)
 		return view
 	}
+	fromValue := styles.normal.Render(m.privateText(m.mailAddress()))
+	if len(m.identities) > 1 {
+		fromLabel := styles.normal.Render(m.privateText(m.accountAddressLabel())) + styles.accent.Render(" ▾")
+		switchHint := styles.quiet.Render("^A switch")
+		gap := strings.Repeat(" ", max(2, w-4-8-lipgloss.Width(fromLabel)-lipgloss.Width(switchHint)))
+		fromValue = fromLabel + gap + switchHint
+		cursors.add("composeFrom", 0, 2, w-4, 1, zButton)
+	}
 	bodyView, bodyCursor := m.bodyViewAndCursor()
+	suggestionStart := 6 + strings.Count(bodyGap, "\n") + 1
+	suggestions := m.composeSuggestionsView(w-4, suggestionStart, &cursors)
 	text := wordmark() + styles.quiet.Render("  /  "+title) + "\n\n" +
-		styles.quiet.Render("From    ") + styles.normal.Render(m.privateText(m.mailAddress())) + "\n" +
+		styles.quiet.Render("From    ") + fromValue + "\n" +
 		styles.quiet.Render("To      ") + field(3, 0, true) + "\n" +
 		styles.quiet.Render("Cc      ") + field(4, 2, true) + "\n" +
 		styles.quiet.Render("Bcc     ") + field(5, 3, true) + "\n" +
 		styles.quiet.Render("Subject ") + field(6, 1, false) + bodyGap +
 		styles.quiet.Render(strings.Repeat("─", w-4)) + "\n" +
+		suggestions +
 		bodyView + "\n"
 	// The Files row, first in bottom, opens the attachments list; the
 	// Quote row under it on a reply puts the original in or takes it out.
@@ -369,7 +460,7 @@ func (m Model) composeScreen() (string, zones) {
 		cursors.add("composeQuote", 0, strings.Count(text, "\n")+1, w-4, 1, zButton)
 	}
 	text += bottom
-	cursors.cursor(bodyCursor, 0, 6+strings.Count(bodyGap, "\n")+1)
+	cursors.cursor(bodyCursor, 0, suggestionStart+m.composeSuggestionRows())
 	card := lipgloss.NewStyle().Width(w+2).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(text)
 	var all zones
 	all.place((m.width-lipgloss.Width(card))/2+3, (m.height-1-lipgloss.Height(card))/2+1+m.composePadding(), cursors)
