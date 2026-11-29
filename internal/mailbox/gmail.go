@@ -57,6 +57,8 @@ type Gmail struct {
 	listing, reader, background gmailSession
 	loginMu                     sync.Mutex
 	closed                      atomic.Bool
+	laneWakeOnce                sync.Once
+	laneWake                    chan struct{}
 
 	listings gmailListings
 
@@ -187,11 +189,12 @@ type greeted struct {
 }
 
 func (g *greeted) Read(p []byte) (int, error) {
+	const maxGreeting = 64 << 10
 	for !g.done {
-		chunk := make([]byte, 512)
-		n, err := g.Conn.Read(chunk)
+		var chunk [512]byte
+		n, err := g.Conn.Read(chunk[:])
 		g.greeting = append(g.greeting, chunk[:n]...)
-		if !bytes.Contains(g.greeting, []byte("\r\n")) && err == nil {
+		if !bytes.Contains(g.greeting, []byte("\r\n")) && len(g.greeting) < maxGreeting && err == nil {
 			continue
 		}
 		g.done = true
@@ -200,12 +203,16 @@ func (g *greeted) Read(p []byte) (int, error) {
 			g.greeting = append([]byte(plain+"[CAPABILITY IMAP4rev1] "), g.greeting[len(plain):]...)
 		}
 		if len(g.greeting) == 0 {
+			g.greeting = nil
 			return 0, err
 		}
 	}
 	if len(g.greeting) > 0 {
 		n := copy(p, g.greeting)
 		g.greeting = g.greeting[n:]
+		if len(g.greeting) == 0 {
+			g.greeting = nil
+		}
 		return n, nil
 	}
 	return g.Conn.Read(p)
@@ -234,12 +241,33 @@ func (g *Gmail) withBackground(ctx context.Context, run func(*client.Client) err
 	return g.withLane(ctx, &g.background, run)
 }
 
+func (g *Gmail) laneWakeChan() chan struct{} {
+	g.laneWakeOnce.Do(func() {
+		g.laneWake = make(chan struct{}, 1)
+	})
+	return g.laneWake
+}
+
+func (g *Gmail) wakeLanes() {
+	select {
+	case g.laneWakeChan() <- struct{}{}:
+	default:
+	}
+}
+
 // withLane runs a request on lane, the reader or the housekeeping session.
 // Until lane is signed in, the request starts that sign-in and runs on
 // whichever is free first: lane, or the listing session. The first message and
 // the first refresh after connecting therefore wait for no second sign-in
 // while the listing session is idle, and for no more than one when it is not.
 func (g *Gmail) withLane(ctx context.Context, lane *gmailSession, run func(*client.Client) error) error {
+	wake := g.laneWakeChan()
+	var timer *time.Timer
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
 	for started := false; !lane.open.Load() && ctx.Err() == nil; started = true {
 		if g.listing.mu.TryLock() {
 			if g.listing.client == nil {
@@ -247,7 +275,10 @@ func (g *Gmail) withLane(ctx context.Context, lane *gmailSession, run func(*clie
 				g.listing.mu.Unlock()
 				break
 			}
-			defer g.listing.mu.Unlock()
+			defer func() {
+				g.listing.mu.Unlock()
+				g.wakeLanes()
+			}()
 			g.openSoon(lane)
 			return g.runSession(ctx, &g.listing, run)
 		}
@@ -258,7 +289,23 @@ func (g *Gmail) withLane(ctx context.Context, lane *gmailSession, run func(*clie
 			}
 			g.openSoon(lane)
 		}
-		time.Sleep(5 * time.Millisecond)
+		if timer == nil {
+			timer = time.NewTimer(15 * time.Millisecond)
+		} else {
+			timer.Reset(15 * time.Millisecond)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-wake:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		case <-timer.C:
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -273,9 +320,10 @@ func (g *Gmail) openSoon(s *gmailSession) {
 		return
 	}
 	go func() {
-		defer s.opening.Store(false)
+		defer g.wakeLanes()
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		defer s.opening.Store(false)
 		if g.closed.Load() {
 			// A request may have signed s in while this waited for it.
 			g.dropLocked(s)
@@ -316,7 +364,12 @@ func (g *Gmail) dropLocked(s *gmailSession) {
 // result and keeps the session.
 func (g *Gmail) withSession(ctx context.Context, s *gmailSession, run func(*client.Client) error) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer func() {
+		s.mu.Unlock()
+		if s == &g.listing {
+			g.wakeLanes()
+		}
+	}()
 	return g.runSession(ctx, s, run)
 }
 
@@ -654,11 +707,12 @@ func envelope(raw *imap.Message, validity uint32) Message {
 	if len(e.ReplyTo) > 0 {
 		m.ReplyTo = e.ReplyTo[0].Address()
 	}
-	for _, a := range e.To {
-		if m.To != "" {
-			m.To += ", "
+	if len(e.To) > 0 {
+		to := make([]string, len(e.To))
+		for i, a := range e.To {
+			to[i] = Clean(a.Address())
 		}
-		m.To += Clean(a.Address())
+		m.To = strings.Join(to, ", ")
 	}
 	for _, f := range raw.Flags {
 		if f == imap.SeenFlag {

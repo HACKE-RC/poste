@@ -154,14 +154,26 @@ func (c *Cached) ReadEach(ctx context.Context, folder string, msgs []Message, ea
 	var at []int
 	var reads []*pendingRead
 	var elsewhere []int
+	type cachedHit struct {
+		index  int
+		letter Letter
+	}
+	var hits []cachedHit
 	c.mu.Lock()
 	for i, msg := range msgs {
 		key := messageKey{folder, msg.Validity, msg.UID}
-		if c.pending[key] != nil || (c.entries[key] != nil && !msg.IsDraft) {
+		if c.pending[key] != nil {
 			elsewhere = append(elsewhere, i)
 			continue
 		}
 		if e := c.entries[key]; e != nil {
+			if !msg.IsDraft {
+				c.lru.MoveToFront(e)
+				letter := e.Value.(cachedLetter).letter
+				letter.Message = msg
+				hits = append(hits, cachedHit{i, letter})
+				continue
+			}
 			c.evictLocked(e)
 		}
 		// The batch itself counts as one caller, so nobody leaving stops it.
@@ -170,6 +182,9 @@ func (c *Cached) ReadEach(ctx context.Context, folder string, msgs []Message, ea
 		batch, at, reads = append(batch, msg), append(at, i), append(reads, p)
 	}
 	c.mu.Unlock()
+	for _, h := range hits {
+		each(h.index, ReadResult{Letter: h.letter})
+	}
 	answered := make([]bool, len(batch))
 	answer := func(n int, read ReadResult) {
 		p, msg := reads[n], batch[n]

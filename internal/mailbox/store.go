@@ -1,8 +1,10 @@
 package mailbox
 
 import (
+	"bufio"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/hacke-rc/poste/internal/localfs"
 	"os"
@@ -38,7 +40,7 @@ const (
 type Store struct {
 	budget  int64
 	dir     string
-	mu      sync.Mutex
+	mu      sync.RWMutex
 	lastErr error
 
 	// budgeted is set once the owner has said what the cache may hold. A
@@ -81,9 +83,9 @@ func remoteImageFile(folder string, msg Message) string {
 	return "remote-images-" + cacheHash(fmt.Sprintf("%s\x00%d\x00%d", folder, msg.Validity, msg.UID)) + ".json"
 }
 func (s *Store) read(name string, value any) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
 	b, e := os.ReadFile(filepath.Join(s.dir, name))
+	s.mu.RUnlock()
 	if e != nil {
 		return e
 	}
@@ -91,23 +93,24 @@ func (s *Store) read(name string, value any) error {
 }
 
 func (s *Store) write(name string, value any) {
+	data, err := json.Marshal(value)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.lastErr = s.writeLocked(name, value)
+	if err != nil {
+		s.lastErr = err
+		return
+	}
+	s.lastErr = s.writeBytesLocked(name, data)
 }
 
-func (s *Store) writeLocked(name string, value any) error {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
+func (s *Store) writeBytesLocked(name string, data []byte) error {
 	if len(data) > 40<<20 {
 		return fmt.Errorf("message too large for local cache")
 	}
-	if err = os.MkdirAll(s.dir, 0700); err != nil {
+	if err := os.MkdirAll(s.dir, 0700); err != nil {
 		return err
 	}
-	if err = localfs.AtomicWrite(filepath.Join(s.dir, name), writeTemp, data, 0); err != nil {
+	if err := localfs.AtomicWrite(filepath.Join(s.dir, name), writeTemp, data, 0); err != nil {
 		return err
 	}
 	s.searchRevision.Add(1)
@@ -155,15 +158,16 @@ func (s *Store) pruneLocked() error {
 	if budget == 0 {
 		budget = diskBudget
 	}
+	inboxPage := pageFile("INBOX", "", 0)
 	count := len(files)
 	for _, f := range files {
 		if size <= budget && count <= diskFiles {
 			break
 		}
-		if f.Name() == "folders.json" || f.Name() == pageFile("INBOX", "", 0) {
+		if f.Name() == "folders.json" || f.Name() == inboxPage {
 			continue
 		}
-		if err = os.Remove(filepath.Join(s.dir, f.Name())); err != nil {
+		if err = os.Remove(filepath.Join(s.dir, f.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		size -= f.Size()
@@ -202,6 +206,25 @@ func (s *Store) Letter(folder string, m Message) (Letter, error) {
 		l.Message = m
 	}
 	return l, err
+}
+
+// HasCompleteLetter reports whether a cached letter exists with HTMLKnown set,
+// streaming the JSON file without buffering its body, HTML, or attachments.
+func (s *Store) HasCompleteLetter(folder string, m Message) bool {
+	s.mu.RLock()
+	f, err := os.Open(filepath.Join(s.dir, letterFile(folder, m)))
+	s.mu.RUnlock()
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var meta struct {
+		HTMLKnown bool
+	}
+	if err := json.NewDecoder(bufio.NewReaderSize(f, 8<<10)).Decode(&meta); err != nil {
+		return false
+	}
+	return meta.HTMLKnown
 }
 func (s *Store) SaveLetter(folder string, l Letter) {
 	s.write(letterFile(folder, l.Message), struct {

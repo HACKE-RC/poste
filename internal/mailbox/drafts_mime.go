@@ -76,6 +76,13 @@ func EncodeDraft(from string, d Draft, key, operation string) ([]byte, error) {
 	h.Set("X-Poste-Draft", key)
 	h.Set("X-Poste-Operation", operation)
 	var b bytes.Buffer
+	est := len(d.Body) + 1024
+	for _, a := range d.Attachments {
+		est += base64.StdEncoding.EncodedLen(len(a.Data)) + 512
+	}
+	if est <= maxMessage+4096 {
+		b.Grow(est)
+	}
 	w, err := messagemail.CreateWriter(&b, h)
 	if err != nil {
 		return nil, err

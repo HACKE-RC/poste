@@ -104,6 +104,9 @@ func (g *Microsoft) Apply(change Mutation) (Receipt, error) {
 	return r, nil
 }
 func (g *Microsoft) Undo(r Receipt) error {
+	if !r.Undoable {
+		return ErrUndoUnavailable
+	}
 	current, err := g.state(r.After.Message)
 	if err != nil {
 		return err

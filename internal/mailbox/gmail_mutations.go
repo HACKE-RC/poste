@@ -55,7 +55,7 @@ func fetchState(c *client.Client, folder string, msg Message) (MailState, error)
 			return
 		}
 		labels, err := gmailLabels(raw)
-		state.Labels = append(state.Labels, labels...)
+		state.Labels = labels
 		if err != nil {
 			parseErr = err
 		}

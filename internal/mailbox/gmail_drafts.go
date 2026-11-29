@@ -149,7 +149,7 @@ func gmailDraftFetch(c *client.Client, folder string, uid uint32, full bool) (Re
 	return out, nil
 }
 
-func gmailDraftResolve(c *client.Client, r DraftRef) (RemoteDraft, error) {
+func gmailDraftResolve(c *client.Client, r DraftRef, full bool) (RemoteDraft, error) {
 	if r.Provider != "gmail" && r.Provider != "imap" || r.ID == "" || r.Folder == "" {
 		return RemoteDraft{}, fmt.Errorf("invalid Gmail draft reference")
 	}
@@ -163,7 +163,7 @@ func gmailDraftResolve(c *client.Client, r DraftRef) (RemoteDraft, error) {
 	if box.UidValidity != r.Validity {
 		return RemoteDraft{}, ErrDraftConflict
 	}
-	out, err := gmailDraftFetch(c, r.Folder, r.UID, true)
+	out, err := gmailDraftFetch(c, r.Folder, r.UID, full)
 	if err != nil {
 		return out, err
 	}
@@ -216,7 +216,7 @@ func (g *Gmail) LoadDraft(r DraftRef) (RemoteDraft, error) {
 	var out RemoteDraft
 	err := g.withClient(func(c *client.Client) error {
 		var e error
-		out, e = gmailDraftResolve(c, r)
+		out, e = gmailDraftResolve(c, r, true)
 		return e
 	})
 	return out, err
@@ -244,7 +244,7 @@ func gmailDraftOperation(c *client.Client, folder, operation string) (RemoteDraf
 }
 
 func gmailDeleteDraft(c *client.Client, r DraftRef) error {
-	out, err := gmailDraftResolve(c, r)
+	out, err := gmailDraftResolve(c, r, false)
 	if errors.Is(err, ErrDraftGone) {
 		return nil
 	}
@@ -327,7 +327,7 @@ func gmailConfirmDraft(c *client.Client, found RemoteDraft, w DraftWrite) (Remot
 // gmailCheckReplaceable refuses a copy-on-write replacement unless the old
 // copy is still the revision that was edited and can be expunged by UID.
 func gmailCheckReplaceable(c *client.Client, r DraftRef) error {
-	old, err := gmailDraftResolve(c, r)
+	old, err := gmailDraftResolve(c, r, false)
 	if errors.Is(err, ErrDraftGone) {
 		return ErrDraftConflict
 	}

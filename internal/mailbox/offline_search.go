@@ -29,9 +29,9 @@ func searchText(msg Message, body string) localSearchText {
 }
 
 type localTerm struct {
-	field, text string
-	date        time.Time
-	negate      bool
+	field, text   string
+	date, dateEnd time.Time
+	negate        bool
 }
 
 func localTerms(query string) ([]localTerm, error) {
@@ -118,49 +118,60 @@ func parseLocalTerm(token string) (localTerm, error) {
 		if err != nil {
 			return term, fmt.Errorf("local search %s: requires YYYY-MM-DD", term.field)
 		}
+		if term.field == "date" {
+			term.dateEnd = term.date.AddDate(0, 0, 1)
+		}
 	default:
 		return term, fmt.Errorf("local search does not support %s:; reconnect for provider search", term.field)
 	}
 	return term, nil
 }
 
-func localMatch(msg Message, text localSearchText, terms []localTerm) bool {
+func localMatchTerm(msg Message, text localSearchText, term localTerm) bool {
 	contains := strings.Contains
-	for _, term := range terms {
-		matches := false
-		switch term.field {
-		case "text":
-			matches = contains(text.subject, term.text) ||
-				contains(text.from, term.text) ||
-				contains(text.address, term.text) ||
-				contains(text.to, term.text) ||
-				contains(text.cc, term.text) ||
-				contains(text.body, term.text)
-		case "from":
-			matches = contains(text.from, term.text) || contains(text.address, term.text)
-		case "to":
-			matches = contains(text.to, term.text)
-		case "subject":
-			matches = contains(text.subject, term.text)
-		case "is":
-			switch term.text {
-			case "unread":
-				matches = msg.Unread
-			case "read":
-				matches = !msg.Unread
-			case "starred":
-				matches = msg.Starred
-			case "unstarred":
-				matches = !msg.Starred
-			}
-		case "before":
-			matches = !msg.Date.IsZero() && msg.Date.Before(term.date)
-		case "after":
-			matches = !msg.Date.IsZero() && !msg.Date.Before(term.date)
-		case "date":
-			matches = !msg.Date.Before(term.date) && msg.Date.Before(term.date.AddDate(0, 0, 1))
+	matches := false
+	switch term.field {
+	case "text":
+		matches = contains(text.subject, term.text) ||
+			contains(text.from, term.text) ||
+			contains(text.address, term.text) ||
+			contains(text.to, term.text) ||
+			contains(text.cc, term.text) ||
+			contains(text.body, term.text)
+	case "from":
+		matches = contains(text.from, term.text) || contains(text.address, term.text)
+	case "to":
+		matches = contains(text.to, term.text)
+	case "subject":
+		matches = contains(text.subject, term.text)
+	case "is":
+		switch term.text {
+		case "unread":
+			matches = msg.Unread
+		case "read":
+			matches = !msg.Unread
+		case "starred":
+			matches = msg.Starred
+		case "unstarred":
+			matches = !msg.Starred
 		}
-		if matches == term.negate {
+	case "before":
+		matches = !msg.Date.IsZero() && msg.Date.Before(term.date)
+	case "after":
+		matches = !msg.Date.IsZero() && !msg.Date.Before(term.date)
+	case "date":
+		end := term.dateEnd
+		if end.IsZero() {
+			end = term.date.AddDate(0, 0, 1)
+		}
+		matches = !msg.Date.Before(term.date) && msg.Date.Before(end)
+	}
+	return matches != term.negate
+}
+
+func localMatch(msg Message, text localSearchText, terms []localTerm) bool {
+	for _, term := range terms {
+		if !localMatchTerm(msg, text, term) {
 			return false
 		}
 	}
@@ -213,7 +224,7 @@ func (s *Store) searchCached(ctx context.Context, folder, query string, before, 
 	if err != nil {
 		return Page{}, err
 	}
-	page, err := localPage(folder, query, messages, before, validity, limit)
+	page, err := localPage(folder, query, messages, before, validity, limit, preview)
 	if err != nil {
 		return Page{}, err
 	}
@@ -236,23 +247,37 @@ func (s *Store) searchCached(ctx context.Context, folder, query string, before, 
 // localMatches projects queued changes onto each candidate, asking the journal
 // once per snapshot time, and returns the visible matches newest first.
 func localMatches(ctx context.Context, folder string, candidates map[string]localCandidate, terms []localTerm, pending func(time.Time) ([]Mutation, error)) ([]Message, error) {
+	// Partition terms into immutable (text/header/date) and mutable (is: flag)
+	// so candidates failing immutable terms skip journal lookup and projection.
+	var immutable, flagTerms []localTerm
+	for _, term := range terms {
+		if term.field == "is" {
+			flagTerms = append(flagTerms, term)
+		} else {
+			immutable = append(immutable, term)
+		}
+	}
 	var messages []Message
 	bySnapshot := map[time.Time][]Mutation{}
 	for _, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		changes, known := bySnapshot[candidate.saved]
+		if len(immutable) > 0 && !localMatch(candidate.message, candidate.text, immutable) {
+			continue
+		}
+		savedKey := candidate.saved.Round(0)
+		changes, known := bySnapshot[savedKey]
 		if !known && pending != nil {
 			var err error
 			changes, err = pending(candidate.saved)
 			if err != nil {
 				return nil, err
 			}
-			bySnapshot[candidate.saved] = changes
+			bySnapshot[savedKey] = changes
 		}
 		msg, visible := ProjectMessage(folder, candidate.message, changes)
-		if visible && localMatch(msg, candidate.text, terms) {
+		if visible && (len(flagTerms) == 0 || localMatch(msg, candidate.text, flagTerms)) {
 			messages = append(messages, msg)
 		}
 	}
@@ -279,8 +304,11 @@ func localFingerprint(folder, query string, messages []Message) uint32 {
 	return fingerprint
 }
 
-func localPage(folder, query string, messages []Message, before, validity uint32, limit int) (Page, error) {
-	fingerprint := localFingerprint(folder, query, messages)
+func localPage(folder, query string, messages []Message, before, validity uint32, limit int, preview bool) (Page, error) {
+	var fingerprint uint32
+	if !preview || before != 0 {
+		fingerprint = localFingerprint(folder, query, messages)
+	}
 	if before != 0 && validity != fingerprint {
 		return Page{}, ErrMailboxChanged
 	}
@@ -293,7 +321,7 @@ func localPage(folder, query string, messages []Message, before, validity uint32
 	}
 	end := start + min(limit, len(messages)-start)
 	page := Page{Messages: messages[start:end], Total: len(messages), Validity: fingerprint, Notice: LocalCacheNotice}
-	if end < len(messages) {
+	if !preview && end < len(messages) {
 		page.NextBefore = uint32(end + 1)
 	}
 	return page, nil

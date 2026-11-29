@@ -149,6 +149,21 @@ func (g *Microsoft) ListDrafts() ([]RemoteDraft, error) {
 	return out, nil
 }
 
+func (g *Microsoft) draftRevision(r DraftRef) (RemoteDraft, error) {
+	if r.Provider != "microsoft" || r.ID == "" {
+		return RemoteDraft{}, fmt.Errorf("invalid Microsoft draft reference")
+	}
+	var raw graphDraftMessage
+	err := g.draftJSON("/me/mailFolders/drafts/messages/"+url.PathEscape(r.ID)+"?$select=id,changeKey,isDraft", &raw)
+	if err != nil {
+		return RemoteDraft{}, graphDraftError(err)
+	}
+	if !raw.IsDraft || raw.ID != r.ID {
+		return RemoteDraft{}, ErrDraftGone
+	}
+	return raw.remote(), nil
+}
+
 func (g *Microsoft) draftMetadata(r DraftRef) (RemoteDraft, error) {
 	if r.Provider != "microsoft" || r.ID == "" {
 		return RemoteDraft{}, fmt.Errorf("invalid Microsoft draft reference")
@@ -217,7 +232,7 @@ func (g *Microsoft) LoadDraft(r DraftRef) (RemoteDraft, error) {
 		return out, err
 	}
 	// Attachment reads are separate requests. Refuse a torn content snapshot.
-	current, err := g.draftMetadata(r)
+	current, err := g.draftRevision(r)
 	if err != nil {
 		return out, err
 	}
@@ -228,7 +243,7 @@ func (g *Microsoft) LoadDraft(r DraftRef) (RemoteDraft, error) {
 }
 
 func (g *Microsoft) DeleteDraft(r DraftRef) error {
-	current, err := g.draftMetadata(r)
+	current, err := g.draftRevision(r)
 	if errors.Is(err, ErrDraftGone) {
 		return nil
 	}
@@ -324,7 +339,7 @@ func (g *Microsoft) confirmDraft(found RemoteDraft, w DraftWrite) (RemoteDraft, 
 // checkReplaceable refuses a copy-on-write replacement unless the old copy is
 // still the revision that was edited.
 func (g *Microsoft) checkReplaceable(r DraftRef) error {
-	current, err := g.draftMetadata(r)
+	current, err := g.draftRevision(r)
 	if errors.Is(err, ErrDraftGone) {
 		return ErrDraftConflict
 	}
@@ -417,22 +432,37 @@ func (g *Microsoft) createDraft(w DraftWrite) (RemoteDraft, error) {
 	return out, nil
 }
 
+func sameAddressList(a, b string) bool {
+	if a == b {
+		return true
+	}
+	parse := func(v string) ([]*mail.Address, error) {
+		if strings.TrimSpace(v) == "" {
+			return nil, nil
+		}
+		return mail.ParseAddressList(v)
+	}
+	xs, err := parse(a)
+	if err != nil {
+		return false
+	}
+	ys, err := parse(b)
+	if err != nil || len(xs) != len(ys) {
+		return false
+	}
+	for i := range xs {
+		if xs[i].Name != ys[i].Name || xs[i].Address != ys[i].Address {
+			return false
+		}
+	}
+	return true
+}
+
 func sameRemoteDraft(a, b Draft) bool {
 	// Providers canonicalize header syntax and CRLF. Body whitespace, attachment
 	// bytes, parameter values and ordering remain significant.
 	for _, pair := range [][2]string{{a.To, b.To}, {a.CC, b.CC}, {a.BCC, b.BCC}, {a.ReplyTo, b.ReplyTo}} {
-		if pair[0] == pair[1] {
-			continue
-		}
-		x, e := draftGraphRecipients(pair[0])
-		if e != nil {
-			return false
-		}
-		y, e := draftGraphRecipients(pair[1])
-		if e != nil {
-			return false
-		}
-		if fmt.Sprint(x) != fmt.Sprint(y) {
+		if !sameAddressList(pair[0], pair[1]) {
 			return false
 		}
 	}

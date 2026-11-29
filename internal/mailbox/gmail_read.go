@@ -38,10 +38,12 @@ func (g *Gmail) ReadEach(ctx context.Context, folder string, msgs []Message, eac
 	results := make([]ReadResult, len(msgs))
 	answered := make([]bool, len(msgs))
 	deliver := func(i int) {
-		if results[i].Err != nil {
-			results[i].Letter = Letter{}
+		res := results[i]
+		results[i] = ReadResult{}
+		if res.Err != nil {
+			res.Letter = Letter{}
 		}
-		each(i, results[i])
+		each(i, res)
 	}
 	var waiting []int
 	for i, msg := range msgs {

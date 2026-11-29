@@ -114,18 +114,31 @@ func ReplyLinks(entries []ThreadEntry) []ReplyLink {
 		links[i] = ReplyLink{p, ReplyLinked}
 	}
 	// Malformed cyclic references should never create a navigable reply loop.
+	// 0 = unvisited, 1 = on current path, 2 = verified acyclic or broken.
+	visit := make([]uint8, len(links))
+	pos := make([]int, len(links))
+	var trail []int
 	for i := range links {
-		seen := make(map[int]int)
-		var trail []int
+		if visit[i] != 0 {
+			continue
+		}
+		trail = trail[:0]
 		for at := i; at >= 0; at = links[at].Parent {
-			if pos, ok := seen[at]; ok {
-				for _, node := range trail[pos:] {
+			if visit[at] == 2 {
+				break
+			}
+			if visit[at] == 1 {
+				for _, node := range trail[pos[at]:] {
 					links[node] = ReplyLink{-1, ReplyInvalid}
 				}
 				break
 			}
-			seen[at] = len(trail)
+			visit[at] = 1
+			pos[at] = len(trail)
 			trail = append(trail, at)
+		}
+		for _, node := range trail {
+			visit[node] = 2
 		}
 	}
 	return links

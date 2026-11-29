@@ -15,10 +15,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
 )
+
+const maxCachedGraphUIDs = 16384
 
 // Microsoft adapts Graph's immutable message IDs and opaque continuation URLs
 // to the existing cache/paging interface. The tiny index survives cache clearing
@@ -28,6 +31,11 @@ type Microsoft struct {
 	client      *http.Client
 	base, index string
 	validity    uint32
+
+	mu      sync.RWMutex
+	uids    map[string]uint32
+	baseRaw string
+	baseURL *url.URL
 }
 
 type graphAPIError struct {
@@ -76,28 +84,165 @@ func (g *Microsoft) withIndex(fn func(*bolt.Tx) error) error {
 	defer db.Close()
 	return db.Update(fn)
 }
+
+func (g *Microsoft) withIndexView(fn func(*bolt.Tx) error) error {
+	db, err := bolt.Open(g.index, 0600, &bolt.Options{Timeout: 5 * time.Second})
+	if err != nil {
+		if os.IsNotExist(err) {
+			return ErrMailboxChanged
+		}
+		return fmt.Errorf("open Microsoft index: %w", err)
+	}
+	defer db.Close()
+	return db.View(fn)
+}
+
+func (g *Microsoft) cachedUID(value string) (uint32, bool) {
+	g.mu.RLock()
+	id, ok := g.uids[value]
+	g.mu.RUnlock()
+	return id, ok
+}
+
+func (g *Microsoft) rememberUIDs(pairs map[string]uint32) {
+	if len(pairs) == 0 {
+		return
+	}
+	g.mu.Lock()
+	if g.uids == nil || len(g.uids)+len(pairs) > maxCachedGraphUIDs {
+		g.uids = make(map[string]uint32, len(pairs))
+	}
+	for k, v := range pairs {
+		g.uids[k] = v
+	}
+	g.mu.Unlock()
+}
+
+func internInTx(tx *bolt.Tx, bucket, value string) (uint32, error) {
+	b, err := tx.CreateBucketIfNotExists([]byte(bucket))
+	if err != nil {
+		return 0, err
+	}
+	if v := b.Get([]byte(value)); v != nil {
+		return binary.BigEndian.Uint32(v), nil
+	}
+	n, err := b.NextSequence()
+	if err != nil {
+		return 0, err
+	}
+	if n > math.MaxUint32 {
+		return 0, errors.New("Microsoft index is full")
+	}
+	id := uint32(n)
+	if err = b.Put([]byte(value), graphNumber(id)); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+func saveCursorInTx(tx *bolt.Tx, scope, next string) (uint32, error) {
+	b, e := tx.CreateBucketIfNotExists([]byte("cursors"))
+	if e != nil {
+		return 0, e
+	}
+	keys, e := tx.CreateBucketIfNotExists([]byte("cursor-keys"))
+	if e != nil {
+		return 0, e
+	}
+	key := []byte(scope + "\x00" + next)
+	if existing := keys.Get(key); existing != nil {
+		return binary.BigEndian.Uint32(existing), nil
+	}
+	n, e := b.NextSequence()
+	if e != nil {
+		return 0, e
+	}
+	if n > math.MaxUint32 {
+		return 0, errors.New("Microsoft cursor index is full")
+	}
+	id := uint32(n)
+	v, e := json.Marshal(graphCursor{scope, next})
+	if e != nil {
+		return 0, e
+	}
+	if e = b.Put(graphNumber(id), v); e != nil {
+		return 0, e
+	}
+	if e = keys.Put(key, graphNumber(id)); e != nil {
+		return 0, e
+	}
+	return id, nil
+}
+
 func (g *Microsoft) intern(bucket, value string) (uint32, error) {
+	if bucket == "messages" {
+		if id, ok := g.cachedUID(value); ok {
+			return id, nil
+		}
+	}
 	var id uint32
 	err := g.withIndex(func(tx *bolt.Tx) error {
-		b, err := tx.CreateBucketIfNotExists([]byte(bucket))
-		if err != nil {
-			return err
-		}
-		if v := b.Get([]byte(value)); v != nil {
-			id = binary.BigEndian.Uint32(v)
-			return nil
-		}
-		n, err := b.NextSequence()
-		if err != nil {
-			return err
-		}
-		if n > math.MaxUint32 {
-			return errors.New("Microsoft index is full")
-		}
-		id = uint32(n)
-		return b.Put([]byte(value), graphNumber(id))
+		var e error
+		id, e = internInTx(tx, bucket, value)
+		return e
 	})
+	if err == nil && bucket == "messages" {
+		g.rememberUIDs(map[string]uint32{value: id})
+	}
 	return id, err
+}
+
+// internMessagesAndCursor resolves UIDs for all message IDs and persists next
+// (when non-empty) in at most one bbolt transaction, avoiding per-message DB
+// opens and fsyncs on ListPage and Thread.
+func (g *Microsoft) internMessagesAndCursor(ids []string, scope, next string) ([]uint32, uint32, error) {
+	if next != "" {
+		if _, err := g.safeURL(next); err != nil {
+			return nil, 0, err
+		}
+	}
+	out := make([]uint32, len(ids))
+	missing := 0
+	g.mu.RLock()
+	for i, id := range ids {
+		if uid, ok := g.uids[id]; ok {
+			out[i] = uid
+		} else {
+			missing++
+		}
+	}
+	g.mu.RUnlock()
+	if missing == 0 && next == "" {
+		return out, 0, nil
+	}
+	var nextID uint32
+	resolved := make(map[string]uint32, missing)
+	err := g.withIndex(func(tx *bolt.Tx) error {
+		if missing > 0 {
+			for i, id := range ids {
+				if out[i] != 0 {
+					continue
+				}
+				uid, e := internInTx(tx, "messages", id)
+				if e != nil {
+					return e
+				}
+				out[i] = uid
+				resolved[id] = uid
+			}
+		}
+		if next != "" {
+			var e error
+			nextID, e = saveCursorInTx(tx, scope, next)
+			return e
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	g.rememberUIDs(resolved)
+	return out, nextID, nil
 }
 
 type graphCursor struct{ Scope, URL string }
@@ -111,35 +256,9 @@ func (g *Microsoft) saveCursor(scope, next string) (uint32, error) {
 	}
 	var id uint32
 	err := g.withIndex(func(tx *bolt.Tx) error {
-		b, e := tx.CreateBucketIfNotExists([]byte("cursors"))
-		if e != nil {
-			return e
-		}
-		keys, e := tx.CreateBucketIfNotExists([]byte("cursor-keys"))
-		if e != nil {
-			return e
-		}
-		key := []byte(scope + "\x00" + next)
-		if existing := keys.Get(key); existing != nil {
-			id = binary.BigEndian.Uint32(existing)
-			return nil
-		}
-		n, e := b.NextSequence()
-		if e != nil {
-			return e
-		}
-		if n > math.MaxUint32 {
-			return errors.New("Microsoft cursor index is full")
-		}
-		id = uint32(n)
-		v, e := json.Marshal(graphCursor{scope, next})
-		if e != nil {
-			return e
-		}
-		if e = b.Put(graphNumber(id), v); e != nil {
-			return e
-		}
-		return keys.Put(key, graphNumber(id))
+		var e error
+		id, e = saveCursorInTx(tx, scope, next)
+		return e
 	})
 	return id, err
 }
@@ -148,7 +267,7 @@ func (g *Microsoft) cursor(scope string, id, validity uint32) (string, error) {
 		return "", ErrMailboxChanged
 	}
 	var c graphCursor
-	err := g.withIndex(func(tx *bolt.Tx) error {
+	err := g.withIndexView(func(tx *bolt.Tx) error {
 		b := tx.Bucket([]byte("cursors"))
 		if b == nil {
 			return ErrMailboxChanged
@@ -167,6 +286,21 @@ func (g *Microsoft) cursor(scope string, id, validity uint32) (string, error) {
 	}
 	return c.URL, nil
 }
+func (g *Microsoft) parsedBase() *url.URL {
+	g.mu.RLock()
+	if g.baseURL != nil && g.baseRaw == g.base {
+		base := g.baseURL
+		g.mu.RUnlock()
+		return base
+	}
+	g.mu.RUnlock()
+	base, _ := url.Parse(g.base)
+	g.mu.Lock()
+	g.baseRaw = g.base
+	g.baseURL = base
+	g.mu.Unlock()
+	return base
+}
 func (g *Microsoft) safeURL(path string) (string, error) {
 	if strings.HasPrefix(path, "/") {
 		path = g.base + path
@@ -175,8 +309,8 @@ func (g *Microsoft) safeURL(path string) (string, error) {
 	if err != nil {
 		return "", errors.New("invalid Microsoft URL")
 	}
-	base, _ := url.Parse(g.base)
-	if u.Scheme != base.Scheme || u.Host != base.Host || u.User != nil || !strings.HasPrefix(u.Path, base.Path+"/") {
+	base := g.parsedBase()
+	if base == nil || u.Scheme != base.Scheme || u.Host != base.Host || u.User != nil || !strings.HasPrefix(u.Path, base.Path+"/") {
 		return "", errors.New("Microsoft returned an unexpected URL")
 	}
 	return u.String(), nil

@@ -1,11 +1,11 @@
 package mailbox
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 	_ "github.com/emersion/go-message/charset"
@@ -16,11 +16,23 @@ import (
 // Clean keeps remote mail from emitting terminal control sequences or bidi overrides.
 func Clean(s string) string {
 	for i := 0; i < len(s); i++ {
-		if c := s[i]; (c < ' ' || c > '~') && c != '\n' && c != '\t' {
+		c := s[i]
+		if c < utf8.RuneSelf {
+			if (c < ' ' && c != '\n' && c != '\t') || c == 0x7f {
+				return clean(s)
+			}
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
 			return clean(s)
 		}
+		if r <= 0x9f || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
+			return clean(s)
+		}
+		i += size - 1
 	}
-	// Plain printable text, as most of a mail's pieces are: nothing to take out.
+	// Printable UTF-8 with no control sequences or bidi overrides: nothing to take out.
 	return s
 }
 
@@ -36,16 +48,24 @@ func clean(s string) string {
 	}, ansi.Strip(s))
 }
 
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
 func Parse(r io.Reader, msg Message) (Letter, error) {
-	data, err := io.ReadAll(io.LimitReader(r, maxMessage+1))
+	cr := &countingReader{r: io.LimitReader(r, maxMessage+1)}
+	mr, err := mail.CreateReader(cr)
 	if err != nil {
-		return Letter{}, err
-	}
-	if len(data) > maxMessage {
-		return Letter{}, fmt.Errorf("message exceeds 25 MB")
-	}
-	mr, err := mail.CreateReader(bytes.NewReader(data))
-	if err != nil {
+		if cr.n > maxMessage {
+			return Letter{}, fmt.Errorf("message exceeds 25 MB")
+		}
 		return Letter{}, fmt.Errorf("decode mail: %w", err)
 	}
 	defer mr.Close()
@@ -56,15 +76,34 @@ func Parse(r io.Reader, msg Message) (Letter, error) {
 			break
 		}
 		if err != nil {
+			if cr.n > maxMessage {
+				return Letter{}, fmt.Errorf("message exceeds 25 MB")
+			}
 			return Letter{}, fmt.Errorf("decode mail part: %w", err)
 		}
 		if err = content.add(p); err != nil {
+			if cr.n > maxMessage {
+				return Letter{}, fmt.Errorf("message exceeds 25 MB")
+			}
+			return Letter{}, err
+		}
+		if cr.n > maxMessage {
+			return Letter{}, fmt.Errorf("message exceeds 25 MB")
+		}
+	}
+	// Drain any trailing bytes up to maxMessage+1 so size checks and Size
+	// reporting match full-message reads without buffering the raw MIME stream.
+	if cr.n <= maxMessage {
+		if _, err := io.Copy(io.Discard, cr); err != nil {
 			return Letter{}, err
 		}
 	}
+	if cr.n > maxMessage {
+		return Letter{}, fmt.Errorf("message exceeds 25 MB")
+	}
 	out := Letter{Message: msg, HTMLKnown: true, Attachments: content.attachments}
 	if out.Size == 0 {
-		out.Size = uint32(len(data))
+		out.Size = uint32(cr.n)
 	}
 	out.Body = strings.TrimSpace(strings.Join(content.plain, "\n\n"))
 	out.HTML = strings.TrimSpace(strings.Join(content.html, "\n"))
@@ -88,16 +127,24 @@ func (m *mailContent) add(p *mail.Part) error {
 	switch h := p.Header.(type) {
 	case *mail.InlineHeader:
 		kind, params, _ := h.ContentType()
-		data, err := io.ReadAll(p.Body)
-		if err != nil {
-			return err
-		}
 		switch {
 		case kind == "text/plain":
+			data, err := io.ReadAll(p.Body)
+			if err != nil {
+				return err
+			}
 			m.plain = append(m.plain, Clean(string(data)))
 		case kind == "text/html":
+			data, err := io.ReadAll(p.Body)
+			if err != nil {
+				return err
+			}
 			m.html = append(m.html, string(data))
 		case strings.HasPrefix(kind, "image/"):
+			data, err := io.ReadAll(p.Body)
+			if err != nil {
+				return err
+			}
 			name := params["name"]
 			if name == "" {
 				name = "embedded-image." + strings.TrimPrefix(kind, "image/")
@@ -129,8 +176,31 @@ func htmlText(raw string) string {
 		return "Unable to render HTML message."
 	}
 	var b strings.Builder
+	b.Grow(min(len(raw)/2, 64<<10))
 	quoteDepth := 0
-	newline := func() { b.WriteByte('\n'); b.WriteString(strings.Repeat("> ", quoteDepth)) }
+	newline := func() {
+		b.WriteByte('\n')
+		for range quoteDepth {
+			b.WriteString("> ")
+		}
+	}
+	writeCollapsed := func(s string) {
+		inSpace := true
+		wrote := false
+		for _, r := range s {
+			if unicode.IsSpace(r) {
+				inSpace = true
+				continue
+			}
+			if wrote && inSpace {
+				b.WriteByte(' ')
+			}
+			b.WriteRune(r)
+			wrote = true
+			inSpace = false
+		}
+		b.WriteByte(' ')
+	}
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode {
@@ -145,8 +215,7 @@ func htmlText(raw string) string {
 			}
 		}
 		if n.Type == html.TextNode {
-			b.WriteString(strings.Join(strings.Fields(n.Data), " "))
-			b.WriteByte(' ')
+			writeCollapsed(n.Data)
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			walk(c)
@@ -154,7 +223,9 @@ func htmlText(raw string) string {
 		if n.Type == html.ElementNode && n.Data == "a" {
 			for _, a := range n.Attr {
 				if a.Key == "href" && (strings.HasPrefix(a.Val, "https://") || strings.HasPrefix(a.Val, "http://")) {
-					b.WriteString(" <" + a.Val + "> ")
+					b.WriteString(" <")
+					b.WriteString(a.Val)
+					b.WriteString("> ")
 				}
 			}
 		}
@@ -174,20 +245,36 @@ func htmlText(raw string) string {
 
 // Keep paragraph and code indentation, but collapse email-template spacer lines.
 func readableText(s string) string {
-	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
-	out := make([]string, 0, len(lines))
+	var b strings.Builder
+	b.Grow(len(s))
 	blank := true
-	for _, line := range lines {
+	pendingBlank := false
+	for len(s) > 0 {
+		var line string
+		if nl := strings.IndexByte(s, '\n'); nl >= 0 {
+			line = s[:nl]
+			s = s[nl+1:]
+		} else {
+			line = s
+			s = ""
+		}
 		line = strings.TrimRight(line, " \t\r")
 		if strings.TrimSpace(line) == "" {
 			if !blank {
-				out = append(out, "")
+				pendingBlank = true
 			}
 			blank = true
 			continue
 		}
-		out = append(out, line)
+		if b.Len() > 0 {
+			b.WriteByte('\n')
+			if pendingBlank {
+				b.WriteByte('\n')
+			}
+		}
+		b.WriteString(line)
 		blank = false
+		pendingBlank = false
 	}
-	return strings.Trim(strings.Join(out, "\n"), "\n")
+	return b.String()
 }

@@ -52,6 +52,27 @@ func Unquote(line string) string {
 }
 func replyHeader(lines []string) (string, int) {
 	first := strings.TrimSpace(Unquote(lines[0]))
+	if first == "" {
+		return "", 0
+	}
+	switch first[0] {
+	case '-', '_', 'O', 'o', 'F', 'f':
+	default:
+		return "", 0
+	}
+	if strings.HasPrefix(first, "On ") {
+		header := first
+		for n := 1; n <= min(5, len(lines)); n++ {
+			if strings.HasSuffix(header, "wrote:") {
+				return header, n
+			}
+			if n == min(5, len(lines)) || strings.TrimSpace(Unquote(lines[n])) == "" {
+				break
+			}
+			header += " " + strings.TrimSpace(Unquote(lines[n]))
+		}
+		return "", 0
+	}
 	lower := strings.ToLower(first)
 	if strings.Trim(lower, "- _") == "original message" {
 		return "Original message", 1
@@ -76,19 +97,6 @@ func replyHeader(lines []string) (string, int) {
 		if fields >= 3 {
 			return strings.Join(header, "\n"), len(header)
 		}
-	}
-	if !strings.HasPrefix(first, "On ") {
-		return "", 0
-	}
-	header := first
-	for n := 1; n <= min(5, len(lines)); n++ {
-		if strings.HasSuffix(header, "wrote:") {
-			return header, n
-		}
-		if n == min(5, len(lines)) || strings.TrimSpace(Unquote(lines[n])) == "" {
-			break
-		}
-		header += " " + strings.TrimSpace(Unquote(lines[n]))
 	}
 	return "", 0
 }

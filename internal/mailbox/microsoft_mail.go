@@ -44,6 +44,10 @@ func (g *Microsoft) message(raw graphMessage) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
+	return g.buildMessage(raw, uid), nil
+}
+
+func (g *Microsoft) buildMessage(raw graphMessage, uid uint32) Message {
 	m := Message{
 		RemoteID:          raw.ID,
 		ThreadID:          raw.ConversationID,
@@ -73,7 +77,26 @@ func (g *Microsoft) message(raw graphMessage) (Message, error) {
 			m.References = Clean(h.Value)
 		}
 	}
-	return m, nil
+	return m
+}
+
+func (g *Microsoft) messagesBatch(raws []graphMessage, scope, next string) ([]Message, uint32, error) {
+	ids := make([]string, len(raws))
+	for i, raw := range raws {
+		if raw.ID == "" {
+			return nil, 0, fmt.Errorf("Microsoft returned a message without an ID")
+		}
+		ids[i] = raw.ID
+	}
+	uids, nextBefore, err := g.internMessagesAndCursor(ids, scope, next)
+	if err != nil {
+		return nil, 0, err
+	}
+	msgs := make([]Message, len(raws))
+	for i, raw := range raws {
+		msgs[i] = g.buildMessage(raw, uids[i])
+	}
+	return msgs, nextBefore, nil
 }
 
 type graphFolder struct {
@@ -390,14 +413,7 @@ func (g *Microsoft) ListPage(ctx context.Context, folder, query string, before, 
 	if result.Count != nil {
 		page.Total = *result.Count
 	}
-	for _, raw := range result.Value {
-		m, err := g.message(raw)
-		if err != nil {
-			return Page{}, err
-		}
-		page.Messages = append(page.Messages, m)
-	}
-	page.NextBefore, err = g.saveCursor(scope, result.Next)
+	page.Messages, page.NextBefore, err = g.messagesBatch(result.Value, scope, result.Next)
 	return page, err
 }
 
@@ -435,15 +451,15 @@ func (g *Microsoft) Thread(_, id string, before, validity uint32) (Thread, error
 		return Thread{}, err
 	}
 	t := Thread{Validity: g.validity, Total: len(result.Value)}
-	for _, raw := range result.Value {
-		m, err := g.message(raw)
-		if err != nil {
-			return Thread{}, err
-		}
-		t.Entries = append(t.Entries, ThreadEntry{Folder: raw.ParentFolderID, Message: m})
+	msgs, nextBefore, err := g.messagesBatch(result.Value, scope, result.Next)
+	if err != nil {
+		return Thread{}, err
+	}
+	t.Entries = make([]ThreadEntry, len(msgs))
+	for i, m := range msgs {
+		t.Entries[i] = ThreadEntry{Folder: result.Value[i].ParentFolderID, Message: m}
 	}
 	sort.Slice(t.Entries, func(i, j int) bool { return t.Entries[i].Date.Before(t.Entries[j].Date) })
-	var err error
-	t.NextBefore, err = g.saveCursor(scope, result.Next)
-	return t, err
+	t.NextBefore = nextBefore
+	return t, nil
 }

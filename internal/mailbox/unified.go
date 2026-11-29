@@ -460,7 +460,13 @@ func (u *Unified) Undo(receipt Receipt) error {
 	if err != nil {
 		return err
 	}
-	return Undo(service, *receipt.SourceReceipt)
+	if err := Undo(service, *receipt.SourceReceipt); err != nil {
+		return err
+	}
+	u.listMu.Lock()
+	u.pages = make(map[uint32]*unifiedPage)
+	u.listMu.Unlock()
+	return nil
 }
 
 func (u *Unified) Thread(folder, id string, before, validity uint32) (Thread, error) {

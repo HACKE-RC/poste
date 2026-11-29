@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"bufio"
 	"container/heap"
 	"context"
 	"encoding/json"
@@ -358,22 +359,19 @@ func (index *cacheSearchIndex) decode(ctx context.Context, path string, info os.
 	if err != nil || !sameCacheVersion(info, actual) {
 		return file, nil
 	}
-	data := make([]byte, int(info.Size()))
 	index.contentReads++
-	_, err = io.ReadFull(searchContextReader{ctx, input}, data)
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if err != nil {
-		return file, nil
-	}
+	dec := json.NewDecoder(bufio.NewReaderSize(io.LimitReader(searchContextReader{ctx, input}, searchFileBytes), 32<<10))
 	file.letter = strings.HasPrefix(info.Name(), "letter-")
 	if file.letter {
 		var letter struct {
 			Message
 			Body, Folder string
 		}
-		if json.Unmarshal(data, &letter) != nil {
+		err = dec.Decode(&letter)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil {
 			return file, nil
 		}
 		body := letter.Body
@@ -388,7 +386,11 @@ func (index *cacheSearchIndex) decode(ctx context.Context, path string, info os.
 		file.add(letter.Message, body, bounded)
 	} else {
 		var page searchablePage
-		if json.Unmarshal(data, &page) != nil {
+		err = dec.Decode(&page)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil {
 			return file, nil
 		}
 		if page.Folder != "" {

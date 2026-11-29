@@ -2,9 +2,10 @@ package mailbox
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
+	"io"
 	"time"
 )
 
@@ -59,7 +60,31 @@ func draftRevisionChanged(ref DraftRef, current RemoteDraft) bool {
 }
 
 func DraftFingerprint(d Draft) string {
-	b, _ := json.Marshal(d)
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
+	h := sha256.New()
+	var lenBuf [8]byte
+	writeLen := func(n int) {
+		binary.LittleEndian.PutUint64(lenBuf[:], uint64(n))
+		_, _ = h.Write(lenBuf[:])
+	}
+	writeString := func(s string) {
+		writeLen(len(s))
+		_, _ = io.WriteString(h, s)
+	}
+	writeString(d.To)
+	writeString(d.CC)
+	writeString(d.BCC)
+	writeString(d.Subject)
+	writeString(d.Body)
+	writeString(d.InReplyTo)
+	writeString(d.ReplyTo)
+	writeLen(len(d.Attachments))
+	for _, a := range d.Attachments {
+		writeString(a.Name)
+		writeString(a.ContentID)
+		writeString(a.ContentType)
+		writeLen(len(a.Data))
+		_, _ = h.Write(a.Data)
+	}
+	var sum [sha256.Size]byte
+	return hex.EncodeToString(h.Sum(sum[:0]))
 }
