@@ -118,6 +118,8 @@ var contentSecurityPolicy = strings.Join([]string{
 const baseStyle = `html{font:18px/1.5 sans-serif}` +
 	`body{margin:16px;overflow-wrap:anywhere}` +
 	`img{max-width:100%;height:auto}` +
+	// Images the sender gave no size stay small, as icons and logos usually are.
+	`img[data-unsized]{max-width:min(100%,` + UnsizedImagePixels + `px);max-height:` + UnsizedImagePixels + `px;width:auto}` +
 	`pre{white-space:pre-wrap}` +
 	`a{text-decoration:underline}` +
 	`*{animation:none!important;transition:none!important;caret-color:transparent!important}`
@@ -211,8 +213,13 @@ func (s sanitizer) rewriteAttributes(element *html.Node) {
 	}
 }
 
+// UnsizedImagePixels bounds, in CSS pixels, an image with no width or height
+// of its own.
+const UnsizedImagePixels = "160"
+
 // imageAttributes shows an image only when its pixels already travelled with
-// the message; anything that would need a fetch is reduced to its alt text.
+// the message, or the caller fetched them into a data: URL; anything that
+// would need a fetch is reduced to its alt text.
 func (s sanitizer) imageAttributes(img *html.Node) []html.Attribute {
 	imageURL := s.embeddedImage(Attr(img, "src"))
 	alt := mailbox.Clean(Attr(img, "alt"))
@@ -222,8 +229,22 @@ func (s sanitizer) imageAttributes(img *html.Node) []html.Attribute {
 	attrs := []html.Attribute{{Key: "alt", Val: alt}}
 	if imageURL != "" {
 		attrs = append(attrs, html.Attribute{Key: "src", Val: imageURL})
+		if sized(img) {
+			return attrs
+		}
+		attrs = append(attrs, html.Attribute{Key: "data-unsized"})
 	}
 	return attrs
+}
+
+// sized reports whether the sender set the image's width or height, in an
+// attribute or its inline style.
+func sized(img *html.Node) bool {
+	if Attr(img, "width") != "" || Attr(img, "height") != "" {
+		return true
+	}
+	style := strings.ToLower(Attr(img, "style"))
+	return declares(style, "width:") || declares(style, "height:")
 }
 
 func (s sanitizer) embeddedImage(src string) string {

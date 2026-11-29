@@ -3,6 +3,7 @@ package htmlmail
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"image"
 	"image/color"
 	"image/png"
@@ -124,4 +125,46 @@ func TestLocalBrowserBlocksRequestsAndPreservesDesign(t *testing.T) {
 	if _, err := r.Render(ctx, l, sixty, false, Colors{"#ffffff", "#222222"}); err == nil {
 		t.Fatal("different theme reused the old snapshot with a cancelled render context")
 	}
+}
+
+func TestUnsizedImagesAreMarkedSmall(t *testing.T) {
+	var b bytes.Buffer
+	_ = png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 400, 300)))
+	src := "data:image/png;base64," + base64.StdEncoding.EncodeToString(b.Bytes())
+	l := mailbox.Letter{HTML: `<body><img alt="plain" src="` + src + `"><img alt="attr" width="600" src="` + src + `"><img alt="styled" style="max-width: 300px" src="` + src + `"><img alt="remote" src="https://example.com/x.png"></body>`}
+	doc, err := Document(l, false, Colors{"#123456", "#eeeeee"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := html.Parse(strings.NewReader(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unsized := map[string]bool{}
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && n.Data == "img" {
+			_, marked := attrOf(n, "data-unsized")
+			unsized[Attr(n, "alt")] = marked
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(root)
+	want := map[string]bool{"plain": true, "attr": false, "styled": false, "remote": false}
+	for alt, marked := range want {
+		if unsized[alt] != marked {
+			t.Fatalf("%s image: data-unsized = %v, want %v (%v)", alt, unsized[alt], marked, unsized)
+		}
+	}
+}
+
+func attrOf(n *html.Node, key string) (string, bool) {
+	for _, a := range n.Attr {
+		if a.Key == key {
+			return a.Val, true
+		}
+	}
+	return "", false
 }

@@ -38,7 +38,8 @@ var previewColors = Colors{"#242738", "#eeeeee"}
 var sixty = Cells{Columns: 60, Aspect: 2}
 
 // ruler is a mail holding one image, ten pixels wide and height pixels high,
-// whose every row says in its colour how far down the image it is.
+// whose every row says in its colour how far down the image it is. It states
+// its size, so it is not shrunk as an unsized image would be.
 func ruler(height int) mailbox.Letter {
 	strip := image.NewNRGBA(image.Rect(0, 0, 10, height))
 	for y := range height {
@@ -48,7 +49,7 @@ func ruler(height int) mailbox.Letter {
 	}
 	var encoded bytes.Buffer
 	_ = png.Encode(&encoded, strip)
-	return mailbox.Letter{HTML: `<body><img src="data:image/png;base64,` + base64.StdEncoding.EncodeToString(encoded.Bytes()) + `"></body>`}
+	return mailbox.Letter{HTML: fmt.Sprintf(`<body><img width="10" height="%d" src="data:image/png;base64,%s"></body>`, height, base64.StdEncoding.EncodeToString(encoded.Bytes()))}
 }
 
 func rowColor(y int) color.NRGBA { return color.NRGBA{uint8(y % 251), uint8(y / 251), 200, 255} }

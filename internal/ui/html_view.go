@@ -28,9 +28,9 @@ type htmlView struct {
 }
 
 type htmlResult struct {
-	token             int
-	content, protocol string
-	err               error
+	token                     int
+	content, protocol, images string
+	err                       error
 }
 
 func (m *Model) resetHTML() {
@@ -125,9 +125,25 @@ func (m *Model) renderHTML() tea.Cmd {
 	letter, token, folded := *l, m.html.token, m.thread.open && !m.showQuotes
 	cells := htmlmail.Cells{Columns: max(10, m.readerWidth()-6), Aspect: cellAspect()}
 	colors := htmlmail.Colors{Background: themeStyles().theme.Colors[0], Foreground: themeStyles().theme.Colors[1]}
-	m.setStatus("Rendering original HTML locally · remote images blocked", false)
+	remote, store, folder := m.htmlRemoteImagesAllowed(l), m.store, m.folderPath()
+	if remote {
+		m.setStatus("Rendering original HTML locally · loading images", false)
+	} else {
+		m.setStatus("Rendering original HTML locally · remote images blocked", false)
+	}
 	return func() tea.Msg {
 		defer cancel()
+		images := "remote images blocked"
+		if remote {
+			fetchCtx, stop := context.WithTimeout(ctx, 12*time.Second)
+			var missing int
+			letter, missing = inlineRemoteImages(fetchCtx, letter, store, folder)
+			stop()
+			images = "images shown"
+			if missing > 0 {
+				images = fmt.Sprintf("%d image%s blocked", missing, plural(missing))
+			}
+		}
 		snap, err := originalHTML.Render(ctx, letter, cells, folded, colors)
 		if err != nil {
 			return htmlResult{token: token, err: err}
@@ -136,7 +152,7 @@ func (m *Model) renderHTML() tea.Cmd {
 		if img.err == nil && snap.Truncated {
 			img.content += "\n\n" + themeStyles().quiet.Render("Long HTML preview shortened · H returns to text")
 		}
-		return htmlResult{token: token, content: img.content, protocol: img.protocol, err: img.err}
+		return htmlResult{token: token, content: img.content, protocol: img.protocol, images: images, err: img.err}
 	}
 }
 
@@ -156,7 +172,7 @@ func (m *Model) acceptHTML(v htmlResult) tea.Cmd {
 	m.imageProtocol = v.protocol
 	m.updateBody()
 	m.viewport.SetYOffset(max(0, m.thread.activeRow-4))
-	m.setStatus("Original HTML · remote images blocked · j/k scroll · H styled reader", false)
+	m.setStatus("Original HTML · "+v.images+" · j/k scroll · H styled reader", false)
 	return nil
 }
 
