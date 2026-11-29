@@ -5,9 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -296,50 +294,4 @@ func consumeRequest(directory, token, path string, allowedAccounts []string) (*T
 		return nil, err
 	}
 	return &request.Target, nil
-}
-
-func activateClick(ctx context.Context, directory, token string) error {
-	running, err := requestOpen(ctx, directory, token)
-	if err != nil || running {
-		return err
-	}
-	executable, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	return launchTerminal(executable, token)
-}
-
-// No shell or command-string interpolation: only installed terminal executables
-// with fixed argv conventions. Neither sender data nor account IDs enter argv.
-func launchTerminal(executable, token string) error {
-	candidates := []struct {
-		name string
-		args []string
-	}{
-		{"x-terminal-emulator", []string{"-e"}},
-		{"kitty", nil},
-		{"foot", nil},
-		{"wezterm", []string{"start", "--"}},
-		{"gnome-terminal", []string{"--"}},
-		{"konsole", []string{"-e"}},
-		{"alacritty", []string{"-e"}},
-		{"xterm", []string{"-e"}},
-	}
-	for _, candidate := range candidates {
-		path, err := exec.LookPath(candidate.name)
-		if err != nil {
-			continue
-		}
-		args := append(candidate.args, executable, "--open-message", token)
-		command := exec.Command(path, args...)
-		command.Stdin, command.Stdout, command.Stderr = nil, nil, nil
-		command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		if err := command.Start(); err != nil {
-			continue
-		}
-		_ = command.Process.Release()
-		return nil
-	}
-	return fmt.Errorf("no supported terminal installed; open Poste to read the notification")
 }
