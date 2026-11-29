@@ -27,7 +27,9 @@
   --accent-hover: #7028d4;
   --accent-ink: #ffffff;
   --accent-line: rgb(136 57 239 / .35);
-  --accent-tint: rgb(136 57 239 / .08);
+  /* Light enough that mauve text on it (selected tabs, step numbers) keeps
+     4.6:1; at .08 it fell to 4.47:1, under AA. */
+  --accent-tint: rgb(136 57 239 / .05);
   /* poste's star colour: the scroll bar runs from the accent to it. */
   --star: #8f6400;
   --masthead: rgb(246 246 243 / .85);
