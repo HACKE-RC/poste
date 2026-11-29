@@ -476,6 +476,11 @@ func (r *htmlTextRenderer) element(n *html.Node, width, depth int) (string, bool
 	case "img":
 		return r.image(n), true
 	}
+	if n.Data == "tr" {
+		if text, ok := r.iconRow(n, width, depth); ok {
+			return text, true
+		}
+	}
 	text, fits := r.children(n, width, depth)
 	switch n.Data {
 	case "h1", "h2", "h3", "h4", "h5", "h6":
@@ -495,7 +500,8 @@ func (r *htmlTextRenderer) element(n *html.Node, width, depth int) (string, bool
 	case "p", "div", "section", "article", "header", "footer", "main", "center", "tr", "dl", "dt", "dd":
 		return r.block(text, width, fits)
 	case "td", "th":
-		return text + " ", fits
+		// The spaces around a cell's content are the markup's indentation.
+		return strings.Trim(text, " ") + " ", fits
 	}
 	if style := strings.ToLower(htmlmail.Attr(n, "style")); strings.Contains(style, "font-weight") {
 		style = strings.ReplaceAll(style, " ", "")
@@ -624,13 +630,17 @@ func (r *htmlTextRenderer) image(n *html.Node) string {
 			alt = "image from " + u.Hostname()
 		}
 		width, height := declaredPixels(n, "width"), declaredPixels(n, "height")
-		r.images = append(r.images, remoteImageRef{URL: src, Alt: alt, Width: width, Height: height})
+		cols, icon := iconCells(width, height)
+		r.images = append(r.images, remoteImageRef{URL: src, Alt: alt, Width: width, Height: height, Inline: icon, Cols: cols})
 		idx = len(r.images) - 1
 	}
-	if idx >= 0 {
-		return "\n\n" + remoteImageToken(idx) + "\n\n"
+	if idx < 0 {
+		return ""
 	}
-	return ""
+	if ref := r.images[idx]; ref.Inline {
+		return ref.token(idx)
+	}
+	return "\n\n" + remoteImageToken(idx) + "\n\n"
 }
 
 var cssPixels = regexp.MustCompile(`(?:^|;)\s*(width|height)\s*:\s*(\d+(?:\.\d+)?)px`)
@@ -776,6 +786,89 @@ func (r *htmlTextRenderer) table(n *html.Node, width, depth int) (string, bool) 
 		return "", false
 	}
 	return strings.Join(out, "\n"), true
+}
+
+// iconRow draws a row whose first cell holds only an icon, the common layout
+// for an avatar beside an address or a symbol beside a notice, as the icon
+// with the rest of the row beside it: the icon on its first line and the
+// text after it hanging in line.
+func (r *htmlTextRenderer) iconRow(tr *html.Node, width, depth int) (string, bool) {
+	var cells []*html.Node
+	for c := tr.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && (c.Data == "td" || c.Data == "th") {
+			cells = append(cells, c)
+		}
+	}
+	if len(cells) < 2 {
+		return "", false
+	}
+	icon := onlyIcon(cells[0])
+	if icon == nil {
+		return "", false
+	}
+	cols, _ := iconCells(declaredPixels(icon, "width"), declaredPixels(icon, "height"))
+	indent := cols + 1
+	if width-indent < 10 {
+		return "", false
+	}
+	mark := strings.TrimSpace(r.image(icon))
+	if mark == "" {
+		return "", false
+	}
+	var rest strings.Builder
+	for _, cell := range cells[1:] {
+		text, _ := r.node(cell, width-indent, depth+1)
+		rest.WriteString(text)
+	}
+	body := compactHTML(r.wrap(compactHTML(rest.String()), width-indent, false))
+	if body == "" {
+		return "\n\n" + mark + "\n\n", true
+	}
+	lines := strings.Split(body, "\n")
+	for i, line := range lines {
+		switch {
+		case i == 0:
+			lines[i] = mark + " " + line
+		case !blankLine(line):
+			lines[i] = strings.Repeat(" ", indent) + line
+		}
+	}
+	return "\n\n" + strings.Join(lines, "\n") + "\n\n", true
+}
+
+// onlyIcon is the icon a table cell holds when it holds nothing else that
+// shows.
+func onlyIcon(cell *html.Node) *html.Node {
+	var icon *html.Node
+	alone := true
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		for c := n.FirstChild; c != nil && alone; c = c.NextSibling {
+			switch {
+			case c.Type == html.TextNode:
+				if strings.TrimSpace(mailbox.Clean(c.Data)) != "" {
+					alone = false
+				}
+			case c.Type != html.ElementNode || htmlmail.Hidden(c):
+			case c.Data == "img":
+				_, small := iconCells(declaredPixels(c, "width"), declaredPixels(c, "height"))
+				src := mailbox.Clean(strings.TrimSpace(htmlmail.Attr(c, "src")))
+				if icon != nil || !small || !remoteImageURL(src) {
+					alone = false
+				}
+				icon = c
+			case c.Data == "table":
+				alone = false
+			default:
+				walk(c)
+			}
+		}
+	}
+	walk(cell)
+	if !alone {
+		return nil
+	}
+	return icon
 }
 
 // widest is the width of text's widest line.

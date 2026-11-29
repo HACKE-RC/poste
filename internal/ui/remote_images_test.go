@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/htmlmail"
 	"golang.org/x/net/html"
@@ -354,5 +355,42 @@ func TestRemoteImagesTakeTheirDeclaredSizeOrStaySmall(t *testing.T) {
 		if cols, rows := remoteImageCells(c.ref, c.pixels, 80); cols != c.cols || rows != c.rows {
 			t.Fatalf("%s: %dx%d cells, want %dx%d", c.name, cols, rows, c.cols, c.rows)
 		}
+	}
+}
+
+func TestIconsSitInTheLineBesideTheirText(t *testing.T) {
+	raw := `<table role="presentation"><tr>
+		<td> <img src="https://a.example/avatar" width="24" height="24"> </td>
+		<td> <a> me@example.com </a> </td>
+	</tr></table>
+	<table role="presentation"><tr>
+		<td><p><img src="https://a.example/info" height="24"></p></td>
+		<td><p>First notice line that is long enough to wrap onto a second line here.</p><p>Second paragraph.</p></td>
+	</tr></table>
+	<div><img src="https://a.example/banner" width="600"></div>`
+	doc := renderStyledHTML(raw, 40, false, false)
+	if len(doc.images) != 3 || !doc.images[0].Inline || doc.images[0].Cols != 2 || !doc.images[1].Inline || doc.images[2].Inline {
+		t.Fatalf("images: %+v", doc.images)
+	}
+	text := resolveRemoteImageTokens(doc.text, doc.images, map[string]string{
+		"https://a.example/avatar": "AV", "https://a.example/info": "IN", "https://a.example/banner": "BANNER"})
+	got := strings.Split(ansi.Strip(text), "\n")
+	want := []string{
+		"AV me@example.com",
+		"",
+		"IN First notice line that is long enough",
+		"   to wrap onto a second line here.",
+		"",
+		"   Second paragraph.",
+		"",
+		"BANNER",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// Before the icons load, their cells stay blank and the text keeps its place.
+	pending := ansi.Strip(resolveRemoteImageTokens(doc.text, doc.images, nil))
+	if !strings.Contains(pending, "\n   First notice line that is long enough\n   to wrap") {
+		t.Fatalf("unloaded icon moved its text: %q", pending)
 	}
 }

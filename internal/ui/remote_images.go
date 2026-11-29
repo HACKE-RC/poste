@@ -17,6 +17,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/disintegration/imaging"
 	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/mailbox"
@@ -33,6 +34,26 @@ type remoteImageRef struct {
 	URL, Alt string
 	// Width and Height are the CSS pixels the sender declared, 0 when unset.
 	Width, Height int
+	// Inline is an icon drawn within a line of text, Cols cells wide and one
+	// row high; see iconCells.
+	Inline bool
+	Cols   int
+}
+
+// maxIconPixels is the largest declared size drawn as an icon in the line.
+const maxIconPixels = 32
+
+// iconCells reports whether an image the sender declared is an icon, a
+// picture small enough to sit within a line of text, and how many cells wide
+// it is there. A cell is about twice as high as it is wide.
+func iconCells(width, height int) (int, bool) {
+	if width == 0 && height == 0 || width > maxIconPixels || height > maxIconPixels {
+		return 0, false
+	}
+	if width == 0 || height == 0 {
+		return 2, true // A lone dimension: most icons are square.
+	}
+	return min(4, max(1, int(math.Round(2*float64(width)/float64(height))))), true
 }
 
 // A terminal cell is roughly this many CSS pixels at an ordinary font size,
@@ -91,6 +112,19 @@ func remoteImageToken(index int) string {
 	return fmt.Sprintf("%s%d\a\ue000", remoteImageMarker, index)
 }
 
+// inlineImageToken holds an icon's place in a line: as many private-use
+// cells as the icon takes, so text wraps around it at its real width.
+func inlineImageToken(index, cols int) string {
+	return fmt.Sprintf("%s%d\a%s", remoteImageMarker, index, strings.Repeat("\ue000", cols))
+}
+
+func (ref remoteImageRef) token(index int) string {
+	if ref.Inline {
+		return inlineImageToken(index, ref.Cols)
+	}
+	return remoteImageToken(index)
+}
+
 func remoteImageURL(raw string) bool {
 	if len(raw) == 0 || len(raw) > 2048 {
 		return false
@@ -101,7 +135,13 @@ func remoteImageURL(raw string) bool {
 
 func resolveRemoteImageTokens(text string, refs []remoteImageRef, rendered map[string]string) string {
 	for i, ref := range refs {
-		text = strings.ReplaceAll(text, remoteImageToken(i), rendered[ref.URL])
+		picture, ok := rendered[ref.URL]
+		if ref.Inline && !ok {
+			// Until it loads, the icon's cells stay blank, so the text
+			// beside it keeps its place.
+			picture = strings.Repeat(" ", ref.Cols)
+		}
+		text = strings.ReplaceAll(text, ref.token(i), picture)
 	}
 	// Hidden images should not leave tall blank gaps in the message.
 	return compactHTML(text)
@@ -294,6 +334,9 @@ func loadRemoteImageResult(parent context.Context, token int, refs []remoteImage
 			continue
 		}
 		imageWidth, imageHeight := remoteImageCells(ref, cfg, width)
+		if ref.Inline {
+			imageWidth, imageHeight = ref.Cols, 1
+		}
 		part := renderImagePart(ctx, mailbox.Attachment{Data: asset.Data, ContentType: asset.ContentType}, graphicsID+8+uint32(index), imageWidth, imageHeight)
 		if part.err != nil {
 			result.err = part.err
@@ -301,6 +344,11 @@ func loadRemoteImageResult(parent context.Context, token int, refs []remoteImage
 			continue
 		}
 		result.protocol += part.protocol
+		if ref.Inline {
+			// One row, padded to the cells the text left for it.
+			line, _, _ := strings.Cut(part.content, "\n")
+			part.content = line + strings.Repeat(" ", max(0, ref.Cols-ansi.StringWidth(line)))
+		}
 		result.rendered[ref.URL] = part.content
 		result.assets = append(result.assets, asset)
 		result.loaded++
