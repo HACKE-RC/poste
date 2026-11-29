@@ -197,6 +197,30 @@ main a:not(.btn, .film-link):hover { color: var(--accent-hover); text-decoration
   -webkit-backdrop-filter: blur(12px) saturate(1.4);
   border-bottom: 1px solid var(--rule);
 }
+/* The masthead's rule is also a scroll bar, drawn as poste draws one over a
+   pane's divider: a heavier line grows from the left as the page scrolls, and
+   its colour runs from the accent to the star across the whole width, so the
+   tip also tells how far down the page is. site.js drives it where CSS can't. */
+.masthead::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: linear-gradient(to right, var(--accent), var(--star));
+  background: linear-gradient(to right in lab, var(--accent), var(--star));
+  clip-path: inset(0 calc(100% - 100% * var(--scrolled, 0)) 0 0);
+  pointer-events: none;
+}
+@supports (animation-timeline: scroll()) {
+  .masthead::after {
+    animation: scrolled auto linear both;
+    animation-timeline: scroll(root);
+  }
+}
+@keyframes scrolled {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
 .masthead-row { display: flex; align-items: center; gap: 36px; height: 64px; }
 .wordmark {
   font: 700 1.1rem/1 var(--mono);
