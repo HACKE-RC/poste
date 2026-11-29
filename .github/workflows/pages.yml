@@ -1,11 +1,12 @@
 name: Site
 
-# Publishes site/ and the installer to GitHub Pages, so that
+# Publishes site/, the installer and the browser demo to GitHub Pages, so that
 # https://hacke-rc.github.io/poste/install.sh is always the main branch's.
 on:
   push:
     branches: [main]
-    paths: ["site/**", "scripts/install.sh", ".github/workflows/pages.yml"]
+    # Go sources too: site/try runs poste itself.
+    paths: ["site/**", "scripts/install.sh", "scripts/wasm.sh", "**.go", "go.mod", "go.sum", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -25,12 +26,16 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       - name: Assemble
         run: |
           mkdir _site
           cp -R site/. _site/
           rm -rf _site/tools
           cp scripts/install.sh _site/install.sh
+          scripts/wasm.sh _site/try
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Try poste in your browser</title>
+<meta name="description" content="Run poste's sample inbox in your browser. Nothing to install, no account, nothing leaves the page.">
+<meta name="theme-color" content="#101215">
+<link rel="preload" href="../fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="vendor/xterm.css">
+<link rel="stylesheet" href="try.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23181B20'/%3E%3Cpath d='M9 10h14v12H9z' fill='none' stroke='%23B1C9AA' stroke-width='2'/%3E%3Cpath d='m9 11 7 6 7-6' fill='none' stroke='%23B1C9AA' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body class="try">
+
+<header class="try-bar">
+  <a class="wordmark" href="../" aria-label="poste home">poste</a>
+  <p class="try-note">Sample inbox, running in your browser. No account, and nothing leaves this page.</p>
+  <div class="try-actions">
+    <button type="button" class="button ghost" id="restart" hidden>Restart</button>
+    <a class="button ghost" href="../#install">Install</a>
+  </div>
+</header>
+
+<main class="try-stage">
+  <div class="window try-window">
+    <div class="bar"><b>poste</b>&nbsp;--demo</div>
+    <div class="try-screen">
+      <div id="terminal" aria-label="poste demo terminal"></div>
+      <div class="try-overlay" id="overlay" role="status" aria-live="polite">
+        <div class="try-progress" id="loading">
+          <p id="loading-text">Loading poste</p>
+          <div class="track"><div class="fill" id="fill"></div></div>
+        </div>
+        <div class="try-message" id="message" hidden>
+          <p id="message-text"></p>
+          <button type="button" class="copy" id="message-action"></button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="try-hint"><span><kbd>j</kbd> <kbd>k</kbd> move</span> <span class="sep">·</span> <span><kbd>Enter</kbd> open</span> <span class="sep">·</span> <span><kbd>/</kbd> search</span> <span class="sep">·</span> <span><kbd>Ctrl K</kbd> commands</span> <span class="sep">·</span> <span><kbd>r</kbd> reply</span> <span class="sep">·</span> <span><kbd>q</kbd> quit</span></p>
+  <div class="try-keys" id="keys" aria-label="Keys">
+    <button type="button" data-key="esc">Esc</button>
+    <button type="button" data-key="tab">Tab</button>
+    <button type="button" data-key="up" aria-label="Up">↑</button>
+    <button type="button" data-key="down" aria-label="Down">↓</button>
+    <button type="button" data-key="enter">Enter</button>
+    <button type="button" data-key="/">/</button>
+    <button type="button" data-key="ctrl+k">Ctrl K</button>
+    <button type="button" data-type>Type</button>
+  </div>
+</main>
+
+<script src="vendor/xterm.js"></script>
+<script src="vendor/addon-fit.js"></script>
+<script src="vendor/addon-webgl.js"></script>
+<script src="vendor/addon-unicode-graphemes.js"></script>
+<script src="wasm_exec.js"></script>
+<script src="try.js"></script>
+</body>
+</html>

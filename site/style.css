@@ -124,6 +124,8 @@ kbd {
 .button { display: inline-block; padding: 10px 16px; text-decoration: none; }
 .button.ghost { color: var(--text-2); border: 1px solid var(--line-strong); }
 .button.ghost:hover { color: var(--text); border-color: var(--muted); }
+.button.try-now { color: var(--accent); border: 1px solid rgb(177 201 170 / .55); }
+.button.try-now:hover { border-color: var(--accent); background: rgb(177 201 170 / .08); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Sections */

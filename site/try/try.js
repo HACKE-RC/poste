@@ -1,0 +1,166 @@
+// Runs poste's demo (cmd/poste-web, built by scripts/wasm.sh) in xterm.js.
+// Go and the page meet through window globals: Go defines posteInput,
+// posteResize, posteStart and posteStop; the page defines posteOutput,
+// posteReady and posteExit.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const overlay = $("overlay"), loading = $("loading"), fill = $("fill");
+  const loadingText = $("loading-text"), message = $("message");
+  const messageText = $("message-text"), messageAction = $("message-action");
+  const restart = $("restart");
+
+  const keys = { esc: "\x1b", tab: "\t", up: "\x1b[A", down: "\x1b[B", enter: "\r", "ctrl+k": "\x0b" };
+  let running = false, restarting = false;
+
+  const term = new Terminal({
+    fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+    fontSize: 14,
+    lineHeight: 1.15,
+    cursorBlink: false,
+    cursorStyle: "bar",
+    allowTransparency: false,
+    scrollback: 0,
+    // Without a TTY, Bubble Tea writes "\n" expecting the terminal to return
+    // to the first column as well, as a cooked TTY does.
+    convertEol: true,
+    macOptionIsMeta: true,
+    allowProposedApi: true,
+    theme: {
+      background: "#181B20", foreground: "#e4e0d8", cursor: "#b1c9aa", cursorAccent: "#181B20",
+      selectionBackground: "#3a4a3f",
+    },
+  });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  // Measure text by grapheme cluster, as poste does, so a Devanagari vowel
+  // sign shares its letter's cell instead of taking one of its own.
+  term.loadAddon(new UnicodeGraphemesAddon.UnicodeGraphemesAddon());
+  term.unicode.activeVersion = "15-graphemes";
+
+  // Readable at 100 columns where there is room, never below 9px.
+  function size() {
+    const box = $("terminal").getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const px = Math.max(9, Math.min(15, Math.floor(box.width / (100 * 0.6))));
+    if (term.options.fontSize !== px) term.options.fontSize = px;
+    fit.fit();
+  }
+
+  function show(text, action, onAction) {
+    loading.hidden = true;
+    message.hidden = false;
+    overlay.hidden = false;
+    messageText.textContent = text;
+    messageAction.textContent = action;
+    messageAction.onclick = onAction;
+  }
+
+  function progress(got, total) {
+    const mb = (n) => (n / 1048576).toFixed(1);
+    if (total) {
+      fill.style.transform = `scaleX(${Math.min(1, got / total)})`;
+      loadingText.textContent = `Loading poste · ${mb(Math.min(got, total))} of ${mb(total)} MB`;
+    } else {
+      loadingText.textContent = `Loading poste · ${mb(got)} MB`;
+    }
+  }
+
+  async function download(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`the download failed (HTTP ${response.status})`);
+    const total = Number(response.headers.get("content-length")) || 0;
+    const reader = response.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      progress(got, total);
+    }
+    let blob = new Blob(chunks);
+    // The file is gzipped. A server that sends it with Content-Encoding has
+    // already unpacked it.
+    const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+    if (head[0] === 0x1f && head[1] === 0x8b) {
+      loadingText.textContent = "Unpacking";
+      blob = await new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).blob();
+    }
+    return blob.arrayBuffer();
+  }
+
+  function start() {
+    overlay.hidden = true;
+    running = true;
+    restart.hidden = false;
+    term.reset();
+    size();
+    window.posteStart(term.cols, term.rows);
+    term.focus();
+  }
+
+  window.posteOutput = (text) => term.write(text);
+  window.posteReady = start;
+  window.posteExit = () => {
+    running = false;
+    if (restarting) {
+      restarting = false;
+      start();
+      return;
+    }
+    restart.hidden = true;
+    show("You quit poste.", "Start again", start);
+  };
+
+  term.onData((data) => running && window.posteInput(data));
+  term.onBinary((data) => running && window.posteInput(data));
+  term.onResize(({ cols, rows }) => running && window.posteResize(cols, rows));
+
+  restart.addEventListener("click", () => {
+    if (!running) return start();
+    restarting = true;
+    window.posteStop();
+  });
+
+  for (const button of document.querySelectorAll("#keys button")) {
+    // Keep the terminal focused, so a tap does not close the phone's keyboard.
+    button.addEventListener("pointerdown", (e) => e.preventDefault());
+    button.addEventListener("click", () => {
+      if (button.hasAttribute("data-type")) return term.focus();
+      const key = button.dataset.key;
+      if (running) window.posteInput(keys[key] ?? key);
+    });
+  }
+
+  async function boot() {
+    if (!("WebAssembly" in window) || !("DecompressionStream" in window)) {
+      show("This browser cannot run the demo. Try a recent Chrome, Firefox or Safari.", "Install instead", () => (location.href = "../#install"));
+      return;
+    }
+    try {
+      await document.fonts.load('14px "JetBrains Mono"');
+      term.open($("terminal"));
+      try {
+        term.loadAddon(new WebglAddon.WebglAddon());
+      } catch {
+        // The DOM renderer draws the same cells, a little slower.
+      }
+      size();
+      new ResizeObserver(() => requestAnimationFrame(size)).observe($("terminal"));
+      const bytes = await download("poste.wasm.gz");
+      loadingText.textContent = "Starting";
+      const go = new Go();
+      const { instance } = await WebAssembly.instantiate(bytes, go.importObject);
+      go.run(instance).then(() => {
+        running = false;
+        restart.hidden = true;
+        show("poste stopped. Reload the page to run it again.", "Reload", () => location.reload());
+      });
+    } catch (error) {
+      show(`The demo could not start: ${error.message}.`, "Try again", () => location.reload());
+    }
+  }
+
+  boot();
+})();

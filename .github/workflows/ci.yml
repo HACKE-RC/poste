@@ -36,6 +36,17 @@ jobs:
       # known to pass on Linux so far.
       - run: go test -run '^$' ./...
 
+  wasm:
+    name: Browser demo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: scripts/wasm.sh "$RUNNER_TEMP/try"
+      - run: node scripts/wasm-smoke.mjs "$RUNNER_TEMP/try"
+
   dist:
     name: Release archives
     runs-on: ubuntu-latest

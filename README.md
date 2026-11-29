@@ -20,7 +20,7 @@ go install github.com/hacke-rc/poste@latest
 
 From a checkout, `make install` builds and installs it; `poste --update` later rebuilds from that checkout.
 
-The [site](https://hacke-rc.github.io/poste/) lives in `site/`. Its terminal screens are captured from `poste --demo` by `python3 site/tools/capture.py`; rerun it after UI changes.
+The [site](https://hacke-rc.github.io/poste/) lives in `site/`. Its terminal screens are captured from `poste --demo` by `python3 site/tools/capture.py`; rerun it after UI changes. The [try it in your browser](https://hacke-rc.github.io/poste/try/) page runs the same demo compiled to WebAssembly: `scripts/wasm.sh` builds it into `site/try` and `node scripts/wasm-smoke.mjs` checks it.
 
 ### Releasing
 

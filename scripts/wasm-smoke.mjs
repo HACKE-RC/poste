@@ -1,0 +1,49 @@
+// Runs the browser demo built by scripts/wasm.sh under Node, through the same
+// globals site/try/try.js uses, and checks that it draws the inbox, moves to
+// another message, and quits.
+//
+//   node scripts/wasm-smoke.mjs [dir]     # dir defaults to site/try
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import zlib from "node:zlib";
+
+const dir = process.argv[2] ?? "site/try";
+await import(pathToFileURL(path.resolve(dir, "wasm_exec.js")).href);
+
+let screen = "";
+let exited = false;
+globalThis.posteOutput = (text) => { screen += text; };
+globalThis.posteExit = () => { exited = true; };
+globalThis.posteReady = () => globalThis.posteStart(120, 32);
+
+const until = (what, ok) => new Promise((resolve, reject) => {
+  const deadline = Date.now() + 15000;
+  const tick = () => {
+    if (ok()) return resolve();
+    if (Date.now() > deadline) return reject(new Error(`timed out waiting for ${what}`));
+    setTimeout(tick, 50);
+  };
+  tick();
+});
+
+const go = new Go();
+const bytes = zlib.gunzipSync(fs.readFileSync(path.resolve(dir, "poste.wasm.gz")));
+const { instance } = await WebAssembly.instantiate(bytes, go.importObject);
+go.run(instance);
+
+try {
+  await until("the inbox", () => screen.includes("Mira Chen") && screen.includes("A small idea for Friday"));
+  screen = "";
+  // Studio North, two rows down, is the HTML mail.
+  globalThis.posteInput("j");
+  globalThis.posteInput("j");
+  await until("the HTML mail", () => screen.includes("FIELD NOTES"));
+  globalThis.posteInput("q");
+  await until("poste to quit", () => exited);
+} catch (error) {
+  console.error(`wasm smoke test: ${error.message}`);
+  process.exit(1);
+}
+console.log("wasm smoke test: inbox drawn, HTML mail opened, quit cleanly");
+process.exit(0);

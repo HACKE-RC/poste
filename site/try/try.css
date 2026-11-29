@@ -1,0 +1,59 @@
+/* The browser demo: one terminal filling the page under a slim bar. Built on
+   ../style.css, so colours, buttons and keys match the landing page. */
+
+body.try { min-height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+
+.try-bar {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 24px;
+  height: 60px; padding: 0 clamp(16px, 3vw, 32px);
+  border-bottom: 1px solid var(--line); background: rgb(16 18 21 / .9);
+}
+.try-note { margin: 0; color: var(--muted); font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.try-actions { display: flex; gap: 8px; }
+.try-actions .button { padding: 7px 14px; font-size: .88rem; }
+.try-actions button.button { background: none; cursor: pointer; font-family: inherit; }
+
+.try-stage {
+  display: flex; flex-direction: column; gap: 14px; min-height: 0;
+  width: 100%; max-width: 1480px; margin: 0 auto;
+  padding: 20px clamp(12px, 3vw, 32px) 20px;
+}
+.try-window { flex: 1; display: flex; flex-direction: column; min-height: 320px; }
+.try-screen { position: relative; flex: 1; min-height: 0; background: #181B20; }
+#terminal { position: absolute; inset: 12px 14px; }
+#terminal .xterm { height: 100%; }
+#terminal .xterm-viewport { background: #181B20 !important; overflow: hidden; }
+
+.try-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #181B20; padding: 24px; }
+.try-progress { width: min(320px, 100%); }
+.try-progress p, .try-message p { margin: 0 0 12px; font: 400 13px/1.5 var(--mono); color: var(--text-2); }
+.try-progress .track { height: 2px; background: var(--line-strong); overflow: hidden; }
+.try-progress .fill { height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .2s linear; }
+.try-message { display: grid; justify-items: center; text-align: center; max-width: 40ch; }
+.try-message p { margin-bottom: 16px; }
+
+.try-hint { margin: 0; text-align: center; color: var(--muted); font-size: .86rem; }
+.try-hint > span { white-space: nowrap; }
+.try-hint .sep { margin: 0 6px; color: var(--line-strong); }
+
+/* Touch screens get the keys a phone keyboard lacks. */
+.try-keys { display: none; }
+@media (pointer: coarse) {
+  .try-hint { display: none; }
+  .try-keys { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .try-keys button {
+    flex: 0 0 auto; min-width: 44px; height: 40px; padding: 0 12px;
+    font: 400 13px/1 var(--mono); color: var(--text); background: var(--raised);
+    border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  }
+  .try-keys button:active { background: var(--line-strong); }
+  .try-keys button[data-type] { margin-left: auto; color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+}
+
+@media (max-width: 720px) {
+  .try-bar { grid-template-columns: auto auto; justify-content: space-between; height: 56px; }
+  .try-note { display: none; }
+  .try-stage { padding: 12px 10px 12px; gap: 10px; }
+  .try-window .bar { display: none; }
+  #terminal { inset: 8px 6px; }
+}
