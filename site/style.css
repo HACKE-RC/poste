@@ -1,5 +1,5 @@
-/* poste site. A pale paper page so the terminal screens carry the weight, and
-   Catppuccin Mocha in dark mode. site/try/ is always dark: body.try at the end. */
+/* poste site: one 760px column, laid out like the maze site. Catppuccin Mocha
+   in dark mode. site/try/ is always dark: body.try at the end. */
 
 @font-face { font-family: "Geist"; src: url("fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
@@ -8,7 +8,7 @@
 
 :root {
   --paper: #f6f6f3;
-  --paper-2: #ededea;
+  --paper-2: #ebebe6;
   --card: #fcfcfa;
   --rule: #e1e1db;
   --rule-strong: #cbcbc3;
@@ -18,24 +18,17 @@
   --accent: #2b5a3f;
   --accent-hover: #1d412c;
   --accent-line: rgb(43 90 63 / .4);
-  --masthead: rgb(246 246 243 / .86);
-  --masthead-line: rgb(20 22 24 / .07);
-  --window-line: rgb(20 22 24 / .18);
-  /* Terminal chrome in Catppuccin Mocha, the theme every screen is captured
-     in (site/tools/capture.py), in light and dark mode alike. */
+  --accent-tint: rgb(43 90 63 / .07);
+  --window-line: rgb(20 22 24 / .16);
+  --shadow: 0 1px 2px rgb(20 24 22 / .06), 0 16px 40px -24px rgb(20 24 22 / .3);
+  /* The screens are captured in Catppuccin Mocha (site/tools/capture.py). */
   --term: #1e1e2e;
   --term-bar: #181825;
   --term-edge: #11111b;
-  --term-surface: #313244;
-  --term-surface-2: #45475a;
   --term-text: #cdd6f4;
   --term-muted: #7f849c;
-  --term-accent: #cba6f7;
-  /* Buttons and command snippets. Light snippets use poste's Latte colours,
-     darkened where Catppuccin's own are too faint on a light tint. */
-  --btn-bg: var(--ink);
-  --btn-fg: var(--paper);
-  --btn-hover: var(--accent);
+  /* Command snippets. Light ones use poste's Latte colours, darkened where
+     Catppuccin's own are too faint on a light tint. */
   --code-bg: #f1f0ec;
   --code-line: var(--rule);
   --code-text: #4c4f69;
@@ -45,15 +38,8 @@
   --code-url: #077383;
   --code-hover: rgb(76 79 105 / .1);
   --code-ok: #317c19;
-  --radius: 10px;
-  --radius-sm: 6px;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --plate-shadow:
-    0 1px 1px rgb(20 24 22 / .06),
-    0 2px 6px -2px rgb(20 24 22 / .08),
-    0 32px 64px -32px rgb(20 24 22 / .34);
-  --gutter: clamp(20px, 4vw, 40px);
   color-scheme: light;
 }
 
@@ -72,15 +58,9 @@
     --accent: #cba6f7;
     --accent-hover: #b4befe;
     --accent-line: rgb(203 166 247 / .4);
-    --masthead: rgb(17 17 27 / .82);
-    --masthead-line: rgb(49 50 68 / .7);
+    --accent-tint: rgb(203 166 247 / .1);
     --window-line: #313244;
-    --plate-shadow:
-      0 1px 2px rgb(0 0 0 / .3),
-      0 32px 64px -28px rgb(0 0 0 / .7);
-    --btn-bg: #cba6f7;
-    --btn-fg: #11111b;
-    --btn-hover: #b4befe;
+    --shadow: 0 16px 40px -24px rgb(0 0 0 / .7);
     --code-bg: #181825;
     --code-line: #313244;
     --code-text: #cdd6f4;
@@ -97,47 +77,31 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+html { scroll-behavior: smooth; }
 body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font: 400 17px/1.6 var(--sans);
+  font: 400 16.5px/1.6 var(--sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 a { color: inherit; }
-h1, h2, h3 {
+h1, h2 {
   margin: 0;
   color: var(--ink);
+  font-weight: 600;
   text-wrap: balance;
 }
-h1 {
-  font-size: clamp(2.6rem, 1.5rem + 4.2vw, 5rem);
-  font-weight: 600;
-  letter-spacing: -0.045em;
-  line-height: 1;
-}
-h2 {
-  font-size: clamp(1.75rem, 1.3rem + 1.5vw, 2.5rem);
-  font-weight: 580;
-  letter-spacing: -0.035em;
-  line-height: 1.08;
-}
-h3 {
-  font-size: 1.02rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  line-height: 1.3;
-}
-p { margin: 0; text-wrap: pretty; }
-strong { font-weight: 600; color: var(--ink); }
+p, ul, figure { margin: 0; }
+p, li { text-wrap: pretty; }
+b { font-weight: 600; }
 code {
   font-family: var(--mono);
   font-size: .86em;
   font-variant-ligatures: none;
 }
-p code, li code, dd code, figcaption code {
+p code, li code, figcaption code {
   padding: .1em .35em;
   border-radius: 4px;
   background: var(--paper-2);
@@ -145,16 +109,14 @@ p code, li code, dd code, figcaption code {
 }
 kbd {
   display: inline-block;
-  min-width: 1.75em;
-  padding: .2em .42em .16em;
-  font: 500 .76em/1.15 var(--mono);
+  min-width: 1.6em;
+  padding: .05em .38em;
+  font: 500 .8em/1.5 var(--mono);
   text-align: center;
   color: var(--ink);
   background: var(--card);
   border: 1px solid var(--rule-strong);
-  border-bottom-width: 2px;
-  border-radius: 5px;
-  vertical-align: .1em;
+  border-radius: 4px;
   white-space: nowrap;
 }
 kbd + kbd { margin-left: .2em; }
@@ -176,30 +138,20 @@ kbd + kbd { margin-left: .2em; }
   padding: 10px 14px;
   background: var(--ink);
   color: var(--paper);
-  border-radius: var(--radius-sm);
-  font-size: .9rem;
+  border-radius: 6px;
   text-decoration: none;
 }
 .skip:focus { left: 12px; }
 
-.page { width: min(1200px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+.page { width: min(760px, 100% - 40px); margin-inline: auto; }
 
 /* Masthead */
 .masthead {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  background: var(--masthead);
-  backdrop-filter: blur(12px) saturate(1.4);
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
-  border-bottom: 1px solid var(--masthead-line);
-}
-.masthead-row {
-  height: 60px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
+  padding-top: 28px;
 }
 .wordmark {
   font: 700 1.08rem/1 var(--mono);
@@ -207,93 +159,132 @@ kbd + kbd { margin-left: .2em; }
   text-decoration: none;
   color: var(--ink);
 }
-.masthead nav {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  font-size: .9rem;
-}
-.masthead nav a {
-  color: var(--ink-2);
-  text-decoration: none;
-  white-space: nowrap;
-  transition: color .15s;
-}
+.masthead nav { display: flex; gap: 22px; font-size: .95rem; }
+.masthead nav a { color: var(--ink-2); text-decoration: none; transition: color .15s; }
 .masthead nav a:hover { color: var(--ink); }
 
-/* Hero: the standard centred layout for text above a wide product shot.
-   Headline, subheadline, compatibility line, buttons, then the screenshot. */
-.hero {
-  padding: clamp(56px, 9vw, 112px) 0 clamp(80px, 10vw, 136px);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  text-align: center;
+/* Hero: headline, two sentences, the providers, then the product. */
+.hero { padding-top: 64px; }
+h1 {
+  font-size: clamp(1.75rem, 1.45rem + 1vw, 2rem);
+  letter-spacing: -0.025em;
+  line-height: 1.2;
 }
-.hero h1 { max-width: 17ch; }
-.hero-copy {
-  margin-top: clamp(24px, 3vw, 32px);
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  max-width: 50rem;
-}
-.lede {
-  font-size: clamp(1.06rem, 1rem + .3vw, 1.2rem);
-  line-height: 1.55;
-  color: var(--ink-2);
-  text-wrap: balance;
-}
-.works { margin-top: 10px; font-size: .95rem; color: var(--muted); text-wrap: balance; }
+.lede { color: var(--ink-2); }
+h1 + .lede { margin-top: 14px; }
+.lede + .lede { margin-top: 8px; }
+.works { margin-top: 12px; font-size: .92rem; color: var(--muted); }
 .works b { font-weight: 500; color: var(--ink); }
-.hero-actions {
-  justify-self: stretch;
-  margin-top: clamp(28px, 3vw, 36px);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 12px;
-}
-.hero-actions .snippet { flex: 0 1 auto; }
-.hero-note { margin-top: 14px; font-size: .88rem; color: var(--muted); }
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 46px;
-  padding: 0 20px;
-  background: var(--btn-bg);
-  color: var(--btn-fg);
-  font: 550 .95rem/1 var(--sans);
-  letter-spacing: -0.01em;
-  text-decoration: none;
-  border-radius: 8px;
-  white-space: nowrap;
-  transition: background .2s, transform .1s;
-}
-.btn span { transition: transform .2s; }
-.btn:hover { background: var(--btn-hover); }
-.btn:hover span { transform: translateX(3px); }
-.btn:active { transform: translateY(1px); }
-.plate.plate-hero { margin-top: clamp(56px, 6vw, 80px); justify-self: stretch; text-align: left; }
-.plate-hero figcaption { justify-self: center; text-align: center; }
+.hero .shot { margin-top: 32px; }
 
-/* Commands, as code snippets in the style of the maze site: a tinted panel,
-   syntax colours, and an icon to copy rather than a second button. */
+/* Sections: heading, a paragraph, one screen, a caption, a short list. */
+main > section + section { margin-top: 72px; }
+h2 {
+  font-size: 1.25rem;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+}
+section > * + * { margin-top: 16px; }
+section > h2 + * { margin-top: 10px; }
+section > p { color: var(--ink); }
+ul { padding-left: 1.2em; }
+li + li { margin-top: 6px; }
+li::marker { color: var(--muted); }
+main a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+  text-decoration-color: var(--accent-line);
+  transition: color .15s, text-decoration-color .15s;
+}
+main a:hover { color: var(--accent-hover); text-decoration-color: currentColor; }
+
+/* Screens. A screen's font scales with its window so that every capture
+   shows exactly --cols columns. */
+.shot figcaption { margin-top: 10px; font-size: .875rem; color: var(--muted); }
+.window {
+  min-width: 0;
+  container-type: inline-size;
+  background: var(--term-bg, var(--term));
+  border: 1px solid var(--window-line);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.window .bar {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  font: 400 11.5px/1 var(--mono);
+  color: var(--term-muted);
+  background: var(--term-bar);
+  border-bottom: 1px solid var(--term-edge);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.window .bar b { color: var(--term-text); font-weight: 500; }
+.term {
+  --term-fg: var(--term-text);
+  margin: 0;
+  padding: 1.1em 1.2em;
+  font-family: var(--mono);
+  font-size: calc(100cqi / (var(--cols) * 0.6 + 2.4));
+  line-height: 1.33;
+  letter-spacing: 0;
+  white-space: pre;
+  overflow: hidden;
+  color: var(--term-fg);
+  background: var(--term-bg);
+  font-variant-ligatures: none;
+  tab-size: 8;
+}
+.term .c { display: inline-block; text-align: center; white-space: pre; position: relative; z-index: 1; }
+
+/* Tabs, as on the maze site: small outlined choices, the current one in the accent. */
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tabs button {
+  font: 450 .88rem/1.4 var(--sans);
+  padding: 5px 11px;
+  color: var(--ink-2);
+  background: transparent;
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.tabs button:hover { color: var(--ink); border-color: var(--muted); }
+.tabs button[aria-selected="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+section > .tabs + * { margin-top: 12px; }
+.pane-stack { display: grid; grid-template-columns: minmax(0, 1fr); }
+.pane {
+  grid-area: 1 / 1;
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .24s ease, visibility 0s .24s;
+}
+.pane.is-active {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .24s ease;
+}
+
+/* Commands: a tinted panel with syntax colours, and an icon to copy. */
 .snippet {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  max-width: 100%;
   height: 46px;
-  padding: 0 6px 0 16px;
+  padding: 0 6px 0 14px;
   background: var(--code-bg);
   border: 1px solid var(--code-line);
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--code-text);
-  text-align: left;
 }
 .snippet code {
   flex: 1;
@@ -338,341 +329,23 @@ kbd + kbd { margin-left: .2em; }
 .copy-btn .i-done { opacity: 0; color: var(--code-ok); stroke-width: 1.8; }
 .copy-btn.done .i-copy { opacity: 0; }
 .copy-btn.done .i-done { opacity: 1; }
-
-/* Terminal plates. A screen's font scales with its window so that every
-   capture shows exactly --cols columns. */
-.plate {
-  margin: 0;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-}
-.plate figcaption {
-  max-width: 62ch;
-  font-size: .9rem;
-  line-height: 1.55;
-  color: var(--muted);
-}
-.window {
-  margin: 0;
-  min-width: 0;
-  container-type: inline-size;
-  background: var(--term-bg, var(--term));
-  border: 1px solid var(--window-line);
-  border-radius: var(--radius);
-  overflow: hidden;
-  box-shadow: var(--plate-shadow);
-}
-.window .bar {
-  display: flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 14px;
-  font: 400 11.5px/1 var(--mono);
-  color: var(--term-muted);
-  background: var(--term-bar);
-  border-bottom: 1px solid var(--term-edge);
-  white-space: nowrap;
-  overflow: hidden;
-}
-.window .bar b { color: var(--term-text); font-weight: 500; }
-.window.is-light .bar {
-  background: #eee8d5;
-  color: #657b83;
-  border-bottom-color: #ddd6c1;
-}
-.window.is-light .bar b { color: #073642; }
-.term {
-  --term-fg: var(--term-text);
-  margin: 0;
-  padding: 1.1em 1.2em;
-  font-family: var(--mono);
-  font-size: calc(100cqi / (var(--cols) * 0.6 + 2.4));
-  line-height: 1.33;
-  letter-spacing: 0;
-  white-space: pre;
-  overflow: hidden;
-  color: var(--term-fg);
-  background: var(--term-bg);
-  font-variant-ligatures: none;
-  tab-size: 8;
-}
-.term .c { display: inline-block; text-align: center; white-space: pre; position: relative; z-index: 1; }
-
-/* Sections */
-.section { padding: clamp(64px, 7.5vw, 112px) 0; }
-.section + .section { border-top: 1px solid var(--rule); }
-.kicker {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
-  font: 500 .8rem/1 var(--mono);
-  color: var(--accent);
-}
-.kicker::before {
-  content: "";
-  width: 18px;
-  height: 1px;
-  background: currentColor;
-}
-.copy,
-.section-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
-  align-content: start;
-  min-width: 0;
-}
-.copy .kicker,
-.section-head .kicker { margin-bottom: -2px; }
-.copy > p:not(.kicker),
-.section-head > p:not(.kicker) { color: var(--ink-2); max-width: 60ch; }
-.section-head { max-width: 760px; margin-bottom: clamp(40px, 5vw, 64px); }
-.section-head h2 { max-width: 22ch; }
-
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 48px clamp(40px, 6vw, 88px);
-  align-items: center;
-}
-.split-flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
-
-.pair {
-  margin-top: clamp(48px, 6vw, 88px);
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 40px 32px;
-  align-items: start;
-}
-
-/* Setup: providers */
-.providers {
-  width: 100%;
-  margin-top: 6px;
-  border-collapse: collapse;
-  font-size: .93rem;
-}
-.providers th,
-.providers td {
-  padding: 10px 0;
-  border-top: 1px solid var(--rule);
-  text-align: left;
-  vertical-align: baseline;
-}
-.providers tr:last-child th,
-.providers tr:last-child td { border-bottom: 1px solid var(--rule); }
-.providers th { font-weight: 500; color: var(--ink); padding-right: 20px; }
-.providers td { color: var(--ink-2); }
-.fn { color: var(--accent); text-decoration: none; margin-left: 2px; }
-.note { font-size: .85rem; color: var(--muted); }
-.copy > p.note { color: var(--muted); margin-top: -6px; }
-.note a,
-.needs a,
-.after-install a {
-  color: var(--accent);
-  text-underline-offset: 3px;
-  text-decoration-color: var(--accent-line);
-  transition: color .15s, text-decoration-color .15s;
-}
-.note a:hover,
-.needs a:hover,
-.after-install a:hover { color: var(--accent-hover); text-decoration-color: currentColor; }
-
-/* Reading: feature points beside the receipt */
-.points {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 28px;
-}
-.points li {
-  display: grid;
-  gap: 6px;
-  padding-top: 20px;
-  border-top: 1px solid var(--rule);
-}
-.points p { color: var(--ink-2); font-size: .97rem; }
-
-/* Keyboard: starter keys */
-.starter {
-  margin-top: clamp(56px, 7vw, 96px);
-  display: grid;
-  gap: 20px;
-}
-.key-grid {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-top: 1px solid var(--rule);
-}
-.key-grid > div {
-  display: grid;
-  gap: 10px;
-  align-content: start;
-  padding: 20px 20px 22px 0;
-  border-bottom: 1px solid var(--rule);
-}
-.key-grid dt { line-height: 1; }
-.key-grid dt kbd { font-size: .82rem; }
-.key-grid dd { margin: 0; font-size: .92rem; color: var(--ink-2); }
-
-/* Themes */
-.theme-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px 48px;
-  margin-bottom: 36px;
-}
-.theme-head .section-head { margin-bottom: 0; max-width: 620px; }
-.theme-tabs,
-.install-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 22px;
-}
-.theme-tabs button,
-.install-tabs button {
-  all: unset;
-  box-sizing: border-box;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 0;
-  font: 500 .9rem/1.2 var(--sans);
-  color: var(--muted);
-  border-bottom: 2px solid transparent;
-  transition: color .15s, border-color .15s;
-}
-.theme-tabs button:hover,
-.install-tabs button:hover { color: var(--ink); }
-.theme-tabs button[aria-selected="true"],
-.install-tabs button[aria-selected="true"] {
-  color: var(--ink);
-  border-bottom-color: var(--ink);
-}
-.theme-tabs button:focus-visible,
-.install-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 99px;
-  flex: none;
-  background: var(--dot);
-}
-.pane-stack { display: grid; grid-template-columns: minmax(0, 1fr); }
-.pane {
-  grid-area: 1 / 1;
-  min-width: 0;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity .24s ease, visibility 0s .24s;
-}
-.pane.is-active {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity .24s ease;
-}
-
-/* Privacy */
-.checks {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  display: grid;
-  border-top: 1px solid var(--rule);
-}
-.checks li {
-  position: relative;
-  padding: 11px 0 11px 22px;
-  border-bottom: 1px solid var(--rule);
-  font-size: .94rem;
-  color: var(--ink-2);
-}
-.checks li::before {
-  content: "";
-  position: absolute;
-  left: 2px;
-  top: 1.05em;
-  width: 9px;
-  height: 5px;
-  border-left: 1.5px solid var(--accent);
-  border-bottom: 1.5px solid var(--accent);
-  transform: rotate(-45deg);
-}
-.checks em { font-style: normal; font-weight: 500; color: var(--ink); }
-
-/* Install */
-.install {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 48px clamp(40px, 6vw, 88px);
-  align-items: start;
-}
-.install-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
-  min-width: 0;
-}
-.install-main h2 { margin-bottom: 14px; }
-.install-main .kicker { margin-bottom: -2px; }
-.install-tabs { border-bottom: 1px solid var(--rule); }
-.install-tabs button { font-family: var(--mono); font-size: .84rem; margin-bottom: -1px; }
-.install-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.install-note { color: var(--muted); font-size: .88rem; }
-.after-install { margin-top: 8px; color: var(--ink-2); font-size: .95rem; }
-.needs {
-  display: grid;
-  gap: 8px;
-  padding: 28px 30px 12px;
-  background: var(--card);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-}
-.needs dl { margin: 0; display: grid; }
-.needs dl > div {
-  display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
-  gap: 16px;
-  padding: 13px 0;
-  border-top: 1px solid var(--rule);
-  font-size: .9rem;
-}
-.needs dl > div:first-child { border-top: 0; }
-.needs dt { font-weight: 500; color: var(--ink); }
-.needs dd { margin: 0; color: var(--ink-2); }
+.install-pane > * + * { margin-top: 10px; }
+.note { font-size: .9rem; color: var(--muted); }
 
 /* Footer */
 .footer {
+  margin-top: 96px;
+  padding: 24px 0 56px;
   border-top: 1px solid var(--rule);
-  padding: 28px 0 48px;
-  font-size: .88rem;
+  font-size: .9rem;
+  color: var(--muted);
 }
-.footer-row {
-  display: flex;
-  align-items: center;
-  gap: 18px;
+.footer a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+  text-decoration-color: var(--accent-line);
 }
-.footer-note { color: var(--muted); }
-.footer-links {
-  margin-left: auto;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-}
-.footer-links a {
-  color: var(--ink-2);
-  text-decoration: none;
-  transition: color .15s;
-}
-.footer-links a:hover { color: var(--ink); }
+.footer a:hover { color: var(--accent-hover); }
 
 /* site/try/index.html loads this file too; it is always dark, in the same
    Catppuccin Mocha as the page's dark mode. */
@@ -697,7 +370,7 @@ body.try {
   line-height: 1.65;
 }
 body.try .wordmark { color: var(--accent); font-size: 1.15rem; }
-body.try .window { border-color: var(--line); box-shadow: var(--shadow); }
+body.try .window { border-color: var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 body.try .window .bar { height: 34px; padding: 0 14px; font-size: 12px; border-bottom-color: var(--line); }
 body.try .window .bar b { color: var(--text-2); font-weight: 400; }
 body.try .button,
@@ -721,35 +394,16 @@ body.try kbd {
   border: 1px solid var(--line-strong);
   border-bottom-width: 2px;
   border-radius: var(--radius-sm);
-  vertical-align: baseline;
 }
 body.try kbd + kbd { margin-left: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .pane, .pane.is-active { transition: none; }
-  .btn span { transition: none; }
-}
-
-@media (max-width: 1000px) {
-  .split,
-  .split-flip,
-  .install { grid-template-columns: minmax(0, 1fr); }
-  .split-flip > .copy { order: -1; }
-  .key-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 720px) {
-  .nav-section { display: none; }
-  .pair { grid-template-columns: minmax(0, 1fr); }
-  .footer-row { flex-wrap: wrap; }
-  .footer-links { margin-left: 0; width: 100%; }
 }
 
 @media (max-width: 480px) {
   body { font-size: 16px; }
-  .masthead nav { gap: 20px; }
+  .masthead nav { gap: 16px; }
   .snippet code { font-size: .76rem; }
-  .needs { padding: 22px 20px 8px; }
-  .needs dl > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
