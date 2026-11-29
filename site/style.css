@@ -250,9 +250,6 @@ main a:not(.btn):hover { color: var(--accent-hover); text-decoration-color: curr
 }
 .section h2 + p { margin-top: 16px; color: var(--ink-2); }
 
-.problem { max-width: 780px; text-align: center; }
-.problem p { font-size: 1.12rem; }
-
 /* Features: three rows, the screen alternating sides. */
 .feature {
   display: grid;
