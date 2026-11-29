@@ -21,6 +21,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 
+	"github.com/hacke-rc/poste/internal/terminaltext"
 	"github.com/hacke-rc/poste/internal/ui"
 )
 
@@ -33,6 +34,11 @@ func (output) Write(b []byte) (int, error) {
 }
 
 func main() {
+	// The page draws each Devanagari group as one shaped string in the cells
+	// poste reserves for it (site/try/try.js), but it has no scaled text, so
+	// headings stay normal size. Output skips terminaltext.NewWriter: xterm.js
+	// has no OSC 66, and it ignores the markers that come with each group.
+	terminaltext.EnableUnscaled()
 	var input *io.PipeWriter
 	var program *tea.Program
 	js.Global().Set("posteInput", js.FuncOf(func(_ js.Value, args []js.Value) any {

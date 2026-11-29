@@ -144,6 +144,12 @@
     try {
       await document.fonts.load('14px "JetBrains Mono"');
       term.open($("terminal"));
+      // poste pads each Devanagari group with no-break spaces to the cells it
+      // needs (internal/terminaltext). Joining a group with its padding has
+      // the renderer shape it as one string, so vowel signs and conjuncts join
+      // up instead of each grapheme being drawn in a cell of its own.
+      term.registerCharacterJoiner((text) =>
+        Array.from(text.matchAll(/[\p{Script=Devanagari}\u200c\u200d]+\u00a0+/gu), (m) => [m.index, m.index + m[0].length]));
       try {
         term.loadAddon(new WebglAddon.WebglAddon());
       } catch {

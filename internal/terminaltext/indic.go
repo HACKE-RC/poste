@@ -25,11 +25,27 @@ const (
 	redrawMarker = "\x1b_poste-redraw;"
 )
 
-var enabled atomic.Bool
+var enabled, scaled atomic.Bool
 
-func Enable(value bool) { enabled.Store(value) }
+// Enable turns Kitty text sizing on or off: Devanagari groups get the cells
+// they need, and large headings are drawn with OSC 66's scale.
+func Enable(value bool) {
+	enabled.Store(value)
+	scaled.Store(value)
+}
+
+// EnableUnscaled reserves cells for Devanagari groups but keeps headings at
+// normal size, for a terminal that shapes each group in its cells itself but
+// cannot draw scaled text.
+func EnableUnscaled() {
+	enabled.Store(true)
+	scaled.Store(false)
+}
 
 func Enabled() bool { return enabled.Load() }
+
+// Scaled reports whether large headings may be drawn with OSC 66's scale.
+func Scaled() bool { return scaled.Load() }
 
 func indic(r rune) bool {
 	return unicode.In(r, unicode.Devanagari) || r == '\u200c' || r == '\u200d'

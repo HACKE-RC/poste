@@ -582,7 +582,7 @@ func (m Model) headingPlace() string {
 
 func (m Model) largeSubject() bool {
 	l := m.visibleLetter()
-	return l != nil && terminaltext.Enabled() && terminaltext.HasScalableHeadingText(l.Subject) && m.readerWidth() >= 50 && m.height >= 24
+	return l != nil && terminaltext.Scaled() && terminaltext.HasScalableHeadingText(l.Subject) && m.readerWidth() >= 50 && m.height >= 24
 }
 func (m Model) subjectHeight() int {
 	lines := strings.Count(m.subjectHeading(), "\n") + 1
