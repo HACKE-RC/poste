@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -30,6 +31,39 @@ const (
 
 type remoteImageRef struct {
 	URL, Alt string
+	// Width and Height are the CSS pixels the sender declared, 0 when unset.
+	Width, Height int
+}
+
+// A terminal cell is roughly this many CSS pixels at an ordinary font size,
+// and an image the sender gave no size is drawn at most unsizedImagePixels.
+const (
+	cellCSSWidth       = 9
+	cellCSSHeight      = 18
+	unsizedImagePixels = 120
+	maxRemoteImageRows = 10
+)
+
+// remoteImageCells is the box, in cells, for an image of cfg's pixels: the
+// size the sender declared when there is one, else small. Mail images are
+// often drawn at two or three times the size they are meant to show.
+func remoteImageCells(ref remoteImageRef, cfg image.Config, maxCols int) (cols, rows int) {
+	w, h := float64(cfg.Width), float64(cfg.Height)
+	switch {
+	case ref.Width > 0 && ref.Height > 0:
+		w, h = float64(ref.Width), float64(ref.Height)
+	case ref.Width > 0:
+		w, h = float64(ref.Width), h*float64(ref.Width)/w
+	case ref.Height > 0:
+		w, h = w*float64(ref.Height)/h, float64(ref.Height)
+	default:
+		if scale := unsizedImagePixels / max(w, h); scale < 1 {
+			w, h = w*scale, h*scale
+		}
+	}
+	cols = min(max(2, int(math.Ceil(w/cellCSSWidth))), max(2, maxCols))
+	rows = min(max(1, int(math.Ceil(h/cellCSSHeight))), maxRemoteImageRows)
+	return cols, rows
 }
 
 type remoteImageView struct {
@@ -259,8 +293,7 @@ func loadRemoteImageResult(parent context.Context, token int, refs []remoteImage
 			result.blocked++
 			continue
 		}
-		imageWidth := min(max(2, (cfg.Width+9)/10), max(2, width))
-		imageHeight := min(10, max(1, (cfg.Height+19)/20))
+		imageWidth, imageHeight := remoteImageCells(ref, cfg, width)
 		part := renderImagePart(ctx, mailbox.Attachment{Data: asset.Data, ContentType: asset.ContentType}, graphicsID+8+uint32(index), imageWidth, imageHeight)
 		if part.err != nil {
 			result.err = part.err

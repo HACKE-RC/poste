@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -622,13 +623,32 @@ func (r *htmlTextRenderer) image(n *html.Node) string {
 		if alt == "" {
 			alt = "image from " + u.Hostname()
 		}
-		r.images = append(r.images, remoteImageRef{URL: src, Alt: alt})
+		width, height := declaredPixels(n, "width"), declaredPixels(n, "height")
+		r.images = append(r.images, remoteImageRef{URL: src, Alt: alt, Width: width, Height: height})
 		idx = len(r.images) - 1
 	}
 	if idx >= 0 {
 		return "\n\n" + remoteImageToken(idx) + "\n\n"
 	}
 	return ""
+}
+
+var cssPixels = regexp.MustCompile(`(?:^|;)\s*(width|height)\s*:\s*(\d+(?:\.\d+)?)px`)
+
+// declaredPixels is an image's width or height from its attribute or inline
+// style, in CSS pixels; 0 when unset or relative, such as 100%.
+func declaredPixels(n *html.Node, dimension string) int {
+	if v, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(htmlmail.Attr(n, dimension)), "px")); err == nil && v > 0 {
+		return v
+	}
+	for _, m := range cssPixels.FindAllStringSubmatch(strings.ToLower(htmlmail.Attr(n, "style")), -1) {
+		if m[1] == dimension {
+			if v, err := strconv.ParseFloat(m[2], 64); err == nil && v >= 1 {
+				return int(v)
+			}
+		}
+	}
+	return 0
 }
 
 // OSC 8 keeps the full destination available without printing tracking tokens.

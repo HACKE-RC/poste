@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/htmlmail"
+	"golang.org/x/net/html"
 )
 
 func testRemotePNG(t *testing.T, width, height int) []byte {
@@ -309,6 +311,48 @@ func TestAlwaysPolicyLoadsRemoteImagesWithoutTrust(t *testing.T) {
 		loaded := m.loadRemoteImages(false) != nil
 		if want := policy == account.RemoteImagesAlways; loaded != want || m.remoteImages.loading != want {
 			t.Fatalf("policy %q: automatic load = %v, want %v", policy, loaded, want)
+		}
+	}
+}
+
+func TestRemoteImagesTakeTheirDeclaredSizeOrStaySmall(t *testing.T) {
+	doc, err := htmlmail.Parse(`<img src="https://a.example/1" width="96" height="96">` +
+		`<img src="https://a.example/2" style="border:0; width: 64px">` +
+		`<img src="https://a.example/3" width="100%" style="max-width:300px">`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var imgs []*html.Node
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && n.Data == "img" {
+			imgs = append(imgs, n)
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(doc)
+	for i, want := range [][2]int{{96, 96}, {64, 0}, {0, 0}} {
+		if w, h := declaredPixels(imgs[i], "width"), declaredPixels(imgs[i], "height"); w != want[0] || h != want[1] {
+			t.Fatalf("image %d declares %dx%d, want %v", i+1, w, h, want)
+		}
+	}
+
+	for _, c := range []struct {
+		name       string
+		ref        remoteImageRef
+		pixels     image.Config
+		cols, rows int
+	}{
+		{"2x avatar shown at 96px", remoteImageRef{Width: 96, Height: 96}, image.Config{Width: 192, Height: 192}, 11, 6},
+		{"unsized photo", remoteImageRef{}, image.Config{Width: 1200, Height: 600}, 14, 4},
+		{"width only keeps the shape", remoteImageRef{Width: 300}, image.Config{Width: 600, Height: 300}, 34, 9},
+		{"small unsized icon is not enlarged", remoteImageRef{}, image.Config{Width: 36, Height: 36}, 4, 2},
+		{"tall declared image stops at ten rows", remoteImageRef{Width: 100, Height: 900}, image.Config{Width: 100, Height: 900}, 12, 10},
+	} {
+		if cols, rows := remoteImageCells(c.ref, c.pixels, 80); cols != c.cols || rows != c.rows {
+			t.Fatalf("%s: %dx%d cells, want %dx%d", c.name, cols, rows, c.cols, c.rows)
 		}
 	}
 }
