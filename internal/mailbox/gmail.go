@@ -605,11 +605,25 @@ func listFolders(c *client.Client) ([]Folder, error) {
 	if err != nil {
 		return nil, err
 	}
-	var folders []Folder
+	var infos []*imap.MailboxInfo
 	ch := make(chan *imap.MailboxInfo, 32)
 	done := make(chan error, 1)
 	go func() { done <- c.List("", "*", ch) }()
 	for info := range ch {
+		infos = append(infos, info)
+	}
+	if err := <-done; err != nil {
+		return nil, err
+	}
+	return mailboxFolders(infos, gmail), nil
+}
+
+// mailboxFolders gives the selectable mailboxes LIST named their roles,
+// names and display order.
+func mailboxFolders(infos []*imap.MailboxInfo, gmail bool) []Folder {
+	var folders []Folder
+	var allMail []int // mailboxes another server announced as \All
+	for _, info := range infos {
 		role, selectable := gmailRole(info)
 		if !selectable {
 			continue
@@ -625,18 +639,51 @@ func listFolders(c *client.Client) ([]Folder, error) {
 		}
 		if !gmail && role == FolderAll {
 			name = "Archive"
+			if hasAttribute(info, `\All`) {
+				allMail = append(allMail, len(folders))
+			}
 		}
 		folders = append(folders, Folder{Name: Clean(name), Path: info.Name, Role: role})
 	}
-	if err := <-done; err != nil {
-		return nil, err
+	rank := map[FolderRole]int{FolderInbox: 0, FolderStarred: 1, FolderSent: 2, FolderDrafts: 3, FolderAll: 4, FolderAggregate: 5, FolderImportant: 6, FolderLabel: 6, FolderRegular: 6, FolderSpam: 7, FolderTrash: 8}
+	if gmail {
+		sort.SliceStable(folders, func(i, j int) bool { return rank[folders[i].Role] < rank[folders[j].Role] })
+		return folders
 	}
-	if !gmail {
-		guessRoles(folders)
+	// Proton Mail Bridge announces Archive (\Archive) and All Mail (\All).
+	// All Mail holds every message and refuses moves, so only Archive takes
+	// what e archives, and All Mail is where to search everything.
+	archives := 0
+	for _, f := range folders {
+		if f.Role == FolderAll {
+			archives++
+		}
 	}
-	rank := map[FolderRole]int{FolderInbox: 0, FolderStarred: 1, FolderSent: 2, FolderDrafts: 3, FolderAll: 4, FolderImportant: 5, FolderLabel: 5, FolderRegular: 5, FolderSpam: 6, FolderTrash: 7}
-	sort.SliceStable(folders, func(i, j int) bool { return rank[folders[i].Role] < rank[folders[j].Role] })
-	return folders, nil
+	if archives > len(allMail) {
+		for _, i := range allMail {
+			folders[i].Role, folders[i].Name = FolderAggregate, gmailSystemNames[FolderAll]
+		}
+	}
+	guessRoles(folders)
+	// Bridge lists its mailboxes in a new order every time; sorting by name
+	// keeps the sidebar still.
+	sort.SliceStable(folders, func(i, j int) bool {
+		a, b := folders[i], folders[j]
+		if rank[a.Role] != rank[b.Role] {
+			return rank[a.Role] < rank[b.Role]
+		}
+		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+	})
+	return folders
+}
+
+func hasAttribute(info *imap.MailboxInfo, attribute string) bool {
+	for _, a := range info.Attributes {
+		if strings.EqualFold(a, attribute) {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *Gmail) List(folder, query string, limit int) (Page, error) {

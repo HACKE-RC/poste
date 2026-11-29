@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http/httptest"
 	"net/textproto"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,50 @@ import (
 	"github.com/emersion/go-imap/backend/memory"
 	"github.com/emersion/go-imap/server"
 )
+
+// Proton Mail Bridge lists Archive (\Archive) and All Mail (\All) among its
+// mailboxes, in a new order every time: gluon ranges over a map. All Mail
+// refuses moves, so in any order e must archive into Archive, and the
+// sidebar must not reshuffle.
+func TestBridgeMailboxesArchiveIntoArchiveInAnyOrder(t *testing.T) {
+	bridge := []*imap.MailboxInfo{
+		{Attributes: []string{`\Noselect`}, Delimiter: "/", Name: "Folders"},
+		{Attributes: []string{`\Noselect`}, Delimiter: "/", Name: "Labels"},
+		{Delimiter: "/", Name: "Folders/Work"},
+		{Delimiter: "/", Name: "Labels/Important"},
+		{Attributes: []string{`\Noinferiors`}, Delimiter: "/", Name: "INBOX"},
+		{Attributes: []string{`\Noinferiors`, `\Drafts`}, Delimiter: "/", Name: "Drafts"},
+		{Attributes: []string{`\Noinferiors`, `\Sent`}, Delimiter: "/", Name: "Sent"},
+		{Attributes: []string{`\Noinferiors`, `\Flagged`}, Delimiter: "/", Name: "Starred"},
+		{Attributes: []string{`\Noinferiors`, `\Archive`}, Delimiter: "/", Name: "Archive"},
+		{Attributes: []string{`\Noinferiors`, `\Junk`}, Delimiter: "/", Name: "Spam"},
+		{Attributes: []string{`\Noinferiors`, `\Trash`}, Delimiter: "/", Name: "Trash"},
+		{Attributes: []string{`\Noinferiors`, `\All`}, Delimiter: "/", Name: "All Mail"},
+	}
+	reversed := slices.Clone(bridge)
+	slices.Reverse(reversed)
+	var first []Folder
+	for _, list := range [][]*imap.MailboxInfo{bridge, reversed} {
+		folders := mailboxFolders(list, false)
+		var archives, everything []string
+		for _, f := range folders {
+			switch f.Role {
+			case FolderAll:
+				archives = append(archives, f.Path)
+			case FolderAggregate:
+				everything = append(everything, f.Path)
+			}
+		}
+		if !slices.Equal(archives, []string{"Archive"}) || !slices.Equal(everything, []string{"All Mail"}) {
+			t.Fatalf("archive folders %v, all-mail folders %v", archives, everything)
+		}
+		if first == nil {
+			first = folders
+		} else if !slices.Equal(first, folders) {
+			t.Fatalf("folder order follows LIST order:\n%v\n%v", first, folders)
+		}
+	}
+}
 
 // plainIMAP is an account on a local server without Gmail's extensions,
 // reached the way Proton Mail Bridge is: plain text upgraded with STARTTLS

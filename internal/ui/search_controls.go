@@ -45,15 +45,14 @@ func (m Model) searchScopeName() string {
 }
 
 func (m Model) broadSearchFolder() (mailbox.Folder, bool) {
-	// Outlook's Archive is FolderAll, but only FolderAggregate searches all
-	// folders. Unified exposes its existing All mail as FolderAll.
-	role := mailbox.FolderAll
-	if m.isMicrosoft() {
-		role = mailbox.FolderAggregate
-	}
-	for _, folder := range m.folders {
-		if folder.Role == role {
-			return folder, true
+	// A folder that holds all mail, Outlook's All folders or Proton's All
+	// Mail, is the widest search; their Archive is FolderAll. Elsewhere All
+	// mail (Gmail, Unified) or Archive is.
+	for _, role := range []mailbox.FolderRole{mailbox.FolderAggregate, mailbox.FolderAll} {
+		for _, folder := range m.folders {
+			if folder.Role == role {
+				return folder, true
+			}
 		}
 	}
 	return mailbox.Folder{}, false
