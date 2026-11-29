@@ -201,7 +201,7 @@ kbd + kbd { margin-left: .2em; }
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-.hero h1 { max-width: 15ch; }
+.hero h1 { max-width: 17ch; }
 .hero-row {
   margin-top: clamp(28px, 3.5vw, 44px);
   display: grid;
@@ -414,7 +414,6 @@ kbd + kbd { margin-left: .2em; }
   gap: 40px 32px;
   align-items: start;
 }
-.pair figcaption strong { font-weight: 600; }
 
 /* Setup: providers */
 .providers {

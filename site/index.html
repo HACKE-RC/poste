@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>poste · email in your terminal, no config files</title>
+<title>poste · the email client for the terminal</title>
 <meta name="description" content="poste is a terminal email client for Gmail, Outlook, iCloud, Fastmail, Yahoo, Proton Mail and any IMAP server. One binary: run it, sign in, and read your mail.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://hacke-rc.github.io/poste/">
-<meta property="og:title" content="poste · email in your terminal, no config files">
+<meta property="og:title" content="poste · the email client for the terminal">
 <meta property="og:description" content="A terminal email client for Gmail, Outlook, iCloud, Fastmail, Yahoo, Proton Mail and any IMAP server. One binary: run it, sign in, and read your mail.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f6f3" media="(prefers-color-scheme: light)">
@@ -37,9 +37,9 @@
 <main id="content">
 
   <section class="hero page" aria-labelledby="hero-title">
-    <h1 id="hero-title">Email in your terminal.<br> No config files.</h1>
+    <h1 id="hero-title">The email client for the terminal.</h1>
     <div class="hero-row">
-      <p class="lede">poste is a mail client for Gmail, Outlook, iCloud, Fastmail, Yahoo, Proton Mail and any IMAP server. It's a single binary. Run it, sign in, and your inbox is on screen.</p>
+      <p class="lede">poste works with Gmail, Outlook, iCloud, Fastmail, Yahoo, Proton Mail and any IMAP server. It's one binary with nothing to configure: run it, sign in, and read your mail.</p>
       <div class="hero-actions">
         <div class="shell-line" data-copy="curl -fsSL https://hacke-rc.github.io/poste/install.sh | sh">
           <code><span class="prompt">$</span> curl -fsSL https://hacke-rc.github.io/poste/install.sh | sh</code>
@@ -88,7 +88,7 @@
   <section class="section page split" id="setup" aria-labelledby="setup-title">
     <div class="copy">
       <p class="kicker">Setup</p>
-      <h2 id="setup-title">Sign in. That's the whole setup.</h2>
+      <h2 id="setup-title">Signing in is the whole setup.</h2>
       <p>Plenty of terminal mail setups are three programs held together by config files: mbsync to fetch, msmtp to send, notmuch to search. poste does that work itself and talks to your provider directly. Pick yours, paste a password, and you're reading.</p>
       <table class="providers">
         <caption class="sr-only">How each provider signs in</caption>
@@ -146,8 +146,8 @@
   <section class="section page" id="reading" aria-labelledby="reading-title">
     <header class="section-head">
       <p class="kicker">Reading</p>
-      <h2 id="reading-title">Most email is HTML now. poste lays it out properly.</h2>
-      <p>Receipts, newsletters, GitHub notifications. A lot of terminal clients pipe these through a text browser or show you the markup. poste renders them itself, with headings, lists, tables and quotes in your theme's colors, and the text stays selectable.</p>
+      <h2 id="reading-title">HTML email comes out readable, tables and all.</h2>
+      <p>Receipts, newsletters and GitHub notifications are mostly HTML now. A lot of terminal clients pipe them through a text browser or show you the markup. poste renders them itself, with headings, lists, tables and quotes in your theme's colors, and the text stays selectable.</p>
     </header>
 
     <div class="split split-flip">
@@ -227,7 +227,7 @@
 <span style="color:#9399b2;background:#1e1e2e">  you@gmail.com <span class="c" style="width:1ch">▾</span></span><span style="background:#1e1e2e">            </span><span style="color:#45475a;background:#1e1e2e"><span class="c" style="width:1ch">│</span></span><span style="background:#1e1e2e">   </span><span style="color:#cdd6f4;background:#1e1e2e">No agenda. Just </span><span style="color:#cdd6f4;background:#1e1e2e;font-style:italic">a walk, a good book</span><span style="color:#cdd6f4;background:#1e1e2e">, and</span>
 <span style="color:#1e1e2e;background:#cba6f7;font-weight:700"> THREAD </span><span style="background:#313244"> </span><span style="color:#cdd6f4;background:#313244">Conversation <span class="c" style="width:1ch">·</span> 3 messages <span class="c" style="width:1ch">·</span> {/} previou<span class="c" style="width:1ch">…</span></span><span style="background:#313244">   </span><span style="color:#cdd6f4;background:#313244;font-weight:700">^K</span><span style="background:#313244"> </span><span style="color:#bac2de;background:#313244">commands</span><span style="background:#313244">    </span><span style="color:#bac2de;background:#313244"> 1/1 <span class="c" style="width:1ch">·</span> <span class="c" style="width:1ch">↻</span></span></pre><!-- /capture:thread -->
         </div>
-        <figcaption><strong>Whole conversations.</strong> <kbd>t</kbd> opens the thread in order, and <kbd>{</kbd> <kbd>}</kbd> step between replies.</figcaption>
+        <figcaption><kbd>t</kbd> opens the whole conversation in order, and <kbd>{</kbd> <kbd>}</kbd> step between replies.</figcaption>
       </figure>
       <figure class="plate">
         <div class="window">
@@ -258,7 +258,7 @@
 <span style="color:#9399b2;background:#1e1e2e">  you@gmail.com <span class="c" style="width:1ch">▾</span></span><span style="background:#1e1e2e">            </span><span style="color:#45475a;background:#1e1e2e"><span class="c" style="width:1ch">│</span></span>
 <span style="color:#1e1e2e;background:#cba6f7;font-weight:700"> FILES </span><span style="background:#313244"> </span><span style="color:#cdd6f4;background:#313244;font-weight:700">j/k</span><span style="background:#313244"> </span><span style="color:#bac2de;background:#313244">select</span><span style="background:#313244"> </span><span style="color:#cdd6f4;background:#313244;font-weight:700">[/]</span><span style="background:#313244"> </span><span style="color:#bac2de;background:#313244">file</span><span style="background:#313244">    </span><span style="color:#cdd6f4;background:#313244;font-weight:700">Tab</span><span style="background:#313244"> </span><span style="color:#bac2de;background:#313244">scroll</span><span style="background:#313244"> </span><span style="color:#cdd6f4;background:#313244;font-weight:700">n/p</span><span style="background:#313244"> </span><span style="color:#bac2de;background:#313244">PDF page</span><span style="background:#313244">    </span><span style="color:#cdd6f4;background:#313244;font-weight:700">D</span><span style="background:#313244"> </span><span style="color:#bac2de;background:#313244">save</span><span style="background:#313244">   </span><span style="color:#bac2de;background:#313244"> 1/1 <span class="c" style="width:1ch">·</span> <span class="c" style="width:1ch">↻</span></span></pre><!-- /capture:attach -->
         </div>
-        <figcaption><strong>Attachments next to the mail.</strong> <kbd>a</kbd> previews text, PDFs and, in Kitty, images. <kbd>D</kbd> saves them all.</figcaption>
+        <figcaption><kbd>a</kbd> previews attachments next to the mail: text, PDFs and, in Kitty, images. <kbd>D</kbd> saves them all.</figcaption>
       </figure>
     </div>
   </section>
@@ -266,7 +266,7 @@
   <section class="section page split" id="offline" aria-labelledby="offline-title">
     <div class="copy">
       <p class="kicker">Speed and offline</p>
-      <h2 id="offline-title">Fast to open. Fine offline.</h2>
+      <h2 id="offline-title">It opens fast and keeps working offline.</h2>
       <p>poste keeps recent mail in a private cache on disk and fetches the next pages before you scroll to them. The cached inbox is on screen about a tenth of a second after launch, and new mail loads behind it. On Linux, an optional background service listens with IMAP IDLE, so new mail is already downloaded when you open poste.</p>
       <p>Archive, delete, move and star go into a local journal first and reach your provider when they can, so they work on a plane. <kbd>z</kbd> undoes them. Sent mail waits ten seconds before it leaves, in case you spot the typo, and a send that gets cut off halfway is held for you to check instead of going out twice.</p>
     </div>
@@ -303,8 +303,8 @@
   <section class="section page" id="keys" aria-labelledby="keys-title">
     <header class="section-head">
       <p class="kicker">Keyboard</p>
-      <h2 id="keys-title">A key for everything. A search box for the ones you forget.</h2>
-      <p><kbd>Ctrl</kbd><kbd>K</kbd> finds any action or setting by name and shows its shortcut, so you pick up the keys as you go. <kbd>?</kbd> lists all of them. The mouse works too: click, scroll, and drag across text to copy it, even over SSH.</p>
+      <h2 id="keys-title">Every action has a key, and Ctrl+K finds the ones you forget.</h2>
+      <p>The command palette lists every action and setting by name, with its shortcut beside it, so you pick up the keys as you go. <kbd>?</kbd> shows them all. The mouse works too: click, scroll, and drag across text to copy it, even over SSH.</p>
     </header>
 
     <div class="pair">
@@ -626,7 +626,7 @@
   <section class="section page install" id="install" aria-labelledby="install-title">
     <div class="install-main">
       <p class="kicker">Install</p>
-      <h2 id="install-title">One command, one binary.</h2>
+      <h2 id="install-title">Install it with one command.</h2>
       <div class="install-tabs" role="tablist" aria-label="Install method">
         <button type="button" role="tab" aria-selected="true" aria-controls="install-script" id="tab-script">curl</button>
         <button type="button" role="tab" aria-selected="false" aria-controls="install-go" id="tab-go">go install</button>
