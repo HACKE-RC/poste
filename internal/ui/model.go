@@ -136,6 +136,9 @@ type Model struct {
 	html                        htmlView
 	imageToken                  int
 	imageContent, imageProtocol string
+	graphics                    *graphicsState // last Kitty graphics transmitted, shared across copies
+	readerLines                 []string       // pre-split lines currently in viewport
+	readerLineWidths            []int          // cached display width per readerLines entry
 	notificationTarget          *notify.Target
 	notificationOpening         bool
 	notificationLookup          abandonable[int] // the mailbox scan locating a clicked notification's message
@@ -211,6 +214,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.spinIdle && m.spinnerShown() {
 		m.spinIdle = false
 		cmd = tea.Batch(cmd, m.spin.Tick)
+	}
+	if gfx := m.syncGraphics(); gfx != nil {
+		cmd = tea.Batch(cmd, gfx)
 	}
 	return m, cmd
 }

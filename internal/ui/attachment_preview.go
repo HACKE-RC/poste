@@ -122,10 +122,6 @@ func previewPDF(ctx context.Context, a mailbox.Attachment, r attachmentResult, p
 		return r
 	}
 	p := strconv.Itoa(max(1, min(page, r.pages)))
-	var text previewBuffer
-	cmd = exec.CommandContext(ctx, "pdftotext", "-f", p, "-l", p, "-layout", "-enc", "UTF-8", path, "-")
-	cmd.Stdout = &text
-	textErr := cmd.Run()
 	if kitty {
 		prefix := filepath.Join(dir, "page")
 		cmd = exec.CommandContext(ctx, "pdftoppm", "-f", p, "-l", p, "-singlefile", "-scale-to", "1600", "-png", path, prefix)
@@ -144,6 +140,10 @@ func previewPDF(ctx context.Context, a mailbox.Attachment, r attachmentResult, p
 			}
 		}
 	}
+	var text previewBuffer
+	cmd = exec.CommandContext(ctx, "pdftotext", "-f", p, "-l", p, "-layout", "-enc", "UTF-8", path, "-")
+	cmd.Stdout = &text
+	textErr := cmd.Run()
 	if textErr != nil {
 		r.err = fmt.Errorf("Could not extract this PDF page. Press D to save the file")
 		return r

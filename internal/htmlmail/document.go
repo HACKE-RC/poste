@@ -148,31 +148,45 @@ func Document(l mailbox.Letter, folded bool, colors Colors) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	assets := make(map[string]string)
+	rawAssets := make(map[string][]byte, len(l.Attachments))
 	for _, a := range l.Attachments {
 		if a.ContentID != "" {
-			assets[strings.Trim(a.ContentID, "<> ")] = rasterURL(a.Data)
+			rawAssets[strings.Trim(a.ContentID, "<> ")] = a.Data
 		}
 	}
-	sanitizer{folded: folded, colors: colors, assets: assets}.clean(root, 0)
+	override := fmt.Sprintf(";background:%s!important;color:%s!important;-webkit-text-fill-color:%s!important",
+		colors.Background, colors.Foreground, colors.Foreground)
+	s := &sanitizer{
+		folded:    folded,
+		colors:    colors,
+		override:  override,
+		rawAssets: rawAssets,
+		assets:    make(map[string]string, len(rawAssets)),
+	}
+	s.clean(root, 0)
 	head := lastHead(root)
 	if head == nil {
 		return "", fmt.Errorf("HTML document has no head")
 	}
 	installPolicy(head)
 	var out documentBuffer
+	out.b.Grow(len(l.HTML) + s.inlinedBytes + 2048)
 	err = html.Render(&out, root)
 	return out.String(), err
 }
 
 type sanitizer struct {
-	folded bool
-	colors Colors
-	// assets maps a Content-ID to the data: URL of that attached image.
-	assets map[string]string
+	folded   bool
+	colors   Colors
+	override string
+	// rawAssets maps a Content-ID to raw bytes; assets lazily caches the
+	// encoded data: URL only for Content-IDs actually referenced by <img>.
+	rawAssets    map[string][]byte
+	assets       map[string]string
+	inlinedBytes int
 }
 
-func (s sanitizer) clean(n *html.Node, depth int) {
+func (s *sanitizer) clean(n *html.Node, depth int) {
 	for child := n.FirstChild; child != nil; {
 		next := child.NextSibling
 		if s.unwanted(child, depth) {
@@ -187,7 +201,7 @@ func (s sanitizer) clean(n *html.Node, depth int) {
 	}
 }
 
-func (s sanitizer) unwanted(n *html.Node, depth int) bool {
+func (s *sanitizer) unwanted(n *html.Node, depth int) bool {
 	if depth > 100 || n.Type == html.CommentNode {
 		return true
 	}
@@ -197,7 +211,7 @@ func (s sanitizer) unwanted(n *html.Node, depth int) bool {
 	return !allowedTags[n.Data] || (s.folded && Quoted(n))
 }
 
-func (s sanitizer) rewriteAttributes(element *html.Node) {
+func (s *sanitizer) rewriteAttributes(element *html.Node) {
 	var attrs []html.Attribute
 	for _, a := range element.Attr {
 		if a.Namespace == "" && allowedAttributes[a.Key] {
@@ -223,7 +237,7 @@ const UnsizedImagePixels = "160"
 // imageAttributes shows an image only when its pixels already travelled with
 // the message, or the caller fetched them into a data: URL; anything that
 // would need a fetch is reduced to its alt text.
-func (s sanitizer) imageAttributes(img *html.Node) []html.Attribute {
+func (s *sanitizer) imageAttributes(img *html.Node) []html.Attribute {
 	imageURL := s.embeddedImage(Attr(img, "src"))
 	alt := mailbox.Clean(Attr(img, "alt"))
 	if imageURL == "" && alt == "" {
@@ -231,6 +245,7 @@ func (s sanitizer) imageAttributes(img *html.Node) []html.Attribute {
 	}
 	attrs := []html.Attribute{{Key: "alt", Val: alt}}
 	if imageURL != "" {
+		s.inlinedBytes += len(imageURL)
 		attrs = append(attrs, html.Attribute{Key: "src", Val: imageURL})
 		if sized(img) {
 			return attrs
@@ -250,11 +265,21 @@ func sized(img *html.Node) bool {
 	return declares(style, "width:") || declares(style, "height:")
 }
 
-func (s sanitizer) embeddedImage(src string) string {
-	if strings.HasPrefix(strings.ToLower(src), "cid:") {
+func (s *sanitizer) embeddedImage(src string) string {
+	if len(src) >= 4 && strings.EqualFold(src[:4], "cid:") {
 		// A malformed escape leaves an empty ID, which matches no attachment.
 		cid, _ := url.PathUnescape(src[4:])
-		return s.assets[strings.Trim(cid, "<> ")]
+		key := strings.Trim(cid, "<> ")
+		if cached, ok := s.assets[key]; ok {
+			return cached
+		}
+		raw, ok := s.rawAssets[key]
+		if !ok {
+			return ""
+		}
+		encoded := rasterURL(raw)
+		s.assets[key] = encoded
+		return encoded
 	}
 	if !strings.HasPrefix(src, "data:image/") {
 		return ""
@@ -273,16 +298,14 @@ func (s sanitizer) embeddedImage(src string) string {
 // Email layouts commonly paint nested tables and cells white. Override every
 // surface and its text together for contrast; embedded image pixels themselves
 // remain untouched.
-func (s sanitizer) forceColors(element *html.Node) {
-	override := fmt.Sprintf(";background:%s!important;color:%s!important;-webkit-text-fill-color:%s!important",
-		s.colors.Background, s.colors.Foreground, s.colors.Foreground)
+func (s *sanitizer) forceColors(element *html.Node) {
 	for i := range element.Attr {
 		if element.Attr[i].Key == "style" {
-			element.Attr[i].Val += override
+			element.Attr[i].Val += s.override
 			return
 		}
 	}
-	element.Attr = append(element.Attr, html.Attribute{Key: "style", Val: override})
+	element.Attr = append(element.Attr, html.Attribute{Key: "style", Val: s.override})
 }
 
 func lastHead(n *html.Node) *html.Node {

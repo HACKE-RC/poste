@@ -116,3 +116,19 @@ func TestIndicGroupWidthsMatchKittyLayout(t *testing.T) {
 		t.Fatalf("group widths\n got %s\nwant %s", strings.Join(got, " "), want)
 	}
 }
+
+func TestWriterPreservesKittyGraphicsAndPlaceholdersAcrossSplits(t *testing.T) {
+	Enable(true)
+	defer Enable(false)
+	input := "\x1b_Ga=T,q=2,f=100,i=1001;YWJjZGVm\x1b\\\x1b[38;2;0;3;233m\U0010eeee\u0305\u0305\u0305\x1b[39m\x1b]8;;https://example.com/हिंदी\x1b\\link\x1b]8;;\x1b\\"
+	for split := 0; split <= len(input); split++ {
+		var out bytes.Buffer
+		w := NewWriter(&out)
+		_, _ = w.Write([]byte(input[:split]))
+		_, _ = w.Write([]byte(input[split:]))
+		_ = w.Flush()
+		if out.String() != input {
+			t.Fatalf("split %d changed Kitty/OSC8 payload:\n got %q\nwant %q", split, out.String(), input)
+		}
+	}
+}

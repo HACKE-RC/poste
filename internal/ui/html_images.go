@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"image/jpeg"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -73,22 +75,22 @@ func inlineRemoteImages(ctx context.Context, letter mailbox.Letter, store *mailb
 	defer client.CloseIdleConnections()
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	slots := make(chan struct{}, 6)
+	slots := make(chan struct{}, 8)
 	for _, raw := range urls {
 		if _, ok := assets[raw]; ok {
 			continue
 		}
 		wg.Add(1)
-		go func() {
+		go func(rawURL string) {
 			defer wg.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			if asset, err := fetchRemoteImage(ctx, client, raw); err == nil {
+			if asset, err := fetchRemoteImage(ctx, client, rawURL); err == nil {
 				mu.Lock()
-				assets[raw] = asset
+				assets[rawURL] = asset
 				mu.Unlock()
 			}
-		}()
+		}(raw)
 	}
 	wg.Wait()
 	if store != nil && len(assets) > fetched {
@@ -99,29 +101,50 @@ func inlineRemoteImages(ctx context.Context, letter mailbox.Letter, store *mailb
 		store.SaveRemoteImages(folder, letter.Message, saved)
 	}
 
-	missing := 0
-	for _, raw := range urls {
-		if _, ok := assets[raw]; !ok {
-			missing++
-		}
+	type preparedImage struct {
+		data []byte
+		kind string
+		ok   bool
 	}
-	parts := make(map[string]string)
-	budget := htmlImageBudget
+	prepared := make([]preparedImage, len(urls))
+	missing := 0
+	var prepWG sync.WaitGroup
+	workers := make(chan struct{}, max(1, min(len(urls), runtime.GOMAXPROCS(0))))
 	for i, raw := range urls {
 		asset, ok := assets[raw]
 		if !ok {
-			continue
-		}
-		data, err := previewImage(asset.Data)
-		if err != nil || len(data) > budget {
 			missing++
 			continue
 		}
-		budget -= len(data)
+		prepWG.Add(1)
+		go func(idx int, rawData []byte) {
+			defer prepWG.Done()
+			workers <- struct{}{}
+			defer func() { <-workers }()
+			data, kind, err := previewImage(rawData)
+			if err == nil && kind != "" {
+				prepared[idx] = preparedImage{data: data, kind: kind, ok: true}
+			}
+		}(i, asset.Data)
+	}
+	prepWG.Wait()
+
+	parts := make(map[string]string, len(urls))
+	budget := htmlImageBudget
+	for i, raw := range urls {
+		if _, hasAsset := assets[raw]; !hasAsset {
+			continue
+		}
+		p := prepared[i]
+		if !p.ok || len(p.data) > budget {
+			missing++
+			continue
+		}
+		budget -= len(p.data)
 		id := fmt.Sprintf("poste-remote-%d", i)
 		parts[raw] = id
 		letter.Attachments = append(letter.Attachments[:len(letter.Attachments):len(letter.Attachments)],
-			mailbox.Attachment{ContentID: id, ContentType: "image/" + imageKind(data), Data: data})
+			mailbox.Attachment{ContentID: id, ContentType: "image/" + p.kind, Data: p.data})
 	}
 	for _, img := range images {
 		src := mailbox.Clean(strings.TrimSpace(htmlmail.Attr(img, "src")))
@@ -144,25 +167,40 @@ func inlineRemoteImages(ctx context.Context, letter mailbox.Letter, store *mailb
 }
 
 // previewImage shrinks a fetched image to the preview's width, as JPEG when
-// it has no transparency.
-func previewImage(data []byte) ([]byte, error) {
+// it has no transparency. Already-fitting compact images pass straight through
+// without re-decoding or re-encoding.
+func previewImage(data []byte) ([]byte, string, error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return nil, "", fmt.Errorf("unsupported image")
+	}
+	fits := cfg.Width <= htmlImagePixels && cfg.Height <= 2*htmlImagePixels
+	if fits && (format == "jpeg" || (format == "png" && len(data) <= 512<<10)) {
+		return data, format, nil
+	}
 	decoded, err := imaging.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	decoded = imaging.Fit(decoded, htmlImagePixels, 2*htmlImagePixels, imaging.Lanczos)
-	format := imaging.PNG
-	if opaque, ok := decoded.(interface{ Opaque() bool }); ok && opaque.Opaque() {
-		format = imaging.JPEG
+	if !fits {
+		decoded = fastFitImage(decoded, htmlImagePixels, 2*htmlImagePixels)
+	}
+	opaque := false
+	if op, ok := decoded.(interface{ Opaque() bool }); ok && op.Opaque() {
+		opaque = true
 	}
 	var out bytes.Buffer
-	if err := imaging.Encode(&out, decoded, format, imaging.JPEGQuality(85)); err != nil {
-		return nil, err
+	if opaque {
+		if err := jpeg.Encode(&out, decoded, &jpeg.Options{Quality: 85}); err != nil {
+			return nil, "", err
+		}
+		return out.Bytes(), "jpeg", nil
 	}
-	return out.Bytes(), nil
-}
-
-func imageKind(data []byte) string {
-	_, kind, _ := image.DecodeConfig(bytes.NewReader(data))
-	return kind
+	if fits && format == "png" {
+		return data, "png", nil
+	}
+	if err := encodeFastPNG(&out, decoded); err != nil {
+		return nil, "", err
+	}
+	return out.Bytes(), "png", nil
 }

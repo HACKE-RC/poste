@@ -264,3 +264,58 @@ func TestPreviewGIFRetainsFrames(t *testing.T) {
 		t.Fatal("animated GIF lost its frame or animation-control commands")
 	}
 }
+
+func TestFastResizeImageHandlesFormatsSubImagesAndSubsampling(t *testing.T) {
+	// NRGBA sub-image with non-zero Rect.Min and uniform semi-transparent alpha.
+	full := image.NewNRGBA(image.Rect(0, 0, 80, 60))
+	for y := 0; y < 60; y++ {
+		for x := 0; x < 80; x++ {
+			full.SetNRGBA(x, y, color.NRGBA{R: 120, G: 80, B: 40, A: 200})
+		}
+	}
+	sub := full.SubImage(image.Rect(10, 10, 70, 50)).(*image.NRGBA)
+	resized := fastResizeImage(sub, 15, 10).(*image.NRGBA)
+	if resized.Bounds() != image.Rect(0, 0, 15, 10) {
+		t.Fatalf("NRGBA sub-image bounds = %v", resized.Bounds())
+	}
+	if px := resized.NRGBAAt(7, 5); px != (color.NRGBA{120, 80, 40, 200}) {
+		t.Fatalf("NRGBA sub-image pixel = %+v", px)
+	}
+
+	// RGBA downscale.
+	rgba := image.NewRGBA(image.Rect(0, 0, 63, 47))
+	for y := 0; y < 47; y++ {
+		for x := 0; x < 63; x++ {
+			rgba.SetRGBA(x, y, color.RGBA{R: 10, G: 200, B: 50, A: 255})
+		}
+	}
+	rRGBA := fastResizeImage(rgba, 17, 13).(*image.RGBA)
+	if rRGBA.Bounds() != image.Rect(0, 0, 17, 13) || rRGBA.RGBAAt(8, 6) != (color.RGBA{10, 200, 50, 255}) {
+		t.Fatalf("RGBA downscale = %v %+v", rRGBA.Bounds(), rRGBA.RGBAAt(8, 6))
+	}
+
+	// YCbCr across all standard JPEG subsample ratios with odd dimensions.
+	for _, ratio := range []image.YCbCrSubsampleRatio{
+		image.YCbCrSubsampleRatio444,
+		image.YCbCrSubsampleRatio422,
+		image.YCbCrSubsampleRatio420,
+		image.YCbCrSubsampleRatio440,
+	} {
+		ycbcr := image.NewYCbCr(image.Rect(0, 0, 65, 49), ratio)
+		for i := range ycbcr.Y {
+			ycbcr.Y[i] = 180
+		}
+		for i := range ycbcr.Cb {
+			ycbcr.Cb[i] = 128
+			ycbcr.Cr[i] = 128
+		}
+		out := fastResizeImage(ycbcr, 19, 13).(*image.RGBA)
+		if out.Bounds() != image.Rect(0, 0, 19, 13) {
+			t.Fatalf("ratio %v bounds = %v", ratio, out.Bounds())
+		}
+		px := out.RGBAAt(9, 6)
+		if px.R < 175 || px.R > 185 || px.A != 255 {
+			t.Fatalf("ratio %v pixel = %+v", ratio, px)
+		}
+	}
+}

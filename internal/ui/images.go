@@ -4,22 +4,110 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/disintegration/imaging"
 	"github.com/hacke-rc/poste/internal/mailbox"
 )
+
+type pngEncoderPool struct {
+	pool sync.Pool
+}
+
+func (p *pngEncoderPool) Get() *png.EncoderBuffer {
+	if buf, ok := p.pool.Get().(*png.EncoderBuffer); ok {
+		return buf
+	}
+	return nil
+}
+
+func (p *pngEncoderPool) Put(buf *png.EncoderBuffer) {
+	p.pool.Put(buf)
+}
+
+var fastPNGEncoder = png.Encoder{
+	CompressionLevel: png.BestSpeed,
+	BufferPool:       &pngEncoderPool{},
+}
+
+func encodeFastPNG(w io.Writer, img image.Image) error {
+	return fastPNGEncoder.Encode(w, img)
+}
+
+var renderedImages = &imageResultCache{maxEntries: 24, maxBytes: 24 << 20}
+
+type imageCacheKey struct {
+	hash          [32]byte
+	name          string
+	id            uint32
+	width, height int
+	cw, ch        int
+}
+
+type imageResultCache struct {
+	mu         sync.Mutex
+	maxEntries int
+	maxBytes   int
+	bytes      int
+	order      []imageCacheKey
+	entries    map[imageCacheKey]imageResult
+}
+
+func (c *imageResultCache) get(key imageCacheKey) (imageResult, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	res, ok := c.entries[key]
+	if !ok {
+		return imageResult{}, false
+	}
+	for i, k := range c.order {
+		if k == key {
+			c.order = append(append(c.order[:i], c.order[i+1:]...), key)
+			break
+		}
+	}
+	return res, true
+}
+
+func (c *imageResultCache) put(key imageCacheKey, res imageResult) {
+	size := len(res.protocol) + len(res.content)
+	if size > c.maxBytes {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[imageCacheKey]imageResult, c.maxEntries)
+	}
+	if _, exists := c.entries[key]; exists {
+		return
+	}
+	for len(c.order) > 0 && (len(c.order) >= c.maxEntries || c.bytes+size > c.maxBytes) {
+		old := c.order[0]
+		c.order = c.order[1:]
+		if prev, ok := c.entries[old]; ok {
+			c.bytes -= len(prev.protocol) + len(prev.content)
+			delete(c.entries, old)
+		}
+	}
+	c.entries[key] = res
+	c.order = append(c.order, key)
+	c.bytes += size
+}
 
 var graphicsID = func() uint32 {
 	var b [4]byte
@@ -29,10 +117,57 @@ var graphicsID = func() uint32 {
 var graphicsEscape = regexp.MustCompile("\x1b_G[^\x1b]*\x1b\\\\")
 var sgrEscape = regexp.MustCompile("\x1b\\[[0-9;:]*m")
 
+type graphicsState struct {
+	sent string
+}
+
 type imageResult struct {
 	token             int
 	protocol, content string
 	err               error
+}
+
+// activeImageProtocol is the Kitty graphics transmission sequence that matches
+// what the current screen shows, or ClearImages() when graphics must not show.
+func (m Model) activeImageProtocol() string {
+	if !kittyEnabled() {
+		return ""
+	}
+	if m.prefs.HideEmailAddresses ||
+		m.menu.kind != menuNone ||
+		m.width < 60 || m.height < 18 ||
+		m.mode != modeMail ||
+		m.searching || m.themePicker || m.folderPicker {
+		return ClearImages()
+	}
+	return m.imageProtocol
+}
+
+// syncGraphics transmits Kitty graphics changes once via tea.Raw instead of
+// embedding multi-megabyte graphics commands in every rendered frame.
+func (m *Model) syncGraphics() tea.Cmd {
+	if !kittyEnabled() || m.graphics == nil {
+		return nil
+	}
+	want := m.activeImageProtocol()
+	if want == m.graphics.sent {
+		return nil
+	}
+	clear := ClearImages()
+	if m.graphics.sent == "" && (want == "" || want == clear) {
+		m.graphics.sent = want
+		return nil
+	}
+	if want == "" {
+		if m.graphics.sent == clear {
+			m.graphics.sent = ""
+			return nil
+		}
+		m.graphics.sent = clear
+		return tea.Raw(clear)
+	}
+	m.graphics.sent = want
+	return tea.Raw(want)
 }
 
 func kittyEnabled() bool {
@@ -141,29 +276,62 @@ func renderImageParts(parts []mailbox.Attachment, token, width int) imageResult 
 }
 func renderImagePartsSized(parent context.Context, parts []mailbox.Attachment, token, width, height int) imageResult {
 	result := imageResult{token: token, protocol: ClearImages()}
-	count := 0
+	type candidate struct {
+		part   mailbox.Attachment
+		cfg    image.Config
+		format string
+		id     uint32
+	}
+	var picked []candidate
 	for _, a := range parts {
-		if count == 3 {
+		if len(picked) == 3 {
 			break
 		}
 		if err := parent.Err(); err != nil {
 			result.err = err
-			break
+			return result
 		}
 		cfg, format, err := image.DecodeConfig(bytes.NewReader(a.Data))
 		if err != nil {
 			continue
 		}
-		id := graphicsID + uint32(count)
-		part := renderImagePartConfigured(parent, a, cfg, format, id, width, height)
+		picked = append(picked, candidate{
+			part:   a,
+			cfg:    cfg,
+			format: format,
+			id:     graphicsID + uint32(len(picked)),
+		})
+	}
+	if len(picked) == 0 {
+		return result
+	}
+	rendered := make([]imageResult, len(picked))
+	if len(picked) == 1 {
+		rendered[0] = renderImagePartConfigured(parent, picked[0].part, picked[0].cfg, picked[0].format, picked[0].id, width, height)
+	} else {
+		var wg sync.WaitGroup
+		for i, c := range picked {
+			wg.Add(1)
+			go func(idx int, cand candidate) {
+				defer wg.Done()
+				rendered[idx] = renderImagePartConfigured(parent, cand.part, cand.cfg, cand.format, cand.id, width, height)
+			}(i, c)
+		}
+		wg.Wait()
+	}
+	var proto, content strings.Builder
+	proto.WriteString(result.protocol)
+	for _, part := range rendered {
 		if part.err != nil {
 			result.err = part.err
 			continue
 		}
-		result.protocol += part.protocol
-		result.content += "\n\n" + part.content
-		count++
+		proto.WriteString(part.protocol)
+		content.WriteString("\n\n")
+		content.WriteString(part.content)
 	}
+	result.protocol = proto.String()
+	result.content = content.String()
 	return result
 }
 
@@ -194,8 +362,24 @@ func renderImagePartConfigured(parent context.Context, a mailbox.Attachment, cfg
 	if !ok {
 		cw, ch = 10, 20
 	}
+	cacheKey := imageCacheKey{
+		hash:   sha256.Sum256(a.Data),
+		name:   a.Name,
+		id:     id,
+		width:  width,
+		height: height,
+		cw:     cw,
+		ch:     ch,
+	}
+	if cached, hit := renderedImages.get(cacheKey); hit {
+		return cached
+	}
 	if !staticPreviewImage(a.Data, format) {
-		return renderImagePartKitten(ctx, a, id, width, height, cw, ch)
+		res := renderImagePartKitten(ctx, a, id, width, height, cw, ch)
+		if res.err == nil {
+			renderedImages.put(cacheKey, res)
+		}
+		return res
 	}
 
 	// A full decode still validates truncated/corrupt PNGs before their bytes
@@ -218,7 +402,7 @@ func renderImagePartConfigured(parent context.Context, a mailbox.Attachment, cfg
 	}
 	resized := pixelsW != bounds.Dx() || pixelsH != bounds.Dy()
 	if resized {
-		decoded = imaging.Resize(decoded, pixelsW, pixelsH, imaging.Lanczos)
+		decoded = fastResizeImage(decoded, pixelsW, pixelsH)
 	}
 	if err := ctx.Err(); err != nil {
 		return imageResult{err: err}
@@ -226,7 +410,7 @@ func renderImagePartConfigured(parent context.Context, a mailbox.Attachment, cfg
 	picture := a.Data
 	if format != "png" || resized {
 		output := imageContextBuffer{ctx: ctx}
-		if err := imaging.Encode(&output, decoded, imaging.PNG, imaging.PNGCompressionLevel(png.BestSpeed)); err != nil {
+		if err := encodeFastPNG(&output, decoded); err != nil {
 			if ctx.Err() != nil {
 				return imageResult{err: ctx.Err()}
 			}
@@ -248,7 +432,9 @@ func renderImagePartConfigured(parent context.Context, a mailbox.Attachment, cfg
 	if a.Name != "" {
 		content = oneLine(a.Name) + "\n" + content
 	}
-	return imageResult{protocol: protocol, content: content}
+	res := imageResult{protocol: protocol, content: content}
+	renderedImages.put(cacheKey, res)
+	return res
 }
 
 // Match Kitty's successive integer fits, including the intermediate rounding:

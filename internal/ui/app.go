@@ -133,7 +133,7 @@ func scopeCommand(id uint64, cmd tea.Cmd) tea.Cmd {
 			return nil
 		case sendDue, deliveryResult, draftSyncResult, draftSyncDue, unreadResult, notificationTick, notificationPulseResult, reminderTick, localWorkTick, localWorkResult:
 			return value
-		case tea.QuitMsg:
+		case tea.QuitMsg, tea.RawMsg:
 			return value
 		case tea.BatchMsg:
 			batch := make(tea.BatchMsg, len(value))

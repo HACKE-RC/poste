@@ -3,6 +3,7 @@
 package terminaltext
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"strconv"
@@ -15,6 +16,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rivo/uniseg"
 )
+
+var markerEndBytes = []byte(markerEnd)
 
 // Poste's private markers are APC sequences: Bubble Tea's cell renderer drops
 // unknown OSC sequences but carries terminated APC sequences to the terminal
@@ -63,11 +66,27 @@ func runEnd(s string) int {
 	return n
 }
 
+func hasIndicBytes(s string) bool {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case 0xE0:
+			if i+1 < len(s) && (s[i+1] == 0xA4 || s[i+1] == 0xA5) {
+				return true
+			}
+		case 0xE2:
+			if i+2 < len(s) && s[i+1] == 0x80 && (s[i+2] == 0x8C || s[i+2] == 0x8D) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Prepare reserves one extra cell per shaped group. The private OSC marker is
 // zero-width to layout libraries; NBSP keeps the reserved cell with its word.
 // Repeated wrapping is safe: already-prepared groups are left unchanged.
 func Prepare(s string) string {
-	if !Enabled() {
+	if !Enabled() || !hasIndicBytes(s) {
 		return s
 	}
 	var b strings.Builder
@@ -256,19 +275,259 @@ func (w *Writer) Fd() uintptr {
 func (w *Writer) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.pending = redrawTag.ReplaceAllString(w.pending+string(p), "")
+	if w.pending == "" {
+		if plain := scanPlainBytes(p); plain == len(p) {
+			if _, err := w.dst.Write(p); err != nil {
+				return 0, err
+			}
+			return len(p), nil
+		}
+	}
+	s := w.pending + string(p)
+	if strings.Contains(s, redrawMarker) {
+		s = stripRedrawTags(s)
+	}
+	w.pending = s
 	var out strings.Builder
+	out.Grow(len(w.pending))
 	for len(w.pending) > 0 {
+		if plain := scanPlainString(w.pending); plain > 0 {
+			out.WriteString(w.pending[:plain])
+			w.pending = w.pending[plain:]
+			continue
+		}
 		n := translateNext(&out, w.pending)
 		if n == 0 {
 			break
 		}
 		w.pending = w.pending[n:]
 	}
-	if _, err := io.WriteString(w.dst, out.String()); err != nil {
-		return 0, err
+	if out.Len() > 0 {
+		if _, err := io.WriteString(w.dst, out.String()); err != nil {
+			return 0, err
+		}
 	}
 	return len(p), nil
+}
+
+// stripRedrawTags removes complete poste-redraw APC sequences without regexp overhead.
+func stripRedrawTags(s string) string {
+	idx := strings.Index(s, redrawMarker)
+	if idx < 0 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for idx >= 0 {
+		b.WriteString(s[:idx])
+		rest := s[idx+len(redrawMarker):]
+		j := 0
+		for j < len(rest) && ((rest[j] >= '0' && rest[j] <= '9') || (rest[j] >= 'a' && rest[j] <= 'f')) {
+			j++
+		}
+		if j+1 < len(rest) && rest[j] == 0x1b && rest[j+1] == '\\' {
+			s = rest[j+2:]
+		} else {
+			// Incomplete or malformed tag; leave it intact for split-write buffering.
+			b.WriteString(redrawMarker)
+			s = rest
+		}
+		idx = strings.Index(s, redrawMarker)
+	}
+	b.WriteString(s)
+	return b.String()
+}
+
+// scanPlainBytes returns the length of the leading prefix of p that contains
+// no poste markers, no Devanagari/ZWNJ/ZWJ runs, no incomplete escape sequences
+// of interest, and no trailing incomplete UTF-8 rune.
+func scanPlainBytes(p []byte) int {
+	n := len(p)
+	for i := 0; i < n; {
+		c := p[i]
+		if c < 0x80 {
+			if c != 0x1b {
+				i++
+				continue
+			}
+			if i+1 >= n {
+				return i
+			}
+			switch p[i+1] {
+			case '[':
+				// CSI sequence: skip until final byte 0x40..0x7E.
+				j := i + 2
+				for j < n && p[j] >= 0x20 && p[j] < 0x40 {
+					j++
+				}
+				if j >= n {
+					return i
+				}
+				i = j + 1
+				continue
+			case '_':
+				if i+2 >= n {
+					return i
+				}
+				if p[i+2] == 'p' {
+					// Potential \x1b_poste-... marker.
+					return i
+				}
+				// Non-poste APC (e.g. Kitty graphics \x1b_G...): jump to ST (\x1b\\).
+				end := bytes.Index(p[i+2:], markerEndBytes)
+				if end < 0 {
+					return i
+				}
+				i = i + 2 + end + len(markerEndBytes)
+				continue
+			case ']':
+				// OSC sequence (may contain Devanagari URLs): jump to BEL or ST.
+				j := i + 2
+				found := false
+				for j < n {
+					if p[j] == '\a' {
+						i = j + 1
+						found = true
+						break
+					}
+					if p[j] == 0x1b {
+						if j+1 >= n {
+							return i
+						}
+						if p[j+1] == '\\' {
+							i = j + 2
+							found = true
+							break
+						}
+					}
+					j++
+				}
+				if !found {
+					return i
+				}
+				continue
+			default:
+				i += 2
+				continue
+			}
+		}
+		// Non-ASCII UTF-8 byte.
+		if c == 0xE0 {
+			if i+1 >= n || p[i+1] == 0xA4 || p[i+1] == 0xA5 {
+				return i
+			}
+		} else if c == 0xE2 {
+			if i+2 >= n || (p[i+1] == 0x80 && (p[i+2] == 0x8C || p[i+2] == 0x8D)) {
+				return i
+			}
+		}
+		if n-i < 4 && !utf8.FullRune(p[i:]) {
+			return i
+		}
+		// Advance past this UTF-8 rune.
+		switch {
+		case c < 0xC0:
+			i++
+		case c < 0xE0:
+			i += 2
+		case c < 0xF0:
+			i += 3
+		default:
+			i += 4
+		}
+		if i > n {
+			return n
+		}
+	}
+	return n
+}
+
+func scanPlainString(s string) int {
+	n := len(s)
+	for i := 0; i < n; {
+		c := s[i]
+		if c < 0x80 {
+			if c != 0x1b {
+				i++
+				continue
+			}
+			if i+1 >= n {
+				return i
+			}
+			switch s[i+1] {
+			case '[':
+				j := i + 2
+				for j < n && s[j] >= 0x20 && s[j] < 0x40 {
+					j++
+				}
+				if j >= n {
+					return i
+				}
+				i = j + 1
+				continue
+			case '_':
+				if i+2 >= n {
+					return i
+				}
+				if s[i+2] == 'p' {
+					return i
+				}
+				end := strings.Index(s[i+2:], markerEnd)
+				if end < 0 {
+					return i
+				}
+				i = i + 2 + end + len(markerEnd)
+				continue
+			case ']':
+				end := strings.IndexAny(s[i+2:], "\a\x1b")
+				if end < 0 {
+					return i
+				}
+				j := i + 2 + end
+				if s[j] == '\a' {
+					i = j + 1
+					continue
+				}
+				if j+1 >= n {
+					return i
+				}
+				if s[j+1] == '\\' {
+					i = j + 2
+					continue
+				}
+				return i
+			default:
+				i += 2
+				continue
+			}
+		}
+		if c == 0xE0 {
+			if i+1 >= n || s[i+1] == 0xA4 || s[i+1] == 0xA5 {
+				return i
+			}
+		} else if c == 0xE2 {
+			if i+2 >= n || (s[i+1] == 0x80 && (s[i+2] == 0x8C || s[i+2] == 0x8D)) {
+				return i
+			}
+		}
+		if n-i < 4 && !utf8.FullRuneInString(s[i:]) {
+			return i
+		}
+		switch {
+		case c < 0xC0:
+			i++
+		case c < 0xE0:
+			i += 2
+		case c < 0xF0:
+			i += 3
+		default:
+			i += 4
+		}
+		if i > n {
+			return n
+		}
+	}
+	return n
 }
 
 func (w *Writer) Flush() error {
@@ -385,7 +644,19 @@ func shapingIncomplete(rest string) bool {
 	return err == nil && pad >= 0 && pad <= 7 && len(rest) < stop+len(markerEnd)+pad*len("\u00a0")
 }
 
+func isPlainASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] >= 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
 func Width(s string) int {
+	if isPlainASCII(s) {
+		return len(s)
+	}
 	x := 0
 	for len(s) > 0 {
 		_, w, n, _ := Decode(s)
@@ -404,6 +675,9 @@ func Width(s string) int {
 func Wrap(s string, width int) string {
 	width = max(1, width)
 	s = Prepare(s)
+	if len(s) <= width && isPlainASCII(s) {
+		return s
+	}
 	s = ansi.Wordwrap(s, width, "")
 	if !strings.Contains(s, marker) && !HasLarge(s) {
 		return ansi.Hardwrap(s, width, true)
@@ -436,6 +710,16 @@ func Wrap(s string, width int) string {
 
 // Truncate keeps a shaping group whole even at the right edge of a pane.
 func Truncate(s string, width int, tail string) string {
+	if isPlainASCII(s) {
+		if len(s) <= width {
+			return s
+		}
+		tw := Width(tail)
+		if tw > width {
+			return s[:max(0, width)]
+		}
+		return s[:max(0, width-tw)] + tail
+	}
 	if Width(s) <= width {
 		return s
 	}

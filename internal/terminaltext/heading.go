@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -128,8 +127,6 @@ func decodeHeadingMarker(s, marker string, minWidth, maxWidth int) (seq string, 
 }
 
 func HasLarge(s string) bool { return strings.Contains(s, headingMarker) }
-
-var redrawTag = regexp.MustCompile("\x1b_poste-redraw;[0-9a-f]*\x1b\\\\")
 
 // Depend ties the cells of a large heading and the row above it to each
 // other. A heading is painted from its lower row up into the row above, so

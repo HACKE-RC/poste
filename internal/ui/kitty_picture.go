@@ -64,9 +64,24 @@ var placeholderNumbers = [...]rune{
 	0x1D188, 0x1D189, 0x1D1AA, 0x1D1AB, 0x1D1AC, 0x1D1AD, 0x1D242, 0x1D243, 0x1D244,
 }
 
+var (
+	placeholderCellUTF8    = string(placeholderCell)
+	placeholderNumbersUTF8 [len(placeholderNumbers)]string
+)
+
+func init() {
+	for i, r := range placeholderNumbers {
+		placeholderNumbersUTF8[i] = string(r)
+	}
+}
+
 // pictureChunk is how much of an encoded picture goes in one command. kitten
-// sends as much.
-const pictureChunk = 131072
+// sends as much. pictureRawChunk is the exact number of input bytes that
+// base64-encodes to pictureChunk bytes (131072 / 4 * 3 = 98304).
+const (
+	pictureChunk    = 131072
+	pictureRawChunk = pictureChunk / 4 * 3
+)
 
 // placePicture returns what shows a PNG in a box of cols by rows cells, as
 // kitten icat writes it: the commands that send the picture to Kitty as image
@@ -85,6 +100,53 @@ func placePicture(picture []byte, id uint32, cols, rows int) (protocol string, l
 	return placePictureSized(picture, id, cols, rows, size.Width, size.Height)
 }
 
+func appendPictureProtocol(command *strings.Builder, chunkBuf []byte, picture []byte, id uint32, cols, rows, pixelWidth, pixelHeight int) {
+	remaining := picture
+	for first := true; first || len(remaining) > 0; first = false {
+		take := min(len(remaining), pictureRawChunk)
+		raw := remaining[:take]
+		remaining = remaining[take:]
+		encLen := base64.RawStdEncoding.EncodedLen(len(raw))
+		base64.RawStdEncoding.Encode(chunkBuf[:encLen], raw)
+		command.WriteString("\x1b_Ga=T,q=2")
+		if first {
+			command.WriteString(",f=100")
+		}
+		if len(remaining) > 0 {
+			command.WriteString(",m=1")
+		}
+		if first {
+			fmt.Fprintf(command, ",U=1,s=%d,v=%d,c=%d,r=%d,i=%d", pixelWidth, pixelHeight, cols, rows, id)
+		}
+		command.WriteByte(';')
+		command.Write(chunkBuf[:encLen])
+		command.WriteString("\x1b\\")
+	}
+}
+
+func buildPlaceholderLines(id uint32, cols, rows int) []string {
+	// Each row carries its own color so viewport scrolling preserves the image ID.
+	color := fmt.Sprintf("\x1b[38;2;%d;%d;%dm", (id>>16)&255, (id>>8)&255, id&255)
+	high := placeholderNumbersUTF8[id>>24]
+	lines := make([]string, rows)
+	rowCap := len(color) + cols*14 + 5
+	for y := range lines {
+		var row strings.Builder
+		row.Grow(rowCap)
+		row.WriteString(color)
+		rowMark := placeholderNumbersUTF8[y]
+		for x := range cols {
+			row.WriteString(placeholderCellUTF8)
+			row.WriteString(rowMark)
+			row.WriteString(placeholderNumbersUTF8[x])
+			row.WriteString(high)
+		}
+		row.WriteString("\x1b[39m")
+		lines[y] = row.String()
+	}
+	return lines
+}
+
 // The caller can reuse already decoded dimensions instead of decoding the
 // header again after scaling or validating an attachment.
 func placePictureSized(picture []byte, id uint32, cols, rows, pixelWidth, pixelHeight int) (protocol string, lines []string, err error) {
@@ -92,59 +154,73 @@ func placePictureSized(picture []byte, id uint32, cols, rows, pixelWidth, pixelH
 	if most := len(placeholderNumbers) - 1; cols < 1 || rows < 1 || cols > most || rows > most {
 		return "", nil, fmt.Errorf("image does not fit a Kitty preview")
 	}
-	encoded := base64.RawStdEncoding.EncodeToString(picture)
+	encLen := base64.RawStdEncoding.EncodedLen(len(picture))
 	var command strings.Builder
-	command.Grow(len(encoded) + len(encoded)/pictureChunk*16 + 128)
-	for first := true; first || encoded != ""; first = false {
-		chunk := encoded[:min(len(encoded), pictureChunk)]
-		encoded = encoded[len(chunk):]
-		command.WriteString("\x1b_Ga=T,q=2")
-		if first {
-			command.WriteString(",f=100")
-		}
-		if encoded != "" {
-			command.WriteString(",m=1")
-		}
-		if first {
-			fmt.Fprintf(&command, ",U=1,s=%d,v=%d,c=%d,r=%d,i=%d", pixelWidth, pixelHeight, cols, rows, id)
-		}
-		command.WriteByte(';')
-		command.WriteString(chunk)
-		command.WriteString("\x1b\\")
-	}
-	// Each row carries its own color so viewport scrolling preserves the image ID.
-	color := fmt.Sprintf("\x1b[38;2;%d;%d;%dm", (id>>16)&255, (id>>8)&255, id&255)
-	high := placeholderNumbers[id>>24]
-	lines = make([]string, rows)
-	var row strings.Builder
-	for y := range lines {
-		row.Reset()
-		row.WriteString(color)
-		for x := range cols {
-			row.WriteRune(placeholderCell)
-			row.WriteRune(placeholderNumbers[y])
-			row.WriteRune(placeholderNumbers[x])
-			row.WriteRune(high)
-		}
-		row.WriteString("\x1b[39m")
-		lines[y] = row.String()
-	}
-	return command.String(), lines, nil
+	command.Grow(encLen + encLen/pictureChunk*20 + 128)
+	chunkBuf := make([]byte, min(pictureChunk, max(4, encLen)))
+	appendPictureProtocol(&command, chunkBuf, picture, id, cols, rows, pixelWidth, pixelHeight)
+	return command.String(), buildPlaceholderLines(id, cols, rows), nil
 }
 
 // placeSnapshot shows the tiles of a mail's original design one under the
 // other, as one picture.
 func placeSnapshot(snap htmlmail.Snapshot, token int) imageResult {
-	result := imageResult{token: token, protocol: ClearImages()}
-	var rows []string
-	for i, tile := range snap.Tiles {
-		protocol, lines, err := placePicture(tile.PNG, graphicsID+uint32(i), snap.Columns, tile.Rows)
-		if err != nil {
-			return imageResult{token: token, protocol: ClearImages(), err: err}
-		}
-		result.protocol += protocol
-		rows = append(rows, lines...)
+	most := len(placeholderNumbers) - 1
+	if snap.Columns < 1 || snap.Columns > most {
+		return imageResult{token: token, protocol: ClearImages(), err: fmt.Errorf("image does not fit a Kitty preview")}
 	}
-	result.content = "\n\n" + strings.Join(rows, "\n")
-	return result
+	type tileMeta struct {
+		w, h int
+	}
+	metas := make([]tileMeta, len(snap.Tiles))
+	clear := ClearImages()
+	totalProto := len(clear)
+	totalRows := 0
+	maxEncChunk := 4
+	for i, tile := range snap.Tiles {
+		if tile.Rows < 1 || tile.Rows > most {
+			return imageResult{token: token, protocol: clear, err: fmt.Errorf("image does not fit a Kitty preview")}
+		}
+		size, _, err := image.DecodeConfig(bytes.NewReader(tile.PNG))
+		if err != nil {
+			return imageResult{token: token, protocol: clear, err: fmt.Errorf("unsupported image")}
+		}
+		metas[i] = tileMeta{w: size.Width, h: size.Height}
+		encLen := base64.RawStdEncoding.EncodedLen(len(tile.PNG))
+		totalProto += encLen + encLen/pictureChunk*20 + 128
+		totalRows += tile.Rows
+		if encLen > maxEncChunk {
+			maxEncChunk = min(pictureChunk, encLen)
+		}
+	}
+	var protocol strings.Builder
+	protocol.Grow(totalProto)
+	protocol.WriteString(clear)
+	chunkBuf := make([]byte, maxEncChunk)
+	var content strings.Builder
+	content.Grow(2 + totalRows*(snap.Columns*14+30))
+	content.WriteString("\n\n")
+	firstRow := true
+	for i, tile := range snap.Tiles {
+		id := graphicsID + uint32(i)
+		appendPictureProtocol(&protocol, chunkBuf, tile.PNG, id, snap.Columns, tile.Rows, metas[i].w, metas[i].h)
+		color := fmt.Sprintf("\x1b[38;2;%d;%d;%dm", (id>>16)&255, (id>>8)&255, id&255)
+		high := placeholderNumbersUTF8[id>>24]
+		for y := range tile.Rows {
+			if !firstRow {
+				content.WriteByte('\n')
+			}
+			firstRow = false
+			content.WriteString(color)
+			rowMark := placeholderNumbersUTF8[y]
+			for x := range snap.Columns {
+				content.WriteString(placeholderCellUTF8)
+				content.WriteString(rowMark)
+				content.WriteString(placeholderNumbersUTF8[x])
+				content.WriteString(high)
+			}
+			content.WriteString("\x1b[39m")
+		}
+	}
+	return imageResult{token: token, protocol: protocol.String(), content: content.String()}
 }

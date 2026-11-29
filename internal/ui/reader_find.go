@@ -229,10 +229,78 @@ func (m Model) readerFindNotice() string {
 	return fmt.Sprintf("Match %d of %d · n next · N previous · Esc clear", m.readerFind.current+1, len(m.readerFind.matches))
 }
 
+func (m *Model) setReaderContent(content string) {
+	if content == "" {
+		m.readerLines = nil
+		m.readerLineWidths = nil
+	} else {
+		lines := strings.Split(content, "\n")
+		if strings.Contains(content, "\x1b]8;") {
+			propagateHyperlinks(lines)
+		}
+		widths := make([]int, len(lines))
+		for i, line := range lines {
+			widths[i] = cellWidth(line)
+		}
+		m.readerLines = lines
+		m.readerLineWidths = widths
+	}
+	m.viewport.SetContent(content)
+}
+
+// propagateHyperlinks closes an open OSC 8 hyperlink at the end of a line and
+// reopens it at the start of the next line so scrolling or slicing rows keeps
+// every row of a wrapped link clickable.
+func propagateHyperlinks(lines []string) {
+	active := ""
+	for i, line := range lines {
+		if active != "" {
+			line = active + line
+		}
+		cur := active
+		for pos := 0; pos < len(line); {
+			idx := strings.Index(line[pos:], "\x1b]8;")
+			if idx < 0 {
+				break
+			}
+			start := pos + idx
+			rest := line[start+4:]
+			end := strings.IndexAny(rest, "\a\x1b")
+			if end < 0 {
+				break
+			}
+			termEnd := start + 4 + end
+			var seqEnd int
+			if line[termEnd] == '\a' {
+				seqEnd = termEnd + 1
+			} else if termEnd+1 < len(line) && line[termEnd+1] == '\\' {
+				seqEnd = termEnd + 2
+			} else {
+				pos = termEnd + 1
+				continue
+			}
+			data := line[start+4 : termEnd]
+			if _, uri, ok := strings.Cut(data, ";"); ok {
+				if uri == "" {
+					cur = ""
+				} else {
+					cur = line[start:seqEnd]
+				}
+			}
+			pos = seqEnd
+		}
+		if cur != "" {
+			line += "\x1b]8;;\x1b\\"
+		}
+		lines[i] = line
+		active = cur
+	}
+}
+
 func (m *Model) renderReaderFind() {
 	source := m.readerFind.source
 	if source == "" || len(m.readerFind.matches) == 0 {
-		m.viewport.SetContent(source)
+		m.setReaderContent(source)
 		return
 	}
 	rows := strings.Split(source, "\n")
@@ -255,7 +323,7 @@ func (m *Model) renderReaderFind() {
 		}
 		rows[line] = highlighted.finish()
 	}
-	m.viewport.SetContent(strings.Join(rows, "\n"))
+	m.setReaderContent(strings.Join(rows, "\n"))
 }
 
 // cellHighlighter assembles styled rows directly from cell ranges. Callers own

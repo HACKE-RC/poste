@@ -96,6 +96,9 @@ func (m *Model) openEditor() tea.Cmd {
 
 // acceptEditor reads the edited body back into the draft it was taken from.
 func (m *Model) acceptEditor(v editorDone) tea.Cmd {
+	if m.graphics != nil {
+		m.graphics.sent = ""
+	}
 	data, err := os.ReadFile(v.path)
 	os.Remove(v.path)
 	if m.mode != modeCompose || v.id != m.draftID {

@@ -41,10 +41,10 @@ func (m Model) mailboxRailVisible() bool {
 	return !m.readerFullscreen && m.width >= 110 && !m.mailboxRailHidden
 }
 func panel(s string, w, h int) string {
-	return lipgloss.NewStyle().Width(w).Height(h).MaxWidth(w).MaxHeight(h).Render(s)
+	return padBlock(strings.Split(s, "\n"), nil, 0, w, h)
 }
 func readerDivider(width int) string {
-	return lipgloss.NewStyle().Foreground(themeStyles().line).Render(strings.Repeat("─", max(0, width)))
+	return themeStyles().paints().line.render(strings.Repeat("─", max(0, width)))
 }
 
 // The reader's focus marker grows from the left with its scroll progress.
@@ -158,7 +158,7 @@ func (m Model) frameAndCursor() (string, *tea.Cursor) {
 	}
 	frame := m.selectionView(m.hoverView(content, all))
 	if m.prefs.HideEmailAddresses {
-		frame = ClearImages() + m.privateText(frame)
+		frame = m.privateText(frame)
 	}
 	// Layout is over: the links get their destinations back.
 	return m.html.styledDestinations.expand(paintFrame(frame, m.width, m.height)), m.terminalCursor(all)
@@ -220,14 +220,26 @@ func (m Model) screen() (string, zones) {
 		// The list's right border is a handle that resizes it.
 		all.add("divider", m.readerLeft()-1, mailTopPadding, 1, h, zButton)
 	}
-	content := lipgloss.JoinHorizontal(lipgloss.Top, blocks...)
+	content := joinHorizontalExact(h, blocks...)
 	footer, footerZones := m.collect(Model.footerView)
 	all.place(0, mailTopPadding+h, footerZones)
-	protocol := m.imageProtocol
-	if m.prefs.HideEmailAddresses {
-		protocol = ""
+	footerLine := footer
+	if fw := cellWidth(footerLine); fw > m.width {
+		footerLine = ansi.Truncate(footerLine, m.width, "")
+	} else if fw < m.width {
+		footerLine += spaces(m.width - fw)
 	}
-	screen := lipgloss.NewStyle().Background(themeStyles().ink).Foreground(themeStyles().paper).Width(m.width).Height(m.height).MaxHeight(m.height).Render(strings.Repeat("\n", mailTopPadding) + content + "\n" + footer)
+	topPad := spaces(m.width)
+	var sb strings.Builder
+	sb.Grow(mailTopPadding*(m.width+1) + len(content) + 1 + len(footerLine))
+	for range mailTopPadding {
+		sb.WriteString(topPad)
+		sb.WriteByte('\n')
+	}
+	sb.WriteString(content)
+	sb.WriteByte('\n')
+	sb.WriteString(footerLine)
+	screen := sb.String()
 	if bar, sending := m.sendBarView(m.width); sending {
 		// A waiting send drains across the row just above the footer.
 		screen = lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(
@@ -235,7 +247,7 @@ func (m Model) screen() (string, zones) {
 			lipgloss.NewLayer(bar).X(0).Y(m.height-footerHeight-1).Z(1),
 		)).Render()
 	}
-	return protocol + m.drawToasts(m.peekLayer(screen), &all), all
+	return m.drawToasts(m.peekLayer(screen), &all), all
 }
 func (m Model) sidebar(w, h int) string {
 	m.zone("pane:folders", 0, 0, w, h, zPane)
@@ -258,7 +270,7 @@ func (m Model) sidebar(w, h int) string {
 		if m.prefs.ShowUnreadCounts {
 			badge := m.folderUnreadBadge(f.Path)
 			label = m.clip(text, w-4-len(badge))
-			label += strings.Repeat(" ", max(1, w-3-lipgloss.Width(label)-len(badge))) + badge
+			label += spaces(max(1, w-3-cellWidth(label)-len(badge))) + badge
 		}
 		m.zone(fmt.Sprintf("folder:%d", i), 0, len(rows), w-1, 1, zRow)
 		rows = append(rows, style.Width(w-2).Render(label))
@@ -270,7 +282,8 @@ func (m Model) sidebar(w, h int) string {
 		m.zone(id, 0, y, w-1, 1, zRow)
 	}
 	rows = append(rows, themeStyles().quiet.Render("  c  New message"), themeStyles().quiet.Render("  d  Local draft"), "", themeStyles().quiet.Render("  ,  Settings"), "", m.accountSwitcher(w))
-	return lipgloss.NewStyle().BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(themeStyles().line).Render(panel(strings.Join(rows, "\n"), w-1, h))
+	border := lipgloss.NewStyle().Foreground(themeStyles().line).Render("│")
+	return padBlockBorderRight(rows, w-1, h, border)
 }
 func (m Model) messageList(w, h int) string {
 	title := "Inbox"
@@ -350,6 +363,7 @@ func (m Model) messageList(w, h int) string {
 	if !m.prefs.Compact {
 		rowLines--
 	}
+	now := time.Now()
 	for i := start; i < len(m.messages) && i < start+capacity; i++ {
 		msg := m.messages[i]
 		dot := " "
@@ -360,7 +374,7 @@ func (m Model) messageList(w, h int) string {
 		if msg.Starred {
 			star = " ★"
 		}
-		date := localListDate(msg.Date, time.Now())
+		date := localListDate(msg.Date, now)
 		who := m.clip(oneLine(msg.From), w-14)
 		p := themeStyles()
 		bg := p.ink
@@ -405,12 +419,18 @@ func (m Model) messageList(w, h int) string {
 			rows = append(rows, themeStyles().quiet.Render("   "+label))
 		}
 	}
-	content := strings.Join(rows, "\n")
 	if !m.mailboxRailVisible() {
 		m.zone("accounts", 0, h-1, w-1, 1, zRow)
-		content = panel(content, w-1, h-1) + "\n" + m.accountSwitcher(w)
+		if len(rows) > h-1 {
+			rows = rows[:h-1]
+		}
+		for len(rows) < h-1 {
+			rows = append(rows, "")
+		}
+		rows = append(rows, m.accountSwitcher(w))
 	}
-	return lipgloss.NewStyle().BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(themeStyles().line).Render(panel(content, w-1, h))
+	border := lipgloss.NewStyle().Foreground(themeStyles().line).Render("│")
+	return padBlockBorderRight(rows, w-1, h, border)
 }
 func (m Model) reader(w, h int) string {
 	if m.attachments.open && m.attachmentSidebarWidth() == 0 {
@@ -468,24 +488,63 @@ func (m Model) reader(w, h int) string {
 		recipient += "\n" + themeStyles().accent.Bold(true).Render(m.clip(m.replySummary(m.thread.active), w-6))
 	}
 	vp := m.viewport
-	vp.SetWidth(w - 6)
-	vp.SetHeight(m.readerBodyHeight())
-	divider := readerDivider(w - 6)
-	bodyLead := "\n"
-	if find, cursor := m.readerFindView(w - 6); find != "" {
+	vpWidth := max(1, w-6)
+	vpHeight := m.readerBodyHeight()
+	vp.SetWidth(vpWidth)
+	vp.SetHeight(vpHeight)
+	divider := readerDivider(vpWidth)
+	bodyLeadLine := ""
+	if find, cursor := m.readerFindView(vpWidth); find != "" {
 		// The find bar is the row above the body, inside the reader's gutter.
 		m.cursorZone(cursor, 3, m.readerBodyTop()-mailTopPadding-1)
-		bodyLead = find + "\n"
-	} else if note := m.readerSearchMatchNote(w - 6); note != "" {
-		bodyLead = note + "\n"
+		bodyLeadLine = find
+	} else if note := m.readerSearchMatchNote(vpWidth); note != "" {
+		bodyLeadLine = note
 	}
-	headingDivider := m.focusDivider(w-6, m.focus == paneReader && !m.searching && !m.attachments.focused, vp.ScrollPercent())
-	body := vp.View()
+	headingDivider := m.focusDivider(vpWidth, m.focus == paneReader && !m.searching && !m.attachments.focused, vp.ScrollPercent())
+
+	var bodyLines []string
+	var bodyWidths []int
+	if len(m.readerLines) > 0 && len(m.readerLines) == vp.TotalLineCount() {
+		yOff, xOff := vp.YOffset(), vp.XOffset()
+		if yOff < len(m.readerLines) {
+			end := min(len(m.readerLines), yOff+vpHeight)
+			n := end - yOff
+			bodyLines = make([]string, n)
+			bodyWidths = make([]int, n)
+			for i := range n {
+				idx := yOff + i
+				line := m.readerLines[idx]
+				lw := m.readerLineWidths[idx]
+				if xOff > 0 || lw > vpWidth {
+					if cut, cw, ok := cutPlaceholderRow(line, xOff, xOff+vpWidth); ok {
+						line, lw = cut, cw
+					} else {
+						line = ansi.Cut(line, xOff, xOff+vpWidth)
+						lw = -1
+					}
+				}
+				bodyLines[i] = line
+				bodyWidths[i] = lw
+			}
+		}
+	} else {
+		bodyLines = strings.Split(vp.View(), "\n")
+		bodyWidths = make([]int, len(bodyLines))
+		for i := range bodyWidths {
+			bodyWidths[i] = -1
+		}
+	}
 	if highlights := searchHighlightsFor(m.query); highlights != nil && m.readerFind.query == "" {
 		sender = highlightSearch(sender, highlights.sender)
 		// Match navigation already styles the active hit in viewport content.
 		if m.readerFind.mailboxQuery == "" {
-			body = highlightSearchLines(body, highlights.body)
+			for i, line := range bodyLines {
+				if line != "" {
+					bodyLines[i] = highlightSearch(line, highlights.body)
+					bodyWidths[i] = -1
+				}
+			}
 		}
 	}
 	bodyTop := m.readerBodyTop() - mailTopPadding
@@ -503,8 +562,24 @@ func (m Model) reader(w, h int) string {
 			}
 		}
 	}
-	content := heading + "\n" + headingDivider + "\n\n" + sender + "\n" + meta + "\n" + recipient + "\n" + divider + "\n" + bodyLead + themeStyles().normal.Render(body)
-	return panel(lipgloss.NewStyle().Padding(0, 3).Render(content), w, h)
+	normal := themeStyles().paints().normal
+	header := heading + "\n" + headingDivider + "\n\n" + sender + "\n" + meta + "\n" + recipient + "\n" + divider
+	headerLines := strings.Split(header, "\n")
+	headerLines = append(headerLines, bodyLeadLine)
+	allLines := make([]string, 0, len(headerLines)+len(bodyLines))
+	allWidths := make([]int, 0, len(headerLines)+len(bodyLines))
+	for _, hl := range headerLines {
+		allLines = append(allLines, hl)
+		allWidths = append(allWidths, -1)
+	}
+	for i, bl := range bodyLines {
+		if bl != "" && !(strings.HasPrefix(bl, "\x1b[38;2;") && strings.HasSuffix(bl, "\x1b[39m")) {
+			bl = normal.open + bl + normal.close
+		}
+		allLines = append(allLines, bl)
+		allWidths = append(allWidths, bodyWidths[i])
+	}
+	return padBlock(allLines, allWidths, 3, w, h)
 }
 
 func (m Model) readerMetaLine(address string, date time.Time, width int) string {

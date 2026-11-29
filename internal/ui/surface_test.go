@@ -53,3 +53,48 @@ func TestAllPaneRowsPaintedAfterResize(t *testing.T) {
 		})
 	}
 }
+
+func TestCellWidthMatchesAnsiStringWidth(t *testing.T) {
+	// Every Kitty row/column diacritic combined with U+10EEEE.
+	var allMarks strings.Builder
+	allMarks.WriteString("\x1b[38;2;1;2;3m")
+	for i := range len(placeholderNumbers) - 1 {
+		allMarks.WriteRune(placeholderCell)
+		allMarks.WriteRune(placeholderNumbers[i])
+		allMarks.WriteRune(placeholderNumbers[i%40])
+		allMarks.WriteRune(placeholderNumbers[0])
+	}
+	allMarks.WriteString("\x1b[39m")
+
+	samples := []string{
+		"",
+		"plain ASCII text 123",
+		"\x1b[1;38;2;200;180;150mStyled\x1b[0m text",
+		"\x1b]8;;https://example.com/path\x1b\\Click here\x1b]8;;\x1b\\",
+		"  ▣  Inbox   ●  ★  ↳  ─│━▎…·›‹",
+		allMarks.String(),
+		"a\u0301 combining accent",
+		"कृपया अपना अनुभव साझा करें",
+		"Hello 世界 🚀 ★\ufe0f",
+	}
+	for _, s := range samples {
+		if got, want := cellWidth(s), ansi.StringWidth(s); got != want {
+			t.Errorf("cellWidth(%q) = %d, want %d", s, got, want)
+		}
+	}
+}
+
+func TestCutPlaceholderRowMatchesAnsiCut(t *testing.T) {
+	lines := buildPlaceholderLines(graphicsID+3, 40, 2)
+	row := lines[1]
+	for _, span := range [][2]int{{0, 40}, {0, 25}, {5, 30}, {10, 10}, {35, 50}, {45, 60}} {
+		got, gotW, ok := cutPlaceholderRow(row, span[0], span[1])
+		if !ok {
+			t.Fatalf("cutPlaceholderRow rejected valid placeholder row for %v", span)
+		}
+		want := ansi.Cut(row, span[0], span[1])
+		if ansi.Strip(got) != ansi.Strip(want) || gotW != ansi.StringWidth(want) {
+			t.Fatalf("span %v: got width %d, want %d (plain match=%v)", span, gotW, ansi.StringWidth(want), ansi.Strip(got) == ansi.Strip(want))
+		}
+	}
+}

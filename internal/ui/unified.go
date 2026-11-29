@@ -16,7 +16,7 @@ func (m *Model) openAllAccounts() tea.Cmd {
 	if saved := m.accountViews[allAccountsKey]; saved != nil && sameAccountKeys(saved.identities, m.identities) {
 		return m.restoreAllAccounts(saved)
 	}
-	views, identities, width, height, prefs := m.accountViews, m.identities, m.width, m.height, m.prefs
+	views, identities, width, height, prefs, graphics := m.accountViews, m.identities, m.width, m.height, m.prefs, m.graphics
 	unread := m.unreadRegistry()
 	sources, snapshots := m.unifiedAccountSources()
 	service := mailbox.NewUnified(sources)
@@ -32,6 +32,9 @@ func (m *Model) openAllAccounts() tea.Cmd {
 	fresh.height = height
 	fresh.prefs = prefs
 	fresh.unread = unread
+	if graphics != nil {
+		fresh.graphics = graphics
+	}
 	fresh.seedUnifiedInbox(service, snapshots)
 	fresh.displayedKey = fresh.pageKey()
 	fresh.pendingKey = fresh.displayedKey
@@ -43,7 +46,7 @@ func (m *Model) openAllAccounts() tea.Cmd {
 }
 
 func (m *Model) restoreAllAccounts(saved *Model) tea.Cmd {
-	views, identities, width, height, prefs := m.accountViews, m.identities, m.width, m.height, m.prefs
+	views, identities, width, height, prefs, graphics := m.accountViews, m.identities, m.width, m.height, m.prefs, m.graphics
 	unread := m.unreadRegistry()
 	privacyChanged := saved.prefs.HideEmailAddresses != prefs.HideEmailAddresses
 	*m = *saved
@@ -53,6 +56,9 @@ func (m *Model) restoreAllAccounts(saved *Model) tea.Cmd {
 	m.height = height
 	m.prefs = prefs
 	m.unread = unread
+	if graphics != nil {
+		m.graphics = graphics
+	}
 	m.generation = generation.Add(1)
 	m.notificationOpening = false
 	m.menu = overlay{}

@@ -106,9 +106,9 @@ func normalizeRemoteImage(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("unsupported image")
 	}
-	decoded = imaging.Fit(decoded, 1600, 1600, imaging.Lanczos)
+	decoded = fastFitImage(decoded, 1600, 1600)
 	var output bytes.Buffer
-	if err = imaging.Encode(&output, decoded, imaging.PNG); err != nil {
+	if err = encodeFastPNG(&output, decoded); err != nil {
 		return nil, fmt.Errorf("could not normalize image")
 	}
 	if output.Len() > maxRemoteImageBytes {

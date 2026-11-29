@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -163,7 +164,11 @@ func (r *Renderer) Render(ctx context.Context, l mailbox.Letter, cells Cells, fo
 	if err != nil {
 		return Snapshot{}, err
 	}
-	key := sha256.Sum256([]byte(fmt.Sprintf("%d\x00%g\x00%d\x00%s", cells.Columns, cells.Aspect, cells.scale(), doc)))
+	h := sha256.New()
+	fmt.Fprintf(h, "%d\x00%g\x00%d\x00", cells.Columns, cells.Aspect, cells.scale())
+	_, _ = io.WriteString(h, doc)
+	var key [32]byte
+	h.Sum(key[:0])
 	if cached, ok := r.cached(key); ok {
 		return cached, nil
 	}
@@ -246,6 +251,8 @@ func startBrowser() (context.Context, func(), error) {
 		chromedp.UserDataDir(profile),
 		chromedp.Flag("no-sandbox", false),
 		chromedp.Flag("host-resolver-rules", "MAP * ~NOTFOUND"),
+		chromedp.Flag("disable-component-update", true),
+		chromedp.Flag("mute-audio", true),
 	)
 	allocator, cancelAllocator := chromedp.NewExecAllocator(context.Background(), opts...)
 	// Browser diagnostics must never write into Bubble Tea's terminal canvas.
@@ -556,9 +563,18 @@ func (r *Renderer) capture(ctx, browser context.Context, width int, cells Cells)
 	snap.Columns = grid.columns
 	snap.Width, snap.Height = pageWidth*scale, grid.edge(grid.rows)*scale
 	snap.PageWidth, snap.Row = float64(pageWidth), grid.row
-	// Without them the picture is still worth showing; it is only not
-	// clickable.
-	snap.Links, snap.Runs, _ = layout(ctx)
+	// Overlap DOM layout extraction with screenshot capture so we don't pay
+	// their latencies sequentially. Without layout the picture is still worth
+	// showing; it is only not clickable.
+	type layoutResult struct {
+		links []Link
+		runs  []TextRun
+	}
+	layoutCh := make(chan layoutResult, 1)
+	go func() {
+		links, runs, _ := layout(ctx)
+		layoutCh <- layoutResult{links, runs}
+	}()
 	for first := 0; first < grid.rows; first += grid.tile {
 		rows := min(grid.tile, grid.rows-first)
 		top := grid.edge(first)
@@ -574,6 +590,11 @@ func (r *Renderer) capture(ctx, browser context.Context, width int, cells Cells)
 			return Snapshot{}, err
 		}
 		snap.Tiles = append(snap.Tiles, Tile{picture, rows})
+	}
+	select {
+	case lr := <-layoutCh:
+		snap.Links, snap.Runs = lr.links, lr.runs
+	case <-ctx.Done():
 	}
 	return snap, nil
 }

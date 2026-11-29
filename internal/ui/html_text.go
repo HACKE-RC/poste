@@ -13,6 +13,7 @@ import (
 
 	"github.com/hacke-rc/poste/internal/htmlmail"
 	"github.com/hacke-rc/poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -21,6 +22,7 @@ import (
 
 type htmlTextRenderer struct {
 	links             []string
+	linkIndex         map[string]int
 	folded, hasQuotes bool
 	hideEmails        bool
 	nodes             int
@@ -100,9 +102,11 @@ func (p paint) render(text string) string {
 // htmlPaints are the styles of the HTML reader for one theme. Bubble Tea
 // reduces their colours to the terminal's profile as it draws.
 type htmlPaints struct {
-	strong, italic, normal, quiet, accent, heading, link paint
-	quoted                                               paint   // quoted text in a plain-text reply
-	rails                                                []paint // quote bars, one colour per nesting level
+	strong, italic, normal, quiet, accent, heading, link, line paint
+	quoted                                                     paint   // quoted text in a plain-text reply
+	rails                                                      []paint // quote bars, one colour per nesting level
+	normalRestore                                              *strings.Replacer
+	tableSep                                                   string
 }
 
 // rail is the bar beside quoted text nested depth quotes deep (0 for the
@@ -115,15 +119,20 @@ func (p *paletteStyles) paints() *htmlPaints {
 	if cached := p.html.Load(); cached != nil {
 		return cached
 	}
+	normal := newPaint(p.normal)
+	quiet := newPaint(p.quiet)
 	paints := &htmlPaints{
-		strong:  newPaint(p.strong),
-		italic:  newPaint(p.normal.Italic(true)),
-		normal:  newPaint(p.normal),
-		quiet:   newPaint(p.quiet),
-		accent:  newPaint(p.accent),
-		heading: newPaint(p.accent.Bold(true)),
-		link:    newPaint(p.link),
-		quoted:  newPaint(lipgloss.NewStyle().Foreground(p.secondary)),
+		strong:        newPaint(p.strong),
+		italic:        newPaint(p.normal.Italic(true)),
+		normal:        normal,
+		quiet:         quiet,
+		accent:        newPaint(p.accent),
+		heading:       newPaint(p.accent.Bold(true)),
+		link:          newPaint(p.link),
+		line:          newPaint(lipgloss.NewStyle().Foreground(p.line)),
+		quoted:        newPaint(lipgloss.NewStyle().Foreground(p.secondary)),
+		normalRestore: strings.NewReplacer("\x1b[0m", "\x1b[0m"+normal.open, "\x1b[m", "\x1b[m"+normal.open),
+		tableSep:      quiet.render(" │ "),
 	}
 	for _, c := range []color.Color{p.sage, p.brass, p.labelColor} {
 		paints.rails = append(paints.rails, newPaint(lipgloss.NewStyle().Foreground(c)))
@@ -235,19 +244,19 @@ func (r *htmlTextRenderer) document(root *html.Node, width int) styledTextDocume
 	var text strings.Builder
 	text.WriteString(r.restoreWide(compactHTML(r.wrap(body, width, fits))))
 	if r.hasQuotes {
-		text.WriteString("\n\n" + themeStyles().quiet.Render(wrap("Quoted history · v expand", width)))
+		text.WriteString("\n\n" + r.paints.quiet.render(wrap("Quoted history · v expand", width)))
 	}
 	if len(r.links) > 0 {
-		text.WriteString("\n\n" + readerDivider(width) + "\n" + themeStyles().strong.Render("Links") + themeStyles().quiet.Render("  Alt+key opens"))
+		text.WriteString("\n\n" + readerDivider(width) + "\n" + r.paints.strong.render("Links") + r.paints.quiet.render("  Alt+key opens"))
 		for i, link := range r.links {
-			label := fmt.Sprintf("[%s] %s", readerLinkKey(i), shortLink(link))
-			text.WriteString("\n" + r.link(link, themeStyles().link.Render(r.wrap(label, width, false))))
+			label := "[" + readerLinkKey(i) + "] " + shortLink(link)
+			text.WriteString("\n" + r.link(link, r.paints.link.render(r.wrap(label, width, false))))
 		}
 	}
 	// Nested emphasis resets must restore poste's paper foreground instead of
 	// leaking the terminal's configured default color into the following text.
 	return styledTextDocument{
-		text:         strings.NewReplacer("\x1b[0m", "\x1b[0m"+r.paints.normal.open, "\x1b[m", "\x1b[m"+r.paints.normal.open).Replace(text.String()),
+		text:         r.paints.normalRestore.Replace(text.String()),
 		links:        append([]string(nil), r.links...),
 		destinations: r.destinations,
 	}
@@ -270,6 +279,12 @@ func (r *htmlTextRenderer) wrap(text string, width int, fits bool) string {
 	}
 	if fits && !r.rewrap {
 		return text
+	}
+	if width > 1 && !r.rewrap && !strings.ContainsRune(text, '\n') {
+		prepared := terminaltext.Prepare(text)
+		if cellWidth(prepared) <= width {
+			return prepared
+		}
 	}
 	return wrap(text, width)
 }
@@ -383,9 +398,16 @@ func blankLine(line string) bool {
 // children renders n's children one after another. The second result says
 // that every line of the text is known to fit width, as wrap understands it.
 func (r *htmlTextRenderer) children(n *html.Node, width, depth int) (string, bool) {
+	first := n.FirstChild
+	if first == nil {
+		return "", true
+	}
+	if first.NextSibling == nil {
+		return r.node(first, width, depth+1)
+	}
 	var b strings.Builder
 	fits := true
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
+	for c := first; c != nil; c = c.NextSibling {
 		text, fit := r.node(c, width, depth+1)
 		b.WriteString(text)
 		fits = fits && fit
@@ -475,10 +497,17 @@ func (r *htmlTextRenderer) element(n *html.Node, width, depth int) (string, bool
 		return "", true
 	}
 	text, fits := r.children(n, width, depth)
-	if trimmed := strings.TrimSpace(text); trimmed != "" && !strings.ContainsAny(trimmed, "\n\x1b") && smallPrint(strings.ToLower(htmlmail.Attr(n, "style"))) {
-		// Fine print, such as a caption under a label, reads as secondary.
-		// Text already styled keeps its own colours.
-		text = strings.Replace(text, trimmed, r.paints.quiet.render(trimmed), 1)
+	rawStyle := htmlmail.Attr(n, "style")
+	lowerStyle := ""
+	if rawStyle != "" {
+		if trimmed := strings.TrimSpace(text); trimmed != "" && !strings.ContainsAny(trimmed, "\n\x1b") {
+			lowerStyle = strings.ToLower(rawStyle)
+			if smallPrint(lowerStyle) {
+				// Fine print, such as a caption under a label, reads as secondary.
+				// Text already styled keeps its own colours.
+				text = strings.Replace(text, trimmed, r.paints.quiet.render(trimmed), 1)
+			}
+		}
 	}
 	switch n.Data {
 	case "h1", "h2", "h3", "h4", "h5", "h6":
@@ -505,10 +534,15 @@ func (r *htmlTextRenderer) element(n *html.Node, width, depth int) (string, bool
 		// The spaces around a cell's content are the markup's indentation.
 		return strings.Trim(text, " ") + " ", fits
 	}
-	if style := strings.ToLower(htmlmail.Attr(n, "style")); strings.Contains(style, "font-weight") {
-		style = strings.ReplaceAll(style, " ", "")
-		if strings.Contains(style, "font-weight:bold") || strings.Contains(style, "font-weight:700") {
-			return inline(r.paints.strong.render(text))
+	if rawStyle != "" {
+		if lowerStyle == "" {
+			lowerStyle = strings.ToLower(rawStyle)
+		}
+		if strings.Contains(lowerStyle, "font-weight") {
+			compact := strings.ReplaceAll(lowerStyle, " ", "")
+			if strings.Contains(compact, "font-weight:bold") || strings.Contains(compact, "font-weight:700") {
+				return inline(r.paints.strong.render(text))
+			}
 		}
 	}
 	return text, fits
@@ -595,16 +629,17 @@ func (r *htmlTextRenderer) anchor(n *html.Node, width, depth int) string {
 	if strings.HasPrefix(label, "http://") || strings.HasPrefix(label, "https://") {
 		label = shortLink(href)
 	}
-	idx := -1
-	for i, link := range r.links {
-		if link == href {
-			idx = i
-			break
+	idx, ok := r.linkIndex[href]
+	if !ok {
+		idx = -1
+		if len(r.links) < readerLinkLimit {
+			if r.linkIndex == nil {
+				r.linkIndex = make(map[string]int, 16)
+			}
+			idx = len(r.links)
+			r.links = append(r.links, href)
+			r.linkIndex[href] = idx
 		}
-	}
-	if idx < 0 && len(r.links) < readerLinkLimit {
-		r.links = append(r.links, href)
-		idx = len(r.links) - 1
 	}
 	link := r.link(href, decorateHTML(r.paints.link.render(label), 4, 24))
 	if idx < 0 {
@@ -718,14 +753,23 @@ func (r *htmlTextRenderer) table(n *html.Node, width, depth int) (string, bool) 
 			height = max(height, len(cells[i]))
 		}
 		for line := 0; line < height; line++ {
-			parts := make([]string, cols)
+			var rowBuf strings.Builder
 			for i := range cells {
-				if line < len(cells[i]) {
-					parts[i] = cells[i][line]
+				if i > 0 {
+					rowBuf.WriteString(r.paints.tableSep)
 				}
-				parts[i] = lipgloss.NewStyle().Width(max(1, widths[i])).Render(parts[i])
+				part := ""
+				if line < len(cells[i]) {
+					part = cells[i][line]
+				}
+				colW := max(1, widths[i])
+				pw := cellWidth(part)
+				rowBuf.WriteString(part)
+				if pad := colW - pw; pad > 0 {
+					rowBuf.WriteString(spaces(pad))
+				}
 			}
-			out = append(out, strings.Join(parts, themeStyles().quiet.Render(" │ ")))
+			out = append(out, rowBuf.String())
 		}
 		if header {
 			out = append(out, readerDivider(max(width, total)))
@@ -744,6 +788,9 @@ var cssFontSize = regexp.MustCompile(`(?:^|;)\s*font-size\s*:\s*(\d+(?:\.\d+)?)p
 
 // smallPrint reports an inline style that sets text at 12 px or less.
 func smallPrint(style string) bool {
+	if !strings.Contains(style, "font-size") {
+		return false
+	}
 	m := cssFontSize.FindStringSubmatch(style)
 	if m == nil {
 		return false
@@ -756,7 +803,7 @@ func smallPrint(style string) bool {
 func widest(text string) int {
 	w := 0
 	for line := range strings.SplitSeq(text, "\n") {
-		w = max(w, ansi.StringWidth(line))
+		w = max(w, cellWidth(line))
 	}
 	return w
 }

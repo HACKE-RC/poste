@@ -2,8 +2,11 @@ package ui
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"io"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -126,6 +129,14 @@ func (m *Model) renderHTML() tea.Cmd {
 	cells := htmlmail.Cells{Columns: max(10, m.readerWidth()-6), Aspect: cellAspect(), Scale: cellScale()}
 	colors := htmlmail.Colors{Background: themeStyles().theme.Colors[0], Foreground: themeStyles().theme.Colors[1]}
 	store, folder := m.store, m.folderPath()
+	cacheKey := htmlPreviewKey(letter, cells, folded, colors)
+	if cached, ok := placedHTML.get(cacheKey); ok {
+		return func() tea.Msg {
+			defer cancel()
+			cached.token = token
+			return cached
+		}
+	}
 	m.setStatus("Rendering original HTML locally · loading images", false)
 	return func() tea.Msg {
 		defer cancel()
@@ -149,7 +160,11 @@ func (m *Model) renderHTML() tea.Cmd {
 			rows += tile.Rows
 		}
 		snap.Tiles = nil
-		return htmlResult{token: token, content: img.content, protocol: img.protocol, images: images, picture: snap, pictureRows: rows, err: img.err}
+		res := htmlResult{token: token, content: img.content, protocol: img.protocol, images: images, picture: snap, pictureRows: rows, err: img.err}
+		if res.err == nil && missing == 0 {
+			placedHTML.put(cacheKey, res)
+		}
+		return res
 	}
 }
 
@@ -176,6 +191,79 @@ func (m *Model) acceptHTML(v htmlResult) tea.Cmd {
 
 // originalHTML renders every account's previews with one browser.
 var originalHTML = &htmlmail.Renderer{}
+
+// placedHTML remembers recent placed Original HTML previews (both their Kitty
+// transmission payload and placeholder grid) so reopening a message, toggling
+// H, or closing a popup skips remote-image processing, Chromium rendering, and
+// base64 encoding completely.
+var placedHTML = &htmlResultCache{maxEntries: 8, maxBytes: 48 << 20}
+
+type htmlResultCache struct {
+	mu         sync.Mutex
+	maxEntries int
+	maxBytes   int
+	bytes      int
+	order      [][32]byte
+	entries    map[[32]byte]htmlResult
+}
+
+func htmlPreviewKey(letter mailbox.Letter, cells htmlmail.Cells, folded bool, colors htmlmail.Colors) [32]byte {
+	h := sha256.New()
+	fmt.Fprintf(h, "%d\x00%g\x00%d\x00%v\x00%s\x00%s\x00", cells.Columns, cells.Aspect, cells.Scale, folded, colors.Background, colors.Foreground)
+	_, _ = io.WriteString(h, letter.HTML)
+	for _, a := range letter.Attachments {
+		if a.ContentID != "" {
+			fmt.Fprintf(h, "\x00%s\x00%d\x00", a.ContentID, len(a.Data))
+			_, _ = h.Write(a.Data)
+		}
+	}
+	var key [32]byte
+	h.Sum(key[:0])
+	return key
+}
+
+func (c *htmlResultCache) get(key [32]byte) (htmlResult, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	res, ok := c.entries[key]
+	if !ok {
+		return htmlResult{}, false
+	}
+	// Move to MRU end.
+	for i, k := range c.order {
+		if k == key {
+			c.order = append(append(c.order[:i], c.order[i+1:]...), key)
+			break
+		}
+	}
+	return res, true
+}
+
+func (c *htmlResultCache) put(key [32]byte, res htmlResult) {
+	size := len(res.content) + len(res.protocol)
+	if size > c.maxBytes {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[[32]byte]htmlResult, c.maxEntries)
+	}
+	if _, exists := c.entries[key]; exists {
+		return
+	}
+	for len(c.order) > 0 && (len(c.order) >= c.maxEntries || c.bytes+size > c.maxBytes) {
+		old := c.order[0]
+		c.order = c.order[1:]
+		if prev, ok := c.entries[old]; ok {
+			c.bytes -= len(prev.content) + len(prev.protocol)
+			delete(c.entries, old)
+		}
+	}
+	c.entries[key] = res
+	c.order = append(c.order, key)
+	c.bytes += size
+}
 
 // CloseOriginalHTML stops the preview browser, if one is running, and removes
 // its temporary profile. Quitting does not wait long for it: a browser that

@@ -81,6 +81,7 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 
 	m := Model{
 		drawn:            new(zones),
+		graphics:         new(graphicsState),
 		generation:       generation.Add(1),
 		demo:             demo,
 		width:            120,
@@ -284,6 +285,9 @@ func (m Model) freshView(demo bool) Model {
 	fresh.accountViews, fresh.identities = m.accountViews, m.identities
 	fresh.width, fresh.height, fresh.prefs = m.width, m.height, m.prefs
 	fresh.unread = m.unread
+	if m.graphics != nil {
+		fresh.graphics = m.graphics
+	}
 	return fresh
 }
 

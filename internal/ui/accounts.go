@@ -49,6 +49,7 @@ func (m *Model) rememberView() {
 	snapshot := *m
 	snapshot.mailRange = mailRange{}
 	snapshot.accountViews = nil
+	snapshot.graphics = nil
 	snapshot.menu = overlay{}
 	snapshot.returnAccount = ""
 	m.accountViews[strings.ToLower(m.email)] = &snapshot
@@ -70,7 +71,7 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 		}
 	}
 	m.rememberView()
-	views, w, h, prefs, demo := m.accountViews, m.width, m.height, m.prefs, m.demo
+	views, w, h, prefs, demo, graphics := m.accountViews, m.width, m.height, m.prefs, m.demo, m.graphics
 	unread := m.unreadRegistry()
 	var cmd tea.Cmd
 	if saved := views[strings.ToLower(email)]; saved != nil {
@@ -102,6 +103,9 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 	}
 	privacyChanged := m.prefs.HideEmailAddresses != prefs.HideEmailAddresses
 	m.accountViews, m.width, m.height, m.prefs = views, w, h, prefs
+	if graphics != nil {
+		m.graphics = graphics
+	}
 	m.unread = unread
 	// The chosen identity owns both the cached view and the visible switcher.
 	m.email = email
