@@ -229,7 +229,16 @@ main a:not(.btn):hover { color: var(--accent-hover); text-decoration-color: curr
 }
 .works-label { font-size: .9rem; color: var(--muted); }
 .works ul { display: contents; list-style: none; }
-.works li { font-size: 1.06rem; font-weight: 560; letter-spacing: -0.01em; color: var(--ink-2); }
+.works li {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 1.06rem;
+  font-weight: 560;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+.works svg { flex: none; width: 1.25em; height: 1.25em; }
 
 /* Sections */
 .section { padding-top: clamp(80px, 10vw, 136px); }
