@@ -25,11 +25,18 @@ import (
 // Cells says how a preview meets the terminal: how many columns of cells it
 // may span, and how many times taller than wide a cell is. A cell of no
 // believable shape is taken to be twice as tall as wide, which is what
-// kitten is told for every other image.
+// kitten is told for every other image. Scale is how many of the screen's
+// pixels draw one pixel of the page: a cell is laid out ten page pixels wide
+// but may be twenty or more screen pixels, and a picture drawn at one pixel
+// each would be stretched to fit and look blurred.
 type Cells struct {
 	Columns int
 	Aspect  float64
+	Scale   int
 }
+
+// scale is Scale within what a preview can afford: between one and three.
+func (c Cells) scale() int { return max(1, min(3, c.Scale)) }
 
 // Snapshot is a picture of a rendered document, cut into tiles from top to
 // bottom. Kitty places an image through Unicode placeholders in a box of
@@ -82,9 +89,10 @@ func (c Cells) grid(width int, height float64) grid {
 	}
 	columns := max(1, min(c.Columns, (width+9)/10))
 	row := float64(width) / float64(columns) * aspect
-	// A page wider than its pane has tall rows: fewer of them fit a tile. A
-	// tile's edges are rounded, each by less than a pixel.
-	tile := max(1, min(tileRows, int((tilePixels-1)/row)))
+	// A page wider than its pane has tall rows: fewer of them fit a tile, as
+	// do rows drawn at a larger scale. A tile's edges are rounded, each by
+	// less than a pixel of the page.
+	tile := max(1, min(tileRows, int((tilePixels-1)/(row*float64(c.scale())))))
 	return grid{columns, row, max(1, int(math.Ceil(height/row))), tile}
 }
 
@@ -149,7 +157,7 @@ func (r *Renderer) Render(ctx context.Context, l mailbox.Letter, cells Cells, fo
 	if err != nil {
 		return Snapshot{}, err
 	}
-	key := sha256.Sum256([]byte(fmt.Sprintf("%d\x00%g\x00%s", cells.Columns, cells.Aspect, doc)))
+	key := sha256.Sum256([]byte(fmt.Sprintf("%d\x00%g\x00%d\x00%s", cells.Columns, cells.Aspect, cells.scale(), doc)))
 	if cached, ok := r.cached(key); ok {
 		return cached, nil
 	}
@@ -493,7 +501,7 @@ func (r *Renderer) preview(parent context.Context, tab *previewPage, deadline ti
 	defer context.AfterFunc(parent, timeout)()
 	var snap Snapshot
 	err := chromedp.Run(ctx,
-		chromedp.EmulateViewport(int64(width), 600),
+		chromedp.EmulateViewport(int64(width), 600, chromedp.EmulateScale(float64(cells.scale()))),
 		chromedp.ActionFunc(func(ctx context.Context) error {
 			tree, err := page.GetFrameTree().Do(ctx)
 			if err != nil {
@@ -531,11 +539,16 @@ func (r *Renderer) capture(ctx, browser context.Context, width int, cells Cells)
 		r.preparePage(browser)
 	}
 	var snap Snapshot
-	snap.Width = max(width, min(1600, int(math.Ceil(size.Width))))
-	maxHeight := float64(min(12000, 15_000_000/snap.Width))
-	snap.Truncated = size.Height > maxHeight || size.Width > float64(snap.Width)
-	grid := cells.grid(snap.Width, math.Min(size.Height, maxHeight))
-	snap.Columns, snap.Height = grid.columns, grid.edge(grid.rows)
+	scale := cells.scale()
+	// The page is laid out and clipped in its own pixels; the picture has
+	// scale times as many each way. 48 million of them, 192 MB once Kitty
+	// has decoded them, stay well inside its 320 MB for images.
+	pageWidth := max(width, min(1600, int(math.Ceil(size.Width))))
+	maxHeight := float64(min(12000, max(15_000_000/pageWidth, 48_000_000/(pageWidth*scale*scale))))
+	snap.Truncated = size.Height > maxHeight || size.Width > float64(pageWidth)
+	grid := cells.grid(pageWidth, math.Min(size.Height, maxHeight))
+	snap.Columns = grid.columns
+	snap.Width, snap.Height = pageWidth*scale, grid.edge(grid.rows)*scale
 	for first := 0; first < grid.rows; first += grid.tile {
 		rows := min(grid.tile, grid.rows-first)
 		top := grid.edge(first)
@@ -545,7 +558,7 @@ func (r *Renderer) capture(ctx, browser context.Context, width int, cells Cells)
 			WithFormat(page.CaptureScreenshotFormatPng).
 			WithOptimizeForSpeed(true).
 			WithCaptureBeyondViewport(true).
-			WithClip(&page.Viewport{Y: float64(top), Width: float64(snap.Width), Height: float64(grid.edge(first+rows) - top), Scale: 1}).
+			WithClip(&page.Viewport{Y: float64(top), Width: float64(pageWidth), Height: float64(grid.edge(first+rows) - top), Scale: 1}).
 			Do(ctx)
 		if err != nil {
 			return Snapshot{}, err

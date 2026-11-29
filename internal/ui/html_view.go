@@ -117,7 +117,7 @@ func (m *Model) renderHTML() tea.Cmd {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	m.html.cancel = cancel
 	letter, token, folded := *l, m.html.token, m.thread.open && !m.showQuotes
-	cells := htmlmail.Cells{Columns: max(10, m.readerWidth()-6), Aspect: cellAspect()}
+	cells := htmlmail.Cells{Columns: max(10, m.readerWidth()-6), Aspect: cellAspect(), Scale: cellScale()}
 	colors := htmlmail.Colors{Background: themeStyles().theme.Colors[0], Foreground: themeStyles().theme.Colors[1]}
 	store, folder := m.store, m.folderPath()
 	m.setStatus("Rendering original HTML locally · loading images", false)

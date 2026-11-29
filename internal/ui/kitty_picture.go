@@ -19,6 +19,16 @@ func cellAspect() float64 {
 	return 0
 }
 
+// cellScale is how many screen pixels a cell has for each of the ten page
+// pixels the original HTML view lays out across it, rounded up so the
+// picture is never stretched, or one when the terminal does not say.
+func cellScale() int {
+	if width, _, ok := terminalCell(); ok {
+		return (width + 9) / 10
+	}
+	return 1
+}
+
 // placeholderCell stands for one cell of an image in the text. The three
 // marks after it tell Kitty which: the cell's row, its column, and the high
 // byte of the image's number. The rest of the number is the text's colour.

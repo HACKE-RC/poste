@@ -49,7 +49,7 @@ func ruler(height int) mailbox.Letter {
 	}
 	var encoded bytes.Buffer
 	_ = png.Encode(&encoded, strip)
-	return mailbox.Letter{HTML: fmt.Sprintf(`<body><img width="10" height="%d" src="data:image/png;base64,%s"></body>`, height, base64.StdEncoding.EncodeToString(encoded.Bytes()))}
+	return mailbox.Letter{HTML: fmt.Sprintf(`<body><img width="10" height="%d" style="image-rendering:pixelated" src="data:image/png;base64,%s"></body>`, height, base64.StdEncoding.EncodeToString(encoded.Bytes()))}
 }
 
 func rowColor(y int) color.NRGBA { return color.NRGBA{uint8(y % 251), uint8(y / 251), 200, 255} }
@@ -66,9 +66,10 @@ func TestLongDocumentComesAsTilesOfWholeRows(t *testing.T) {
 	defer cancel()
 	r := &Renderer{}
 	defer r.Close()
-	// A cell of 9 by 20 pixels in an ordinary pane, and one of 10 by 23 in a
-	// pane wider than the page is laid out.
-	for _, cells := range []Cells{{Columns: 60, Aspect: 20.0 / 9}, {Columns: 150, Aspect: 2.3}} {
+	// A cell of 9 by 20 pixels in an ordinary pane, one of 10 by 23 in a
+	// pane wider than the page is laid out, and one of a screen that draws
+	// each pixel of the page with two of its own.
+	for _, cells := range []Cells{{Columns: 60, Aspect: 20.0 / 9}, {Columns: 150, Aspect: 2.3}, {Columns: 60, Aspect: 2, Scale: 2}} {
 		snap, err := r.Render(ctx, ruler(7000), cells, false, previewColors)
 		if err != nil {
 			t.Fatal(err)
@@ -76,7 +77,8 @@ func TestLongDocumentComesAsTilesOfWholeRows(t *testing.T) {
 		// Ten pixels to a column, in a page at least 300 and at most 1200 wide.
 		wantWidth := max(300, min(1200, cells.Columns*10))
 		wantColumns := min(cells.Columns, wantWidth/10)
-		if snap.Width != wantWidth || snap.Columns != wantColumns || len(snap.Tiles) < 2 || snap.Truncated {
+		scale := cells.scale()
+		if snap.Width != wantWidth*scale || snap.Columns != wantColumns || len(snap.Tiles) < 2 || snap.Truncated {
 			t.Fatalf("%+v: %d px wide over %d columns in %d tiles, truncated=%v", cells, snap.Width, snap.Columns, len(snap.Tiles), snap.Truncated)
 		}
 		row := float64(snap.Width) / float64(snap.Columns) * cells.Aspect
@@ -86,7 +88,7 @@ func TestLongDocumentComesAsTilesOfWholeRows(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tile.Rows < 1 || tile.Rows > 296 || (i < len(snap.Tiles)-1 && tile.Rows != tileRows) {
+			if tile.Rows < 1 || tile.Rows > 296 || (i < len(snap.Tiles)-1 && tile.Rows != cells.grid(wantWidth, 0).tile) {
 				t.Fatalf("%+v: tile %d covers %d rows", cells, i, tile.Rows)
 			}
 			// Within a pixel, which is a thousandth of a row's height over a tile.
@@ -94,7 +96,7 @@ func TestLongDocumentComesAsTilesOfWholeRows(t *testing.T) {
 				t.Fatalf("%+v: tile %d is %v for %d rows of %.2f px", cells, i, picture.Bounds(), tile.Rows, row)
 			}
 			for y := range picture.Bounds().Dy() {
-				lines = append(lines, color.NRGBAModel.Convert(picture.At(20, y)).(color.NRGBA))
+				lines = append(lines, color.NRGBAModel.Convert(picture.At(20*scale, y)).(color.NRGBA))
 			}
 		}
 		if len(lines) != snap.Height {
@@ -112,7 +114,7 @@ func TestLongDocumentComesAsTilesOfWholeRows(t *testing.T) {
 			t.Fatalf("%+v: the image is not in the picture", cells)
 		}
 		for y := range 7000 {
-			if got := lines[top+y]; got != rowColor(y) {
+			if got := lines[top+y*scale]; got != rowColor(y) {
 				t.Fatalf("%+v: line %d of the image shows %v, want %v: the tiles do not join", cells, y, got, rowColor(y))
 			}
 		}
@@ -135,20 +137,20 @@ func TestPictureMeetsTheCellsOfTheTerminal(t *testing.T) {
 		row     float64
 		rows    int
 	}{
-		{Cells{60, 2}, 600, 9032, 60, 20, 452},
-		{Cells{60, 2}, 600, 9040, 60, 20, 452},
-		{Cells{60, 20.0 / 9}, 600, 9032, 60, 200.0 / 9, 407},
-		{Cells{150, 2.3}, 1200, 9032, 120, 23, 393},
-		{Cells{20, 1.9}, 300, 9032, 20, 28.5, 317},
-		{Cells{90, 2}, 1600, 400, 90, 1600.0 / 90 * 2, 12},
-		{Cells{29, 2}, 600, 12000, 29, 600.0 / 29 * 2, 290},
-		{Cells{90, 3.6}, 900, 12000, 90, 36, 334},
-		{Cells{10, 4}, 1600, 9375, 10, 640, 15},
-		{Cells{90, 0}, 900, 30, 90, 20, 2},
-		{Cells{90, 0.01}, 900, 30, 90, 20, 2},
-		{Cells{90, 40}, 900, 30, 90, 20, 2},
-		{Cells{90, math.NaN()}, 900, 30, 90, 20, 2},
-		{Cells{90, 2}, 900, 0, 90, 20, 1},
+		{Cells{60, 2, 1}, 600, 9032, 60, 20, 452},
+		{Cells{60, 2, 1}, 600, 9040, 60, 20, 452},
+		{Cells{60, 20.0 / 9, 1}, 600, 9032, 60, 200.0 / 9, 407},
+		{Cells{150, 2.3, 1}, 1200, 9032, 120, 23, 393},
+		{Cells{20, 1.9, 1}, 300, 9032, 20, 28.5, 317},
+		{Cells{90, 2, 1}, 1600, 400, 90, 1600.0 / 90 * 2, 12},
+		{Cells{29, 2, 1}, 600, 12000, 29, 600.0 / 29 * 2, 290},
+		{Cells{90, 3.6, 1}, 900, 12000, 90, 36, 334},
+		{Cells{10, 4, 1}, 1600, 9375, 10, 640, 15},
+		{Cells{90, 0, 1}, 900, 30, 90, 20, 2},
+		{Cells{90, 0.01, 1}, 900, 30, 90, 20, 2},
+		{Cells{90, 40, 1}, 900, 30, 90, 20, 2},
+		{Cells{90, math.NaN(), 1}, 900, 30, 90, 20, 2},
+		{Cells{90, 2, 1}, 900, 0, 90, 20, 1},
 	} {
 		got := c.cells.grid(c.width, c.height)
 		if got.columns != c.columns || math.Abs(got.row-c.row) > 1e-9 || got.rows != c.rows {
