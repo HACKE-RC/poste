@@ -3,7 +3,12 @@ package account
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/hacke-rc/poste/internal/localfs"
 )
 
 type StartupPolicy string
@@ -82,8 +87,47 @@ func DefaultPreferences() Preferences {
 	}
 }
 
+type cachedPreferences struct {
+	path  string
+	info  os.FileInfo
+	prefs Preferences
+}
+
+var (
+	prefsCacheMu sync.RWMutex
+	prefsCache   cachedPreferences
+)
+
+func clonePreferences(p Preferences) Preferences {
+	if p.MutedNotificationAccounts != nil {
+		p.MutedNotificationAccounts = maps.Clone(p.MutedNotificationAccounts)
+	}
+	return p
+}
+
 func LoadPreferences() (Preferences, error) {
-	data, err := readFile(preferencesFile)
+	d, err := localfs.ConfigDir()
+	if err != nil {
+		return Preferences{}, err
+	}
+	path := filepath.Join(d, preferencesFile)
+	info, statErr := os.Stat(path)
+	if errors.Is(statErr, os.ErrNotExist) {
+		return DefaultPreferences(), nil
+	}
+	if statErr != nil {
+		return Preferences{}, statErr
+	}
+	prefsCacheMu.RLock()
+	if prefsCache.path == path && prefsCache.info != nil && os.SameFile(prefsCache.info, info) &&
+		prefsCache.info.Size() == info.Size() && prefsCache.info.ModTime().Equal(info.ModTime()) {
+		p := clonePreferences(prefsCache.prefs)
+		prefsCacheMu.RUnlock()
+		return p, nil
+	}
+	prefsCacheMu.RUnlock()
+
+	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return DefaultPreferences(), nil
 	}
@@ -95,6 +139,13 @@ func LoadPreferences() (Preferences, error) {
 	p := DefaultPreferences()
 	err = json.Unmarshal(data, &p)
 	normalizePreferences(&p)
+	if err == nil {
+		if after, sErr := os.Stat(path); sErr == nil && os.SameFile(info, after) && info.Size() == after.Size() && info.ModTime().Equal(after.ModTime()) {
+			prefsCacheMu.Lock()
+			prefsCache = cachedPreferences{path: path, info: after, prefs: clonePreferences(p)}
+			prefsCacheMu.Unlock()
+		}
+	}
 	return p, err
 }
 
@@ -131,5 +182,9 @@ func normalizePreferences(p *Preferences) {
 }
 
 func SavePreferences(p Preferences) error {
-	return writeJSON(preferencesFile, p)
+	err := writeJSON(preferencesFile, p)
+	prefsCacheMu.Lock()
+	prefsCache = cachedPreferences{}
+	prefsCacheMu.Unlock()
+	return err
 }

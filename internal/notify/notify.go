@@ -209,7 +209,7 @@ func (c Checker) check(ctx context.Context, accountID, folder string, options Op
 		if err := c.finishBatch(ctx, ledger, options, silent, &result); err != nil {
 			return err
 		}
-		arrivals, keys, err := ledger.state.observe(folder, messages)
+		arrivals, keys, dirty, err := ledger.state.observe(folder, messages)
 		if err != nil {
 			return err
 		}
@@ -220,9 +220,12 @@ func (c Checker) check(ctx context.Context, accountID, folder string, options Op
 			// The watermark covers older IDs; retain only a bounded recent set
 			// while the exact burst key and count cover arbitrarily large intervals.
 			ledger.state.Batch = &arrivalBatch{Keys: keys[max(0, len(keys)-maxArrivalIdentities):], Count: len(keys), Notification: n}
+			dirty = true
 		}
-		if err := ledger.save(); err != nil {
-			return err
+		if dirty {
+			if err := ledger.save(); err != nil {
+				return err
+			}
 		}
 		return c.finishBatch(ctx, ledger, options, silent, &result)
 	})
@@ -312,22 +315,24 @@ func (b arrivalBatch) display(options Options) Notification {
 }
 
 // observe folds a live snapshot into the arrival watermarks and returns the
-// unread messages that are new since the previous snapshot, with their keys.
+// unread messages that are new since the previous snapshot, their keys, and
+// whether the persisted arrival state changed.
 // After an error the state is half updated and must not be saved.
-func (s *arrivalState) observe(folder string, messages []mailbox.Message) ([]mailbox.Message, []string, error) {
+func (s *arrivalState) observe(folder string, messages []mailbox.Message) ([]mailbox.Message, []string, bool, error) {
 	var arrivals []mailbox.Message
 	var keys []string
 	observed := map[string]bool{}
+	dirty := !s.Initialized
 	maxUID, validity, latest := s.MaxUID, s.Validity, s.Latest
 	frontier := make(map[string]bool, len(s.Frontier))
 	maps.Copy(frontier, s.Frontier)
 	for _, message := range messages {
 		if message.Source != nil {
-			return nil, nil, errors.New("notification snapshots must contain provider, not merged, message identities")
+			return nil, nil, false, errors.New("notification snapshots must contain provider, not merged, message identities")
 		}
 		key, err := messageKey(folder, message)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
 		if observed[key] {
 			continue
@@ -342,7 +347,7 @@ func (s *arrivalState) observe(folder string, messages []mailbox.Message) ([]mai
 			if message.Date.Equal(latest) {
 				frontier[key] = true
 				if len(frontier) > maxArrivalIdentities {
-					return nil, nil, errors.New("too many notification identities share one arrival timestamp")
+					return nil, nil, false, errors.New("too many notification identities share one arrival timestamp")
 				}
 			}
 		} else {
@@ -360,12 +365,16 @@ func (s *arrivalState) observe(folder string, messages []mailbox.Message) ([]mai
 			keys = append(keys, key)
 		} else {
 			s.remember(key)
+			dirty = true
 		}
+	}
+	if maxUID != s.MaxUID || validity != s.Validity || !latest.Equal(s.Latest) || !maps.Equal(frontier, s.Frontier) {
+		dirty = true
 	}
 	s.Initialized = true
 	s.MaxUID, s.Validity = maxUID, validity
 	s.Latest, s.Frontier = latest, frontier
-	return arrivals, keys, nil
+	return arrivals, keys, dirty, nil
 }
 
 func (s *arrivalState) remember(key string) {
@@ -376,7 +385,13 @@ func (s *arrivalState) remember(key string) {
 	s.Order = append(s.Order, key)
 	if len(s.Order) > maxArrivalIdentities {
 		delete(s.Seen, s.Order[0])
+		s.Order[0] = ""
 		s.Order = s.Order[1:]
+		if cap(s.Order) > 2*maxArrivalIdentities {
+			compact := make([]string, len(s.Order), maxArrivalIdentities+64)
+			copy(compact, s.Order)
+			s.Order = compact
+		}
 	}
 }
 
@@ -465,8 +480,10 @@ func privateDirectory(override string) (string, error) {
 	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || stat.Uid != uint32(os.Geteuid()) {
 		return "", errors.New("notification directory is not owned by the current user")
 	}
-	if err := os.Chmod(directory, 0700); err != nil {
-		return "", err
+	if info.Mode().Perm() != 0700 {
+		if err := os.Chmod(directory, 0700); err != nil {
+			return "", err
+		}
 	}
 	return directory, nil
 }

@@ -94,7 +94,9 @@ func run(o options) error {
 		return errors.New("--source requires --update")
 	case o.notificationListen != "":
 		// Must stay ahead of everything that touches accounts or the terminal.
-		return notify.Listen(context.Background(), o.notificationListen)
+		ctx, stop := interruptible()
+		defer stop()
+		return notify.Listen(ctx, o.notificationListen)
 	}
 
 	if o.openMessage != "" {
@@ -214,13 +216,15 @@ func runTUI(demo bool, theme, resume string) error {
 			return err
 		}
 	}
-	app := ui.NewApp(demo)
+	var app ui.App
 	if resume != "" && !demo {
 		resumed, err := ui.NewResumedApp(resume)
 		if err != nil {
 			return err
 		}
 		app = resumed
+	} else {
+		app = ui.NewApp(demo)
 	}
 	defer func() { fmt.Print(ui.ClearImages()) }()
 	defer notify.ClearPresence()

@@ -34,15 +34,29 @@ type MicrosoftLogin struct {
 	tenant string
 }
 
+func isGUID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, r := range s {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if r != '-' {
+				return false
+			}
+		} else if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
 func ConfigureMicrosoftTenant(tenant string) error {
 	if tenant != "common" && tenant != "consumers" && tenant != "organizations" {
 		if len(tenant) != 36 || strings.ContainsAny(tenant, "/\\?#&%") {
 			return errors.New("enter the Directory (tenant) ID")
 		}
-		for _, r := range tenant {
-			if !strings.ContainsRune("0123456789abcdefABCDEF-", r) {
-				return errors.New("invalid tenant ID")
-			}
+		if !isGUID(tenant) {
+			return errors.New("invalid tenant ID")
 		}
 	}
 	return write(microsoftTenantFile, []byte(tenant))
@@ -68,14 +82,8 @@ func ConfigureMicrosoft(clientID string) error {
 	if len(clientID) != 36 {
 		return errors.New("enter the Microsoft Application (client) ID")
 	}
-	for i, r := range clientID {
-		if i == 8 || i == 13 || i == 18 || i == 23 {
-			if r != '-' {
-				return errors.New("invalid client ID")
-			}
-		} else if !strings.ContainsRune("0123456789abcdefABCDEF", r) {
-			return errors.New("invalid client ID")
-		}
+	if !isGUID(clientID) {
+		return errors.New("invalid client ID")
 	}
 	return writeJSON(microsoftClientFile, microsoftClient{ClientID: clientID})
 }
@@ -405,9 +413,11 @@ func ConnectMicrosoft(ctx context.Context, login *MicrosoftLogin, remember bool,
 	}
 	folders, err := service.Folders()
 	if err != nil {
+		_ = service.Close()
 		return MicrosoftConnection{}, err
 	}
 	if err = ctx.Err(); err != nil {
+		_ = service.Close()
 		return MicrosoftConnection{}, err
 	}
 	result := MicrosoftConnection{Identity: identity, Service: service, Folders: folders}
@@ -415,10 +425,13 @@ func ConnectMicrosoft(ctx context.Context, login *MicrosoftLogin, remember bool,
 		if err = SaveMicrosoft(identity, token); err != nil {
 			result.Notice = err.Error()
 		} else {
-			result.Service, err = MicrosoftService(identity, token, true)
+			persistent, err := MicrosoftService(identity, token, true)
 			if err != nil {
+				_ = service.Close()
 				return MicrosoftConnection{}, err
 			}
+			_ = service.Close()
+			result.Service = persistent
 		}
 	}
 	return result, nil

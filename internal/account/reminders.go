@@ -350,6 +350,13 @@ func ProcessReminders(ctx context.Context, now time.Time, enabled func(string) b
 		if !candidate.needsWork(now) {
 			continue
 		}
+		// Already persisted as due with delivery disabled: skip claiming the
+		// OS lock and re-reading the file every tick until delivery is re-enabled.
+		if len(candidate.RetiredNotificationKeys) == 0 && candidate.State == ReminderDue && candidate.DeliveryDisabled && (enabled == nil || !enabled(candidate.Account)) {
+			run.stats.Due++
+			run.stats.Disabled++
+			continue
+		}
 		err := claimReminder(candidate.ID, func() error {
 			return run.process(ctx, candidate.ID)
 		})

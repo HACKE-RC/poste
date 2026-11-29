@@ -88,9 +88,6 @@ func (d recordDeps) withDefaults() recordDeps {
 	if d.now == nil {
 		d.now = time.Now
 	}
-	if d.after == nil {
-		d.after = time.After
-	}
 	if d.commandTimeout <= 0 {
 		d.commandTimeout = commandTimeout
 	}
@@ -116,14 +113,29 @@ func (d recordDeps) command(ctx context.Context, args ...string) ([]byte, error)
 	return d.run(ctx, d.binary, args...)
 }
 
-// pollTimer waits for the next status poll. It reports false once deadline has
-// passed.
-func (d recordDeps) pollTimer(deadline time.Time) (<-chan time.Time, bool) {
+// pollTimer waits for the next status poll using a reusable timer when no
+// custom after hook was injected. It reports false once deadline has passed.
+func (d recordDeps) pollTimer(deadline time.Time, reusable **time.Timer) (<-chan time.Time, bool) {
 	remaining := deadline.Sub(d.now())
 	if remaining <= 0 {
 		return nil, false
 	}
-	return d.after(min(d.pollInterval, remaining)), true
+	wait := min(d.pollInterval, remaining)
+	if d.after != nil {
+		return d.after(wait), true
+	}
+	if *reusable == nil {
+		*reusable = time.NewTimer(wait)
+	} else {
+		if !(*reusable).Stop() {
+			select {
+			case <-(*reusable).C:
+			default:
+			}
+		}
+		(*reusable).Reset(wait)
+	}
+	return (*reusable).C, true
 }
 
 func recordWithDeps(ctx context.Context, stop <-chan struct{}, ready func(), options RecordOptions, deps recordDeps) (string, error) {
@@ -312,6 +324,12 @@ func status(ctx context.Context, deps recordDeps) (daemonState, error) {
 func waitForRecording(ctx context.Context, stop <-chan struct{}, deps recordDeps) (bool, error) {
 	deadline := deps.now().Add(deps.startAckTimeout)
 	stopRequested := stopClosed(stop)
+	var poll *time.Timer
+	defer func() {
+		if poll != nil {
+			poll.Stop()
+		}
+	}()
 	for {
 		if ctx.Err() != nil {
 			return stopRequested, ctx.Err()
@@ -335,7 +353,7 @@ func waitForRecording(ctx context.Context, stop <-chan struct{}, deps recordDeps
 		}
 
 		stopRequested = stopRequested || stopClosed(stop)
-		timer, ok := deps.pollTimer(deadline)
+		timer, ok := deps.pollTimer(deadline, &poll)
 		if !ok {
 			return stopRequested, errors.New("timed out waiting for Voxtype to acknowledge recording; check the daemon and audio setup")
 		}
@@ -357,6 +375,12 @@ func waitForRecording(ctx context.Context, stop <-chan struct{}, deps recordDeps
 // waitForIdle polls until Voxtype is idle or stopped and returns that state.
 func waitForIdle(ctx context.Context, deps recordDeps, timeout time.Duration) (daemonState, error) {
 	deadline := deps.now().Add(timeout)
+	var poll *time.Timer
+	defer func() {
+		if poll != nil {
+			poll.Stop()
+		}
+	}()
 	for {
 		state, err := status(ctx, deps)
 		if err != nil {
@@ -368,7 +392,7 @@ func waitForIdle(ctx context.Context, deps recordDeps, timeout time.Duration) (d
 		if state == stateIdle || state == stateStopped {
 			return state, nil
 		}
-		timer, ok := deps.pollTimer(deadline)
+		timer, ok := deps.pollTimer(deadline, &poll)
 		if !ok {
 			return "", context.DeadlineExceeded
 		}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 const ServiceName = "poste-sync.service"
@@ -129,7 +130,9 @@ func systemdQuote(value string) (string, error) {
 }
 
 func systemctl(args ...string) error {
-	out, err := userSystemctl(context.Background(), runSystemctl, args...)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := userSystemctl(ctx, runSystemctl, args...)
 	if err == nil {
 		return nil
 	}

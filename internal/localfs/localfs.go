@@ -74,7 +74,12 @@ func (fs fileSystem) atomicWrite(path, pattern string, data []byte, flags WriteF
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name())
+	renamed := false
+	defer func() {
+		if !renamed {
+			_ = os.Remove(file.Name())
+		}
+	}()
 	if flags&PrivateMode != 0 {
 		if err = file.Chmod(0600); err != nil {
 			file.Close()
@@ -97,6 +102,7 @@ func (fs fileSystem) atomicWrite(path, pattern string, data []byte, flags WriteF
 	if err = fs.rename(file.Name(), path); err != nil {
 		return err
 	}
+	renamed = true
 	if flags&SyncDirectory != 0 {
 		return fs.syncPath(directory)
 	}

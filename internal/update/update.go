@@ -146,10 +146,10 @@ func Run(ctx context.Context, options Options) error {
 	if err != nil {
 		return err
 	}
+	defer os.Remove(candidate.Name())
 	if err = candidate.Close(); err != nil {
 		return err
 	}
-	defer os.Remove(candidate.Name())
 	fmt.Fprintf(out, "Building %s\n", source)
 	if err = build(ctx, source, candidate.Name(), out); err != nil {
 		return err
@@ -170,7 +170,7 @@ func Run(ctx context.Context, options Options) error {
 		if !active {
 			return nil
 		}
-		return restartDaemon(ctx, target)
+		return restartDaemon(ctx, target, checksum)
 	}
 	if err = install(candidate.Name(), target, restart, func() error { return saveReceipt(receipt) }); err != nil {
 		return err
@@ -277,7 +277,7 @@ func verifyBuild(ctx context.Context, candidate string) (buildinfo.Info, error) 
 
 // restartDaemon outlives a cancelled update: once the executable is replaced,
 // the daemon must be brought to a verified state either way.
-func restartDaemon(ctx context.Context, target string) error {
+func restartDaemon(ctx context.Context, target, expectedHash string) error {
 	restartCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 120*time.Second)
 	defer cancel()
 	if err := background.RestartDaemon(restartCtx); err != nil {
@@ -291,9 +291,12 @@ func restartDaemon(ctx context.Context, target string) error {
 	if err != nil {
 		return err
 	}
-	installed, err := fileHash(target)
-	if err != nil {
-		return err
+	installed := expectedHash
+	if installed == "" {
+		installed, err = fileHash(target)
+		if err != nil {
+			return err
+		}
 	}
 	if loaded != installed {
 		return errors.New("daemon is not running the installed executable")

@@ -101,6 +101,8 @@ func restartDaemon(ctx context.Context, run systemctlRunner) error {
 	}
 	ready := time.NewTimer(5 * time.Second)
 	defer ready.Stop()
+	poll := time.NewTimer(50 * time.Millisecond)
+	defer poll.Stop()
 	for {
 		state, err := inspectDaemon(ctx, run)
 		if err == nil {
@@ -115,12 +117,19 @@ func restartDaemon(ctx context.Context, run systemctlRunner) error {
 		if !state.running() || !executablePending {
 			return fmt.Errorf("verify restarted background service: %w", err)
 		}
+		if !poll.Stop() {
+			select {
+			case <-poll.C:
+			default:
+			}
+		}
+		poll.Reset(50 * time.Millisecond)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ready.C:
 			return fmt.Errorf("daemon executable did not become accessible: %w", err)
-		case <-time.After(50 * time.Millisecond):
+		case <-poll.C:
 		}
 	}
 }

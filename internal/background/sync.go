@@ -134,9 +134,13 @@ func rememberedAccounts() (map[string]string, error) {
 func (broker *startupBroker) runAccount(ctx context.Context, email string, logger *log.Logger) {
 	delay := time.Second
 	for ctx.Err() == nil {
+		started := time.Now()
 		err := broker.runAccountSession(ctx, email, logger)
 		if ctx.Err() != nil {
 			return
+		}
+		if time.Since(started) >= 30*time.Second {
+			delay = time.Second
 		}
 		logger.Printf("%s: %v; retrying in %s", email, err, delay)
 		if !wait(ctx, delay) {
@@ -163,10 +167,9 @@ func (broker *startupBroker) runAccountSession(ctx context.Context, email string
 	prefs, _ := account.LoadPreferences()
 	store.SetBudget(prefs.CacheMB)
 	persistent := mailbox.WithStore(syncer, store)
-	service := mailbox.NewCache(persistent)
-	account.AttachOperationJournal(service, email)
-	runAccountWork(ctx, email, service, logger)
-	inbox, err := inboxPath(service)
+	account.AttachOperationJournal(persistent, email)
+	runAccountWork(ctx, email, persistent, logger)
+	inbox, err := inboxPath(persistent)
 	if err != nil {
 		return err
 	}
@@ -176,7 +179,9 @@ func (broker *startupBroker) runAccountSession(ctx context.Context, email string
 		bodyBudget = min(bodyBudget, int64(prefs.CacheMB)<<19)
 	}
 	refresh := func() (SyncStats, error) {
-		return syncInbox(ctx, service, store, inbox, bodyBudget, func() { checkArrivals(ctx, email, inbox, service, logger) })
+		return syncInbox(ctx, persistent, store, inbox, bodyBudget, func(initial *mailbox.Page) {
+			checkArrivals(ctx, email, inbox, persistent, initial, logger)
+		})
 	}
 	logger.Printf("%s: syncing recent Inbox mail", email)
 	stats, err := refresh()
@@ -190,8 +195,14 @@ func (broker *startupBroker) runAccountSession(ctx context.Context, email string
 		unregister := broker.register(ctx, email, folders, inbox, persistent)
 		defer unregister()
 	}
-	return watchInbox(ctx, email, inbox, logger, func() error {
-		runAccountWork(ctx, email, service, logger)
+	var sharedWatcher mailbox.Service
+	if ms, ok := mailbox.As[*mailbox.Microsoft](syncer); ok {
+		// Microsoft's WaitForMailboxUpdate only waits on a timer, so reusing
+		// syncer avoids a redundant keyring read and bbolt open.
+		sharedWatcher = ms
+	}
+	return watchInbox(ctx, email, inbox, sharedWatcher, logger, func() error {
+		runAccountWork(ctx, email, persistent, logger)
 		stats, err := refresh()
 		if err != nil {
 			return err
@@ -220,19 +231,25 @@ func inboxPath(service mailbox.Service) (string, error) {
 	return "", fmt.Errorf("mail provider did not expose an Inbox")
 }
 
-// watchInbox blocks on a dedicated provider connection and calls changed after
-// every Inbox update it reports. The connection is replaced once it is older
-// than idleReconnectWindow.
-func watchInbox(ctx context.Context, email, inbox string, logger *log.Logger, changed func() error) error {
-	watcher, err := account.OpenService(email)
-	if err != nil {
-		return err
+// watchInbox blocks on a dedicated provider connection (or sharedWatcher when
+// provided) and calls changed after every Inbox update it reports. Dedicated
+// connections are replaced once they are older than idleReconnectWindow.
+func watchInbox(ctx context.Context, email, inbox string, sharedWatcher mailbox.Service, logger *log.Logger, changed func() error) error {
+	watcher := sharedWatcher
+	owned := watcher == nil
+	if owned {
+		var err error
+		watcher, err = account.OpenService(email)
+		if err != nil {
+			return err
+		}
+		defer func() { closeService(watcher) }()
 	}
-	defer func() { closeService(watcher) }()
 	watcherStarted := time.Now()
 	for ctx.Err() == nil {
-		if time.Since(watcherStarted) >= idleReconnectWindow {
+		if owned && time.Since(watcherStarted) >= idleReconnectWindow {
 			closeService(watcher)
+			var err error
 			watcher, err = account.OpenService(email)
 			if err != nil {
 				return err
@@ -245,13 +262,13 @@ func watchInbox(ctx context.Context, email, inbox string, logger *log.Logger, ch
 		if !ok {
 			return fmt.Errorf("background updates unavailable for this provider")
 		}
-		if err = updates.WaitForMailboxUpdate(ctx, inbox, min(idleRefreshWindow, time.Minute)); err != nil {
+		if err := updates.WaitForMailboxUpdate(ctx, inbox, idleRefreshWindow); err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
 			return fmt.Errorf("mail updates: %w", err)
 		}
-		if err = changed(); err != nil {
+		if err := changed(); err != nil {
 			return err
 		}
 	}
@@ -276,15 +293,20 @@ const downloadBatch = 10
 // syncInbox lists the recent Inbox pages and downloads bodies that are not yet
 // cached. arrived, when set, runs once the listing is known to be a live snapshot.
 // It stops with ctx.Err() as soon as ctx ends.
-func syncInbox(ctx context.Context, service mailbox.Service, store *mailbox.Store, inbox string, bodyBudget int64, arrived func()) (SyncStats, error) {
+func syncInbox(ctx context.Context, service mailbox.Service, store *mailbox.Store, inbox string, bodyBudget int64, arrived func(*mailbox.Page)) (SyncStats, error) {
 	var stats SyncStats
 	var messages []mailbox.Message
 	var before, validity uint32
+	var firstPage *mailbox.Page
 	live := true
-	for range pageCount {
+	for i := range pageCount {
 		page, err := service.ListPage(ctx, inbox, "", before, validity, mailbox.PageSize)
 		if err != nil {
 			return stats, err
+		}
+		if i == 0 {
+			copyPage := page
+			firstPage = &copyPage
 		}
 		live = live && page.Notice == ""
 		messages = append(messages, page.Messages...)
@@ -295,7 +317,7 @@ func syncInbox(ctx context.Context, service mailbox.Service, store *mailbox.Stor
 	}
 	stats.Messages = len(messages)
 	if live && arrived != nil {
-		arrived()
+		arrived(firstPage)
 	}
 	group := 1
 	if mailbox.BatchesReads(service) {
@@ -338,7 +360,7 @@ func syncInbox(ctx context.Context, service mailbox.Service, store *mailbox.Stor
 		return nil
 	}
 	for _, message := range messages {
-		if cached, err := store.Letter(inbox, message); err == nil && cached.HTMLKnown {
+		if store.HasCompleteLetter(inbox, message) {
 			stats.Cached++
 			continue
 		}

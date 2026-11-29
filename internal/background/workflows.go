@@ -70,13 +70,13 @@ func runAccountWork(ctx context.Context, email string, service mailbox.Service, 
 	}
 }
 
-func checkArrivals(ctx context.Context, email, inbox string, service mailbox.Service, logger *log.Logger) {
+func checkArrivals(ctx context.Context, email, inbox string, service mailbox.Service, initial *mailbox.Page, logger *log.Logger) {
 	prefs, err := account.LoadPreferences()
 	if err != nil {
 		logger.Printf("settings: %v", err)
 		return
 	}
-	if _, err := notify.CheckInbox(ctx, email, inbox, service, nil, account.NotificationOptions(prefs, email)); err != nil {
+	if _, err := notify.CheckInbox(ctx, email, inbox, service, initial, account.NotificationOptions(prefs, email)); err != nil {
 		logger.Printf("%s: notifications: %v", email, err)
 	}
 }

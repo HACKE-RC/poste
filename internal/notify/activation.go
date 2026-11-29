@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/hacke-rc/poste/internal/localfs"
 )
 
 const activationLifetime = 24 * time.Hour
@@ -185,8 +188,10 @@ func requestOpen(ctx context.Context, directory, token string) (running bool, er
 	return running, err
 }
 
-// Pulse registers this process as an active TUI. Call approximately once a
-// second, only from the interactive process (never the worker or listener).
+// Pulse registers this process as an active TUI. Call periodically only from
+// the interactive process (never the worker or listener). Presence expires in
+// five seconds, so atomic replacement without fsync avoids thousands of hourly
+// disk flushes while keeping readers from seeing a partial file.
 func Pulse() error {
 	directory, err := privateDirectory("")
 	if err != nil {
@@ -196,7 +201,11 @@ func Pulse() error {
 	if err != nil {
 		return err
 	}
-	return atomicJSON(filepath.Join(directory, presenceFile()), presence{PID: os.Getpid(), Seen: time.Now()})
+	data, err := json.Marshal(presence{PID: os.Getpid(), Seen: time.Now()})
+	if err != nil {
+		return err
+	}
+	return localfs.AtomicWrite(filepath.Join(directory, presenceFile()), ".ui-*", data, localfs.PrivateMode)
 }
 
 func ClearPresence() {

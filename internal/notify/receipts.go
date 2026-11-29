@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"maps"
@@ -36,7 +37,7 @@ func Acknowledge(ctx context.Context, key string) error {
 func deliveryLock(key string) string {
 	// Fixed persistent lock inodes: bounded files without ever unlinking a lock
 	// another process may still hold. Unrelated shards deliver concurrently.
-	sum := digest(key)
+	sum := sha256.Sum256([]byte(key))
 	return fmt.Sprintf("delivery-%02d", int(sum[0])%32)
 }
 

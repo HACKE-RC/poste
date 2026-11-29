@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/hacke-rc/poste/internal/localfs"
 	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
@@ -97,7 +100,7 @@ func withOperationLock(key, suffix string, fn func() error) error {
 func withOperations(key string, fn func(*operationJournal) error) error {
 	key = strings.ToLower(strings.TrimSpace(key))
 	return withOperationLock(key, journalLock, func() error {
-		journal, err := loadOperationJournal(key)
+		journal, err := loadOperationJournalFromDisk(key)
 		if err != nil {
 			return err
 		}
@@ -108,7 +111,57 @@ func withOperations(key string, fn func(*operationJournal) error) error {
 	})
 }
 
-func loadOperationJournal(key string) (operationJournal, error) {
+type cachedOperationJournal struct {
+	info    os.FileInfo
+	journal operationJournal
+}
+
+var (
+	opJournalMu    sync.RWMutex
+	opJournalCache = map[string]cachedOperationJournal{}
+)
+
+func loadOperationJournalCached(key string) (operationJournal, error) {
+	key = strings.ToLower(key)
+	d, err := localfs.ConfigDir()
+	if err != nil {
+		return operationJournal{Account: key}, err
+	}
+	path := filepath.Join(d, operationsFile(key))
+	info, statErr := os.Stat(path)
+	if errors.Is(statErr, os.ErrNotExist) {
+		opJournalMu.Lock()
+		delete(opJournalCache, path)
+		opJournalMu.Unlock()
+		return operationJournal{Account: key}, nil
+	}
+	if statErr != nil {
+		return operationJournal{Account: key}, statErr
+	}
+	opJournalMu.RLock()
+	if cached, ok := opJournalCache[path]; ok && os.SameFile(cached.info, info) && cached.info.Size() == info.Size() && cached.info.ModTime().Equal(info.ModTime()) {
+		j := cached.journal
+		opJournalMu.RUnlock()
+		return j, nil
+	}
+	opJournalMu.RUnlock()
+
+	journal, err := loadOperationJournalFromDisk(key)
+	if err != nil {
+		return journal, err
+	}
+	if after, err := os.Stat(path); err == nil && os.SameFile(info, after) && info.Size() == after.Size() && info.ModTime().Equal(after.ModTime()) {
+		opJournalMu.Lock()
+		if len(opJournalCache) > 32 {
+			clear(opJournalCache)
+		}
+		opJournalCache[path] = cachedOperationJournal{info: after, journal: journal}
+		opJournalMu.Unlock()
+	}
+	return journal, nil
+}
+
+func loadOperationJournalFromDisk(key string) (operationJournal, error) {
 	journal := operationJournal{Account: strings.ToLower(key)}
 	err := readJSON(operationsFile(key), &journal)
 	if errors.Is(err, os.ErrNotExist) {
@@ -138,7 +191,19 @@ func loadOperationJournal(key string) (operationJournal, error) {
 // survive a crash before contacting the provider; an atomic rename alone is not
 // sufficient to establish whether a non-idempotent operation may have run.
 func saveOperationJournal(journal *operationJournal) error {
-	return writeJSON(operationsFile(journal.Account), journal)
+	if _, err := trimOperationHistory(journal); err != nil {
+		return err
+	}
+	if err := writeJSON(operationsFile(journal.Account), journal); err != nil {
+		return err
+	}
+	if d, err := localfs.ConfigDir(); err == nil {
+		path := filepath.Join(d, operationsFile(journal.Account))
+		opJournalMu.Lock()
+		delete(opJournalCache, path)
+		opJournalMu.Unlock()
+	}
+	return nil
 }
 
 // NativeOperation strips the merged UI identity and resolves destination roles
@@ -277,8 +342,8 @@ func QueueOperation(key string, change mailbox.Mutation) (Operation, error) {
 // LoadOperations is a lock-free read of an atomic snapshot, so page rendering is
 // never blocked by a provider request holding the replay lock.
 func LoadOperations(key string) ([]Operation, error) {
-	journal, err := loadOperationJournal(strings.ToLower(key))
-	return journal.Operations, err
+	journal, err := loadOperationJournalCached(strings.ToLower(key))
+	return slices.Clone(journal.Operations), err
 }
 
 func PendingOperations(key string) ([]Operation, error) {
@@ -302,10 +367,11 @@ func invalidateOperationCounts(key string) {
 }
 
 func OperationChanges(key string, since time.Time) ([]mailbox.Mutation, error) {
-	operations, err := LoadOperations(key)
+	journal, err := loadOperationJournalCached(strings.ToLower(key))
 	if err != nil {
 		return nil, err
 	}
+	operations := journal.Operations
 	// Confirmed baseline effects follow provider commit order, not creation
 	// order. Still-pending intent stays last in original queue order.
 	var terminal, pending []Operation
@@ -672,10 +738,9 @@ func operationTime(journal *operationJournal, op *Operation) time.Time {
 	return now
 }
 
-// Terminal receipts are bounded; queued/uncertain intent is never evicted.
-// Before dropping corrections, fence older cache snapshots. The cache can be
-// rebuilt, while forgetting a committed correction against stale mail cannot.
-func pruneOperationHistory(journal *operationJournal) error {
+// trimOperationHistory advances the cache projection fence and drops excess
+// terminal receipts from journal in memory, reporting whether any were removed.
+func trimOperationHistory(journal *operationJournal) (bool, error) {
 	var terminal []Operation
 	for _, op := range journal.Operations {
 		if terminalOperation(op.State) {
@@ -683,27 +748,38 @@ func pruneOperationHistory(journal *operationJournal) error {
 		}
 	}
 	if len(terminal) <= retainedOperationHistory {
-		return nil
+		return false, nil
 	}
 	sort.Slice(terminal, func(i, j int) bool { return operationBefore(terminal[i], terminal[j]) })
 	dropped := terminal[:len(terminal)-retainedOperationHistory]
 	store, err := mailbox.OpenStore(journal.Account)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := store.AdvanceProjectionFloor(dropped[len(dropped)-1].Updated); err != nil {
-		return err
+		return false, err
 	}
 	remove := make(map[string]bool, len(dropped))
 	for _, op := range dropped {
 		remove[op.ID] = true
 	}
-	kept := journal.Operations[:0]
+	kept := make([]Operation, 0, len(journal.Operations)-len(dropped))
 	for _, op := range journal.Operations {
 		if !remove[op.ID] {
 			kept = append(kept, op)
 		}
 	}
 	journal.Operations = kept
+	return true, nil
+}
+
+// Terminal receipts are bounded; queued/uncertain intent is never evicted.
+// Before dropping corrections, fence older cache snapshots. The cache can be
+// rebuilt, while forgetting a committed correction against stale mail cannot.
+func pruneOperationHistory(journal *operationJournal) error {
+	trimmed, err := trimOperationHistory(journal)
+	if err != nil || !trimmed {
+		return err
+	}
 	return saveOperationJournal(journal)
 }

@@ -9,7 +9,9 @@ import (
 	"net/http/httptest"
 	"net/textproto"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/emersion/go-imap"
 	"github.com/emersion/go-imap/backend"
@@ -39,7 +41,7 @@ func plainIMAP(t *testing.T, startTLS bool) *Gmail {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := server.New(movingBackend{be})
+	srv := server.New(movingBackend{Backend: be, mu: new(sync.Mutex)})
 	if startTLS {
 		srv.TLSConfig = cfg
 	} else {
@@ -51,33 +53,139 @@ func plainIMAP(t *testing.T, startTLS bool) *Gmail {
 	g := &Gmail{Email: "username", Password: "password", dialTLS: func(string) (net.Conn, error) {
 		return net.Dial("tcp", listener.Addr().String())
 	}, Server: Server{Name: "Test", IMAPHost: "127.0.0.1", IMAPPort: 1143, SMTPHost: "127.0.0.1", SMTPPort: 1025, Insecure: true}}
-	t.Cleanup(func() { g.Close() })
+	t.Cleanup(func() {
+		g.Close()
+		// Wait for any background lane sign-in (openSoon) to finish before
+		// go-imap/server's srv.Close runs, avoiding a race inside go-imap/server.
+		for _, s := range []*gmailSession{&g.listing, &g.reader, &g.background} {
+			s.mu.Lock()
+			g.dropLocked(s)
+			s.mu.Unlock()
+		}
+	})
 	return g
 }
 
-// movingBackend gives the memory backend the MOVE its server announces.
-type movingBackend struct{ *memory.Backend }
-type movingUser struct{ backend.User }
-type movingMailbox struct{ backend.Mailbox }
+// movingBackend gives the memory backend the MOVE its server announces and
+// serializes access across concurrent test connections (memory.Backend is not
+// safe for concurrent connections).
+type movingBackend struct {
+	*memory.Backend
+	mu *sync.Mutex
+}
+type movingUser struct {
+	backend.User
+	mu *sync.Mutex
+}
+type movingMailbox struct {
+	backend.Mailbox
+	mu *sync.Mutex
+}
 
 func (b movingBackend) Login(info *imap.ConnInfo, user, password string) (backend.User, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	u, err := b.Backend.Login(info, user, password)
-	return movingUser{u}, err
+	if err != nil {
+		return nil, err
+	}
+	return movingUser{User: u, mu: b.mu}, nil
+}
+
+func (u movingUser) ListMailboxes(subscribed bool) ([]backend.Mailbox, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	boxes, err := u.User.ListMailboxes(subscribed)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]backend.Mailbox, len(boxes))
+	for i, box := range boxes {
+		out[i] = movingMailbox{Mailbox: box, mu: u.mu}
+	}
+	return out, nil
 }
 
 func (u movingUser) GetMailbox(name string) (backend.Mailbox, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
 	m, err := u.User.GetMailbox(name)
-	return movingMailbox{m}, err
+	if err != nil {
+		return nil, err
+	}
+	return movingMailbox{Mailbox: m, mu: u.mu}, nil
+}
+
+func (u movingUser) CreateMailbox(name string) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.User.CreateMailbox(name)
+}
+
+func (u movingUser) DeleteMailbox(name string) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.User.DeleteMailbox(name)
+}
+
+func (u movingUser) RenameMailbox(existingName, newName string) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.User.RenameMailbox(existingName, newName)
+}
+
+func (m movingMailbox) Status(items []imap.StatusItem) (*imap.MailboxStatus, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Mailbox.Status(items)
+}
+
+func (m movingMailbox) ListMessages(uid bool, seqset *imap.SeqSet, items []imap.FetchItem, ch chan<- *imap.Message) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Mailbox.ListMessages(uid, seqset, items, ch)
+}
+
+func (m movingMailbox) SearchMessages(uid bool, criteria *imap.SearchCriteria) ([]uint32, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Mailbox.SearchMessages(uid, criteria)
+}
+
+func (m movingMailbox) CreateMessage(flags []string, date time.Time, body imap.Literal) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Mailbox.CreateMessage(flags, date, body)
+}
+
+func (m movingMailbox) UpdateMessagesFlags(uid bool, seqset *imap.SeqSet, operation imap.FlagsOp, flags []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Mailbox.UpdateMessagesFlags(uid, seqset, operation, flags)
+}
+
+func (m movingMailbox) CopyMessages(uid bool, seqset *imap.SeqSet, dest string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Mailbox.CopyMessages(uid, seqset, dest)
+}
+
+func (m movingMailbox) Expunge() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Mailbox.Expunge()
 }
 
 func (m movingMailbox) MoveMessages(uid bool, set *imap.SeqSet, dest string) error {
-	if err := m.CopyMessages(uid, set, dest); err != nil {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.Mailbox.CopyMessages(uid, set, dest); err != nil {
 		return err
 	}
-	if err := m.UpdateMessagesFlags(uid, set, imap.AddFlags, []string{imap.DeletedFlag}); err != nil {
+	if err := m.Mailbox.UpdateMessagesFlags(uid, set, imap.AddFlags, []string{imap.DeletedFlag}); err != nil {
 		return err
 	}
-	return m.Expunge()
+	return m.Mailbox.Expunge()
 }
 
 func TestPlainIMAPAccountReadsMovesAndUndoes(t *testing.T) {

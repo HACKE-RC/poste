@@ -61,13 +61,15 @@ func (k *keyringGate) exchange(run func(secretStore) (string, error)) (string, e
 	if unanswered {
 		return "", errKeyringUnanswered
 	}
-	timer := time.NewTimer(k.patience)
-	defer timer.Stop()
+	turnTimer := time.NewTimer(k.patience)
 	select {
 	case k.turn <- struct{}{}:
-	case <-timer.C:
+		turnTimer.Stop()
+	case <-turnTimer.C:
 		return "", errKeyringUnanswered
 	}
+	callTimer := time.NewTimer(k.patience)
+	defer callTimer.Stop()
 	type answer struct {
 		value string
 		err   error
@@ -85,7 +87,7 @@ func (k *keyringGate) exchange(run func(secretStore) (string, error)) (string, e
 	select {
 	case a := <-answered:
 		return a.value, a.err
-	case <-timer.C:
+	case <-callTimer.C:
 		k.mu.Lock()
 		k.unanswered = !returned
 		k.mu.Unlock()
