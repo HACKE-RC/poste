@@ -10,7 +10,6 @@ import (
 
 	"github.com/disintegration/imaging"
 
-	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/htmlmail"
 	"github.com/hacke-rc/poste/internal/mailbox"
 	"golang.org/x/net/html"
@@ -26,25 +25,6 @@ const (
 	htmlImagePixels = 1200
 	htmlImageBudget = 9 << 20
 )
-
-// htmlRemoteImagesAllowed follows the Remote images setting: Always, a
-// trusted sender, or images the reader already loaded on request with i.
-func (m *Model) htmlRemoteImagesAllowed(l *mailbox.Letter) bool {
-	if m.prefs.HideEmailAddresses || !m.prefs.RenderImages {
-		return false
-	}
-	switch m.prefs.RemoteImages {
-	case account.RemoteImagesAlways:
-		return true
-	case account.RemoteImagesTrusted:
-		if m.trustedImageSender(l) {
-			return true
-		}
-	case account.RemoteImagesNever:
-		return false
-	}
-	return remoteMessageKey(l) == m.remoteImages.messageKey && len(m.remoteImages.rendered) > 0
-}
 
 // inlineRemoteImages returns letter with its remote <img> sources replaced
 // by the fetched pixels, and how many it could not load. Images it cannot

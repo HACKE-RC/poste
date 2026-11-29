@@ -109,16 +109,8 @@ func (m *Model) mailScreenKey(v tea.KeyPressMsg) tea.Cmd {
 }
 
 // readerContentKey handles the keys that act on what the open email contains:
-// its remote images and its numbered links.
+// its numbered links.
 func (m *Model) readerContentKey(v tea.KeyPressMsg) (tea.Cmd, bool) {
-	if len(m.remoteImages.refs) > 0 {
-		switch v.String() {
-		case "i":
-			return m.loadRemoteImages(true), true
-		case "I":
-			return m.toggleTrustedImageSender(), true
-		}
-	}
 	href, label, matched := m.readerLinkForKey(v)
 	if !matched {
 		return nil, false

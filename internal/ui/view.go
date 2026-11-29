@@ -224,9 +224,6 @@ func (m Model) screen() (string, zones) {
 	footer, footerZones := m.collect(Model.footerView)
 	all.place(0, mailTopPadding+h, footerZones)
 	protocol := m.imageProtocol
-	if !m.html.original && !m.attachments.open {
-		protocol += m.remoteImages.protocol
-	}
 	if m.prefs.HideEmailAddresses {
 		protocol = ""
 	}

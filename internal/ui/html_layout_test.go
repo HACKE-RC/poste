@@ -216,14 +216,14 @@ func (p mailPieces) block(depth int) string {
 // around it take its lines as they are. That must lay a mail out exactly as
 // wrapping again at every level does, which is how it used to be done.
 func TestBlocksWrappedOnceLayOutLikeBlocksWrappedAtEveryLevel(t *testing.T) {
-	render := func(raw string, width int, folded, private, rewrap bool) (string, []string, int) {
+	render := func(raw string, width int, folded, private, rewrap bool) (string, []string) {
 		root, err := htmlmail.Parse(raw)
 		if err != nil {
 			t.Fatal(err)
 		}
 		r := htmlTextRenderer{folded: folded, hideEmails: private, paints: themeStyles().paints(), rewrap: rewrap}
 		doc := r.document(root, width)
-		return doc.destinations.expand(doc.text), doc.links, len(doc.images)
+		return doc.destinations.expand(doc.text), doc.links
 	}
 	pieces := mailPieces{rand.New(rand.NewSource(20240611))}
 	for n := range 40 {
@@ -232,9 +232,9 @@ func TestBlocksWrappedOnceLayOutLikeBlocksWrappedAtEveryLevel(t *testing.T) {
 		for _, width := range []int{1, 2, 3, 4, 6, 9, 34, 80, 121} {
 			for mode := range 4 {
 				folded, private := mode&1 == 1, mode&2 == 2
-				text, links, images := render(raw, width, folded, private, false)
-				wantText, wantLinks, wantImages := render(raw, width, folded, private, true)
-				if text != wantText || strings.Join(links, "\n") != strings.Join(wantLinks, "\n") || images != wantImages {
+				text, links := render(raw, width, folded, private, false)
+				wantText, wantLinks := render(raw, width, folded, private, true)
+				if text != wantText || strings.Join(links, "\n") != strings.Join(wantLinks, "\n") {
 					at := 0
 					for at < len(text) && at < len(wantText) && text[at] == wantText[at] {
 						at++

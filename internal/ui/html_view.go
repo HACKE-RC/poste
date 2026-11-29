@@ -19,11 +19,9 @@ type htmlView struct {
 	styledSource, styledContent string
 	styledLinks                 []string
 	styledDestinations          linkDestinations
-	styledImages                []remoteImageRef
 	styledWidth                 int
 	styledFolded                bool
 	styledPrivate               bool
-	styledIcons                 bool
 	// The last plain body read as Markdown, and its HTML ("" for none).
 	markdownSource, markdownHTML string
 }
@@ -52,24 +50,18 @@ func (m *Model) styledBody(l *mailbox.Letter) string {
 		source = m.html.markdownHTML
 	}
 	if source != "" {
-		icons := remoteMessageKey(l) == m.remoteImages.messageKey && (m.remoteImages.loading || len(m.remoteImages.rendered) > 0)
-		if m.html.styledSource != source || m.html.styledWidth != width || m.html.styledFolded != folded || m.html.styledPrivate != m.prefs.HideEmailAddresses || m.html.styledIcons != icons {
+		if m.html.styledSource != source || m.html.styledWidth != width || m.html.styledFolded != folded || m.html.styledPrivate != m.prefs.HideEmailAddresses {
 			m.html.styledSource, m.html.styledWidth, m.html.styledFolded = source, width, folded
-			m.html.styledPrivate, m.html.styledIcons = m.prefs.HideEmailAddresses, icons
-			doc := renderStyledHTMLIcons(source, width, folded, m.prefs.HideEmailAddresses, icons)
-			m.html.styledContent, m.html.styledLinks, m.html.styledImages = doc.text, doc.links, doc.images
+			m.html.styledPrivate = m.prefs.HideEmailAddresses
+			doc := renderStyledHTML(source, width, folded, m.prefs.HideEmailAddresses)
+			m.html.styledContent, m.html.styledLinks = doc.text, doc.links
 			m.html.styledDestinations = doc.destinations
 		}
 		if strings.TrimSpace(m.html.styledContent) != "" {
 			m.readerLinks = append([]string(nil), m.html.styledLinks...)
-			m.prepareRemoteImages(l, width, m.html.styledImages)
-			if m.prefs.HideEmailAddresses {
-				return resolveRemoteImageTokens(m.html.styledContent, m.html.styledImages, nil)
-			}
-			return resolveRemoteImageTokens(m.html.styledContent, m.html.styledImages, m.remoteImages.rendered)
+			return m.html.styledContent
 		}
 	}
-	m.prepareRemoteImages(l, width, nil)
 	return renderReply(m.privateText(l.Body), width, folded)
 }
 
@@ -84,7 +76,7 @@ func (m *Model) toggleHTML() tea.Cmd {
 		m.updateBody()
 		m.viewport.SetYOffset(offset)
 		m.setStatus("Styled reader · H original design", false)
-		return tea.Batch(m.renderImages(), m.loadRemoteImages(false))
+		return m.renderImages()
 	}
 	l := m.visibleLetter()
 	if l == nil || m.reading || m.thread.reading {
@@ -127,24 +119,16 @@ func (m *Model) renderHTML() tea.Cmd {
 	letter, token, folded := *l, m.html.token, m.thread.open && !m.showQuotes
 	cells := htmlmail.Cells{Columns: max(10, m.readerWidth()-6), Aspect: cellAspect()}
 	colors := htmlmail.Colors{Background: themeStyles().theme.Colors[0], Foreground: themeStyles().theme.Colors[1]}
-	remote, store, folder := m.htmlRemoteImagesAllowed(l), m.store, m.folderPath()
-	if remote {
-		m.setStatus("Rendering original HTML locally · loading images", false)
-	} else {
-		m.setStatus("Rendering original HTML locally · remote images blocked", false)
-	}
+	store, folder := m.store, m.folderPath()
+	m.setStatus("Rendering original HTML locally · loading images", false)
 	return func() tea.Msg {
 		defer cancel()
-		images := "remote images blocked"
-		if remote {
-			fetchCtx, stop := context.WithTimeout(ctx, 12*time.Second)
-			var missing int
-			letter, missing = inlineRemoteImages(fetchCtx, letter, store, folder)
-			stop()
-			images = "images shown"
-			if missing > 0 {
-				images = fmt.Sprintf("%d image%s blocked", missing, plural(missing))
-			}
+		fetchCtx, stop := context.WithTimeout(ctx, 12*time.Second)
+		letter, missing := inlineRemoteImages(fetchCtx, letter, store, folder)
+		stop()
+		images := "images shown"
+		if missing > 0 {
+			images = fmt.Sprintf("%d image%s not loaded", missing, plural(missing))
 		}
 		snap, err := originalHTML.Render(ctx, letter, cells, folded, colors)
 		if err != nil {

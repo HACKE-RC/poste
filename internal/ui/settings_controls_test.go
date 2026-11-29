@@ -23,15 +23,6 @@ func TestSettingsCyclePlainValuesAndEditNumbers(t *testing.T) {
 	if m.prefs.MarkRead == before {
 		t.Fatal("right arrow did not cycle selected option")
 	}
-	m.openMenu(menuReading)
-	m.menu.cursor = 4
-	for _, want := range []string{"Trusted senders", "Ask", "Never", "Always"} {
-		m, _ = key(m, "right")
-		if got := m.menuItems()[4].key; got != want {
-			t.Fatalf("remote image mode = %q want %q", got, want)
-		}
-	}
-
 	m.openMenu(menuSync)
 	if value := m.menuItems()[0].key; strings.Contains(value, "edit") || value != "120 sec" {
 		t.Fatalf("numeric setting has redundant action text: %q", value)

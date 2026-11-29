@@ -133,7 +133,6 @@ type Model struct {
 	thread                      conversationView
 	attachments                 attachmentView
 	html                        htmlView
-	remoteImages                remoteImageView
 	imageToken                  int
 	imageContent, imageProtocol string
 	notificationTarget          *notify.Target
@@ -316,8 +315,6 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.acceptThreadRead(v)
 	case imageResult:
 		return m.acceptImage(v)
-	case remoteImageResult:
-		return m.acceptRemoteImages(v)
 	case htmlResult:
 		return m.acceptHTML(v)
 	case attachmentResult:
@@ -423,7 +420,6 @@ func (m *Model) forwardToInput(msg tea.Msg) tea.Cmd {
 }
 
 func (m *Model) resize(v tea.WindowSizeMsg) tea.Cmd {
-	remoteWasLoaded := m.remoteImages.loadedOnce
 	m.width = v.Width
 	m.height = v.Height
 	m.search.SetWidth(max(1, m.listWidth()-7))
@@ -433,7 +429,7 @@ func (m *Model) resize(v tea.WindowSizeMsg) tea.Cmd {
 	if m.attachments.open {
 		return m.loadAttachment()
 	}
-	return tea.Batch(m.renderImages(), m.reloadRemoteImages(remoteWasLoaded))
+	return m.renderImages()
 }
 
 func (m *Model) setStatus(s string, fail bool) {

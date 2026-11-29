@@ -178,7 +178,7 @@ func TestHTMLFallbackAndThreadTarget(t *testing.T) {
 	_, _ = m.Update(tea.WindowSizeMsg{Width: 65, Height: 30})
 }
 
-func TestStyledHTMLPreservesLinkAndImageEncounterOrder(t *testing.T) {
+func TestStyledHTMLPreservesLinkEncounterOrderAndDropsImages(t *testing.T) {
 	raw := `<p><a href="https://example.com/first"><img src="https://cdn.example.com/one.png" alt="First image">First</a></p>
 <pre><a href="https://example.com/pre">Verbatim</a><img src="https://cdn.example.com/pre.png"></pre>
 <ol start="3"><li><a href="https://example.com/second">Second</a><img src="https://cdn.example.com/two.png"></li></ol>
@@ -195,21 +195,8 @@ func TestStyledHTMLPreservesLinkAndImageEncounterOrder(t *testing.T) {
 	if strings.Join(doc.links, "\n") != strings.Join(wantLinks, "\n") {
 		t.Fatalf("link encounter order = %q, want %q", doc.links, wantLinks)
 	}
-	wantImages := []remoteImageRef{
-		{URL: "https://cdn.example.com/one.png", Alt: "First image"},
-		{URL: "https://cdn.example.com/two.png", Alt: "image from cdn.example.com"},
-		{URL: "https://cdn.example.com/three.png", Alt: "Third image"},
-	}
-	if len(doc.images) != len(wantImages) {
-		t.Fatalf("image references = %#v, want %#v", doc.images, wantImages)
-	}
-	for i, want := range wantImages {
-		if doc.images[i] != want {
-			t.Fatalf("image %d = %#v, want %#v", i, doc.images[i], want)
-		}
-	}
-	if strings.Count(doc.text, remoteImageToken(0)) != 2 {
-		t.Fatal("duplicate image did not reuse the first token")
+	if strings.Contains(doc.text, "image") {
+		t.Fatalf("text reader showed an image: %q", doc.text)
 	}
 }
 

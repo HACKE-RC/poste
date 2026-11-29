@@ -21,18 +21,14 @@ import (
 
 type htmlTextRenderer struct {
 	links             []string
-	images            []remoteImageRef
 	folded, hasQuotes bool
 	hideEmails        bool
 	nodes             int
 	quotes            int // blockquotes around the node being drawn
 	destinations      linkDestinations
 	paints            *htmlPaints
-	rewrap            bool // wrap at every level, as if nothing were known to fit
-	// noIcons draws small images as blocks too, which vanish unloaded,
-	// instead of holding cells for them in their line.
-	noIcons bool
-	wide    []string // blocks kept at their own width; see keepWide
+	rewrap            bool     // wrap at every level, as if nothing were known to fit
+	wide              []string // blocks kept at their own width; see keepWide
 }
 
 // Code and data tables lose their layout when wrapped, so a block wider than
@@ -139,7 +135,6 @@ func (p *paletteStyles) paints() *htmlPaints {
 type styledTextDocument struct {
 	text         string
 	links        []string
-	images       []remoteImageRef
 	destinations linkDestinations
 }
 
@@ -223,21 +218,15 @@ func styledHTML(raw string, width int, folded bool) string {
 
 func styledHTMLWithLinks(raw string, width int, folded bool) (string, []string) {
 	doc := renderStyledHTML(raw, width, folded, false)
-	return doc.destinations.expand(resolveRemoteImageTokens(doc.text, doc.images, nil)), doc.links
+	return doc.destinations.expand(doc.text), doc.links
 }
 
 func renderStyledHTML(raw string, width int, folded, hideEmails bool) styledTextDocument {
-	return renderStyledHTMLIcons(raw, width, folded, hideEmails, true)
-}
-
-// renderStyledHTMLIcons lays small images out as icons within their line only
-// when icons is set: while no image shows, their cells would be blank gaps.
-func renderStyledHTMLIcons(raw string, width int, folded, hideEmails, icons bool) styledTextDocument {
 	root, err := htmlmail.Parse(raw)
 	if err != nil {
 		return styledTextDocument{}
 	}
-	r := htmlTextRenderer{folded: folded, hideEmails: hideEmails, noIcons: !icons, paints: themeStyles().paints()}
+	r := htmlTextRenderer{folded: folded, hideEmails: hideEmails, paints: themeStyles().paints()}
 	return r.document(root, width)
 }
 
@@ -260,7 +249,6 @@ func (r *htmlTextRenderer) document(root *html.Node, width int) styledTextDocume
 	return styledTextDocument{
 		text:         strings.NewReplacer("\x1b[0m", "\x1b[0m"+r.paints.normal.open, "\x1b[m", "\x1b[m"+r.paints.normal.open).Replace(text.String()),
 		links:        append([]string(nil), r.links...),
-		images:       append([]remoteImageRef(nil), r.images...),
 		destinations: r.destinations,
 	}
 }
@@ -483,12 +471,8 @@ func (r *htmlTextRenderer) element(n *html.Node, width, depth int) (string, bool
 	case "a":
 		return inline(r.anchor(n, width, depth))
 	case "img":
-		return r.image(n), true
-	}
-	if n.Data == "tr" {
-		if text, ok := r.iconRow(n, width, depth); ok {
-			return text, true
-		}
+		// The text reader shows no pictures; H shows the mail as designed.
+		return "", true
 	}
 	text, fits := r.children(n, width, depth)
 	if trimmed := strings.TrimSpace(text); trimmed != "" && !strings.ContainsAny(trimmed, "\n\x1b") && smallPrint(strings.ToLower(htmlmail.Attr(n, "style"))) {
@@ -629,56 +613,6 @@ func (r *htmlTextRenderer) anchor(n *html.Node, width, depth int) string {
 	return link + r.paints.quiet.render(" ["+readerLinkKey(idx)+"]")
 }
 
-func (r *htmlTextRenderer) image(n *html.Node) string {
-	alt := oneLine(htmlmail.Attr(n, "alt"))
-	src := mailbox.Clean(strings.TrimSpace(htmlmail.Attr(n, "src")))
-	if !remoteImageURL(src) {
-		return ""
-	}
-	idx := -1
-	for i, image := range r.images {
-		if image.URL == src {
-			idx = i
-			break
-		}
-	}
-	if idx < 0 && len(r.images) < maxRemoteImages {
-		u, _ := url.Parse(src)
-		if alt == "" {
-			alt = "image from " + u.Hostname()
-		}
-		width, height := declaredPixels(n, "width"), declaredPixels(n, "height")
-		cols, icon := iconCells(width, height)
-		r.images = append(r.images, remoteImageRef{URL: src, Alt: alt, Width: width, Height: height, Inline: icon, Cols: cols})
-		idx = len(r.images) - 1
-	}
-	if idx < 0 {
-		return ""
-	}
-	if ref := r.images[idx]; ref.Inline && !r.noIcons {
-		return ref.token(idx)
-	}
-	return "\n\n" + remoteImageToken(idx) + "\n\n"
-}
-
-var cssPixels = regexp.MustCompile(`(?:^|;)\s*(width|height)\s*:\s*(\d+(?:\.\d+)?)px`)
-
-// declaredPixels is an image's width or height from its attribute or inline
-// style, in CSS pixels; 0 when unset or relative, such as 100%.
-func declaredPixels(n *html.Node, dimension string) int {
-	if v, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(htmlmail.Attr(n, dimension)), "px")); err == nil && v > 0 {
-		return v
-	}
-	for _, m := range cssPixels.FindAllStringSubmatch(strings.ToLower(htmlmail.Attr(n, "style")), -1) {
-		if m[1] == dimension {
-			if v, err := strconv.ParseFloat(m[2], 64); err == nil && v >= 1 {
-				return int(v)
-			}
-		}
-	}
-	return 0
-}
-
 // OSC 8 keeps the full destination available without printing tracking tokens.
 // This receives only validated http(s)/mailto URLs with terminal controls removed.
 func terminalLink(href, label string) string {
@@ -816,92 +750,6 @@ func smallPrint(style string) bool {
 	}
 	size, err := strconv.ParseFloat(m[1], 64)
 	return err == nil && size > 0 && size <= 12
-}
-
-// iconRow draws a row whose first cell holds only an icon, the common layout
-// for an avatar beside an address or a symbol beside a notice, as the icon
-// with the rest of the row beside it: the icon on its first line and the
-// text after it hanging in line.
-func (r *htmlTextRenderer) iconRow(tr *html.Node, width, depth int) (string, bool) {
-	if r.noIcons {
-		return "", false
-	}
-	var cells []*html.Node
-	for c := tr.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type == html.ElementNode && (c.Data == "td" || c.Data == "th") {
-			cells = append(cells, c)
-		}
-	}
-	if len(cells) < 2 {
-		return "", false
-	}
-	icon := onlyIcon(cells[0])
-	if icon == nil {
-		return "", false
-	}
-	cols, _ := iconCells(declaredPixels(icon, "width"), declaredPixels(icon, "height"))
-	indent := cols + 1
-	if width-indent < 10 {
-		return "", false
-	}
-	mark := strings.TrimSpace(r.image(icon))
-	if mark == "" {
-		return "", false
-	}
-	var rest strings.Builder
-	for _, cell := range cells[1:] {
-		text, _ := r.node(cell, width-indent, depth+1)
-		rest.WriteString(text)
-	}
-	body := compactHTML(r.wrap(compactHTML(rest.String()), width-indent, false))
-	if body == "" {
-		return "\n\n" + mark + "\n\n", true
-	}
-	lines := strings.Split(body, "\n")
-	for i, line := range lines {
-		switch {
-		case i == 0:
-			lines[i] = mark + " " + line
-		case !blankLine(line):
-			lines[i] = strings.Repeat(" ", indent) + line
-		}
-	}
-	return "\n\n" + strings.Join(lines, "\n") + "\n\n", true
-}
-
-// onlyIcon is the icon a table cell holds when it holds nothing else that
-// shows.
-func onlyIcon(cell *html.Node) *html.Node {
-	var icon *html.Node
-	alone := true
-	var walk func(*html.Node)
-	walk = func(n *html.Node) {
-		for c := n.FirstChild; c != nil && alone; c = c.NextSibling {
-			switch {
-			case c.Type == html.TextNode:
-				if strings.TrimSpace(mailbox.Clean(c.Data)) != "" {
-					alone = false
-				}
-			case c.Type != html.ElementNode || htmlmail.Hidden(c):
-			case c.Data == "img":
-				_, small := iconCells(declaredPixels(c, "width"), declaredPixels(c, "height"))
-				src := mailbox.Clean(strings.TrimSpace(htmlmail.Attr(c, "src")))
-				if icon != nil || !small || !remoteImageURL(src) {
-					alone = false
-				}
-				icon = c
-			case c.Data == "table":
-				alone = false
-			default:
-				walk(c)
-			}
-		}
-	}
-	walk(cell)
-	if !alone {
-		return nil
-	}
-	return icon
 }
 
 // widest is the width of text's widest line.

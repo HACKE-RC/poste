@@ -97,7 +97,7 @@ func (m Model) settings(section menuKind) []setting {
 		}
 		hideEmails := m.onOffSetting("hide-emails", "Hide email addresses", "Mask addresses on screen for streaming; hides image previews too. Mail is unchanged.", func(p *account.Preferences) *bool { return &p.HideEmailAddresses })
 		hideEmails.reset = (*Model).resetPrivacyPreviews
-		hideEmails.reload = func(m *Model) tea.Cmd { return tea.Batch(m.renderImages(), m.loadRemoteImages(false)) }
+		hideEmails.reload = func(m *Model) tea.Cmd { return m.renderImages() }
 		return []setting{
 			{id: "theme", title: "Theme", detail: "Open the theme picker.", value: themeStyles().theme.Name, run: (*Model).pickTheme},
 			m.numberSetting("width", "Message list width", "Share of the window for the message list · 0 = automatic, or 25–50% · or drag the border", width,
@@ -113,7 +113,7 @@ func (m Model) settings(section menuKind) []setting {
 			m.showQuotes = m.prefs.ExpandQuotes
 			return nil
 		}
-		renderImages := m.onOffSetting("render-images", "Image rendering", "Inline images and file previews in a direct Kitty terminal.", func(p *account.Preferences) *bool { return &p.RenderImages })
+		renderImages := m.onOffSetting("render-images", "Image rendering", "Image attachment previews in a direct Kitty terminal.", func(p *account.Preferences) *bool { return &p.RenderImages })
 		renderImages.reset = (*Model).imageRenderingChanged
 		renderImages.reload = (*Model).reloadImages
 		return []setting{
@@ -121,18 +121,6 @@ func (m Model) settings(section menuKind) []setting {
 			quotes,
 			renderImages,
 			m.onOffSetting("html", "Prefer original HTML in Kitty", "Open HTML mail in the sender's design; H switches back to text.", func(p *account.Preferences) *bool { return &p.OriginalHTML }),
-			{
-				id: "images", title: "Remote images", detail: "Requires Image rendering. Loads them in original HTML (H): Always, Ask after i, or only trusted senders. The text reader loads them with i.",
-				value:  remoteImageMode(p.RemoteImages),
-				toggle: (*Model).cycleRemoteImages,
-				reset:  (*Model).remoteImagePolicyChanged,
-				reload: func(m *Model) tea.Cmd {
-					if m.html.original {
-						return m.renderHTML()
-					}
-					return nil
-				},
-			},
 			m.onOffSetting("markdown", "Format Markdown in plain-text mail", "Draw headings, lists, code and links in plain-text mail written in Markdown.", func(p *account.Preferences) *bool { return &p.RenderMarkdown }),
 			m.onOffSetting("live-search", "Live search matches", "The search popup lists cached mail that matches while you type.", func(p *account.Preferences) *bool { return &p.LiveSearch }),
 		}
@@ -212,19 +200,6 @@ func (m Model) settings(section menuKind) []setting {
 		}
 	}
 	return nil
-}
-
-func remoteImageMode(value account.RemoteImagePolicy) string {
-	switch value {
-	case account.RemoteImagesAlways:
-		return "Always"
-	case account.RemoteImagesTrusted:
-		return "Trusted senders"
-	case account.RemoteImagesNever:
-		return "Never"
-	default:
-		return "Ask"
-	}
 }
 
 func dictationModeLabel(value account.DictationMode) string {
@@ -318,20 +293,6 @@ func (m *Model) toggleVimBindings() bool {
 	return true
 }
 
-func (m *Model) cycleRemoteImages() bool {
-	switch m.prefs.RemoteImages {
-	case account.RemoteImagesAlways:
-		m.prefs.RemoteImages = account.RemoteImagesTrusted
-	case account.RemoteImagesTrusted:
-		m.prefs.RemoteImages = account.RemoteImagesAsk
-	case account.RemoteImagesAsk:
-		m.prefs.RemoteImages = account.RemoteImagesNever
-	default:
-		m.prefs.RemoteImages = account.RemoteImagesAlways
-	}
-	return true
-}
-
 func (m *Model) cycleDictationMode() bool {
 	switch m.prefs.DictationMode {
 	case account.DictationHold:
@@ -377,7 +338,6 @@ func (m *Model) imageRenderingChanged() tea.Cmd {
 	if m.prefs.RenderImages {
 		return nil
 	}
-	m.resetRemoteImages()
 	m.imageToken++
 	m.imageContent = ""
 	if !m.html.original || m.attachments.open {
@@ -394,21 +354,7 @@ func (m *Model) reloadImages() tea.Cmd {
 	if m.html.original {
 		return nil
 	}
-	return tea.Batch(m.renderImages(), m.loadRemoteImages(false))
-}
-
-// remoteImagePolicyChanged removes loaded remote images once the policy
-// forbids them.
-func (m *Model) remoteImagePolicyChanged() tea.Cmd {
-	if m.prefs.RemoteImages != account.RemoteImagesNever {
-		return nil
-	}
-	m.remoteImages.token++
-	m.remoteImages.loading = false
-	m.remoteImages.rendered = nil
-	m.remoteImages.protocol = ""
-	m.remoteImages.loadedOnce = false
-	return nil
+	return m.renderImages()
 }
 
 type backgroundServiceResult struct {

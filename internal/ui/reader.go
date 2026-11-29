@@ -42,7 +42,6 @@ func (m *Model) preview() tea.Cmd {
 	}
 	m.previewToken++
 	m.letter = nil
-	m.resetRemoteImages()
 	m.resetImages()
 	m.reading = false
 	if !ok {
@@ -116,15 +115,13 @@ func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
 	m.applyPendingFlags(m.letter)
 	m.updateBody()
 	render := m.renderImages()
-	remote := m.loadRemoteImages(false)
 	if m.prefs.OriginalHTML && m.letter.HTML != "" && kittyEnabled() {
 		render = m.toggleHTML()
-		remote = nil
 	}
 	if m.prefs.MarkRead && !m.mailRange.active && len(m.batchSelection) == 0 && m.letter.Unread && m.online {
-		return tea.Batch(render, remote, m.flag(mailbox.FlagSeen, true))
+		return tea.Batch(render, m.flag(mailbox.FlagSeen, true))
 	}
-	return tea.Batch(render, remote)
+	return render
 }
 
 // updateBody rebuilds the reader's scrollable content for the visible letter:

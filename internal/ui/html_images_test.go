@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/htmlmail"
 	"github.com/hacke-rc/poste/internal/mailbox"
 )
@@ -40,26 +39,5 @@ func TestOriginalHTMLInlinesLoadedRemoteImages(t *testing.T) {
 	doc, err := htmlmail.Document(got, false, htmlmail.Colors{Background: "#000000", Foreground: "#ffffff"})
 	if err != nil || strings.Count(doc, "data:image/") != 2 || strings.Contains(doc, "gone.png") {
 		t.Fatalf("document: %v %.400s", err, doc)
-	}
-}
-
-func TestOriginalHTMLRemoteImagesFollowTheSetting(t *testing.T) {
-	m := fixture(t)
-	m.prefs.RenderImages = true
-	for policy, want := range map[account.RemoteImagePolicy]bool{
-		account.RemoteImagesAlways:  true,
-		account.RemoteImagesTrusted: false,
-		account.RemoteImagesAsk:     false,
-		account.RemoteImagesNever:   false,
-	} {
-		m.prefs.RemoteImages = policy
-		if got := m.htmlRemoteImagesAllowed(m.letter); got != want {
-			t.Fatalf("policy %q: allowed = %v, want %v", policy, got, want)
-		}
-	}
-	m.prefs.RemoteImages = account.RemoteImagesAlways
-	m.prefs.RenderImages = false
-	if m.htmlRemoteImagesAllowed(m.letter) {
-		t.Fatal("remote images allowed with Image rendering off")
 	}
 }

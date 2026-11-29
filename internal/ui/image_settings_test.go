@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -16,47 +15,28 @@ func TestImageRenderingMasterSwitch(t *testing.T) {
 	m := fixture(t)
 	m.letter.HTML = `<p>Hello</p><img src="https://cdn.example.com/logo.png">`
 	m.prefs.RenderImages = false
-	m.prefs.RemoteImages = account.RemoteImagesTrusted
-	m.prefs.TrustedImageSenders = map[string][]string{strings.ToLower(m.email): {m.letter.Address}}
 	m.updateBody()
-	if m.renderImages() != nil || m.loadRemoteImages(false) != nil {
+	if m.renderImages() != nil {
 		t.Fatal("images loaded before opting in")
 	}
-	for _, shortcut := range []string{"i", "I"} {
-		n, cmd := key(m, shortcut)
-		if cmd != nil || n.prefs.RenderImages || n.remoteImages.loading || n.html.original || !strings.Contains(n.status, "Settings") {
-			t.Fatalf("shortcut %q bypassed image setting: %q", shortcut, n.status)
-		}
-	}
 	m.changeSetting("render-images")
-	if !m.prefs.RenderImages || m.remoteImages.loading {
-		t.Fatal("settings opt-in did not enable images, or loaded remote ones unasked in the text reader")
-	}
-	if m.loadRemoteImages(true) == nil || !m.remoteImages.loading {
-		t.Fatal("i did not load remote images once enabled")
+	if !m.prefs.RenderImages {
+		t.Fatal("settings opt-in did not enable images")
 	}
 	p, err := account.LoadPreferences()
 	if err != nil || !p.RenderImages {
 		t.Fatalf("setting was not persisted: %v", err)
 	}
-	// Simulate active renderers, then disable while their replies are pending.
-	remoteToken, imageToken := m.remoteImages.token, m.imageToken
-	remoteCtx, remoteCancel := context.WithCancel(context.Background())
-	if m.remoteImages.cancel != nil {
-		m.remoteImages.cancel()
-	}
-	m.remoteImages.cancel = remoteCancel
+	// Simulate an active renderer, then disable while its reply is pending.
+	imageToken := m.imageToken
 	m.imageContent = "old pixels"
-	m.remoteImages.rendered = map[string]string{"https://cdn.example.com/logo.png": "old remote pixels"}
 	m.changeSetting("render-images")
-	if remoteCtx.Err() == nil || m.remoteImages.loading || m.imageContent != "" || len(m.remoteImages.rendered) != 0 {
+	if m.imageContent != "" {
 		t.Fatal("disabling did not clear active rendering")
 	}
 	n, _ := m.Update(imageResult{token: imageToken, content: "stale pixels"})
 	m = n.(Model)
-	n, _ = m.Update(remoteImageResult{token: remoteToken, rendered: map[string]string{"url": "stale pixels"}})
-	m = n.(Model)
-	if m.imageContent != "" || len(m.remoteImages.rendered) != 0 {
+	if m.imageContent != "" {
 		t.Fatal("pending results restored images after disabling")
 	}
 }
@@ -107,17 +87,15 @@ func TestAddressPrivacySuppressesPendingGraphics(t *testing.T) {
 	m.html.content = "PRIVATE HTML PIXELS"
 	m.imageProtocol = "PRIVATE GRAPHICS PROTOCOL"
 	m.updateBody()
-	imageToken, htmlToken, remoteToken := m.imageToken, m.html.token, m.remoteImages.token
+	imageToken, htmlToken := m.imageToken, m.html.token
 	m.changeSetting("hide-emails")
 	next, _ := m.Update(imageResult{token: imageToken, content: "PRIVATE IMAGE PIXELS", protocol: "PRIVATE GRAPHICS PROTOCOL"})
-	m = next.(Model)
-	next, _ = m.Update(remoteImageResult{token: remoteToken, rendered: map[string]string{"https://cdn.example.com/logo.png": "PRIVATE REMOTE PIXELS"}, protocol: "PRIVATE GRAPHICS PROTOCOL"})
 	m = next.(Model)
 	m.acceptHTML(htmlResult{token: htmlToken, content: "PRIVATE HTML PIXELS", protocol: "PRIVATE GRAPHICS PROTOCOL"})
 	if frame := m.frame(); strings.Contains(frame, "PRIVATE") || !strings.Contains(frame, "Still readable") {
 		t.Fatalf("privacy did not replace pending graphics with readable text: %q", frame)
 	}
-	if m.toggleHTML() != nil || m.renderImages() != nil || m.loadRemoteImages(true) != nil {
+	if m.toggleHTML() != nil || m.renderImages() != nil {
 		t.Fatal("a graphics action bypassed privacy")
 	}
 	if !m.prefs.RenderImages || !m.prefs.OriginalHTML {

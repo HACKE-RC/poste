@@ -86,7 +86,6 @@ func (m *Model) resetImages() {
 // changes. The caller rebuilds the message body after restoring its preferences.
 func (m *Model) resetPrivacyPreviews() tea.Cmd {
 	m.resetHTML()
-	m.resetRemoteImages()
 	m.resetImages()
 	if m.attachments.cancel != nil {
 		m.attachments.cancel()

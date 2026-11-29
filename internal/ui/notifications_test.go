@@ -32,7 +32,6 @@ func TestNotificationOpenClearsPreviousReaderSurface(t *testing.T) {
 			m := fixture(t)
 			m.demo, m.online = false, true
 			m.prefs.RenderImages, m.prefs.OriginalHTML, m.prefs.MarkRead = false, false, false
-			m.prefs.RemoteImages = account.RemoteImagesNever
 			m.email = "reader@example.test"
 			m.folders = []mailbox.Folder{{Path: "INBOX", Role: mailbox.FolderInbox}}
 			m.folder = 0
