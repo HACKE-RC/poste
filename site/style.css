@@ -93,13 +93,14 @@ kbd {
 .term .c { display: inline-block; text-align: center; white-space: pre; position: relative; z-index: 1; }
 
 /* Hero */
-.hero { padding: 80px 0 24px; overflow: hidden; }
-.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 64px; }
-.hero-copy { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px 64px; align-items: end; }
-.hero h1 { font-size: clamp(2.6rem, 1.4rem + 4vw, 5rem); letter-spacing: -0.045em; line-height: 1; }
-.lede { font-size: 1.15rem; color: var(--text-2); max-width: 38ch; }
-.cta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.hero { padding: 104px 0 24px; overflow: hidden; }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 72px; }
+.hero-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; justify-items: start; }
+.hero h1 { font-size: clamp(2.3rem, 1.3rem + 3vw, 4.1rem); font-weight: 560; letter-spacing: -0.042em; line-height: 1.04; }
+.hero h1 span { display: block; color: var(--muted); }
+.cta { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; max-width: 100%; }
 .cta .command { flex: 0 1 auto; }
+.cta .button { display: inline-flex; align-items: center; min-height: 50px; padding: 0 20px; }
 .hero-window { position: relative; }
 .hero-window::before {
   content: ""; position: absolute; inset: -80px -10% auto; height: 260px; z-index: -1;
@@ -239,8 +240,10 @@ kbd {
 }
 
 @media (max-width: 900px) {
-  .hero { padding-top: 48px; }
-  .hero-copy, .hero-grid, .split-reader, .split-compose, .accounts, .privacy-grid, .install-grid { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .hero { padding-top: 56px; }
+  .hero-grid { gap: 48px; }
+  .hero-copy { gap: 28px; }
+  .hero-grid, .split-reader, .split-compose, .accounts, .privacy-grid, .install-grid { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .split-reader .prose { order: -1; }
   .bento { grid-template-columns: minmax(0, 1fr); grid-template-areas: "pal" "undo" "off" "srch" "speed"; }
   .privacy li { grid-template-columns: 1fr; gap: 8px; }
