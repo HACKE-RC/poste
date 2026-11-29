@@ -57,6 +57,8 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 	address.Focus()
 	password.Placeholder = "16-letter Google app password"
 	password.EchoMode = textinput.EchoPassword
+	imapServer, smtpServer := textinput.New(), textinput.New()
+	imapServer.Placeholder, smtpServer.Placeholder = "imap.example.com:993", "smtp.example.com:465"
 	password.EchoCharacter = '•'
 	password.CharLimit = 64
 
@@ -73,7 +75,7 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 	body.ShowLineNumbers = false
 	// The terminal draws the cursor of every field poste places on screen.
 	body.SetVirtualCursor(false)
-	for _, input := range []*textinput.Model{&search, &readerSearch, &address, &password, &to, &subject, &cc, &bcc} {
+	for _, input := range []*textinput.Model{&search, &readerSearch, &address, &password, &imapServer, &smtpServer, &to, &subject, &cc, &bcc} {
 		input.SetVirtualCursor(false)
 	}
 
@@ -87,7 +89,7 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 		spin:             spin,
 		search:           search,
 		readerFind:       readerFind{input: readerSearch, current: -1},
-		inputs:           []textinput.Model{address, password},
+		inputs:           []textinput.Model{address, password, imapServer, smtpServer},
 		remember:         true,
 		compose:          []textinput.Model{to, subject, cc, bcc},
 		body:             body,
@@ -267,13 +269,11 @@ func (m *Model) signInAgain() tea.Cmd {
 	if m.online {
 		return nil
 	}
-	m.microsoftSetup = account.IdentityFor(m.email).Provider == account.MicrosoftProvider
+	identity := account.IdentityFor(m.email)
+	m.microsoftSetup = identity.Provider == account.MicrosoftProvider
 	m.mode = modeSetup
 	m.busy = false
-	m.inputs[0].SetValue(m.mailAddress())
-	m.field = 1
-	m.inputs[0].Blur()
-	m.inputs[1].Focus()
+	m.prepareSignInAgain(identity)
 	return textinput.Blink
 }
 
@@ -473,12 +473,11 @@ func (m *Model) connectionFailed(v connected) tea.Cmd {
 	}
 	if m.mode != modeConnecting || v.signInRequired {
 		identity := account.IdentityFor(v.email)
+		if identity.Provider == "" && m.setupProvider != "" {
+			identity.Provider = m.setupProvider // a new account, not yet saved
+		}
 		m.mode = modeSetup
-		m.microsoftSetup = m.microsoftSetup || identity.Provider == account.MicrosoftProvider
-		m.inputs[0].SetValue(identity.Email)
-		m.inputs[0].Blur()
-		m.field = 1
-		m.inputs[1].Focus()
+		m.prepareSignInAgain(identity)
 	}
 	m.setStatus(v.err.Error(), true)
 	return nil

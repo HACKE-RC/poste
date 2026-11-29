@@ -179,7 +179,7 @@ func (f *footer) working(m *Model) {
 	case m.syncing && m.restoring && m.isMicrosoft():
 		f.status = spinner + " Connecting to Outlook"
 	case m.syncing && m.restoring:
-		f.status = spinner + " Connecting to Gmail"
+		f.status = spinner + " Connecting to " + m.currentIdentity().ProviderLabel()
 	case m.syncing && !m.quietSync():
 		f.status = fmt.Sprintf("Loading page %d…", m.pageIndex+1)
 	}

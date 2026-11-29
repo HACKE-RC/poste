@@ -8,10 +8,15 @@ import (
 )
 
 type Identity struct {
-	Provider  string `json:"provider,omitempty"`
-	ClientID  string `json:"client_id,omitempty"`
-	Tenant    string `json:"tenant,omitempty"`
-	RemoteID  string `json:"remote_id,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	ClientID string `json:"client_id,omitempty"`
+	Tenant   string `json:"tenant,omitempty"`
+	RemoteID string `json:"remote_id,omitempty"`
+	// The servers of an account on CustomProvider; presets know their own.
+	IMAPHost  string `json:"imap_host,omitempty"`
+	IMAPPort  int    `json:"imap_port,omitempty"`
+	SMTPHost  string `json:"smtp_host,omitempty"`
+	SMTPPort  int    `json:"smtp_port,omitempty"`
 	Email     string `json:"email"`
 	Name      string `json:"name,omitempty"`
 	Signature string `json:"signature,omitempty"`
@@ -37,7 +42,16 @@ func (a Identity) ProviderLabel() string {
 	if a.Provider == MicrosoftProvider {
 		return "Outlook"
 	}
-	return "Gmail"
+	switch a.Provider {
+	case "", GmailProvider:
+		return "Gmail"
+	case CustomProvider:
+		return "IMAP"
+	}
+	if p, ok := MailProviderFor(a.Provider); ok {
+		return p.Server.Name
+	}
+	return "Mail"
 }
 
 func findIdentity(r Registry, key string) (Identity, bool) {

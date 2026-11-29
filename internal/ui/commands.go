@@ -177,8 +177,16 @@ func (m Model) commands() []command {
 			}
 		}
 	}
-	if m.isMicrosoft() {
+	if !m.hasLabels() {
 		list = slices.DeleteFunc(list, func(c command) bool { return c.id == "l" })
+	}
+	if name := m.currentIdentity().ProviderLabel(); !m.hasLabels() && !m.isMicrosoft() {
+		for i := range list {
+			list[i].detail = strings.ReplaceAll(list[i].detail, "Gmail operators: from:, subject:, has:attachment", "Searches subjects, senders and text")
+			list[i].detail = strings.ReplaceAll(list[i].detail, "Gmail", name)
+		}
+	}
+	if m.isMicrosoft() {
 		for i := range list {
 			list[i].detail = strings.ReplaceAll(list[i].detail, "Gmail", "Outlook")
 			if list[i].id == "b" {

@@ -79,6 +79,10 @@ func (m *Model) refreshSearchCompletions() {
 	negative := strings.HasPrefix(prefix, "-")
 	prefix = strings.TrimPrefix(strings.ToLower(prefix), "-")
 	candidates := append([]searchCompletion(nil), searchOperators...)
+	if !m.hasLabels() && !m.isMicrosoft() {
+		// What plainSearchCriteria understands on any IMAP server.
+		candidates = []searchCompletion{{"from:", "Sender contains"}, {"to:", "Recipient contains"}, {"cc:", "Copied recipient"}, {"subject:", "Subject contains"}, {"is:unread", "Unread messages"}, {"is:read", "Read messages"}, {"is:starred", "Starred messages"}}
+	}
 	if m.isMicrosoft() {
 		candidates = []searchCompletion{{"from:", "Sender address"}, {"to:", "Recipient address"}, {"subject:", "Subject contains"}, {"has:attachment", "With attachments"}, {"is:unread", "Unread messages (use alone)"}, {"is:read", "Read messages (use alone)"}, {"is:starred", "Starred messages (use alone)"}, {"received:", "Outlook received date"}, {"body:", "Body contains"}, {"cc:", "Copied recipient"}, {"bcc:", "Blind copied recipient"}}
 	}
@@ -87,17 +91,23 @@ func (m *Model) refreshSearchCompletions() {
 		add := func(v, detail string) { candidates = append(candidates, searchCompletion{op + ":" + v, detail}) }
 		switch op {
 		case "in":
+			if !m.hasLabels() && !m.isMicrosoft() {
+				break
+			}
 			for _, v := range []string{"inbox", "sent", "drafts", "archive", "spam", "trash", "anywhere", "snoozed"} {
 				add(v, "Mailbox")
 			}
 		case "has":
-			if m.isMicrosoft() {
+			if !m.hasLabels() {
 				break
 			}
 			for _, v := range []string{"drive", "document", "spreadsheet", "presentation", "youtube", "userlabels", "nouserlabels"} {
 				add(v, "Has "+v)
 			}
 		case "category":
+			if !m.hasLabels() && !m.isMicrosoft() {
+				break
+			}
 			for _, v := range []string{"primary", "social", "promotions", "updates", "forums", "reservations", "purchases"} {
 				add(v, "Category")
 			}
@@ -116,7 +126,7 @@ func (m *Model) refreshSearchCompletions() {
 				}
 			}
 		case "from", "to", "cc", "bcc", "deliveredto":
-			if m.isMicrosoft() {
+			if !m.hasLabels() {
 				add(m.mailAddress(), "Your address")
 			} else {
 				add("me", "Your address")

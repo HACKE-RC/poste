@@ -14,6 +14,11 @@ import (
 func TestMicrosoftSetupAndCancellation(t *testing.T) {
 	m := blankModel(false, nil)
 	m.setupKey(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	if m.menu.kind != menuProviders {
+		t.Fatal("ctrl+p did not offer the providers")
+	}
+	m.menu.cursor = 1
+	m.chooseMenu()
 	if !m.microsoftSetup || !strings.Contains(m.setupView(), "Sign in with Microsoft") {
 		t.Fatal("Microsoft setup missing")
 	}

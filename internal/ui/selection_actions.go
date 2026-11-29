@@ -38,7 +38,7 @@ func (m Model) selectionActions() []menuItem {
 		{"*", "SELECTION", "Toggle entire page", "Select or deselect this page", "*"},
 		{"clear", "SELECTION", "Clear selection", "Return to reading", ""},
 	}
-	if m.isMicrosoft() {
+	if !m.hasLabels() {
 		items = slices.DeleteFunc(items, func(item menuItem) bool { return item.id == "l" })
 	}
 	return items
@@ -92,7 +92,7 @@ func (m Model) selectionButtons() []selectionButton {
 	x := len(fmt.Sprintf(" %d selected ", len(m.batchSelection)))
 	var result []selectionButton
 	for _, button := range choices {
-		if button.id == "l" && m.isMicrosoft() {
+		if button.id == "l" && !m.hasLabels() {
 			continue
 		}
 		button.start, button.end = x, x+lipgloss.Width(button.text)+2

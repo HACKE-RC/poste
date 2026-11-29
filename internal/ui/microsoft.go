@@ -99,11 +99,18 @@ func (m Model) microsoftSetupView() string {
 	if m.busy {
 		content += s.quiet.Render("ctrl+o open browser   esc cancel")
 	} else {
-		content += s.accent.Render("enter sign in") + s.quiet.Render("   ctrl+p Gmail   esc back")
+		content += s.accent.Render("enter sign in") + s.quiet.Render("   ctrl+p other providers   esc back")
 	}
 	card := lipgloss.NewStyle().Padding(1, 2).Width(w + 2).Border(lipgloss.RoundedBorder()).BorderForeground(s.line).Render(content)
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
 }
 func (m Model) isMicrosoft() bool {
 	return m.currentIdentity().Provider == account.MicrosoftProvider
+}
+
+// hasLabels reports whether the account files mail under labels, as only
+// Gmail does; other providers keep each message in one folder.
+func (m Model) hasLabels() bool {
+	p := m.currentIdentity().Provider
+	return p == "" || p == account.GmailProvider
 }

@@ -177,8 +177,8 @@ func (k menuKind) spec() menuSpec {
 }
 
 func (m *Model) openMenu(kind menuKind) {
-	if kind == menuLabels && m.isMicrosoft() {
-		// Outlook files mail in folders; it has no labels to apply.
+	if kind == menuLabels && !m.hasLabels() {
+		// Outlook and plain IMAP file mail in folders; there are no labels.
 		kind = menuMove
 	}
 	spec := kind.spec()
@@ -290,7 +290,8 @@ func (m *Model) menuKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	switch key {
 	case "esc":
-		if spec.parent != menuNone {
+		// A popup opened from the sign-in form closes back to the form.
+		if spec.parent != menuNone && m.mode != modeSetup {
 			m.openMenu(spec.parent)
 			return nil
 		}

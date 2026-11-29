@@ -64,7 +64,7 @@ func (m *Model) move(role mailbox.FolderRole) tea.Cmd {
 		}
 	}
 	if dest == "" {
-		m.setStatus("Gmail did not expose that mailbox through IMAP", true)
+		m.setStatus(m.currentIdentity().ProviderLabel()+" did not expose that mailbox through IMAP", true)
 		return nil
 	}
 	if dest == m.folderPath() {

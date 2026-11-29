@@ -181,7 +181,8 @@ func (m *Model) startAccountSetup(provider string) tea.Cmd {
 	fresh.microsoftSetup = provider == account.MicrosoftProvider
 	*m = fresh
 	if !m.microsoftSetup {
-		m.setStatus("Add another Gmail account · Esc returns to mail", false)
+		m.prepareSetup(provider)
+		m.setStatus("Add another "+m.setupMailProvider().Name+" account · Esc returns to mail", false)
 	}
 	return m.Init()
 }
@@ -314,11 +315,28 @@ func providersMenu() menuSpec {
 		width:   60,
 		items: func(Model) []menuItem {
 			return []menuItem{
-				{"gmail", "PROVIDER", "Gmail", "Gmail or Google Workspace · Sign in with an app password", ""},
+				{account.GmailProvider, "PROVIDER", "Gmail", "Gmail or Google Workspace · Sign in with an app password", ""},
 				{account.MicrosoftProvider, "PROVIDER", "Microsoft Outlook", "Outlook, Hotmail or Microsoft 365 · Sign in in your browser", ""},
+				{account.ICloudProvider, "PROVIDER", "iCloud Mail", "@icloud.com, @me.com, @mac.com · App-specific password", ""},
+				{account.FastmailProvider, "PROVIDER", "Fastmail", "Fastmail and its domains · App password", ""},
+				{account.YahooProvider, "PROVIDER", "Yahoo Mail", "Yahoo and Ymail addresses · App password", ""},
+				{account.ProtonProvider, "PROVIDER", "Proton Mail", "Through Proton Mail Bridge on this computer", ""},
+				{account.CustomProvider, "PROVIDER", "Other IMAP server", "Any provider with IMAP and SMTP · Enter its servers", ""},
 			}
 		},
-		choose: func(m *Model, item menuItem) tea.Cmd { return m.startAccountSetup(item.id) },
+		choose: func(m *Model, item menuItem) tea.Cmd {
+			if m.mode == modeSetup {
+				// Chosen from the sign-in form: switch the form, keep the address.
+				m.menu = overlay{}
+				m.microsoftSetup = item.id == account.MicrosoftProvider
+				if !m.microsoftSetup {
+					m.prepareSetup(item.id)
+				}
+				m.setStatus("", false)
+				return nil
+			}
+			return m.startAccountSetup(item.id)
+		},
 	}
 }
 

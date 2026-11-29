@@ -374,14 +374,14 @@ func OpenService(email string) (mailbox.Service, error) {
 		}
 		return MicrosoftService(identity, token, true)
 	}
-	if identity.Provider != "" && identity.Provider != "gmail" {
+	if _, ok := MailProviderFor(identity.Provider); !ok {
 		return nil, errors.New("unsupported mail provider")
 	}
 	password, err := Password(identity.Email)
 	if err != nil {
 		return nil, fmt.Errorf("%w: unlock your system keyring or enter your app password again", mailbox.ErrAuthentication)
 	}
-	return &mailbox.Gmail{Email: identity.Email, Password: password}, nil
+	return &mailbox.Gmail{Email: identity.Email, Password: password, Server: identity.MailServer()}, nil
 }
 
 type MicrosoftConnection struct {

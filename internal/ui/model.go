@@ -145,6 +145,7 @@ type Model struct {
 	field            int
 	remember         bool
 	microsoftSetup   bool
+	setupProvider    string // the password provider the setup form signs in to; "" is Gmail
 	microsoftLogin   *account.MicrosoftLogin
 	cancelMicrosoft  context.CancelFunc
 	microsoftAttempt uint64

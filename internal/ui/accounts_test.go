@@ -65,7 +65,7 @@ func TestAddAccountChoosesProviderBeforeLeavingMailbox(t *testing.T) {
 				t.Fatal("provider choice changed the current mailbox")
 			}
 			items = m.menuItems()
-			if len(items) != 2 || items[0].title != "Gmail" || items[1].title != "Microsoft Outlook" {
+			if len(items) != 7 || items[0].title != "Gmail" || items[1].title != "Microsoft Outlook" || items[6].id != account.CustomProvider {
 				t.Fatal("provider choices missing", items)
 			}
 			if provider == account.MicrosoftProvider {

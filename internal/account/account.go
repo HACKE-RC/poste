@@ -12,7 +12,7 @@ import (
 	"github.com/zalando/go-keyring"
 )
 
-// passwordKeyring stores Gmail app passwords by address.
+// passwordKeyring stores the passwords of IMAP accounts by address.
 const passwordKeyring = "poste"
 
 type Config struct {
@@ -36,24 +36,34 @@ func Load() (Config, error) {
 }
 
 func Save(c Config, password string) error {
+	return SaveMail(Identity{Email: c.Email}, password)
+}
+
+// SaveMail remembers an account that signs in with a password: its provider
+// and servers in the registry, and the password in the system keyring.
+func SaveMail(identity Identity, password string) error {
 	r, err := Accounts()
 	if err != nil {
 		return err
 	}
-	found := false
-	for _, a := range r.Accounts {
-		if strings.EqualFold(a.Key(), c.Email) {
-			c.Email = a.Email
-			found = true
-		}
+	i := r.indexOf(identity.Email)
+	if i >= 0 {
+		identity.Email = r.Accounts[i].Email
 	}
-	if err := secrets.Set(passwordKeyring, c.Email, password); err != nil {
+	if err := secrets.Set(passwordKeyring, identity.Email, password); err != nil {
 		return errors.New("system keyring unavailable; connected for this session only")
 	}
-	if !found {
-		r.Accounts = append(r.Accounts, Identity{Email: c.Email})
+	if identity.Provider == GmailProvider {
+		identity.Provider = "" // as Gmail accounts have always been saved
 	}
-	r.Active = c.Email
+	if i >= 0 {
+		old := r.Accounts[i]
+		identity.Name, identity.Signature = old.Name, old.Signature
+		r.Accounts[i] = identity
+	} else {
+		r.Accounts = append(r.Accounts, identity)
+	}
+	r.Active = identity.Key()
 	return SaveAccounts(r)
 }
 
