@@ -215,7 +215,8 @@ func (g *Gmail) openSMTP(server Server) (*smtp.Client, error) {
 	addr := net.JoinHostPort(server.SMTPHost, strconv.Itoa(server.SMTPPort))
 	var conn net.Conn
 	var err error
-	if implicitTLS(server.SMTPPort) {
+	useTLS := useImplicitTLS(server.SMTPPort, server.SMTPSecurity)
+	if useTLS {
 		conn, err = g.dialServer(addr, server.SMTPHost, server)
 	} else {
 		conn, err = g.dialPlain(addr)
@@ -229,7 +230,7 @@ func (g *Gmail) openSMTP(server Server) (*smtp.Client, error) {
 		conn.Close()
 		return nil, err
 	}
-	if !implicitTLS(server.SMTPPort) {
+	if !useTLS {
 		if ok, _ := c.Extension("STARTTLS"); !ok {
 			c.Close()
 			return nil, fmt.Errorf("%s does not offer STARTTLS on port %d; poste will not send your password unencrypted", server.SMTPHost, server.SMTPPort)

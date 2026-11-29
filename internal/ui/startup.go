@@ -60,12 +60,17 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 	password.EchoCharacter = '•'
 	password.CharLimit = 256
 	imapServer, smtpServer := textinput.New(), textinput.New()
-	imapServer.Placeholder, smtpServer.Placeholder = "imap.example.com:993", "smtp.example.com:465"
+	imapServer.Placeholder, smtpServer.Placeholder = "imap.example.com", "smtp.example.com"
 	imapServer.CharLimit, smtpServer.CharLimit = 256, 256
+	imapPort, smtpPort := textinput.New(), textinput.New()
+	imapPort.Placeholder, smtpPort.Placeholder = "993", "465"
+	imapPort.SetValue("993")
+	smtpPort.SetValue("465")
+	imapPort.CharLimit, smtpPort.CharLimit = 5, 5
 	imapUser, smtpUser, smtpPassword := textinput.New(), textinput.New(), textinput.New()
-	imapUser.Placeholder, smtpUser.Placeholder = "same as email", "same as IMAP"
+	imapUser.Placeholder, smtpUser.Placeholder = "if not the email address", "if different from IMAP"
 	imapUser.CharLimit, smtpUser.CharLimit = 254, 254
-	smtpPassword.Placeholder = "same as IMAP password"
+	smtpPassword.Placeholder = "if different from IMAP"
 	smtpPassword.EchoMode = textinput.EchoPassword
 	smtpPassword.EchoCharacter = '•'
 	smtpPassword.CharLimit = 256
@@ -83,29 +88,31 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 	body.ShowLineNumbers = false
 	// The terminal draws the cursor of every field poste places on screen.
 	body.SetVirtualCursor(false)
-	for _, input := range []*textinput.Model{&search, &readerSearch, &address, &password, &imapServer, &smtpServer, &imapUser, &smtpUser, &smtpPassword, &to, &subject, &cc, &bcc} {
+	for _, input := range []*textinput.Model{&search, &readerSearch, &address, &password, &imapServer, &smtpServer, &imapUser, &smtpUser, &smtpPassword, &imapPort, &smtpPort, &to, &subject, &cc, &bcc} {
 		input.SetVirtualCursor(false)
 	}
 
 	m := Model{
-		drawn:            new(drawnCache),
-		graphics:         new(graphicsState),
-		generation:       generation.Add(1),
-		demo:             demo,
-		width:            120,
-		height:           36,
-		mode:             modeSetup,
-		spin:             spin,
-		search:           search,
-		readerFind:       readerFind{input: readerSearch, current: -1},
-		inputs:           []textinput.Model{address, password, imapServer, smtpServer, imapUser, smtpUser, smtpPassword},
-		remember:         true,
-		compose:          []textinput.Model{to, subject, cc, bcc},
-		body:             body,
-		viewport:         viewport.New(viewport.WithWidth(60), viewport.WithHeight(20)),
-		focus:            paneList,
-		anchors:          []pageAnchor{{}},
-		dictationRuntime: runtime,
+		drawn:             new(drawnCache),
+		graphics:          new(graphicsState),
+		generation:        generation.Add(1),
+		demo:              demo,
+		width:             120,
+		height:            36,
+		mode:              modeSetup,
+		spin:              spin,
+		search:            search,
+		readerFind:        readerFind{input: readerSearch, current: -1},
+		inputs:            []textinput.Model{address, password, imapServer, smtpServer, imapUser, smtpUser, smtpPassword, imapPort, smtpPort},
+		setupIMAPSecurity: mailbox.SecurityTLS,
+		setupSMTPSecurity: mailbox.SecurityTLS,
+		remember:          true,
+		compose:           []textinput.Model{to, subject, cc, bcc},
+		body:              body,
+		viewport:          viewport.New(viewport.WithWidth(60), viewport.WithHeight(20)),
+		focus:             paneList,
+		anchors:           []pageAnchor{{}},
+		dictationRuntime:  runtime,
 	}
 	var err error
 	if m.prefs, err = account.LoadPreferences(); err != nil {

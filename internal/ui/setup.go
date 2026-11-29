@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"net"
 	"net/mail"
 	"os/exec"
 	"slices"
@@ -27,10 +26,35 @@ const (
 	setupFieldIMAPUser     = 4
 	setupFieldSMTPUser     = 5
 	setupFieldSMTPPassword = 6
+	setupFieldIMAPPort     = 7
+	setupFieldSMTPPort     = 8
+	// Virtual selector rows toggled with left/right/space (no textinput).
+	setupFieldIMAPSecurity = 9
+	setupFieldSMTPSecurity = 10
 )
+
+const customSetupLabelWidth = 18
 
 func isSetupPasswordField(field int) bool {
 	return field == setupFieldPassword || field == setupFieldSMTPPassword
+}
+
+func isSetupSecurityField(field int) bool {
+	return field == setupFieldIMAPSecurity || field == setupFieldSMTPSecurity
+}
+
+func toggleSecurity(current string) string {
+	if current == mailbox.SecuritySTARTTLS {
+		return mailbox.SecurityTLS
+	}
+	return mailbox.SecuritySTARTTLS
+}
+
+func defaultSecurityForPort(port int) string {
+	if port == 993 || port == 465 {
+		return mailbox.SecurityTLS
+	}
+	return mailbox.SecuritySTARTTLS
 }
 
 // setupKey handles the sign-in form: an address and password for Gmail and
@@ -80,17 +104,6 @@ func (m *Model) setupKey(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+r":
 		m.remember = !m.remember
 		return nil
-	case "ctrl+l":
-		if m.setupProvider != account.CustomProvider {
-			return nil
-		}
-		m.setupSplitAuth = !m.setupSplitAuth
-		if m.setupSplitAuth {
-			m.focusSetupField(setupFieldIMAPUser)
-		} else if !slices.Contains(m.setupFieldOrder(), m.field) {
-			m.focusSetupField(setupFieldSMTPServer)
-		}
-		return textinput.Blink
 	case "tab", "down":
 		m.focusSetupField(order[(pos+1)%len(order)])
 		return textinput.Blink
@@ -104,8 +117,50 @@ func (m *Model) setupKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.connectMail()
 	}
+	if isSetupSecurityField(m.field) {
+		switch key {
+		case "left", "right", "space", " ":
+			if m.field == setupFieldIMAPSecurity {
+				m.setupIMAPSecurity = toggleSecurity(m.setupIMAPSecurity)
+				m.setupIMAPSecurityManual = true
+			} else {
+				m.setupSMTPSecurity = toggleSecurity(m.setupSMTPSecurity)
+				m.setupSMTPSecurityManual = true
+			}
+		case "t", "T":
+			if m.field == setupFieldIMAPSecurity {
+				m.setupIMAPSecurity = mailbox.SecurityTLS
+				m.setupIMAPSecurityManual = true
+			} else {
+				m.setupSMTPSecurity = mailbox.SecurityTLS
+				m.setupSMTPSecurityManual = true
+			}
+		case "s", "S":
+			if m.field == setupFieldIMAPSecurity {
+				m.setupIMAPSecurity = mailbox.SecuritySTARTTLS
+				m.setupIMAPSecurityManual = true
+			} else {
+				m.setupSMTPSecurity = mailbox.SecuritySTARTTLS
+				m.setupSMTPSecurityManual = true
+			}
+		}
+		return nil
+	}
+	if m.field < 0 || m.field >= len(m.inputs) {
+		return nil
+	}
 	var cmd tea.Cmd
 	m.inputs[m.field], cmd = m.inputs[m.field].Update(k)
+	if m.field == setupFieldIMAPPort && !m.setupIMAPSecurityManual {
+		if port, err := strconv.Atoi(strings.TrimSpace(m.inputs[setupFieldIMAPPort].Value())); err == nil && port >= 1 && port <= 65535 {
+			m.setupIMAPSecurity = defaultSecurityForPort(port)
+		}
+	}
+	if m.field == setupFieldSMTPPort && !m.setupSMTPSecurityManual {
+		if port, err := strconv.Atoi(strings.TrimSpace(m.inputs[setupFieldSMTPPort].Value())); err == nil && port >= 1 && port <= 65535 {
+			m.setupSMTPSecurity = defaultSecurityForPort(port)
+		}
+	}
 	return cmd
 }
 
@@ -118,34 +173,48 @@ func (m Model) setupMailProvider() account.MailProvider {
 	return p
 }
 
-// setupFieldOrder returns the active input indices in top-to-bottom visual order.
+// setupFieldOrder returns the active field indices in top-to-bottom visual order.
 func (m Model) setupFieldOrder() []int {
 	if m.setupProvider != account.CustomProvider {
 		return []int{setupFieldEmail, setupFieldPassword}
 	}
-	if m.setupSplitAuth {
-		return []int{
-			setupFieldEmail,
-			setupFieldIMAPServer,
-			setupFieldIMAPUser,
-			setupFieldPassword,
-			setupFieldSMTPServer,
-			setupFieldSMTPUser,
-			setupFieldSMTPPassword,
-		}
+	return []int{
+		setupFieldEmail,
+		setupFieldIMAPServer,
+		setupFieldIMAPPort,
+		setupFieldIMAPSecurity,
+		setupFieldIMAPUser,
+		setupFieldPassword,
+		setupFieldSMTPServer,
+		setupFieldSMTPPort,
+		setupFieldSMTPSecurity,
+		setupFieldSMTPUser,
+		setupFieldSMTPPassword,
 	}
-	return []int{setupFieldEmail, setupFieldPassword, setupFieldIMAPServer, setupFieldSMTPServer}
 }
 
 // prepareSetup shows the form for provider, keeping what was typed.
 func (m *Model) prepareSetup(provider string) {
 	m.setupProvider = provider
-	if provider != account.CustomProvider {
-		m.setupSplitAuth = false
-	}
 	p := m.setupMailProvider()
 	m.inputs[setupFieldEmail].Placeholder = p.Placeholder
-	m.inputs[setupFieldPassword].Placeholder = p.Name + " " + p.Password
+	if provider == account.CustomProvider {
+		m.inputs[setupFieldPassword].Placeholder = "an app password if the provider has them"
+		if strings.TrimSpace(m.inputs[setupFieldIMAPPort].Value()) == "" {
+			m.inputs[setupFieldIMAPPort].SetValue("993")
+		}
+		if strings.TrimSpace(m.inputs[setupFieldSMTPPort].Value()) == "" {
+			m.inputs[setupFieldSMTPPort].SetValue("465")
+		}
+		if m.setupIMAPSecurity == "" {
+			m.setupIMAPSecurity = mailbox.SecurityTLS
+		}
+		if m.setupSMTPSecurity == "" {
+			m.setupSMTPSecurity = mailbox.SecurityTLS
+		}
+	} else {
+		m.inputs[setupFieldPassword].Placeholder = p.Name + " " + p.Password
+	}
 	if !slices.Contains(m.setupFieldOrder(), m.field) {
 		m.focusSetupField(setupFieldEmail)
 	}
@@ -159,17 +228,30 @@ func (m *Model) prepareSignInAgain(identity account.Identity) {
 		m.prepareSetup(identity.Provider)
 	}
 	if identity.Provider == account.CustomProvider && identity.IMAPHost != "" {
-		m.inputs[setupFieldIMAPServer].SetValue(net.JoinHostPort(identity.IMAPHost, strconv.Itoa(identity.IMAPPort)))
-		m.inputs[setupFieldSMTPServer].SetValue(net.JoinHostPort(identity.SMTPHost, strconv.Itoa(identity.SMTPPort)))
+		m.inputs[setupFieldIMAPServer].SetValue(identity.IMAPHost)
+		if identity.IMAPPort > 0 {
+			m.inputs[setupFieldIMAPPort].SetValue(strconv.Itoa(identity.IMAPPort))
+		}
+		m.inputs[setupFieldSMTPServer].SetValue(identity.SMTPHost)
+		if identity.SMTPPort > 0 {
+			m.inputs[setupFieldSMTPPort].SetValue(strconv.Itoa(identity.SMTPPort))
+		}
 		m.inputs[setupFieldIMAPUser].SetValue(identity.IMAPUser)
 		m.inputs[setupFieldSMTPUser].SetValue(identity.SMTPUser)
-		hasSeparateSMTP := identity.IMAPUser != "" || identity.SMTPUser != ""
-		if !hasSeparateSMTP {
-			if smtpPass, err := account.SMTPPassword(identity.Email); err == nil && smtpPass != "" {
-				hasSeparateSMTP = true
-			}
+		if identity.IMAPSecurity != "" {
+			m.setupIMAPSecurity = identity.IMAPSecurity
+			m.setupIMAPSecurityManual = true
+		} else {
+			m.setupIMAPSecurity = defaultSecurityForPort(identity.IMAPPort)
+			m.setupIMAPSecurityManual = false
 		}
-		m.setupSplitAuth = hasSeparateSMTP
+		if identity.SMTPSecurity != "" {
+			m.setupSMTPSecurity = identity.SMTPSecurity
+			m.setupSMTPSecurityManual = true
+		} else {
+			m.setupSMTPSecurity = defaultSecurityForPort(identity.SMTPPort)
+			m.setupSMTPSecurityManual = false
+		}
 	}
 	m.inputs[setupFieldEmail].SetValue(identity.Email)
 	m.focusSetupField(setupFieldPassword)
@@ -198,9 +280,34 @@ func (m *Model) leaveSetup(key string) tea.Cmd {
 }
 
 func (m *Model) focusSetupField(field int) {
-	m.inputs[m.field].Blur()
+	if m.field >= 0 && m.field < len(m.inputs) {
+		m.inputs[m.field].Blur()
+	}
 	m.field = field
-	m.inputs[m.field].Focus()
+	if m.field >= 0 && m.field < len(m.inputs) {
+		m.inputs[m.field].Focus()
+	}
+}
+
+func parseCustomServer(hostInput, portInput string, defaultPort int) (string, int, error) {
+	hostText := strings.TrimSpace(hostInput)
+	portText := strings.TrimSpace(portInput)
+	if hostText == "" {
+		return "", 0, fmt.Errorf("enter a server")
+	}
+	// If the user typed host:port in the server box, honor it directly.
+	host, parsedPort, err := account.ParseServer(hostText, defaultPort)
+	if err != nil {
+		return "", 0, err
+	}
+	if portText != "" && !strings.Contains(hostText, ":") {
+		port, err := strconv.Atoi(portText)
+		if err != nil || port < 1 || port > 65535 {
+			return "", 0, fmt.Errorf("%q is not a valid port", portText)
+		}
+		return host, port, nil
+	}
+	return host, parsedPort, nil
 }
 
 func (m *Model) connectMail() tea.Cmd {
@@ -227,31 +334,43 @@ func (m *Model) connectMail() tea.Cmd {
 	}
 	var smtpPassword string
 	if p.ID == account.CustomProvider {
-		if identity.IMAPHost, identity.IMAPPort, err = account.ParseServer(m.inputs[setupFieldIMAPServer].Value(), 993); err != nil {
+		defaultIMAPPort := 993
+		if m.setupIMAPSecurity == mailbox.SecuritySTARTTLS {
+			defaultIMAPPort = 143
+		}
+		if identity.IMAPHost, identity.IMAPPort, err = parseCustomServer(
+			m.inputs[setupFieldIMAPServer].Value(), m.inputs[setupFieldIMAPPort].Value(), defaultIMAPPort,
+		); err != nil {
 			m.setStatus("IMAP server: "+err.Error(), true)
 			m.focusSetupField(setupFieldIMAPServer)
 			return nil
 		}
-		if identity.SMTPHost, identity.SMTPPort, err = account.ParseServer(m.inputs[setupFieldSMTPServer].Value(), 465); err != nil {
+		defaultSMTPPort := 465
+		if m.setupSMTPSecurity == mailbox.SecuritySTARTTLS {
+			defaultSMTPPort = 587
+		}
+		if identity.SMTPHost, identity.SMTPPort, err = parseCustomServer(
+			m.inputs[setupFieldSMTPServer].Value(), m.inputs[setupFieldSMTPPort].Value(), defaultSMTPPort,
+		); err != nil {
 			m.setStatus("SMTP server: "+err.Error(), true)
 			m.focusSetupField(setupFieldSMTPServer)
 			return nil
 		}
-		if m.setupSplitAuth {
-			imapUser := strings.TrimSpace(m.inputs[setupFieldIMAPUser].Value())
-			if imapUser != "" && imapUser != identity.Email {
-				identity.IMAPUser = imapUser
-			}
-			smtpUser := strings.TrimSpace(m.inputs[setupFieldSMTPUser].Value())
-			effectiveIMAPUser := identity.Email
-			if identity.IMAPUser != "" {
-				effectiveIMAPUser = identity.IMAPUser
-			}
-			if smtpUser != "" && smtpUser != effectiveIMAPUser {
-				identity.SMTPUser = smtpUser
-			}
-			smtpPassword = m.inputs[setupFieldSMTPPassword].Value()
+		identity.IMAPSecurity = m.setupIMAPSecurity
+		identity.SMTPSecurity = m.setupSMTPSecurity
+		imapUser := strings.TrimSpace(m.inputs[setupFieldIMAPUser].Value())
+		if imapUser != "" && imapUser != identity.Email {
+			identity.IMAPUser = imapUser
 		}
+		smtpUser := strings.TrimSpace(m.inputs[setupFieldSMTPUser].Value())
+		effectiveIMAPUser := identity.Email
+		if identity.IMAPUser != "" {
+			effectiveIMAPUser = identity.IMAPUser
+		}
+		if smtpUser != "" && smtpUser != effectiveIMAPUser {
+			identity.SMTPUser = smtpUser
+		}
+		smtpPassword = m.inputs[setupFieldSMTPPassword].Value()
 	}
 	server := identity.MailServer()
 	verifySMTP := p.ID == account.CustomProvider
@@ -301,17 +420,18 @@ func (m Model) setupScreen() (string, zones) {
 	if m.microsoftSetup {
 		return m.microsoftSetupView(), nil
 	}
+	p := m.setupMailProvider()
+	if p.ID == account.CustomProvider {
+		return m.customSetupScreen()
+	}
 	styles := themeStyles()
 	w := min(66, m.width-8)
 	check := "[ ]"
 	if m.remember {
 		check = "[✓]"
 	}
-	p := m.setupMailProvider()
 	privacy := "Your password goes directly to " + p.Name + "."
-	if p.ID == account.CustomProvider {
-		privacy = "Your credentials go only to the servers you enter."
-	} else if p.ID == account.ProtonProvider {
+	if p.ID == account.ProtonProvider {
 		privacy = "Your password never leaves this computer."
 	}
 	status := styles.quiet.Render(privacy)
@@ -327,10 +447,6 @@ func (m Model) setupScreen() (string, zones) {
 	} else if m.busy {
 		status = m.spin.View() + " " + status
 	}
-	connectWhat := p.Name
-	if p.ID == account.CustomProvider {
-		connectWhat = "your mail server"
-	}
 	innerWidth := max(1, w-4)
 	var cursors zones
 	lines := []string{
@@ -342,7 +458,13 @@ func (m Model) setupScreen() (string, zones) {
 			lines = append(lines, style.Render(line))
 		}
 	}
-	field := func(label string, i int, address, gap bool) {
+	addWrapped(styles.strong, "Your inbox. A little quieter.")
+	lines = append(lines, "")
+	addWrapped(styles.normal, "Connect "+p.Name+" in one small step.")
+	addWrapped(styles.quiet, "Use your email address and "+article(p.Password)+" "+p.Password+".")
+	lines = append(lines, "")
+
+	field := func(label string, i int, address bool) {
 		var view string
 		var cursor *tea.Cursor
 		if isSetupPasswordField(i) {
@@ -352,49 +474,16 @@ func (m Model) setupScreen() (string, zones) {
 		}
 		lines = append(lines, styles.quiet.Render(label))
 		cursors.cursor(cursor, 0, len(lines))
-		lines = append(lines, view)
-		if gap {
-			lines = append(lines, "")
-		}
+		lines = append(lines, view, "")
 	}
-	if p.ID == account.CustomProvider && m.setupSplitAuth {
-		addWrapped(styles.normal, "Connect "+connectWhat+" with separate logins.")
-		addWrapped(styles.quiet, "Blank logins reuse your email or IMAP password.")
-		lines = append(lines, "")
-		field("EMAIL ADDRESS  From", setupFieldEmail, true, true)
-		field("IMAP SERVER  host:port", setupFieldIMAPServer, false, false)
-		field("IMAP USERNAME  optional", setupFieldIMAPUser, true, false)
-		field("IMAP PASSWORD", setupFieldPassword, false, true)
-		field("SMTP SERVER  host:port", setupFieldSMTPServer, false, false)
-		field("SMTP USERNAME  optional", setupFieldSMTPUser, true, false)
-		field("SMTP PASSWORD  optional", setupFieldSMTPPassword, false, true)
-		lines = append(lines,
-			styles.accent.Render(check+" Remember in system keyring")+styles.quiet.Render("  ctrl+r"),
-			styles.accent.Render("[✓] Separate IMAP / SMTP logins")+styles.quiet.Render("  ctrl+l"),
-		)
-	} else {
-		addWrapped(styles.strong, "Your inbox. A little quieter.")
-		lines = append(lines, "")
-		addWrapped(styles.normal, "Connect "+connectWhat+" in one small step.")
-		addWrapped(styles.quiet, "Use your email address and "+article(p.Password)+" "+p.Password+".")
-		lines = append(lines, "")
-		field("EMAIL ADDRESS", setupFieldEmail, true, true)
-		field(strings.ToUpper(p.Password), setupFieldPassword, false, true)
-		if p.ID == account.CustomProvider {
-			field("IMAP SERVER  host:port", setupFieldIMAPServer, false, true)
-			field("SMTP SERVER  host:port", setupFieldSMTPServer, false, true)
-		}
-		lines = append(lines, styles.accent.Render(check+" Remember in system keyring")+styles.quiet.Render("  ctrl+r"))
-		if p.ID == account.CustomProvider {
-			lines = append(lines, styles.accent.Render("[ ] Separate IMAP / SMTP logins")+styles.quiet.Render("  ctrl+l"))
-		}
-		lines = append(lines, "")
-		for i, step := range p.Steps {
-			if i == len(p.Steps)-1 {
-				lines = append(lines, styles.quiet.Render(step))
-			} else {
-				lines = append(lines, styles.normal.Render(fmt.Sprintf("%d. %s", i+1, step)))
-			}
+	field("EMAIL ADDRESS", setupFieldEmail, true)
+	field(strings.ToUpper(p.Password), setupFieldPassword, false)
+	lines = append(lines, styles.accent.Render(check+" Remember in system keyring")+styles.quiet.Render("  ctrl+r"), "")
+	for i, step := range p.Steps {
+		if i == len(p.Steps)-1 {
+			lines = append(lines, styles.quiet.Render(step))
+		} else {
+			lines = append(lines, styles.normal.Render(fmt.Sprintf("%d. %s", i+1, step)))
 		}
 	}
 	keys := styles.quiet.Render("   tab next")
@@ -404,6 +493,113 @@ func (m Model) setupScreen() (string, zones) {
 	lines = append(lines, "", status, "",
 		styles.accent.Render("enter connect")+keys+styles.quiet.Render("   esc back"),
 		"",
+		styles.accent.Render("ctrl+p  Outlook, iCloud, Fastmail, Yahoo, Proton or IMAP"),
+	)
+	content := strings.Join(lines, "\n")
+	card := lipgloss.NewStyle().Padding(1, 2).Width(w + 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(content)
+	var all zones
+	all.place((m.width-lipgloss.Width(card))/2+3, (m.height-lipgloss.Height(card))/2+2, cursors)
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card), all
+}
+
+// customSetupScreen renders the aligned two-column Other IMAP / SMTP form in
+// Poste's signature card: one crisp row per field, explicit TLS / STARTTLS
+// security controls, and optional separate IMAP/SMTP credentials.
+func (m Model) customSetupScreen() (string, zones) {
+	styles := themeStyles()
+	w := min(70, m.width-8)
+	innerWidth := max(24, w-4)
+	valWidth := max(10, innerWidth-customSetupLabelWidth-1)
+	check := "[ ]"
+	if m.remember {
+		check = "[✓]"
+	}
+	status := styles.quiet.Render("Your credentials go only to the servers you enter.")
+	if m.status != "" {
+		style := styles.quiet
+		if m.failure {
+			style = styles.warning
+		}
+		status = style.Render(m.wrap(m.status, innerWidth))
+	}
+	if indicator := m.dictationIndicator(); indicator != "" {
+		status = styles.accent.Render(m.wrap(indicator, innerWidth))
+	} else if m.busy {
+		status = m.spin.View() + " " + status
+	}
+
+	var cursors zones
+	lines := []string{
+		wordmark() + styles.quiet.Render("  /  make room for your mail"),
+		"",
+		styles.strong.Render("Other IMAP / SMTP"),
+		"",
+	}
+	addNumbered := func(num, text string) {
+		wrapped := strings.Split(m.wrap(text, max(1, innerWidth-3)), "\n")
+		for i, line := range wrapped {
+			if i == 0 {
+				lines = append(lines, styles.quiet.Render(num+" ")+styles.normal.Render(line))
+			} else {
+				lines = append(lines, "   "+styles.normal.Render(line))
+			}
+		}
+	}
+	addNumbered("1.", "Enter your provider's IMAP and SMTP servers, ports, and TLS or STARTTLS.")
+	addNumbered("2.", "Leave optional logins blank to reuse your email or IMAP credentials.")
+	lines = append(lines, "")
+
+	rowLabel := func(label string, focused bool) string {
+		if focused {
+			return styles.accent.Render(fmt.Sprintf("› %-16s", label))
+		}
+		return styles.quiet.Render(fmt.Sprintf("  %-16s", label))
+	}
+	inputRow := func(label string, idx int, address bool) {
+		in := m.inputs[idx]
+		in.Prompt = ""
+		in.SetWidth(valWidth)
+		var view string
+		var cursor *tea.Cursor
+		if isSetupPasswordField(idx) {
+			view, cursor = in.View(), in.Cursor()
+		} else {
+			view, cursor = m.inputView(in, address)
+		}
+		cursors.cursor(cursor, customSetupLabelWidth, len(lines))
+		lines = append(lines, rowLabel(label, m.field == idx)+view)
+	}
+	securityRow := func(label string, idx int, value string) {
+		if value == "" {
+			value = mailbox.SecurityTLS
+		}
+		focused := m.field == idx
+		val := styles.normal.Render(value)
+		if focused {
+			val = styles.accent.Bold(true).Render(value) + styles.quiet.Render("  ←/→")
+		}
+		lines = append(lines, rowLabel(label, focused)+val)
+	}
+
+	inputRow("Email address", setupFieldEmail, true)
+	inputRow("IMAP server", setupFieldIMAPServer, false)
+	inputRow("IMAP port", setupFieldIMAPPort, false)
+	securityRow("IMAP security", setupFieldIMAPSecurity, m.setupIMAPSecurity)
+	inputRow("IMAP username", setupFieldIMAPUser, true)
+	inputRow("IMAP password", setupFieldPassword, false)
+	inputRow("SMTP server", setupFieldSMTPServer, false)
+	inputRow("SMTP port", setupFieldSMTPPort, false)
+	securityRow("SMTP security", setupFieldSMTPSecurity, m.setupSMTPSecurity)
+	inputRow("SMTP username", setupFieldSMTPUser, true)
+	inputRow("SMTP password", setupFieldSMTPPassword, false)
+
+	lines = append(lines,
+		"",
+		"  "+styles.accent.Render(check+" Remember in system keyring")+styles.quiet.Render("  ctrl+r"),
+		"",
+		status,
+		"",
+		styles.accent.Render("enter connect")+styles.quiet.Render("   ↑/↓ fields   ←/→ security   esc back"),
 		styles.accent.Render("ctrl+p  Outlook, iCloud, Fastmail, Yahoo, Proton or IMAP"),
 	)
 	content := strings.Join(lines, "\n")

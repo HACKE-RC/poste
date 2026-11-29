@@ -151,7 +151,15 @@ func validServerHost(host string) bool {
 // that sign in with a password.
 func (a Identity) MailServer() mailbox.Server {
 	if a.Provider == CustomProvider {
-		return mailbox.Server{Name: a.IMAPHost, IMAPHost: a.IMAPHost, IMAPPort: a.IMAPPort, SMTPHost: a.SMTPHost, SMTPPort: a.SMTPPort}
+		return mailbox.Server{
+			Name:         a.IMAPHost,
+			IMAPHost:     a.IMAPHost,
+			IMAPPort:     a.IMAPPort,
+			IMAPSecurity: a.IMAPSecurity,
+			SMTPHost:     a.SMTPHost,
+			SMTPPort:     a.SMTPPort,
+			SMTPSecurity: a.SMTPSecurity,
+		}
 	}
 	p, _ := MailProviderFor(a.Provider)
 	return p.Server

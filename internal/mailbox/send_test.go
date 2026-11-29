@@ -163,6 +163,21 @@ func TestSameMailDomain(t *testing.T) {
 	}
 }
 
+func TestUseImplicitTLSHonorsExplicitSecurityMode(t *testing.T) {
+	if !useImplicitTLS(2465, SecurityTLS) {
+		t.Fatal("explicit tls on non-standard port 2465 did not use implicit TLS")
+	}
+	if useImplicitTLS(465, SecuritySTARTTLS) {
+		t.Fatal("explicit starttls on port 465 still used implicit TLS")
+	}
+	if !useImplicitTLS(993, SecurityAuto) || !useImplicitTLS(465, SecurityAuto) {
+		t.Fatal("auto mode lost implicit TLS on 993/465")
+	}
+	if useImplicitTLS(587, SecurityAuto) || useImplicitTLS(143, SecurityAuto) {
+		t.Fatal("auto mode used implicit TLS on 587/143")
+	}
+}
+
 func TestVerifySMTPAndSendWithSplitCredentialsAndAuthLogin(t *testing.T) {
 	for _, mech := range []string{"PLAIN", "LOGIN"} {
 		t.Run(mech, func(t *testing.T) {

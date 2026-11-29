@@ -14,15 +14,17 @@ type Identity struct {
 	RemoteID string `json:"remote_id,omitempty"`
 	// The servers and optional separate logins of an account on CustomProvider;
 	// presets know their own. Empty usernames default to Email / IMAPUser.
-	IMAPHost  string `json:"imap_host,omitempty"`
-	IMAPPort  int    `json:"imap_port,omitempty"`
-	IMAPUser  string `json:"imap_user,omitempty"`
-	SMTPHost  string `json:"smtp_host,omitempty"`
-	SMTPPort  int    `json:"smtp_port,omitempty"`
-	SMTPUser  string `json:"smtp_user,omitempty"`
-	Email     string `json:"email"`
-	Name      string `json:"name,omitempty"`
-	Signature string `json:"signature,omitempty"`
+	IMAPHost     string `json:"imap_host,omitempty"`
+	IMAPPort     int    `json:"imap_port,omitempty"`
+	IMAPSecurity string `json:"imap_security,omitempty"`
+	IMAPUser     string `json:"imap_user,omitempty"`
+	SMTPHost     string `json:"smtp_host,omitempty"`
+	SMTPPort     int    `json:"smtp_port,omitempty"`
+	SMTPSecurity string `json:"smtp_security,omitempty"`
+	SMTPUser     string `json:"smtp_user,omitempty"`
+	Email        string `json:"email"`
+	Name         string `json:"name,omitempty"`
+	Signature    string `json:"signature,omitempty"`
 }
 
 func (a Identity) Label() string {

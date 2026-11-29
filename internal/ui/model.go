@@ -147,15 +147,18 @@ type Model struct {
 	notificationLookup          abandonable[int] // the mailbox scan locating a clicked notification's message
 
 	// Account setup form.
-	inputs           []textinput.Model
-	field            int
-	remember         bool
-	microsoftSetup   bool
-	setupProvider    string // the password provider the setup form signs in to; "" is Gmail
-	setupSplitAuth   bool   // show optional separate IMAP/SMTP login fields on CustomProvider
-	microsoftLogin   *account.MicrosoftLogin
-	cancelMicrosoft  context.CancelFunc
-	microsoftAttempt uint64
+	inputs                  []textinput.Model
+	field                   int
+	remember                bool
+	microsoftSetup          bool
+	setupProvider           string // the password provider the setup form signs in to; "" is Gmail
+	setupIMAPSecurity       string // "tls" or "starttls" for CustomProvider
+	setupSMTPSecurity       string // "tls" or "starttls" for CustomProvider
+	setupIMAPSecurityManual bool
+	setupSMTPSecurityManual bool
+	microsoftLogin          *account.MicrosoftLogin
+	cancelMicrosoft         context.CancelFunc
+	microsoftAttempt        uint64
 
 	// Composer.
 	compose             []textinput.Model
@@ -416,7 +419,7 @@ func (m *Model) forwardToInput(msg tea.Msg) tea.Cmd {
 		m.menu.filter, cmd = m.menu.filter.Update(msg)
 		return cmd
 	}
-	if m.mode == modeSetup {
+	if m.mode == modeSetup && m.field >= 0 && m.field < len(m.inputs) {
 		m.inputs[m.field], cmd = m.inputs[m.field].Update(msg)
 	}
 	if m.mode == modeMail && m.searching {

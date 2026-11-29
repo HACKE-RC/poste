@@ -5,18 +5,29 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/emersion/go-imap/client"
 )
 
+// Transport security modes for Server.IMAPSecurity and Server.SMTPSecurity.
+// Empty defaults to implicit TLS on ports 993/465 and STARTTLS elsewhere.
+const (
+	SecurityAuto     = ""
+	SecurityTLS      = "tls"
+	SecuritySTARTTLS = "starttls"
+)
+
 // Server says where an IMAP account's mail lives and how to send it. The zero
-// value is Gmail. Ports 993 and 465 speak TLS from the first byte; any other
-// port starts in plain text and must upgrade with STARTTLS before signing in.
+// value is Gmail. Ports 993 and 465 speak TLS from the first byte unless
+// IMAPSecurity/SMTPSecurity overrides them; STARTTLS ports start in plain text
+// and must upgrade before signing in.
 type Server struct {
-	Name               string // shown in messages, such as "iCloud"
-	IMAPHost, SMTPHost string
-	IMAPPort, SMTPPort int
+	Name                       string // shown in messages, such as "iCloud"
+	IMAPHost, SMTPHost         string
+	IMAPPort, SMTPPort         int
+	IMAPSecurity, SMTPSecurity string // "", "tls", or "starttls"
 	// Insecure accepts a certificate no authority signed. Only Proton Mail
 	// Bridge needs it: it serves a self-signed one on this machine.
 	Insecure bool
@@ -42,6 +53,17 @@ func (g *Gmail) server() Server {
 func (g *Gmail) ProviderName() string { return g.server().Name }
 
 func implicitTLS(port int) bool { return port == 993 || port == 465 }
+
+func useImplicitTLS(port int, security string) bool {
+	switch strings.ToLower(strings.TrimSpace(security)) {
+	case SecurityTLS:
+		return true
+	case SecuritySTARTTLS:
+		return false
+	default:
+		return implicitTLS(port)
+	}
+}
 
 func isLoopbackHost(host string) bool {
 	if host == "localhost" {
@@ -74,7 +96,8 @@ func (g *Gmail) openIMAP() (*client.Client, net.Conn, error) {
 	addr := net.JoinHostPort(s.IMAPHost, strconv.Itoa(s.IMAPPort))
 	var conn net.Conn
 	var err error
-	if implicitTLS(s.IMAPPort) {
+	useTLS := useImplicitTLS(s.IMAPPort, s.IMAPSecurity)
+	if useTLS {
 		conn, err = g.dialServer(addr, s.IMAPHost, s)
 	} else {
 		conn, err = g.dialPlain(addr)
@@ -88,7 +111,7 @@ func (g *Gmail) openIMAP() (*client.Client, net.Conn, error) {
 		conn.Close()
 		return nil, nil, err
 	}
-	if !implicitTLS(s.IMAPPort) {
+	if !useTLS {
 		if ok, err := c.SupportStartTLS(); err != nil || !ok {
 			c.Terminate()
 			return nil, nil, fmt.Errorf("%s does not offer STARTTLS on port %d; poste will not send your password unencrypted", s.Name, s.IMAPPort)
