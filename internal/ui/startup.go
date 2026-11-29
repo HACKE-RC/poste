@@ -80,7 +80,7 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 	}
 
 	m := Model{
-		drawn:            new(zones),
+		drawn:            new(drawnCache),
 		graphics:         new(graphicsState),
 		generation:       generation.Add(1),
 		demo:             demo,

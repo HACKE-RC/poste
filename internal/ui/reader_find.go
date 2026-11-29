@@ -79,8 +79,6 @@ func (m *Model) updateReaderFind(query string, settle bool) {
 	m.readerFind.current = -1
 	m.rebuildReaderFind()
 	if len(m.readerFind.matches) > 0 {
-		m.readerFind.current = 0
-		m.renderReaderFind()
 		m.scrollToReaderMatch()
 	}
 	if !settle {

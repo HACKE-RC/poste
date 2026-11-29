@@ -15,6 +15,7 @@ func (m Model) effectiveQuery() string {
 }
 func (m *Model) applySearch(query string) tea.Cmd {
 	m.searching = false
+	m.spot = spotlightState{}
 	m.searchUI.filterFocus = false
 	m.search.Blur()
 	m.query = query

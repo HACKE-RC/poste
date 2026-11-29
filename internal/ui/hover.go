@@ -1,11 +1,9 @@
 package ui
 
 import (
-	"fmt"
+	"image"
 	"image/color"
 	"strings"
-
-	"github.com/hacke-rc/poste/internal/terminaltext"
 
 	"charm.land/lipgloss/v2"
 
@@ -67,19 +65,25 @@ func (m Model) hoverView(content string, all zones) string {
 	for y := max(0, t.bounds.Min.Y); y < min(len(rows), t.bounds.Max.Y); y++ {
 		row := rows[y]
 		cells := strings.ReplaceAll(cutCells(row, left, right), canvas, tinted)
-		rows[y] = cutCells(row, 0, left) + fillSurface(cells, tint, right-left) + cutCells(row, right, max(right, terminaltext.Width(row)))
+		rows[y] = cutCells(row, 0, left) + fillSurface(cells, tint, right-left) + cutCells(row, right, max(right, cellWidth(row)))
 	}
 	return strings.Join(rows, "\n")
 }
 
-// hoverKey names the zone under a point in the last drawn frame, or "" for
-// none: two points with the same key look the same.
-func hoverKey(all zones, x, y int) string {
+// hoverTarget names the zone under a point in the last drawn frame: two points
+// with the same hoverTarget look the same.
+type hoverTarget struct {
+	kind   string
+	value  string
+	bounds image.Rectangle
+}
+
+func hoverKey(all zones, x, y int) hoverTarget {
 	t := all.hit(x, y)
 	if !hoverable[t.kind] {
-		return ""
+		return hoverTarget{}
 	}
-	return fmt.Sprint(t.kind, t.value, t.bounds)
+	return hoverTarget{t.kind, t.value, t.bounds}
 }
 
 // FilterMotion drops a pointer move that stays on the same zone, so moving
@@ -102,8 +106,12 @@ func FilterMotion(model tea.Model, msg tea.Msg) tea.Msg {
 	if m.drawn == nil || mouse.Button != tea.MouseNone || m.selection.active || !m.pointerIn {
 		return msg
 	}
+	snap := m.drawn.snap.Load()
+	if snap == nil {
+		return msg
+	}
 	// Links in the original HTML picture are no zones, but turn the pointer.
-	if hoverKey(*m.drawn, mouse.X, mouse.Y) == hoverKey(*m.drawn, m.pointer.x, m.pointer.y) &&
+	if hoverKey(snap.zones, mouse.X, mouse.Y) == hoverKey(snap.zones, m.pointer.x, m.pointer.y) &&
 		m.pictureLinkAt(mouse.X, mouse.Y) == m.pictureLinkAt(m.pointer.x, m.pointer.y) {
 		return nil
 	}

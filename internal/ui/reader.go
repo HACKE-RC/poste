@@ -42,6 +42,8 @@ func (m *Model) preview() tea.Cmd {
 	}
 	m.previewToken++
 	m.letter = nil
+	m.readerFind.source = ""
+	m.setReaderContent("")
 	m.resetImages()
 	m.reading = false
 	if !ok {

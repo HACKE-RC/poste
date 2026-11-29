@@ -223,6 +223,20 @@ func (m *Model) confirmSendKey(key string) tea.Cmd {
 	return cmd
 }
 
+// clearComposeBuffers releases heavy compose buffers (attachments, original
+// draft copy, reply quote, spellcheck map, and Vim undo history) once the
+// composer is no longer active.
+func (m *Model) clearComposeBuffers() {
+	m.draftFiles = nil
+	m.draftOriginal = nil
+	m.replyQuote = ""
+	m.replyQuoteFrom = ""
+	m.misspelled = nil
+	clear(m.vim.undo[:])
+	clear(m.vim.redo[:])
+	m.draftRecords = nil
+}
+
 // confirmCloseKey answers "Save or discard?" when leaving the composer.
 func (m *Model) confirmCloseKey(key string) tea.Cmd {
 	switch key {
@@ -235,12 +249,15 @@ func (m *Model) confirmCloseKey(key string) tea.Cmd {
 		}
 		m.confirm = confirmNone
 		m.mode = modeMail
-		if m.draftOriginal != nil {
+		hadOriginal := m.draftOriginal != nil
+		draftID := m.draftID
+		m.clearComposeBuffers()
+		if hadOriginal {
 			m.setStatus("Changes discarded · draft kept as it was", false)
 		} else {
 			m.setStatus("Unsaved changes discarded", false)
 		}
-		return m.syncDraftCmd(m.draftID)
+		return m.syncDraftCmd(draftID)
 	case "s", "enter":
 		return m.saveDraft()
 	}
@@ -275,11 +292,13 @@ func (m *Model) saveDraft() tea.Cmd {
 		m.setStatus("Could not save draft: "+err.Error(), true)
 		return nil
 	}
+	draftID := m.draftID
+	m.clearComposeBuffers()
 	m.setStatus("", false)
 	m.confirm = confirmNone
 	m.mode = modeMail
 	m.toast("Draft saved · d resumes it", toastDone)
-	return m.syncDraftCmd(m.draftID)
+	return m.syncDraftCmd(draftID)
 }
 
 // composeInputIndex maps the focused field to its text input: the body sits
@@ -334,6 +353,7 @@ func (m Model) composeScreen() (string, zones) {
 		cursors.cursor(cursor, 8, row)
 		return view
 	}
+	bodyView, bodyCursor := m.bodyViewAndCursor()
 	text := wordmark() + styles.quiet.Render("  /  "+title) + "\n\n" +
 		styles.quiet.Render("From    ") + styles.normal.Render(m.privateText(m.mailAddress())) + "\n" +
 		styles.quiet.Render("To      ") + field(3, 0, true) + "\n" +
@@ -341,7 +361,7 @@ func (m Model) composeScreen() (string, zones) {
 		styles.quiet.Render("Bcc     ") + field(5, 3, true) + "\n" +
 		styles.quiet.Render("Subject ") + field(6, 1, false) + bodyGap +
 		styles.quiet.Render(strings.Repeat("─", w-4)) + "\n" +
-		m.bodyView() + "\n"
+		bodyView + "\n"
 	// The Files row, first in bottom, opens the attachments list; the
 	// Quote row under it on a reply puts the original in or takes it out.
 	cursors.add("composeFiles", 0, strings.Count(text, "\n"), w-4, 1, zButton)
@@ -349,7 +369,7 @@ func (m Model) composeScreen() (string, zones) {
 		cursors.add("composeQuote", 0, strings.Count(text, "\n")+1, w-4, 1, zButton)
 	}
 	text += bottom
-	cursors.cursor(m.bodyCursorCell(), 0, 6+strings.Count(bodyGap, "\n")+1)
+	cursors.cursor(bodyCursor, 0, 6+strings.Count(bodyGap, "\n")+1)
 	card := lipgloss.NewStyle().Width(w+2).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(text)
 	var all zones
 	all.place((m.width-lipgloss.Width(card))/2+3, (m.height-1-lipgloss.Height(card))/2+1+m.composePadding(), cursors)

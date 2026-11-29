@@ -132,15 +132,3 @@ func highlightSearch(row string, pattern *regexp.Regexp) string {
 	}
 	return highlighted.finish()
 }
-
-// highlightSearchLines applies highlightSearch to each line of a block.
-func highlightSearchLines(block string, pattern *regexp.Regexp) string {
-	if pattern == nil {
-		return block
-	}
-	lines := strings.Split(block, "\n")
-	for i, line := range lines {
-		lines[i] = highlightSearch(line, pattern)
-	}
-	return strings.Join(lines, "\n")
-}

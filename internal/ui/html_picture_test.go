@@ -59,7 +59,8 @@ func TestPictureLinkTurnsPointerAndOpensOnClick(t *testing.T) {
 		}
 	}
 	// A motion onto a link is not filtered away as one that changes nothing.
-	m.drawn = &zones{}
+	m.drawn = new(drawnCache)
+	m.drawn.snap.Store(&drawnSnapshot{})
 	ox, oy := screenAt(m, 4, 0)
 	m.pointer, m.pointerIn = screenPoint{ox, oy}, true
 	if FilterMotion(m, tea.MouseMotionMsg{X: x, Y: y}) == nil {

@@ -48,11 +48,14 @@ func (m Model) composeBottom(width int) string {
 	}
 	keys := m.composeKeyLines(width)
 	// Reserve the rows the editing keys need, so a prompt never moves the body.
-	editing := m
-	editing.confirm = confirmNone
-	editing.dictation = nil
-	for len(keys) < len(editing.composeKeyLines(width)) {
-		keys = append(keys, "")
+	if m.confirm != confirmNone || m.dictation != nil || m.spaceHold != nil {
+		editing := m
+		editing.confirm = confirmNone
+		editing.dictation = nil
+		editing.spaceHold = nil
+		for len(keys) < len(editing.composeKeyLines(width)) {
+			keys = append(keys, "")
+		}
 	}
 	return attachments + "\n" + style.Render(m.wrap(status, width)) + "\n" + strings.Join(keys, "\n")
 }

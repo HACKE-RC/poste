@@ -48,7 +48,7 @@ func encodeFastPNG(w io.Writer, img image.Image) error {
 	return fastPNGEncoder.Encode(w, img)
 }
 
-var renderedImages = &imageResultCache{maxEntries: 24, maxBytes: 24 << 20}
+var renderedImages = newByteLRU[imageCacheKey, imageResult](16, 12<<20)
 
 type imageCacheKey struct {
 	hash          [32]byte
@@ -56,57 +56,6 @@ type imageCacheKey struct {
 	id            uint32
 	width, height int
 	cw, ch        int
-}
-
-type imageResultCache struct {
-	mu         sync.Mutex
-	maxEntries int
-	maxBytes   int
-	bytes      int
-	order      []imageCacheKey
-	entries    map[imageCacheKey]imageResult
-}
-
-func (c *imageResultCache) get(key imageCacheKey) (imageResult, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	res, ok := c.entries[key]
-	if !ok {
-		return imageResult{}, false
-	}
-	for i, k := range c.order {
-		if k == key {
-			c.order = append(append(c.order[:i], c.order[i+1:]...), key)
-			break
-		}
-	}
-	return res, true
-}
-
-func (c *imageResultCache) put(key imageCacheKey, res imageResult) {
-	size := len(res.protocol) + len(res.content)
-	if size > c.maxBytes {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.entries == nil {
-		c.entries = make(map[imageCacheKey]imageResult, c.maxEntries)
-	}
-	if _, exists := c.entries[key]; exists {
-		return
-	}
-	for len(c.order) > 0 && (len(c.order) >= c.maxEntries || c.bytes+size > c.maxBytes) {
-		old := c.order[0]
-		c.order = c.order[1:]
-		if prev, ok := c.entries[old]; ok {
-			c.bytes -= len(prev.protocol) + len(prev.content)
-			delete(c.entries, old)
-		}
-	}
-	c.entries[key] = res
-	c.order = append(c.order, key)
-	c.bytes += size
 }
 
 var graphicsID = func() uint32 {
@@ -377,7 +326,7 @@ func renderImagePartConfigured(parent context.Context, a mailbox.Attachment, cfg
 	if !staticPreviewImage(a.Data, format) {
 		res := renderImagePartKitten(ctx, a, id, width, height, cw, ch)
 		if res.err == nil {
-			renderedImages.put(cacheKey, res)
+			renderedImages.put(cacheKey, res, len(res.protocol)+len(res.content))
 		}
 		return res
 	}
@@ -433,7 +382,7 @@ func renderImagePartConfigured(parent context.Context, a mailbox.Attachment, cfg
 		content = oneLine(a.Name) + "\n" + content
 	}
 	res := imageResult{protocol: protocol, content: content}
-	renderedImages.put(cacheKey, res)
+	renderedImages.put(cacheKey, res, len(res.protocol)+len(res.content))
 	return res
 }
 
@@ -522,9 +471,11 @@ func renderImagePartKitten(ctx context.Context, a mailbox.Attachment, id uint32,
 		return result
 	}
 	data := string(out)
+	var protoBuf strings.Builder
 	for _, p := range graphicsEscape.FindAllString(data, -1) {
-		result.protocol += p
+		protoBuf.WriteString(p)
 	}
+	result.protocol = protoBuf.String()
 	placeholders := graphicsEscape.ReplaceAllString(data, "")
 	placeholders = strings.ReplaceAll(placeholders, "\r", "")
 	placeholders = sgrEscape.ReplaceAllString(placeholders, "")

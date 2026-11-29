@@ -42,7 +42,7 @@ type Model struct {
 	// Screen.
 	width, height int
 	hits          *zones      // where the block being drawn records its clickable zones; nil when nobody asks
-	drawn         *zones      // the last frame's zones, shared by every copy, for FilterMotion
+	drawn         *drawnCache // the last frame's zones, shared safely across copies for FilterMotion & targetAt
 	pointer       screenPoint // where the mouse pointer last moved
 	pointerIn     bool        // the pointer is over the window
 	pointerShape  string      // the pointer's shape as last set, "" for never
@@ -383,7 +383,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case reminderTick:
 		return m.acceptReminderTick(v)
 	case notificationTick:
-		return m.notificationPulse()
+		return tea.Batch(m.notificationPulse(), m.resumeNotificationTarget(), m.notificationTimer())
 	case notificationPulseResult:
 		return m.acceptNotificationPulse(v)
 	case notificationCheckResult:

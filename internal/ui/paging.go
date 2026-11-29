@@ -216,6 +216,8 @@ func (m *Model) showPendingPage(prefetched *mailbox.Page) bool {
 	m.messages = nil
 	m.total = 0
 	m.letter = nil
+	m.readerFind.source = ""
+	m.setReaderContent("")
 	m.resetImages()
 	m.offset = 0
 	if prefetched != nil {
@@ -242,6 +244,24 @@ func (m *Model) acceptPage(v loaded) tea.Cmd {
 	}
 	return m.acceptVisiblePage(v)
 }
+
+const maxPreloadedPages = 24
+
+func (m *Model) rememberPreloadedPage(key string, page mailbox.Page) {
+	if m.preloaded == nil {
+		m.preloaded = make(map[string]mailbox.Page)
+	}
+	if _, exists := m.preloaded[key]; !exists && len(m.preloaded) >= maxPreloadedPages {
+		for k := range m.preloaded {
+			if k != m.displayedKey && k != m.pendingKey {
+				delete(m.preloaded, k)
+				break
+			}
+		}
+	}
+	m.preloaded[key] = page
+}
+
 func (m *Model) acceptPrefetch(v loaded) tea.Cmd {
 	request := v.request
 	if request.token != m.loadToken || request.folder != m.folderPath() || request.query != m.effectiveQuery() {
@@ -256,10 +276,7 @@ func (m *Model) acceptPrefetch(v loaded) tea.Cmd {
 		return m.retryPage(request, true)
 	}
 	page := firstPage(v.page)
-	if m.preloaded == nil {
-		m.preloaded = make(map[string]mailbox.Page)
-	}
-	m.preloaded[request.key] = page
+	m.rememberPreloadedPage(request.key, page)
 	if m.prefetchingKey == request.key {
 		m.prefetchingKey = ""
 	}
@@ -291,14 +308,11 @@ func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
 	}
 	m.finishSearchPreview(v.page)
 	page := firstPage(v.page)
-	if m.preloaded == nil {
-		m.preloaded = make(map[string]mailbox.Page)
-	}
 	key := m.pendingKey
 	if v.request.key != "" {
 		key = v.request.key
 	}
-	m.preloaded[key] = page
+	m.rememberPreloadedPage(key, page)
 	m.applyPage(page)
 	m.applyPendingFlagsToMessages()
 	m.applyPendingMovesToMessages()

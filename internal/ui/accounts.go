@@ -52,6 +52,27 @@ func (m *Model) rememberView() {
 	snapshot.graphics = nil
 	snapshot.menu = overlay{}
 	snapshot.returnAccount = ""
+	// Drop transient rendering, preview, and page buffers from background
+	// accounts so switching accounts does not retain megabytes per account.
+	if !snapshot.demo && snapshot.store != nil {
+		snapshot.letter = nil
+	}
+	snapshot.thread = conversationView{}
+	snapshot.html = htmlView{}
+	snapshot.imageContent, snapshot.imageProtocol = "", ""
+	snapshot.attachments = attachmentView{}
+	snapshot.preloaded = nil
+	snapshot.searchExcerpts = searchExcerptState{}
+	snapshot.spot = spotlightState{}
+	snapshot.peek = peekState{}
+	snapshot.readerFind.source, snapshot.readerFind.matches = "", nil
+	snapshot.readerLines, snapshot.readerLineWidths = nil, nil
+	snapshot.viewport.SetContent("")
+	snapshot.draftRecords = nil
+	if snapshot.mode != modeCompose {
+		snapshot.clearComposeBuffers()
+		snapshot.body.SetValue("")
+	}
 	m.accountViews[strings.ToLower(m.email)] = &snapshot
 }
 func (m *Model) switchAccount(email string) tea.Cmd {

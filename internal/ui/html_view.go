@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -162,7 +161,7 @@ func (m *Model) renderHTML() tea.Cmd {
 		snap.Tiles = nil
 		res := htmlResult{token: token, content: img.content, protocol: img.protocol, images: images, picture: snap, pictureRows: rows, err: img.err}
 		if res.err == nil && missing == 0 {
-			placedHTML.put(cacheKey, res)
+			placedHTML.put(cacheKey, res, htmlResultBytes(res))
 		}
 		return res
 	}
@@ -196,15 +195,17 @@ var originalHTML = &htmlmail.Renderer{}
 // transmission payload and placeholder grid) so reopening a message, toggling
 // H, or closing a popup skips remote-image processing, Chromium rendering, and
 // base64 encoding completely.
-var placedHTML = &htmlResultCache{maxEntries: 8, maxBytes: 48 << 20}
+var placedHTML = newByteLRU[[32]byte, htmlResult](6, 24<<20)
 
-type htmlResultCache struct {
-	mu         sync.Mutex
-	maxEntries int
-	maxBytes   int
-	bytes      int
-	order      [][32]byte
-	entries    map[[32]byte]htmlResult
+func htmlResultBytes(res htmlResult) int {
+	n := len(res.content) + len(res.protocol) + len(res.images)
+	for _, l := range res.picture.Links {
+		n += len(l.URL) + 48
+	}
+	for _, r := range res.picture.Runs {
+		n += len(r.Text) + 48
+	}
+	return n
 }
 
 func htmlPreviewKey(letter mailbox.Letter, cells htmlmail.Cells, folded bool, colors htmlmail.Colors) [32]byte {
@@ -220,49 +221,6 @@ func htmlPreviewKey(letter mailbox.Letter, cells htmlmail.Cells, folded bool, co
 	var key [32]byte
 	h.Sum(key[:0])
 	return key
-}
-
-func (c *htmlResultCache) get(key [32]byte) (htmlResult, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	res, ok := c.entries[key]
-	if !ok {
-		return htmlResult{}, false
-	}
-	// Move to MRU end.
-	for i, k := range c.order {
-		if k == key {
-			c.order = append(append(c.order[:i], c.order[i+1:]...), key)
-			break
-		}
-	}
-	return res, true
-}
-
-func (c *htmlResultCache) put(key [32]byte, res htmlResult) {
-	size := len(res.content) + len(res.protocol)
-	if size > c.maxBytes {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.entries == nil {
-		c.entries = make(map[[32]byte]htmlResult, c.maxEntries)
-	}
-	if _, exists := c.entries[key]; exists {
-		return
-	}
-	for len(c.order) > 0 && (len(c.order) >= c.maxEntries || c.bytes+size > c.maxBytes) {
-		old := c.order[0]
-		c.order = c.order[1:]
-		if prev, ok := c.entries[old]; ok {
-			c.bytes -= len(prev.content) + len(prev.protocol)
-			delete(c.entries, old)
-		}
-	}
-	c.entries[key] = res
-	c.order = append(c.order, key)
-	c.bytes += size
 }
 
 // CloseOriginalHTML stops the preview browser, if one is running, and removes

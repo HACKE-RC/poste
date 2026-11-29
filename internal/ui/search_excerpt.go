@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/hacke-rc/poste/internal/mailbox"
@@ -48,10 +49,11 @@ type searchExcerptBatch struct {
 }
 
 type searchExcerptState struct {
-	query   string
-	view    mailView
-	rows    map[string]searchExcerpt
-	pending *searchExcerptBatch
+	query           string
+	view            mailView
+	rows            map[string]searchExcerpt
+	provisionalMiss map[string]bool
+	pending         *searchExcerptBatch
 }
 
 // Keep speculative work shorter than a reader interaction. ReadMany retains
@@ -87,6 +89,9 @@ func (m *Model) stopSearchExcerptBatch() {
 func (m *Model) requestSearchExcerpts() tea.Cmd {
 	if !m.searchExcerptsActive() || m.service == nil || m.mode != modeMail {
 		m.stopSearchExcerptBatch()
+		if !m.searchExcerptsActive() && len(m.searchExcerpts.rows) > 0 {
+			m.searchExcerpts = searchExcerptState{}
+		}
 		return nil
 	}
 	view := m.mailView()
@@ -144,8 +149,14 @@ func (m *Model) requestSearchExcerpts() tea.Cmd {
 		m.stopSearchExcerptBatch()
 	}
 	pattern := searchHighlightsFor(m.query).body
+	if !provisional && len(m.searchExcerpts.provisionalMiss) > 0 {
+		m.searchExcerpts.provisionalMiss = nil
+	}
 	for _, target := range targets {
 		if m.searchExcerpts.rows[target.key].done || m.demo {
+			continue
+		}
+		if provisional && m.searchExcerpts.provisionalMiss[target.key] {
 			continue
 		}
 		// cachedLetter never connects an account. Skip its demo-only Read
@@ -154,6 +165,11 @@ func (m *Model) requestSearchExcerpts() tea.Cmd {
 			excerpt := findSearchExcerpt(letter, pattern)
 			excerpt.done, excerpt.downloadOK = true, true
 			m.searchExcerpts.rows[target.key] = excerpt
+		} else if provisional {
+			if m.searchExcerpts.provisionalMiss == nil {
+				m.searchExcerpts.provisionalMiss = make(map[string]bool)
+			}
+			m.searchExcerpts.provisionalMiss[target.key] = true
 		}
 	}
 	if provisional {
@@ -272,19 +288,33 @@ func excerptAround(text string, pattern *regexp.Regexp) (searchExcerpt, bool) {
 		return searchExcerpt{}, false
 	}
 	const beforeRunes, afterRunes = 40, 80
-	before, after := []rune(text[:loc[0]]), []rune(text[loc[1]:])
-	lead, tail := "", ""
-	if len(before) > beforeRunes {
-		before, lead = before[len(before)-beforeRunes:], "…"
+	beforeStart := loc[0]
+	count := 0
+	for beforeStart > 0 && count < beforeRunes {
+		_, size := utf8.DecodeLastRuneInString(text[:beforeStart])
+		beforeStart -= size
+		count++
 	}
-	if len(after) > afterRunes {
-		after, tail = after[:afterRunes], "…"
+	lead := ""
+	if beforeStart > 0 {
+		lead = "…"
+	}
+	afterEnd := loc[1]
+	count = 0
+	for afterEnd < len(text) && count < afterRunes {
+		_, size := utf8.DecodeRuneInString(text[afterEnd:])
+		afterEnd += size
+		count++
+	}
+	tail := ""
+	if afterEnd < len(text) {
+		tail = "…"
 	}
 	return searchExcerpt{
 		found:  true,
-		before: lead + collapseSpace(string(before)),
+		before: lead + collapseSpace(text[beforeStart:loc[0]]),
 		hit:    collapseSpace(text[loc[0]:loc[1]]),
-		after:  collapseSpace(string(after)) + tail,
+		after:  collapseSpace(text[loc[1]:afterEnd]) + tail,
 	}, true
 }
 

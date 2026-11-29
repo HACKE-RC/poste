@@ -125,16 +125,16 @@ func TestPlacedHTMLCacheKeyIsolatesThemeWidthAndFolded(t *testing.T) {
 		t.Fatal("different theme colors collided")
 	}
 
-	cache := &htmlResultCache{maxEntries: 2, maxBytes: 1024}
-	cache.put(kBase, htmlResult{content: "cached", protocol: "proto"})
+	cache := newByteLRU[[32]byte, htmlResult](2, 1024)
+	cache.put(kBase, htmlResult{content: "cached", protocol: "proto"}, 11)
 	if got, ok := cache.get(kBase); !ok || got.content != "cached" {
 		t.Fatalf("cache miss: %+v %v", got, ok)
 	}
 	// Eviction respects maxEntries.
 	k2 := htmlPreviewKey(letter, cells2, false, c1)
 	k3 := htmlPreviewKey(letter, cells1, true, c1)
-	cache.put(k2, htmlResult{content: "two"})
-	cache.put(k3, htmlResult{content: "three"})
+	cache.put(k2, htmlResult{content: "two"}, 3)
+	cache.put(k3, htmlResult{content: "three"}, 5)
 	if _, ok := cache.get(kBase); ok {
 		t.Fatal("oldest entry was not evicted")
 	}

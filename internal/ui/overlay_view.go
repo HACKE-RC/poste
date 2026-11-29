@@ -2,8 +2,8 @@ package ui
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -21,17 +21,29 @@ type menuLayout struct {
 }
 
 func (m Model) menuLayout() menuLayout {
+	layout, _ := m.menuLayoutAndItems()
+	return layout
+}
+
+func (m Model) menuLayoutAndItems() (menuLayout, []menuItem) {
 	spec := m.menu.kind.spec()
 	w, maxH := min(88, m.width-8), min(30, m.height-4)
 	if spec.width > 0 {
 		w = min(spec.width, m.width-8)
 	}
-	all := m
-	all.menu.filter.SetValue("")
-	items := all.menuItems()
-	details, rows := 0, len(items)
+	var allItems, filtered []menuItem
+	if m.menu.filter.Value() == "" {
+		allItems = m.menuItems()
+		filtered = allItems
+	} else {
+		all := m
+		all.menu.filter.SetValue("")
+		allItems = all.menuItems()
+		filtered = m.menuItems()
+	}
+	details, rows := 0, len(allItems)
 	groups := map[string]bool{}
-	for _, item := range items {
+	for _, item := range allItems {
 		if item.detail != "" {
 			details = max(details, min(2, strings.Count(m.wrap(item.detail, w), "\n")+1))
 		}
@@ -56,7 +68,7 @@ func (m Model) menuLayout() menuLayout {
 	if rows > 0 {
 		capacity = max(2, capacity)
 	}
-	return menuLayout{(m.width - w - 4) / 2, (m.height - h - 2) / 2, w, h, capacity, details, keys}
+	return menuLayout{(m.width - w - 4) / 2, (m.height - h - 2) / 2, w, h, capacity, details, keys}, filtered
 }
 
 type menuRow struct {
@@ -66,32 +78,49 @@ type menuRow struct {
 
 // View and mouse hit testing share the same visible row map.
 func (m Model) menuRows(items []menuItem, capacity int) []menuRow {
-	cursor := min(m.menu.cursor, max(0, len(items)-1))
-	grouped := m.menu.kind.spec().catalog
-	for start := 0; start <= cursor; start++ {
-		var rows []menuRow
-		group := ""
-		visible := false
-		for i := start; i < len(items); i++ {
-			cost := 1
-			if grouped && group != items[i].group {
-				cost++
-			}
-			if len(rows)+cost > capacity {
-				break
-			}
-			if cost == 2 {
-				group = items[i].group
-				rows = append(rows, menuRow{item: -1, heading: group})
-			}
-			rows = append(rows, menuRow{item: i})
-			visible = visible || i == cursor
-		}
-		if visible || len(items) == 0 {
-			return rows
-		}
+	if len(items) == 0 || capacity <= 0 {
+		return nil
 	}
-	return nil
+	cursor := min(m.menu.cursor, len(items)-1)
+	grouped := m.menu.kind.spec().catalog
+	// Find the earliest start <= cursor such that items[start..cursor] fit in
+	// capacity rows (including group headings when grouped).
+	used := 1
+	if grouped {
+		used = 2
+	}
+	if used > capacity {
+		return nil
+	}
+	start := cursor
+	for i := cursor - 1; i >= 0; i-- {
+		cost := 1
+		if grouped && items[i].group != items[i+1].group {
+			cost = 2
+		}
+		if used+cost > capacity {
+			break
+		}
+		used += cost
+		start = i
+	}
+	rows := make([]menuRow, 0, capacity)
+	group := ""
+	for i := start; i < len(items); i++ {
+		cost := 1
+		if grouped && group != items[i].group {
+			cost = 2
+		}
+		if len(rows)+cost > capacity {
+			break
+		}
+		if cost == 2 {
+			group = items[i].group
+			rows = append(rows, menuRow{item: -1, heading: group})
+		}
+		rows = append(rows, menuRow{item: i})
+	}
+	return rows
 }
 
 // menuKeys lists a popup's shortcuts: its own actions first, then
@@ -143,8 +172,8 @@ func (m Model) menuView() string {
 func (m Model) menuFrame() (string, zones) {
 	under := m
 	under.menu = overlay{}
-	layout := m.menuLayout()
-	card, cardZones := m.collect(Model.menuCard)
+	layout, items := m.menuLayoutAndItems()
+	card, cardZones := m.collect(func(m Model) string { return m.menuCardFor(layout, items) })
 	var all zones
 	all.place(layout.x, layout.y, cardZones)
 	return lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(
@@ -153,24 +182,47 @@ func (m Model) menuFrame() (string, zones) {
 	)).Render(), all
 }
 
-// placeholderCells are Kitty picture cells: a placeholder character and the
-// marks that number its row and column.
-var placeholderCells = regexp.MustCompile("\U0010EEEE\\p{Mn}*")
+// stripPlaceholderCells replaces Kitty picture placeholder cells (\U0010EEEE
+// followed by combining marks) with a single space in one linear pass.
+func stripPlaceholderCells(s string) string {
+	if !strings.ContainsRune(s, '\U0010EEEE') {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	skipMarks := false
+	for _, r := range s {
+		if r == '\U0010EEEE' {
+			b.WriteByte(' ')
+			skipMarks = true
+			continue
+		}
+		if skipMarks && unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		skipMarks = false
+		b.WriteRune(r)
+	}
+	return b.String()
+}
 
 // dimmed is a screen drawn faintly behind a popup: its text in the theme's
 // line colour, without pictures, links or other styling.
 func dimmed(screen string) string {
-	plain := placeholderCells.ReplaceAllString(ansi.Strip(screen), " ")
+	plain := stripPlaceholderCells(ansi.Strip(screen))
 	return lipgloss.NewStyle().Foreground(themeStyles().line).Render(plain)
 }
 
 // menuCard is the open popup's bordered card.
 func (m Model) menuCard() string {
+	layout, items := m.menuLayoutAndItems()
+	return m.menuCardFor(layout, items)
+}
+
+func (m Model) menuCardFor(layout menuLayout, items []menuItem) string {
 	p := themeStyles()
 	spec := m.menu.kind.spec()
-	layout := m.menuLayout()
 	w := layout.w
-	items := m.menuItems()
 	cursor := min(m.menu.cursor, max(0, len(items)-1))
 
 	title := spec.title

@@ -32,7 +32,7 @@ func (m Model) notificationTimer() tea.Cmd {
 	if m.demo {
 		return nil
 	}
-	return tea.Tick(time.Second, func(time.Time) tea.Msg { return notificationTick{} })
+	return tea.Tick(2*time.Second, func(time.Time) tea.Msg { return notificationTick{} })
 }
 
 func (m Model) notificationPulse() tea.Cmd {
@@ -52,11 +52,14 @@ func (m Model) notificationPulse() tea.Cmd {
 			return notificationPulseResult{err: err}
 		}
 		if !consume {
-			return notificationPulseResult{}
+			return nil
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		target, err := notify.PollOpen(ctx, allowed)
+		if target == nil && err == nil {
+			return nil
+		}
 		return notificationPulseResult{target: target, err: err}
 	}
 }

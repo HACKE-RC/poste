@@ -115,7 +115,7 @@ func (m *Model) acceptNotificationPulse(v notificationPulseResult) tea.Cmd {
 	if v.err != nil {
 		m.setStatus("Notifications: "+v.err.Error(), true)
 	}
-	return tea.Batch(m.acceptNotificationTarget(v.target), m.resumeNotificationTarget(), m.notificationTimer())
+	return tea.Batch(m.acceptNotificationTarget(v.target), m.resumeNotificationTarget())
 }
 
 func (m *Model) afterConnection(v connected) tea.Cmd {

@@ -36,6 +36,7 @@ func (m *Model) queueSend() (tea.Cmd, error) {
 		m.outbox = map[string]account.DraftRecord{}
 	}
 	m.outbox[r.ID] = r
+	m.clearComposeBuffers()
 	m.mode = modeMail
 	m.confirm = confirmNone
 	m.busy = false

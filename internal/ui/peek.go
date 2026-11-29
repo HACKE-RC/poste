@@ -23,18 +23,21 @@ const (
 )
 
 type peekState struct {
-	token  int
-	index  int  // the row under the pointer
-	active bool // the pointer rests on a row
-	shown  bool
-	letter *mailbox.Letter
+	token       int
+	index       int  // the row under the pointer
+	active      bool // the pointer rests on a row
+	shown       bool
+	loaded      bool
+	lines       []string
+	attachments int
 }
 
 type peekDue struct{ token int }
 
 type peekLoaded struct {
-	token  int
-	letter mailbox.Letter
+	token       int
+	lines       []string
+	attachments int
 }
 
 // hidePeek drops the card and any wait for one.
@@ -67,6 +70,7 @@ func (m *Model) acceptPeekDue(v peekDue) tea.Cmd {
 	m.peek.shown = true
 	msg, folder, store, service, demo := m.messages[m.peek.index], m.folderPath(), m.store, m.service, m.demo
 	token := v.token
+	w := min(peekWidth, max(12, m.width-4))
 	return func() tea.Msg {
 		var (
 			l   mailbox.Letter
@@ -81,13 +85,15 @@ func (m *Model) acceptPeekDue(v peekDue) tea.Cmd {
 		if err != nil {
 			return nil
 		}
-		return peekLoaded{token, l}
+		return peekLoaded{token: token, lines: peekText(&l, w), attachments: len(l.Attachments)}
 	}
 }
 
 func (m *Model) acceptPeekLoaded(v peekLoaded) {
 	if v.token == m.peek.token && m.peek.shown {
-		m.peek.letter = &v.letter
+		m.peek.loaded = true
+		m.peek.lines = v.lines
+		m.peek.attachments = v.attachments
 	}
 }
 
@@ -108,18 +114,17 @@ func (m Model) peekCard() string {
 		rows = append(rows, p.quiet.Render(m.clip(address, w)))
 	}
 	rows = append(rows, p.quiet.Render(strings.Repeat("─", w)))
-	switch l := m.peek.letter; {
-	case l == nil:
+	if !m.peek.loaded {
 		rows = append(rows, p.quiet.Render("Not downloaded yet · Enter opens it"))
-	default:
-		lines := peekText(l, w)
+	} else {
+		lines := m.peek.lines
 		if len(lines) == 0 {
 			lines = []string{"(no text)"}
 		}
 		for _, line := range lines {
-			rows = append(rows, lipgloss.NewStyle().Foreground(p.secondary).Render(m.privateText(line)))
+			rows = append(rows, p.paints().quoted.render(m.privateText(line)))
 		}
-		if n := len(l.Attachments); n > 0 {
+		if n := m.peek.attachments; n > 0 {
 			rows = append(rows, p.quiet.Render(fmt.Sprintf("%d attachment%s", n, plural(n))))
 		}
 	}

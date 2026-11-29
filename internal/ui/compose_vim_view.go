@@ -24,42 +24,59 @@ type vimRow struct {
 // TestVimBodyMatchesTextareaLayout fails if the two diverge.
 func vimWrap(runes []rune, width int) [][]rune {
 	var (
-		lines  = [][]rune{{}}
-		word   = []rune{}
-		row    int
-		spaces int
+		lines     = [][]rune{{}}
+		word      = []rune{}
+		row       int
+		rowWidth  int
+		wordWidth int
+		spaces    int
 	)
+	appendSpaces := func(dst []rune, n int) []rune {
+		for range n {
+			dst = append(dst, ' ')
+		}
+		return dst
+	}
 	// Word wrap by grapheme so a line never breaks inside a character.
 	for g := uniseg.NewGraphemes(string(runes)); g.Next(); {
-		if r := g.Runes(); len(r) == 1 && unicode.IsSpace(r[0]) {
+		r := g.Runes()
+		gw := g.Width()
+		if len(r) == 1 && unicode.IsSpace(r[0]) {
 			spaces++
 		} else {
 			word = append(word, r...)
+			wordWidth += gw
 		}
 		if spaces > 0 {
-			if uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaces > width {
+			if rowWidth+wordWidth+spaces > width {
 				row++
 				lines = append(lines, []rune{})
+				rowWidth = 0
 			}
 			lines[row] = append(lines[row], word...)
-			lines[row] = append(lines[row], []rune(strings.Repeat(" ", spaces))...)
+			lines[row] = appendSpaces(lines[row], spaces)
+			rowWidth += wordWidth + spaces
 			spaces = 0
-			word = nil
-		} else if uniseg.StringWidth(string(word))+g.Width() > width {
+			word = word[:0]
+			wordWidth = 0
+		} else if wordWidth+gw > width {
 			if len(lines[row]) > 0 {
 				row++
 				lines = append(lines, []rune{})
+				rowWidth = 0
 			}
 			lines[row] = append(lines[row], word...)
-			word = nil
+			rowWidth += wordWidth
+			word = word[:0]
+			wordWidth = 0
 		}
 	}
-	lineWidth := uniseg.StringWidth(string(lines[row])) + uniseg.StringWidth(string(word)) + spaces
+	lineWidth := rowWidth + wordWidth + spaces
 	if lineWidth > width {
 		lines = append(lines, []rune{})
 		lines[row+1] = append(lines[row+1], word...)
 		spaces++
-		lines[row+1] = append(lines[row+1], []rune(strings.Repeat(" ", spaces))...)
+		lines[row+1] = appendSpaces(lines[row+1], spaces)
 	} else {
 		lines[row] = append(lines[row], word...)
 		if lineWidth == width {
@@ -67,7 +84,7 @@ func vimWrap(runes []rune, width int) [][]rune {
 			lines = append(lines, []rune{})
 		}
 		spaces++
-		lines[row] = append(lines[row], []rune(strings.Repeat(" ", spaces))...)
+		lines[row] = appendSpaces(lines[row], spaces)
 	}
 	return lines
 }
@@ -187,21 +204,28 @@ func vimRender(b *strings.Builder, runes []rune, start int, base, cursorStyle li
 }
 
 func (m Model) vimBodyView() string {
+	view, _ := m.vimBodyViewAndCursor()
+	return view
+}
+
+func (m Model) vimBodyViewAndCursor() (string, *tea.Cursor) {
 	value := m.body.Value()
 	if value == "" {
-		return m.body.View()
+		return m.body.View(), m.body.Cursor()
 	}
+	focused := m.body.Focused()
 	style := m.body.Styles().Blurred
-	if m.body.Focused() {
+	if focused {
 		style = m.body.Styles().Focused
 	}
 	width, height := m.body.Width(), max(1, m.body.Height())
-	cursor := m.bodyCursor()
+	rawCursor := m.bodyCursor()
 	display := m.maskedRunes(value)
-	rows, cursorRow := vimLayout(display, width, cursor)
+	rows, cursorRow := vimLayout(display, width, rawCursor)
 	top := vimTop(m.vim.top, cursorRow, height)
 	top = max(0, min(top, len(rows)-1))
-	if !m.body.Focused() {
+	cursor := rawCursor
+	if !focused {
 		cursor = -1
 	}
 	selBegin, selEnd := -1, -1
@@ -225,23 +249,31 @@ func (m Model) vimBodyView() string {
 		}
 		runes := row.runes
 		// A space that overflows the width is never drawn, unless it holds the cursor.
-		if w := uniseg.StringWidth(string(runes)); w > width && len(runes) > 0 && runes[len(runes)-1] == ' ' && cursor != row.start+len(runes)-1 {
+		rw := uniseg.StringWidth(string(runes))
+		if rw > width && len(runes) > 0 && runes[len(runes)-1] == ' ' && cursor != row.start+len(runes)-1 {
 			runes = runes[:len(runes)-1]
+			rw--
 		}
 		b.WriteString(base.Render(prompt))
 		vimRender(&b, runes, row.start, base, cursorStyle, -1, selBegin, selEnd)
-		b.WriteString(base.Render(strings.Repeat(" ", max(0, width-uniseg.StringWidth(string(runes))))))
+		b.WriteString(base.Render(spaces(max(0, width-rw))))
 		b.WriteByte('\n')
 	}
 	eob := style.EndOfBuffer.Inherit(style.Base).Inline(true)
+	eobLine := eob.Render(string(m.body.EndOfBufferCharacter) + spaces(max(0, width-1)))
 	for i := len(rows) - top; i < height; i++ {
 		b.WriteString(prompt)
-		b.WriteString(eob.Render(string(m.body.EndOfBufferCharacter) + strings.Repeat(" ", max(0, width-1))))
+		b.WriteString(eobLine)
 		b.WriteByte('\n')
 	}
-	viewWidth := lipgloss.Width(prompt) + width
+	viewWidth := cellWidth(prompt) + width
 	view := lipgloss.NewStyle().Width(viewWidth).Height(height).MaxHeight(height).MaxWidth(viewWidth).Render(strings.TrimSuffix(b.String(), "\n"))
-	return style.Base.Render(view)
+	var termCursor *tea.Cursor
+	if focused && cursorRow >= top && cursorRow < min(len(rows), top+height) {
+		start := min(rows[cursorRow].start, rawCursor)
+		termCursor = tea.NewCursor(uniseg.StringWidth(m.body.Prompt)+uniseg.StringWidth(string(display[start:rawCursor])), cursorRow-top)
+	}
+	return style.Base.Render(view), termCursor
 }
 
 // vimBodyCursor is where the terminal cursor sits in vimBodyView, or nil when

@@ -185,6 +185,7 @@ func (m *Model) searchKey(v tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "esc":
 		m.searching = false
+		m.spot = spotlightState{}
 		m.searchUI.scopePath = m.folderPath()
 		m.searchUI.filterFocus = false
 		m.search.SetValue(m.effectiveQuery())

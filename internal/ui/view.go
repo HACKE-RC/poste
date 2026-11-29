@@ -154,7 +154,7 @@ func (m Model) frame() string {
 func (m Model) frameAndCursor() (string, *tea.Cursor) {
 	content, all := m.screen()
 	if m.drawn != nil {
-		*m.drawn = all
+		m.drawn.snap.Store(&drawnSnapshot{key: m.drawnKey(), zones: all})
 	}
 	frame := m.selectionView(m.hoverView(content, all))
 	if m.prefs.HideEmailAddresses {
@@ -249,21 +249,37 @@ func (m Model) screen() (string, zones) {
 	}
 	return m.drawToasts(m.peekLayer(screen), &all), all
 }
+
+var folderIcons = map[mailbox.FolderRole]string{
+	mailbox.FolderInbox:     "▣",
+	mailbox.FolderStarred:   "☆",
+	mailbox.FolderSent:      "↗",
+	mailbox.FolderDrafts:    "≡",
+	mailbox.FolderAll:       "▤",
+	mailbox.FolderTrash:     "⌫",
+	mailbox.FolderSpam:      "!",
+	mailbox.FolderLabel:     "·",
+	mailbox.FolderImportant: "!",
+}
+
 func (m Model) sidebar(w, h int) string {
 	m.zone("pane:folders", 0, 0, w, h, zPane)
-	rows := []string{themeStyles().label.Bold(true).Render("  MAILBOXES"), ""}
-	icons := map[mailbox.FolderRole]string{mailbox.FolderInbox: "▣", mailbox.FolderStarred: "☆", mailbox.FolderSent: "↗", mailbox.FolderDrafts: "≡", mailbox.FolderAll: "▤", mailbox.FolderTrash: "⌫", mailbox.FolderSpam: "!", mailbox.FolderLabel: "·", mailbox.FolderImportant: "!"}
+	p := themeStyles()
+	rows := []string{p.label.Bold(true).Render("  MAILBOXES"), ""}
 	// Keep the selected mailbox visible even with a long Gmail label list.
 	count := m.sidebarFolderCapacity()
 	start := max(0, m.folder-count+1)
+	inactiveStyle := lipgloss.NewStyle().Foreground(p.secondary).Width(w - 2)
+	activeStyle := p.accent.Bold(true).Background(p.selectedBG).Width(w - 2)
 	for i := start; i < len(m.folders) && i < start+count; i++ {
 		f := m.folders[i]
-		text := "  " + icons[f.Role] + "  " + f.Name
-		style := lipgloss.NewStyle().Foreground(themeStyles().secondary)
+		icon := folderIcons[f.Role]
+		text := "  " + icon + "  " + f.Name
+		style := inactiveStyle
 		if i == m.folder {
-			style = themeStyles().accent.Bold(true).Background(themeStyles().selectedBG)
+			style = activeStyle
 			if m.focus == paneFolders {
-				text = "▎ " + icons[f.Role] + "  " + f.Name
+				text = "▎ " + icon + "  " + f.Name
 			}
 		}
 		label := m.clip(text, w-3)
@@ -273,16 +289,17 @@ func (m Model) sidebar(w, h int) string {
 			label += spaces(max(1, w-3-cellWidth(label)-len(badge))) + badge
 		}
 		m.zone(fmt.Sprintf("folder:%d", i), 0, len(rows), w-1, 1, zRow)
-		rows = append(rows, style.Width(w-2).Render(label))
+		rows = append(rows, style.Render(label))
 	}
 	for len(rows) < h-6 {
 		rows = append(rows, "")
 	}
-	for id, y := range map[string]int{"key:c": h - 6, "key:d": h - 5, "key:,": h - 3, "accounts": h - 1} {
-		m.zone(id, 0, y, w-1, 1, zRow)
-	}
-	rows = append(rows, themeStyles().quiet.Render("  c  New message"), themeStyles().quiet.Render("  d  Local draft"), "", themeStyles().quiet.Render("  ,  Settings"), "", m.accountSwitcher(w))
-	border := lipgloss.NewStyle().Foreground(themeStyles().line).Render("│")
+	m.zone("key:c", 0, h-6, w-1, 1, zRow)
+	m.zone("key:d", 0, h-5, w-1, 1, zRow)
+	m.zone("key:,", 0, h-3, w-1, 1, zRow)
+	m.zone("accounts", 0, h-1, w-1, 1, zRow)
+	rows = append(rows, p.quiet.Render("  c  New message"), p.quiet.Render("  d  Local draft"), "", p.quiet.Render("  ,  Settings"), "", m.accountSwitcher(w))
+	border := p.paints().line.render("│")
 	return padBlockBorderRight(rows, w-1, h, border)
 }
 func (m Model) messageList(w, h int) string {
@@ -364,6 +381,36 @@ func (m Model) messageList(w, h int) string {
 		rowLines--
 	}
 	now := time.Now()
+	p := themeStyles()
+	type rowStyles struct {
+		bg         color.Color
+		prefix     lipgloss.Style
+		dot        lipgloss.Style
+		senderRead lipgloss.Style
+		senderBold lipgloss.Style
+		date       lipgloss.Style
+		subject    lipgloss.Style
+		star       lipgloss.Style
+		excerptQ   lipgloss.Style
+		excerptN   lipgloss.Style
+	}
+	makeRowStyles := func(bg color.Color) rowStyles {
+		base := lipgloss.NewStyle().Background(bg)
+		return rowStyles{
+			bg:         bg,
+			prefix:     base.Foreground(p.sage),
+			dot:        base.Foreground(p.labelColor),
+			senderRead: base.Foreground(p.secondary),
+			senderBold: base.Foreground(p.senderColor).Bold(true),
+			date:       base.Foreground(p.muted),
+			subject:    base.Foreground(p.paper),
+			star:       base.Foreground(p.brass),
+			excerptQ:   base.Foreground(p.muted).Italic(true),
+			excerptN:   base.Foreground(p.secondary),
+		}
+	}
+	normalRow := makeRowStyles(p.ink)
+	selectedRow := makeRowStyles(p.selectedBG)
 	for i := start; i < len(m.messages) && i < start+capacity; i++ {
 		msg := m.messages[i]
 		dot := " "
@@ -376,32 +423,30 @@ func (m Model) messageList(w, h int) string {
 		}
 		date := localListDate(msg.Date, now)
 		who := m.clip(oneLine(msg.From), w-14)
-		p := themeStyles()
-		bg := p.ink
+		rs := &normalRow
 		if i == m.cursor || m.batchSelection[msg.UID] {
-			bg = p.selectedBG
+			rs = &selectedRow
 		}
-		base := lipgloss.NewStyle().Background(bg)
-		senderStyle := base.Foreground(p.secondary)
+		senderStyle := rs.senderRead
 		if msg.Unread {
-			senderStyle = base.Foreground(p.senderColor).Bold(true)
+			senderStyle = rs.senderBold
 		}
 		prefix := " "
 		if i == m.cursor {
 			prefix = "▎"
 		}
-		first := base.Foreground(p.sage).Render(prefix) + base.Foreground(p.labelColor).Render(dot) + " " + highlightSearch(senderStyle.Render(who), senderHits) + strings.Repeat(" ", max(1, w-6-ansi.StringWidth(who)-len(date))) + base.Foreground(p.muted).Render(date)
-		second := "   " + highlightSearch(base.Foreground(p.paper).Render(m.clip(oneLine(msg.Subject), w-6-len(star))), subjectHits)
+		first := rs.prefix.Render(prefix) + rs.dot.Render(dot) + " " + highlightSearch(senderStyle.Render(who), senderHits) + spaces(max(1, w-6-cellWidth(who)-len(date))) + rs.date.Render(date)
+		second := "   " + highlightSearch(rs.subject.Render(m.clip(oneLine(msg.Subject), w-6-len(star))), subjectHits)
 		if msg.Starred {
-			second += base.Foreground(p.brass).Render(" ★")
+			second += rs.star.Render(" ★")
 		}
 		// The blank row between messages belongs to neither.
 		m.zone(fmt.Sprintf("message:%d", i), 0, len(rows), w-1, rowLines, zRow)
-		rows = append(rows, fillSurface(m.clip(first, w-2), bg, w-1), fillSurface(second, bg, w-1))
+		rows = append(rows, fillSurface(m.clip(first, w-2), rs.bg, w-1), fillSurface(second, rs.bg, w-1))
 		if excerpts {
-			quiet := func(s string) string { return base.Foreground(p.muted).Italic(true).Render(s) }
-			normal := func(s string) string { return base.Foreground(p.secondary).Render(s) }
-			rows = append(rows, fillSurface("   "+m.searchExcerptRow(msg, w-6, normal, quiet), bg, w-1))
+			quiet := func(s string) string { return rs.excerptQ.Render(s) }
+			normal := func(s string) string { return rs.excerptN.Render(s) }
+			rows = append(rows, fillSurface("   "+m.searchExcerptRow(msg, w-6, normal, quiet), rs.bg, w-1))
 		}
 		if !m.prefs.Compact {
 			rows = append(rows, "")
@@ -410,13 +455,13 @@ func (m Model) messageList(w, h int) string {
 	if m.listEndRow() >= 0 {
 		if m.nextBefore != 0 {
 			m.zone("nextPage", 0, len(rows), w-1, 1, zRow)
-			rows = append(rows, themeStyles().accent.Render("   ^N  Next page"))
+			rows = append(rows, p.accent.Render("   ^N  Next page"))
 		} else {
 			label := "End of mailbox"
 			if m.query != "" || m.unreadFilter {
 				label = "End of results"
 			}
-			rows = append(rows, themeStyles().quiet.Render("   "+label))
+			rows = append(rows, p.quiet.Render("   "+label))
 		}
 	}
 	if !m.mailboxRailVisible() {
@@ -429,7 +474,7 @@ func (m Model) messageList(w, h int) string {
 		}
 		rows = append(rows, m.accountSwitcher(w))
 	}
-	border := lipgloss.NewStyle().Foreground(themeStyles().line).Render("│")
+	border := p.paints().line.render("│")
 	return padBlockBorderRight(rows, w-1, h, border)
 }
 func (m Model) reader(w, h int) string {

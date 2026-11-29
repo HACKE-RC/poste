@@ -87,10 +87,23 @@ func (m Model) inputView(input textinput.Model, address bool) (string, *tea.Curs
 }
 
 func (m Model) bodyView() string {
+	view, _ := m.bodyViewAndCursor()
+	return view
+}
+
+// bodyViewAndCursor renders the body and computes its terminal cursor in one
+// layout pass (avoiding double vimLayout or double displayBody work).
+func (m Model) bodyViewAndCursor() (string, *tea.Cursor) {
 	if m.prefs.VimBindings {
-		return m.markBody(m.vimBodyView())
+		if m.body.Value() == "" {
+			body := m.displayBody()
+			return m.markBody(body.View()), body.Cursor()
+		}
+		view, cursor := m.vimBodyViewAndCursor()
+		return m.markBody(view), cursor
 	}
-	return m.markBody(m.displayBody().View())
+	body := m.displayBody()
+	return m.markBody(body.View()), body.Cursor()
 }
 
 // bodyCursorCell is the terminal cursor of the focused body, relative to it.

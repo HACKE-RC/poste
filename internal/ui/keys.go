@@ -189,12 +189,24 @@ func (m *Model) mailShortcut(key string) (tea.Cmd, bool) {
 		}
 		return m.openAttachments(), true
 	}
-	for _, c := range m.mailCommands() {
-		if c.bind != "" && c.bind == key {
-			return c.run(m), true
+	if isMailBoundKey(key) {
+		for _, c := range m.mailCommands() {
+			if c.bind != "" && c.bind == key {
+				return c.run(m), true
+			}
 		}
 	}
 	return nil, false
+}
+
+// isMailBoundKey reports whether key matches any non-empty .bind in
+// mailCommands(), avoiding closure allocations on everyday navigation keys.
+func isMailBoundKey(key string) bool {
+	switch key {
+	case "ctrl+a", "U", "S", "B", "?", "O", "alt+R", "f", "z", "Z", "m", "l", "*", "H", "y", "d", ",", "T":
+		return true
+	}
+	return false
 }
 
 // mailKey handles pane navigation and the actions on the message under the

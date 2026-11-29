@@ -123,7 +123,7 @@ func (m Model) themeView() (string, zones) {
 	cardWidth, cardHeight := lipgloss.Width(card), lipgloss.Height(card)
 	var all zones
 	for _, z := range rowZones {
-		all.add(z.GetID(), (m.width-cardWidth)/2, (m.height-cardHeight)/2+2+z.GetY(), cardWidth, 1, zPopupRow)
+		all.add(z.id, (m.width-cardWidth)/2, (m.height-cardHeight)/2+2+z.bounds.Min.Y, cardWidth, 1, zPopupRow)
 	}
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card), all
 }

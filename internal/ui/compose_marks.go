@@ -28,12 +28,20 @@ func squiggle(line string, spans []mark) string {
 		return line
 	}
 	var b strings.Builder
+	b.Grow(len(line) + len(spans)*32)
 	at := 0
 	for _, s := range spans {
 		open, end := squiggleOpen(s.color), "\x1b[24m\x1b[59m"
 		b.WriteString(ansi.Cut(line, at, s.start))
 		// A reset inside the word would end the underline early.
-		b.WriteString(open + strings.NewReplacer("\x1b[0m", "\x1b[0m"+open, "\x1b[m", "\x1b[m"+open).Replace(ansi.Cut(line, s.start, s.end)) + end)
+		seg := ansi.Cut(line, s.start, s.end)
+		if strings.Contains(seg, "\x1b[") {
+			seg = strings.ReplaceAll(seg, "\x1b[0m", "\x1b[0m"+open)
+			seg = strings.ReplaceAll(seg, "\x1b[m", "\x1b[m"+open)
+		}
+		b.WriteString(open)
+		b.WriteString(seg)
+		b.WriteString(end)
 		at = s.end
 	}
 	b.WriteString(ansi.TruncateLeft(line, at, ""))
@@ -56,13 +64,19 @@ func words(plain string, fn func(word string, start, end int)) {
 	var word []rune
 	cell, start, end := 0, 0, 0 // end is where the word's last letter ends
 	for _, r := range plain {
+		rw := 1
+		if r < 0x20 || r == 0x7f {
+			rw = 0
+		} else if r >= 0x80 {
+			rw = ansi.StringWidth(string(r))
+		}
 		switch {
-		case unicode.IsLetter(r):
+		case r < 0x80 && ((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')) || r >= 0x80 && unicode.IsLetter(r):
 			if len(word) == 0 {
 				start = cell
 			}
 			word = append(word, r)
-			end = cell + ansi.StringWidth(string(r))
+			end = cell + rw
 		case len(word) > 0 && (r == '\'' || r == '’'):
 			word = append(word, r)
 		default:
@@ -71,7 +85,7 @@ func words(plain string, fn func(word string, start, end int)) {
 				word = word[:0]
 			}
 		}
-		cell += ansi.StringWidth(string(r))
+		cell += rw
 	}
 	if len(word) > 0 {
 		fn(strings.TrimRight(string(word), "'’"), start, end)

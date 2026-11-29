@@ -246,11 +246,7 @@ func BenchmarkRenderImagePartsUncached(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		renderedImages.mu.Lock()
-		renderedImages.entries = nil
-		renderedImages.order = nil
-		renderedImages.bytes = 0
-		renderedImages.mu.Unlock()
+		renderedImages.clear()
 		res := renderImageParts(parts, i, 90)
 		if res.err != nil {
 			b.Fatal(res.err)

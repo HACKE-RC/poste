@@ -59,9 +59,8 @@ func (m Model) footerState() footer {
 		f.status = pending
 	}
 	f.dictating(&m)
-	keys := m.commandKeys()
 	for i := range f.groups {
-		f.groups[i].keys = keys.resolve(f.groups[i].keys)
+		f.groups[i].keys = m.resolveHints(f.groups[i].keys)
 	}
 	return f
 }
@@ -72,24 +71,80 @@ func (m Model) footerState() footer {
 // here, such as labels on Outlook, is left out.
 func c(id string) string { return "cmd:" + id }
 
-// commandKeys maps each current command to its key, as the footer writes it.
-type commandKeys map[string]string
-
-func (m Model) commandKeys() commandKeys {
-	keys := commandKeys{}
-	for _, command := range m.commands() {
-		if command.key != "" {
-			keys[command.id] = footerKey(command.key)
-		}
-	}
-	return keys
+// staticMailCommandKeys maps each static mail-screen command ID to its footer
+// key label. Kept in sync with mailCommands() (verified by unit tests).
+var staticMailCommandKeys = map[string]string{
+	"accounts":       "^A",
+	"sidebar":        "^B",
+	"b":              "b",
+	"focus":          "Tab",
+	"U":              "U",
+	"S":              "S",
+	"B":              "B",
+	"help":           "?",
+	"O":              "O",
+	"alt+R":          "Alt+Shift+R",
+	"f":              "f",
+	"z":              "z",
+	"Z":              "Z",
+	"m":              "m",
+	"l":              "l",
+	"*":              "*",
+	"V":              "V",
+	"search-mail":    "/",
+	"next-page":      "^N",
+	"previous-page":  "^P",
+	"refresh":        "R",
+	"e":              "e",
+	"#":              "#",
+	"s":              "s",
+	"u":              "u",
+	"enter":          "Enter",
+	"fullscreen":     "F",
+	"find-message":   "/",
+	"next-match":     "n",
+	"previous-match": "N",
+	"conversation":   "t",
+	"P":              "P",
+	"v":              "v",
+	"H":              "H",
+	"scroll-left":    "<",
+	"scroll-right":   ">",
+	"y":              "y",
+	"attachments":    "a",
+	"D":              "D",
+	"c":              "c",
+	"r":              "r",
+	"d":              "d",
+	"settings":       ",",
+	"T":              "T",
 }
 
-func (keys commandKeys) resolve(hints []keyHint) []keyHint {
+// commandKey returns the footer key label for command id in the current mail
+// context without constructing the full palette or probing background services.
+func (m Model) commandKey(id string) (string, bool) {
+	if id == "l" && !m.hasLabels() {
+		return "", false
+	}
+	if m.canEditDraft() {
+		switch id {
+		case "enter":
+			return "", false
+		case "edit-draft":
+			return "Enter", true
+		case "#":
+			return "x", true
+		}
+	}
+	key, ok := staticMailCommandKeys[id]
+	return key, ok
+}
+
+func (m Model) resolveHints(hints []keyHint) []keyHint {
 	out := hints[:0:0]
 	for _, hint := range hints {
 		if id, ok := strings.CutPrefix(hint.key, "cmd:"); ok {
-			if hint.key, ok = keys[id]; !ok {
+			if hint.key, ok = m.commandKey(id); !ok {
 				continue
 			}
 		}
@@ -307,14 +362,17 @@ func (m Model) footerView() string {
 	if settings != "" {
 		right = settings + "    " + right
 	}
-	room := max(0, m.width-lipgloss.Width(right)-3)
+	rightWidth := cellWidth(right)
+	room := max(0, m.width-rightWidth-3)
 
 	// A context with a badge, such as FIND or TRASH, keeps its keys beside
 	// its status; any other status takes the keys' place until it clears.
 	left, x := " ", 1
+	leftWidth := 1
 	if f.badge != "" {
 		badge := lipgloss.NewStyle().Background(f.color).Foreground(p.ink).Bold(true).Render(" " + f.badge + " ")
-		left, x = badge+" ", lipgloss.Width(badge)+1
+		bw := cellWidth(badge)
+		left, x, leftWidth = badge+" ", bw+1, bw+1
 	}
 	if f.status != "" {
 		statusStyle := p.normal
@@ -322,11 +380,16 @@ func (m Model) footerView() string {
 			statusStyle = lipgloss.NewStyle().Foreground(f.color)
 		}
 		status := m.clip(f.status, max(0, room-x))
-		if at := strings.Index(ansi.Strip(status), sendNowLabel); at >= 0 {
-			m.zone("sendNow", x+ansi.StringWidth(ansi.Strip(status)[:at]), 0, ansi.StringWidth(sendNowLabel), 1, zButton)
+		if strings.Contains(status, sendNowLabel) {
+			plain := ansi.Strip(status)
+			if at := strings.Index(plain, sendNowLabel); at >= 0 {
+				m.zone("sendNow", x+ansi.StringWidth(plain[:at]), 0, ansi.StringWidth(sendNowLabel), 1, zButton)
+			}
 		}
-		left += statusStyle.Render(status)
-		x = lipgloss.Width(left) + 2
+		rendered := statusStyle.Render(status)
+		left += rendered
+		leftWidth += cellWidth(rendered)
+		x = leftWidth + 2
 	}
 	if f.status == "" || f.badge != "" {
 		groups := f.groups
@@ -339,22 +402,24 @@ func (m Model) footerView() string {
 		}
 		if f.status != "" {
 			left += "  "
+			leftWidth += 2
 		}
-		actions, actionZones := m.fitHints(groups, max(0, room-x))
+		actions, actionsWidth, actionZones := m.fitHints(groups, max(0, room-x))
 		m.placeZones(x, 0, actionZones)
 		left += actions
+		leftWidth += actionsWidth
 	}
-	gap := max(1, m.width-lipgloss.Width(left)-lipgloss.Width(right))
-	at := lipgloss.Width(left) + gap
+	gap := max(1, m.width-leftWidth-rightWidth)
+	at := leftWidth + gap
 	if settings != "" {
 		m.placeZones(at, 0, settingsZones)
-		at += lipgloss.Width(settings) + 4
+		at += cellWidth(settings) + 4
 	}
 	if held != "" {
 		// A click opens Recent actions, where a held change is resolved.
-		m.zone("key:Z", at, 0, lipgloss.Width(held)-2, 1, zButton)
+		m.zone("key:Z", at, 0, cellWidth(held)-2, 1, zButton)
 	}
-	return fillSurface(left+strings.Repeat(" ", gap)+right, p.barBG, m.width)
+	return fillSurface(left+spaces(gap)+right, p.barBG, m.width)
 }
 
 // footerContext is the right end of the status row: where the user is,
@@ -405,25 +470,33 @@ func (m Model) footerSettingsHints() (string, zones) {
 	if m.width >= 160 {
 		keys = append(keys, keyHint{"q", "quit"})
 	}
-	return m.renderHints(hintGroup{"", m.commandKeys().resolve(keys)})
+	rendered, _, zs := m.renderHints(hintGroup{"", m.resolveHints(keys)})
+	return rendered, zs
 }
 
 // fitHints renders as many groups as fit in room, trimming the first group
 // that does not: it gives up its label before its first keys.
-func (m Model) fitHints(groups []hintGroup, room int) (string, zones) {
-	separator := "    "
-	actions := ""
+func (m Model) fitHints(groups []hintGroup, room int) (string, int, zones) {
+	const separator = "    "
+	var actions strings.Builder
+	actionsWidth := 0
 	var placed zones
-	add := func(piece string, pieceZones zones) bool {
-		joined := piece
-		if actions != "" {
-			joined = actions + separator + piece
+	add := func(piece string, pieceWidth int, pieceZones zones) bool {
+		nextWidth := pieceWidth
+		if actions.Len() > 0 {
+			nextWidth = actionsWidth + len(separator) + pieceWidth
 		}
-		if lipgloss.Width(joined) > room {
+		if nextWidth > room {
 			return false
 		}
-		placed.place(lipgloss.Width(joined)-lipgloss.Width(piece), 0, pieceZones)
-		actions = joined
+		offset := 0
+		if actions.Len() > 0 {
+			actions.WriteString(separator)
+			offset = actionsWidth + len(separator)
+		}
+		placed.place(offset, 0, pieceZones)
+		actions.WriteString(piece)
+		actionsWidth = nextWidth
 		return true
 	}
 	for _, group := range groups {
@@ -437,7 +510,7 @@ func (m Model) fitHints(groups []hintGroup, room int) (string, zones) {
 		}
 		break
 	}
-	return actions, placed
+	return actions.String(), actionsWidth, placed
 }
 
 // footerPlace names the list on screen: its mailbox, or Search.
@@ -465,9 +538,10 @@ func (m Model) saveProgressBar() string {
 
 // renderHints draws a group of hints. Each hint that names one key is a
 // button that presses it.
-func (m Model) renderHints(group hintGroup) (string, zones) {
+func (m Model) renderHints(group hintGroup) (string, int, zones) {
 	p := themeStyles()
-	var parts []string
+	secondary := lipgloss.NewStyle().Foreground(p.secondary)
+	var out strings.Builder
 	var buttons zones
 	gap := "  "
 	if m.width < 80 {
@@ -481,16 +555,19 @@ func (m Model) renderHints(group hintGroup) (string, zones) {
 		if m.width < 80 && hint.action == "message" {
 			hint.action = "msg"
 		}
-		if len(parts) > 0 {
-			x = lipgloss.Width(strings.Join(parts, gap)) + len(gap)
+		if out.Len() > 0 {
+			out.WriteString(gap)
+			x += len(gap)
 		}
-		part := p.strong.Render(hint.key) + " " + lipgloss.NewStyle().Foreground(p.secondary).Render(hint.action)
+		part := p.strong.Render(hint.key) + " " + secondary.Render(hint.action)
+		pw := cellWidth(part)
 		if _, ok := hintKey(hint.key); ok {
-			buttons.add("key:"+hint.key, x, 0, lipgloss.Width(part), 1, zButton)
+			buttons.add("key:"+hint.key, x, 0, pw, 1, zButton)
 		}
-		parts = append(parts, part)
+		out.WriteString(part)
+		x += pw
 	}
-	return strings.Join(parts, gap), buttons
+	return out.String(), x, buttons
 }
 
 // keyLines renders shortcuts for popups and the composer like the main
@@ -498,40 +575,71 @@ func (m Model) renderHints(group hintGroup) (string, zones) {
 // hint is left on its own.
 func (m Model) keyLines(hints []keyHint, w int) []string {
 	p := themeStyles()
-	var parts []string
+	accentBold := p.accent.Bold(true)
+	parts := make([]string, len(hints))
+	widths := make([]int, len(hints))
 	total := 0
-	for _, hint := range hints {
+	for i, hint := range hints {
 		part := p.quiet.Render(hint.action)
 		if hint.key != "" {
-			part = p.accent.Bold(true).Render(hint.key) + " " + part
+			part = accentBold.Render(hint.key) + " " + part
 		}
-		parts = append(parts, part)
-		total += lipgloss.Width(part) + 2
+		parts[i] = part
+		pw := cellWidth(part)
+		widths[i] = pw
+		total += pw + 2
 	}
-	flow := func(limit int) []string {
-		var lines []string
-		line := ""
-		for _, part := range parts {
-			if line != "" && lipgloss.Width(line)+2+lipgloss.Width(part) > limit {
-				lines, line = append(lines, line), ""
+	flowCount := func(limit int) int {
+		lines, lw := 0, 0
+		for _, pw := range widths {
+			if lw > 0 && lw+2+pw > limit {
+				lines++
+				lw = 0
 			}
-			if line != "" {
-				line += "  "
+			if lw > 0 {
+				lw += 2
 			}
-			line += part
+			lw += pw
 		}
-		if line != "" {
-			lines = append(lines, line)
+		if lw > 0 {
+			lines++
 		}
 		return lines
 	}
-	lines := flow(w)
-	for limit := total / max(1, len(lines)); limit < w; limit++ {
-		if balanced := flow(limit); len(balanced) <= len(lines) {
-			return balanced
+	flow := func(limit int) []string {
+		var lines []string
+		var b strings.Builder
+		lw := 0
+		for i, part := range parts {
+			pw := widths[i]
+			if lw > 0 && lw+2+pw > limit {
+				lines = append(lines, b.String())
+				b.Reset()
+				lw = 0
+			}
+			if lw > 0 {
+				b.WriteString("  ")
+				lw += 2
+			}
+			b.WriteString(part)
+			lw += pw
+		}
+		if b.Len() > 0 {
+			lines = append(lines, b.String())
+		}
+		return lines
+	}
+	targetLines := flowCount(w)
+	lo, hi := total/max(1, targetLines), w
+	for lo < hi {
+		mid := lo + (hi-lo)/2
+		if flowCount(mid) <= targetLines {
+			hi = mid
+		} else {
+			lo = mid + 1
 		}
 	}
-	return lines
+	return flow(lo)
 }
 
 // spinnerShown reports whether any surface draws the spinner or the save

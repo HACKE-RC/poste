@@ -20,9 +20,9 @@ func TestZonesSitOnTheirDrawnTargets(t *testing.T) {
 		rows := strings.Split(content, "\n")
 		keys := 0
 		for _, z := range all {
-			id := z.GetID()
+			id := z.id
 			cell := func(dx int) string {
-				return ansi.Strip(ansi.Cut(rows[z.GetY()], z.GetX()+dx, z.GetX()+z.Width()))
+				return ansi.Strip(ansi.Cut(rows[z.bounds.Min.Y], z.bounds.Min.X+dx, z.bounds.Max.X))
 			}
 			switch kind, value, _ := strings.Cut(id, ":"); kind {
 			case "key":
@@ -49,8 +49,8 @@ func TestClickingFooterHintPressesItsKey(t *testing.T) {
 	m.width, m.height = 140, 30
 	_, all := m.screen()
 	for _, z := range all {
-		if z.GetID() == "key:#" {
-			n, _ := m.Update(mouseMsg{X: z.GetX() + 1, Y: z.GetY(), Button: tea.MouseLeft, Action: mousePress})
+		if z.id == "key:#" {
+			n, _ := m.Update(mouseMsg{X: z.bounds.Min.X + 1, Y: z.bounds.Min.Y, Button: tea.MouseLeft, Action: mousePress})
 			if n.(Model).confirm != confirmTrash {
 				t.Fatal("clicking the trash hint did not ask to trash")
 			}
