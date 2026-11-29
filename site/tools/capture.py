@@ -9,7 +9,7 @@ Nothing is drawn by hand: what the page shows is what poste rendered.
     python3 site/tools/capture.py            # all scenes
     python3 site/tools/capture.py inbox      # some scenes
 
-Needs tmux and Go. Uses a throwaway HOME, so no real account is touched.
+Needs tmux, Go, and the Python wcwidth package. Uses a throwaway HOME, so no real account is touched.
 """
 
 import html
@@ -21,6 +21,8 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+import wcwidth
 
 ROOT = Path(__file__).resolve().parents[2]
 INDEX = ROOT / "site" / "index.html"
@@ -72,6 +74,21 @@ def colour(params, i):
     return None, i + 1
 
 
+def cells(text):
+    """Escapes text, holding each run of non-ASCII characters to the cells
+    the terminal gave it. Glyphs missing from the page's font (▣, ★, ↳,
+    Devanagari) fall back to fonts of other widths and would otherwise push
+    the rest of the row out of its columns."""
+    out = []
+    for run in re.split(r"([^\x00-\x7f]+)", text):
+        if run and ord(run[0]) > 0x7f:
+            width = max(wcwidth.wcswidth(run), 0)
+            out.append('<span class="c" style="width:%dch">%s</span>' % (width, html.escape(run, quote=False)))
+        else:
+            out.append(html.escape(run, quote=False))
+    return "".join(out)
+
+
 def to_html(screen):
     """Converts SGR-coloured text, one terminal row per line, to spans."""
     state = {"fg": None, "bg": None, "b": False, "d": False, "i": False, "u": False, "r": False}
@@ -99,7 +116,7 @@ def to_html(screen):
                     style.append("font-style:italic")
                 if state["u"]:
                     style.append("text-decoration:underline")
-                body = html.escape(text, quote=False)
+                body = cells(text)
                 row.append('<span style="%s">%s</span>' % (";".join(style), body) if style else body)
             if not m:
                 break

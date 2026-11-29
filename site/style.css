@@ -88,6 +88,9 @@ kbd {
   color: var(--term-fg); background: var(--term-bg);
   font-variant-ligatures: none; tab-size: 8;
 }
+/* A run of cells whose glyphs may come from a fallback font, held to the
+   width the terminal gave it (capture.py sets the width). */
+.term .c { display: inline-block; text-align: center; white-space: pre; position: relative; z-index: 1; }
 
 /* Hero */
 .hero { padding: 80px 0 24px; overflow: hidden; }
