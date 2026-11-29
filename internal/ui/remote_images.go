@@ -142,6 +142,8 @@ func resolveRemoteImageTokens(text string, refs []remoteImageRef, rendered map[s
 			picture = strings.Repeat(" ", ref.Cols)
 		}
 		text = strings.ReplaceAll(text, ref.token(i), picture)
+		// Laid out without icons, an icon stands as a block of its own.
+		text = strings.ReplaceAll(text, remoteImageToken(i), rendered[ref.URL])
 	}
 	// Hidden images should not leave tall blank gaps in the message.
 	return compactHTML(text)
@@ -221,8 +223,9 @@ func (m *Model) remoteImageLoadTarget(manual, force bool) (letter *mailbox.Lette
 	if m.prefs.RemoteImages == account.RemoteImagesNever {
 		return nil, "Remote images are disabled in Settings → Reading", false
 	}
-	automatic := m.prefs.RemoteImages == account.RemoteImagesAlways || m.prefs.RemoteImages == account.RemoteImagesTrusted && m.trustedImageSender(l)
-	if !manual && !force && !automatic {
+	// The text reader loads remote images only when asked with i; the
+	// original HTML view (H) loads them by the Remote images setting.
+	if !manual && !force {
 		return nil, "", false
 	}
 	if m.remoteImages.loading || len(m.remoteImages.rendered) > 0 {

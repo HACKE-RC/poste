@@ -29,8 +29,11 @@ func TestImageRenderingMasterSwitch(t *testing.T) {
 		}
 	}
 	m.changeSetting("render-images")
-	if !m.prefs.RenderImages || !m.remoteImages.loading {
-		t.Fatal("settings opt-in did not enable trusted images")
+	if !m.prefs.RenderImages || m.remoteImages.loading {
+		t.Fatal("settings opt-in did not enable images, or loaded remote ones unasked in the text reader")
+	}
+	if m.loadRemoteImages(true) == nil || !m.remoteImages.loading {
+		t.Fatal("i did not load remote images once enabled")
 	}
 	p, err := account.LoadPreferences()
 	if err != nil || !p.RenderImages {

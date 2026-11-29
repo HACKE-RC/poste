@@ -172,7 +172,8 @@ func TestRemoteImageLoadGatePreservesFeedbackAndCancellation(t *testing.T) {
 	}{
 		{name: "ask", manual: true, forced: true},
 		{
-			name: "trusted sender", automatic: true, manual: true, forced: true,
+			// The text reader loads only on request; trust applies to H.
+			name: "trusted sender", automatic: false, manual: true, forced: true,
 			prepare: func(m *Model) {
 				m.prefs.RemoteImages = "trusted"
 				m.prefs.TrustedImageSenders = map[string][]string{strings.ToLower(m.email): {m.letter.Address}}
@@ -299,19 +300,26 @@ func TestRemoteImageLoadGatePreservesFeedbackAndCancellation(t *testing.T) {
 	}
 }
 
-func TestAlwaysPolicyLoadsRemoteImagesWithoutTrust(t *testing.T) {
+func TestTextReaderLoadsRemoteImagesOnlyWhenAsked(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("TERM", "xterm-kitty")
 	t.Setenv("TMUX", "")
 	t.Setenv("POSTE_NO_IMAGES", "")
-	for _, policy := range []account.RemoteImagePolicy{account.RemoteImagesAlways, account.RemoteImagesAsk} {
+	for _, policy := range []account.RemoteImagePolicy{account.RemoteImagesAlways, account.RemoteImagesTrusted, account.RemoteImagesAsk} {
 		m := fixture(t)
 		m.prefs.RenderImages, m.prefs.RemoteImages = true, policy
-		m.letter.HTML = `<p>Hello</p><img src="https://cdn.example.com/logo.png" alt="Logo">`
+		m.prefs.TrustedImageSenders = map[string][]string{strings.ToLower(m.email): {m.letter.Address}}
+		m.letter.HTML = `<table><tr><td><img src="https://cdn.example.com/icon.png" width="24" height="24"></td><td>me@example.com</td></tr></table>`
 		m.updateBody()
-		loaded := m.loadRemoteImages(false) != nil
-		if want := policy == account.RemoteImagesAlways; loaded != want || m.remoteImages.loading != want {
-			t.Fatalf("policy %q: automatic load = %v, want %v", policy, loaded, want)
+		if m.loadRemoteImages(false) != nil || m.remoteImages.loading {
+			t.Fatalf("policy %q: the text reader loaded images unasked", policy)
+		}
+		// Unloaded, the icon holds no blank cells before its text.
+		if body := ansi.Strip(m.styledBody(m.letter)); !strings.HasPrefix(body, "me@example.com") {
+			t.Fatalf("policy %q: unloaded icon left a gap: %q", policy, body)
+		}
+		if m.loadRemoteImages(true) == nil || !m.remoteImages.loading {
+			t.Fatalf("policy %q: i did not load the images", policy)
 		}
 	}
 }

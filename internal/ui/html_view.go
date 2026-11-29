@@ -23,6 +23,7 @@ type htmlView struct {
 	styledWidth                 int
 	styledFolded                bool
 	styledPrivate               bool
+	styledIcons                 bool
 	// The last plain body read as Markdown, and its HTML ("" for none).
 	markdownSource, markdownHTML string
 }
@@ -51,10 +52,11 @@ func (m *Model) styledBody(l *mailbox.Letter) string {
 		source = m.html.markdownHTML
 	}
 	if source != "" {
-		if m.html.styledSource != source || m.html.styledWidth != width || m.html.styledFolded != folded || m.html.styledPrivate != m.prefs.HideEmailAddresses {
+		icons := remoteMessageKey(l) == m.remoteImages.messageKey && (m.remoteImages.loading || len(m.remoteImages.rendered) > 0)
+		if m.html.styledSource != source || m.html.styledWidth != width || m.html.styledFolded != folded || m.html.styledPrivate != m.prefs.HideEmailAddresses || m.html.styledIcons != icons {
 			m.html.styledSource, m.html.styledWidth, m.html.styledFolded = source, width, folded
-			m.html.styledPrivate = m.prefs.HideEmailAddresses
-			doc := renderStyledHTML(source, width, folded, m.prefs.HideEmailAddresses)
+			m.html.styledPrivate, m.html.styledIcons = m.prefs.HideEmailAddresses, icons
+			doc := renderStyledHTMLIcons(source, width, folded, m.prefs.HideEmailAddresses, icons)
 			m.html.styledContent, m.html.styledLinks, m.html.styledImages = doc.text, doc.links, doc.images
 			m.html.styledDestinations = doc.destinations
 		}

@@ -122,13 +122,13 @@ func (m Model) settings(section menuKind) []setting {
 			renderImages,
 			m.onOffSetting("html", "Prefer original HTML in Kitty", "Open HTML mail in the sender's design; H switches back to text.", func(p *account.Preferences) *bool { return &p.OriginalHTML }),
 			{
-				id: "images", title: "Remote images", detail: "Requires Image rendering. Always loads them; Ask waits for i; Trusted senders loads only theirs.",
+				id: "images", title: "Remote images", detail: "Requires Image rendering. Loads them in original HTML (H): Always, Ask after i, or only trusted senders. The text reader loads them with i.",
 				value:  remoteImageMode(p.RemoteImages),
 				toggle: (*Model).cycleRemoteImages,
 				reset:  (*Model).remoteImagePolicyChanged,
 				reload: func(m *Model) tea.Cmd {
-					if m.prefs.RemoteImages == account.RemoteImagesTrusted || m.prefs.RemoteImages == account.RemoteImagesAlways {
-						return m.loadRemoteImages(false)
+					if m.html.original {
+						return m.renderHTML()
 					}
 					return nil
 				},

@@ -28,8 +28,11 @@ type htmlTextRenderer struct {
 	quotes            int // blockquotes around the node being drawn
 	destinations      linkDestinations
 	paints            *htmlPaints
-	rewrap            bool     // wrap at every level, as if nothing were known to fit
-	wide              []string // blocks kept at their own width; see keepWide
+	rewrap            bool // wrap at every level, as if nothing were known to fit
+	// noIcons draws small images as blocks too, which vanish unloaded,
+	// instead of holding cells for them in their line.
+	noIcons bool
+	wide    []string // blocks kept at their own width; see keepWide
 }
 
 // Code and data tables lose their layout when wrapped, so a block wider than
@@ -224,11 +227,17 @@ func styledHTMLWithLinks(raw string, width int, folded bool) (string, []string) 
 }
 
 func renderStyledHTML(raw string, width int, folded, hideEmails bool) styledTextDocument {
+	return renderStyledHTMLIcons(raw, width, folded, hideEmails, true)
+}
+
+// renderStyledHTMLIcons lays small images out as icons within their line only
+// when icons is set: while no image shows, their cells would be blank gaps.
+func renderStyledHTMLIcons(raw string, width int, folded, hideEmails, icons bool) styledTextDocument {
 	root, err := htmlmail.Parse(raw)
 	if err != nil {
 		return styledTextDocument{}
 	}
-	r := htmlTextRenderer{folded: folded, hideEmails: hideEmails, paints: themeStyles().paints()}
+	r := htmlTextRenderer{folded: folded, hideEmails: hideEmails, noIcons: !icons, paints: themeStyles().paints()}
 	return r.document(root, width)
 }
 
@@ -646,7 +655,7 @@ func (r *htmlTextRenderer) image(n *html.Node) string {
 	if idx < 0 {
 		return ""
 	}
-	if ref := r.images[idx]; ref.Inline {
+	if ref := r.images[idx]; ref.Inline && !r.noIcons {
 		return ref.token(idx)
 	}
 	return "\n\n" + remoteImageToken(idx) + "\n\n"
@@ -814,6 +823,9 @@ func smallPrint(style string) bool {
 // with the rest of the row beside it: the icon on its first line and the
 // text after it hanging in line.
 func (r *htmlTextRenderer) iconRow(tr *html.Node, width, depth int) (string, bool) {
+	if r.noIcons {
+		return "", false
+	}
 	var cells []*html.Node
 	for c := tr.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode && (c.Data == "td" || c.Data == "th") {
