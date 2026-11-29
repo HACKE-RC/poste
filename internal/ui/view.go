@@ -250,15 +250,19 @@ func (m Model) screen() (string, zones) {
 	return m.drawToasts(m.peekLayer(screen), &all), all
 }
 
+// folderIcons marks each mailbox role; every role the sidebar can show needs
+// one, or its name starts a column left of the rest.
 var folderIcons = map[mailbox.FolderRole]string{
 	mailbox.FolderInbox:     "▣",
 	mailbox.FolderStarred:   "☆",
 	mailbox.FolderSent:      "↗",
 	mailbox.FolderDrafts:    "≡",
 	mailbox.FolderAll:       "▤",
+	mailbox.FolderAggregate: "▦",
 	mailbox.FolderTrash:     "⌫",
 	mailbox.FolderSpam:      "!",
 	mailbox.FolderLabel:     "·",
+	mailbox.FolderRegular:   "·",
 	mailbox.FolderImportant: "!",
 }
 
