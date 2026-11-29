@@ -491,5 +491,10 @@
 </footer>
 
 <script src="site.js" defer></script>
+<!-- Chromium prerenders the demo when a pointer rests on a link to it, or on
+     touch, so poste is downloading and starting before the page is shown. -->
+<script type="speculationrules">
+{"prerender": [{"source": "document", "where": {"selector_matches": "a[href='try/']"}, "eagerness": "moderate"}]}
+</script>
 </body>
 </html>
