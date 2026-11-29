@@ -31,6 +31,20 @@
   --term-text: #cdd6f4;
   --term-muted: #7f849c;
   --term-accent: #cba6f7;
+  /* Buttons and command snippets. Light snippets use poste's Latte colours,
+     darkened where Catppuccin's own are too faint on a light tint. */
+  --btn-bg: var(--ink);
+  --btn-fg: var(--paper);
+  --btn-hover: var(--accent);
+  --code-bg: #f1f0ec;
+  --code-line: var(--rule);
+  --code-text: #4c4f69;
+  --code-muted: #6c6f85;
+  --code-key: #1d5ad8;
+  --code-flag: #8f6400;
+  --code-url: #077383;
+  --code-hover: rgb(76 79 105 / .1);
+  --code-ok: #317c19;
   --radius: 10px;
   --radius-sm: 6px;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -64,6 +78,18 @@
     --plate-shadow:
       0 1px 2px rgb(0 0 0 / .3),
       0 32px 64px -28px rgb(0 0 0 / .7);
+    --btn-bg: #cba6f7;
+    --btn-fg: #11111b;
+    --btn-hover: #b4befe;
+    --code-bg: #181825;
+    --code-line: #313244;
+    --code-text: #cdd6f4;
+    --code-muted: #7f849c;
+    --code-key: #89b4fa;
+    --code-flag: #f9e2af;
+    --code-url: #94e2d5;
+    --code-hover: #313244;
+    --code-ok: #a6e3a1;
     color-scheme: dark;
   }
   ::selection { background: rgb(147 153 178 / .3); }
@@ -229,85 +255,89 @@ kbd + kbd { margin-left: .2em; }
   align-items: center;
   gap: 12px;
 }
-.hero-actions .shell-line { width: auto; flex: 0 1 auto; text-align: left; }
+.hero-actions .snippet { flex: 0 1 auto; }
 .hero-note { margin-top: 14px; font-size: .88rem; color: var(--muted); }
 .btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 48px;
-  padding: 0 18px;
-  background: var(--ink);
-  color: var(--paper);
-  font: 540 .92rem/1 var(--sans);
+  height: 46px;
+  padding: 0 20px;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font: 550 .95rem/1 var(--sans);
+  letter-spacing: -0.01em;
   text-decoration: none;
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   white-space: nowrap;
   transition: background .2s, transform .1s;
 }
 .btn span { transition: transform .2s; }
-.btn:hover { background: var(--accent); }
+.btn:hover { background: var(--btn-hover); }
 .btn:hover span { transform: translateX(3px); }
 .btn:active { transform: translateY(1px); }
 .plate.plate-hero { margin-top: clamp(56px, 6vw, 80px); justify-self: stretch; text-align: left; }
 .plate-hero figcaption { justify-self: center; text-align: center; }
 
-/* Shell lines and copy buttons */
-.shell-line,
-.shell-dark {
+/* Commands, as code snippets in the style of the maze site: a tinted panel,
+   syntax colours, and an icon to copy rather than a second button. */
+.snippet {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
+  gap: 10px;
   min-width: 0;
   max-width: 100%;
-  padding: 5px 5px 5px 15px;
-  border-radius: var(--radius-sm);
+  height: 46px;
+  padding: 0 6px 0 16px;
+  background: var(--code-bg);
+  border: 1px solid var(--code-line);
+  border-radius: 8px;
+  color: var(--code-text);
+  text-align: left;
 }
-.shell-line {
-  min-height: 48px;
-  background: var(--card);
-  border: 1px solid var(--rule-strong);
-}
-.shell-dark {
-  min-height: 50px;
-  background: var(--term);
-  border: 1px solid var(--term-surface);
-  color: var(--term-text);
-}
-.shell-line code,
-.shell-dark code {
+.snippet code {
   flex: 1;
   min-width: 0;
-  font-size: .8rem;
+  font-size: .84rem;
   white-space: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
 }
-.prompt { opacity: .45; user-select: none; margin-right: .4em; }
+.snippet code::-webkit-scrollbar { display: none; }
+.t-p { color: var(--code-muted); user-select: none; }
+.t-k { color: var(--code-key); }
+.t-f { color: var(--code-flag); }
+.t-u { color: var(--code-url); }
 .copy-btn {
   flex: none;
-  font: 540 .8rem/1 var(--sans);
-  padding: 10px 13px;
-  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--code-muted);
   cursor: pointer;
-  transition: background .15s, color .15s, border-color .15s, transform .1s;
+  transition: background .15s, color .15s;
 }
-.copy-btn:active { transform: translateY(1px); }
-.shell-line .copy-btn {
-  background: var(--paper);
-  color: var(--ink);
-  border: 1px solid var(--rule-strong);
+.copy-btn:hover { background: var(--code-hover); color: var(--code-text); }
+.copy-btn:focus-visible { outline-offset: -2px; }
+.copy-btn svg {
+  grid-area: 1 / 1;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: opacity .15s;
 }
-.shell-line .copy-btn:hover { border-color: var(--ink); }
-.shell-line .copy-btn.done { background: var(--accent); color: var(--paper); border-color: var(--accent); }
-.shell-dark .copy-btn {
-  background: var(--term-surface);
-  color: var(--term-text);
-  border: 1px solid var(--term-surface-2);
-}
-.shell-dark .copy-btn:hover { background: var(--term-surface-2); border-color: var(--term-muted); }
-.shell-dark .copy-btn.done { background: var(--term-accent); color: var(--term-edge); border-color: var(--term-accent); }
+.copy-btn .i-done { opacity: 0; color: var(--code-ok); stroke-width: 1.8; }
+.copy-btn.done .i-copy { opacity: 0; }
+.copy-btn.done .i-done { opacity: 1; }
 
 /* Terminal plates. A screen's font scales with its window so that every
    capture shows exactly --cols columns. */
@@ -719,7 +749,7 @@ body.try kbd + kbd { margin-left: 0; }
 @media (max-width: 480px) {
   body { font-size: 16px; }
   .masthead nav { gap: 20px; }
-  .shell-line code, .shell-dark code { font-size: .76rem; }
+  .snippet code { font-size: .76rem; }
   .needs { padding: 22px 20px 8px; }
   .needs dl > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }

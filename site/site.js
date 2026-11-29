@@ -1,20 +1,30 @@
 // Copy buttons, theme preview switcher, and install method tabs.
 // Everything on the page reads cleanly without JavaScript.
 
+// Copy buttons: the icon turns into a check, and a live region says so for
+// screen readers.
 for (const box of document.querySelectorAll("[data-copy]")) {
   const button = box.querySelector(".copy-btn");
   if (!button) continue;
+  const status = document.createElement("span");
+  status.className = "sr-only";
+  status.setAttribute("aria-live", "polite");
+  box.append(status);
+  let timer;
   button.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(box.dataset.copy);
-      button.textContent = "Copied";
       button.classList.add("done");
+      status.textContent = "Copied";
     } catch {
-      button.textContent = "Select it";
+      // No clipboard access: select the command so it can be copied by hand.
+      getSelection().selectAllChildren(box.querySelector("code"));
+      status.textContent = "Selected. Press Ctrl+C to copy.";
     }
-    setTimeout(() => {
-      button.textContent = "Copy";
+    clearTimeout(timer);
+    timer = setTimeout(() => {
       button.classList.remove("done");
+      status.textContent = "";
     }, 1600);
   });
 }
