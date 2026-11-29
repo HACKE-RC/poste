@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"poste/internal/account"
+	"github.com/hacke-rc/poste/internal/account"
 
 	"charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"

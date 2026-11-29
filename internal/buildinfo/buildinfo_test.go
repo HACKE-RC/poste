@@ -25,7 +25,7 @@ func TestEmbeddedProvenanceSurvivesParsingAndRendering(t *testing.T) {
 	const moduleVersion = "v0.14.1-0.20260922123456-0123456789ab"
 	metadata := &debug.BuildInfo{
 		GoVersion: "go1.26.5",
-		Main:      debug.Module{Path: "poste", Version: moduleVersion},
+		Main:      debug.Module{Path: Module, Version: moduleVersion},
 		Settings: []debug.BuildSetting{
 			{Key: "vcs.revision", Value: revision},
 			{Key: "vcs.time", Value: commitTime},
@@ -76,7 +76,7 @@ func TestReadBinaryRejectsUnrelatedGoExecutable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read Go tool fixture: %v", err)
 	}
-	if metadata.Main.Path == "poste" {
+	if IsModule(metadata.Main.Path) {
 		t.Fatal("Go tool fixture unexpectedly belongs to poste")
 	}
 	info, err := ReadBinary(path)

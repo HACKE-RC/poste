@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 func imapMessage(uid uint32, unread bool) mailbox.Message {

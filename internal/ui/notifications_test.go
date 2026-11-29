@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"poste/internal/account"
-	"poste/internal/mailbox"
-	"poste/internal/notify"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/notify"
 )
 
 type notificationReaderFixture struct {

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"poste/internal/localfs"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/localfs"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 // refuseWrites makes the config directory read-only, so every save fails before

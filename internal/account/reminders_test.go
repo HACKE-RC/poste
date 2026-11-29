@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"poste/internal/localfs"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/localfs"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 func reminderFixture(t *testing.T, kind ReminderKind) (Reminder, time.Time) {

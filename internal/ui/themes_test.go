@@ -3,8 +3,8 @@ package ui
 import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/account"
-	"poste/internal/terminaltext"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 	"strings"
 	"testing"
 )

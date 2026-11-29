@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"poste/internal/terminaltext"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 )
 
 func TestLargeSubjectGeometrySelectionAndRedraw(t *testing.T) {

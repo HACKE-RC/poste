@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"poste/internal/account"
+	"github.com/hacke-rc/poste/internal/account"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"

@@ -4,7 +4,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"fmt"
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"strings"
 	"testing"
 	"time"

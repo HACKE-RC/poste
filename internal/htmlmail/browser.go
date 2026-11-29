@@ -19,7 +19,7 @@ import (
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 // Cells says how a preview meets the terminal: how many columns of cells it

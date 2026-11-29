@@ -13,8 +13,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/htmlmail"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/htmlmail"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 // Text after a bold or italic span is the theme's text colour again, not the

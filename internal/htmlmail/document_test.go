@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"golang.org/x/net/html"
-	"poste/internal/mailbox"
 )
 
 func TestDocumentKeepsCSSAndCIDButBlocksActiveContent(t *testing.T) {

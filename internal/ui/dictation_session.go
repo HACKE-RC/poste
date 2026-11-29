@@ -7,8 +7,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"poste/internal/account"
-	"poste/internal/dictation"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/dictation"
 )
 
 type dictationPhase uint8

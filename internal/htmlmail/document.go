@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"golang.org/x/net/html"
-	"poste/internal/mailbox"
 )
 
 func Parse(raw string) (*html.Node, error) {

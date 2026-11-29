@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 func previewTestPNG(t *testing.T, width, height int) []byte {

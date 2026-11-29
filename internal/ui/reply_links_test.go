@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"strings"
 	"testing"
 

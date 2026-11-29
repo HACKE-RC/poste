@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 
 	"charm.land/lipgloss/v2"
 )

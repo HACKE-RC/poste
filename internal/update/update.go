@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"poste/internal/background"
-	"poste/internal/buildinfo"
-	"poste/internal/localfs"
+	"github.com/hacke-rc/poste/internal/background"
+	"github.com/hacke-rc/poste/internal/buildinfo"
+	"github.com/hacke-rc/poste/internal/localfs"
 
 	"github.com/gofrs/flock"
 )
@@ -61,7 +61,7 @@ func sourceDirectory(explicit string) (string, error) {
 		}
 	}
 	if source == "" {
-		return "", errors.New("no Poste checkout found; use poste --update --source /path/to/poste")
+		return "", errors.New("no Poste checkout found. A release install updates by running the installer again:\n  curl -fsSL https://hacke-rc.github.io/poste/install.sh | sh\nA checkout updates with poste --update --source /path/to/poste")
 	}
 	source, err := filepath.Abs(source)
 	if err != nil {
@@ -72,7 +72,7 @@ func sourceDirectory(explicit string) (string, error) {
 		return "", err
 	}
 	if !isPosteCheckout(source) {
-		return "", fmt.Errorf("%s is not a Poste Git checkout (module poste required)", source)
+		return "", fmt.Errorf("%s is not a Poste Git checkout (module %s required)", source, buildinfo.Module)
 	}
 	return source, nil
 }
@@ -103,7 +103,7 @@ func isPosteCheckout(path string) bool {
 		return false
 	}
 	fields := strings.Fields(string(data))
-	if len(fields) < 2 || fields[0] != "module" || fields[1] != "poste" {
+	if len(fields) < 2 || fields[0] != "module" || !buildinfo.IsModule(fields[1]) {
 		return false
 	}
 	_, err = os.Stat(filepath.Join(path, ".git"))

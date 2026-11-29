@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 // ErrDraftRowStale means the selected mailbox row no longer identifies any

@@ -3,7 +3,7 @@ package ui
 import (
 	"context"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 // abandonable is provider work whose answer is wanted only while key still

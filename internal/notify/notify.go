@@ -17,8 +17,8 @@ import (
 	"syscall"
 	"time"
 
-	"poste/internal/localfs"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/localfs"
+	"github.com/hacke-rc/poste/internal/mailbox"
 
 	"github.com/gofrs/flock"
 )

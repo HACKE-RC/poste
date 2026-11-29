@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 // TestLiveDraftInvariants checks real accounts for the failures fakes cannot

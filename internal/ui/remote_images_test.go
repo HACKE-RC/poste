@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"poste/internal/account"
+	"github.com/hacke-rc/poste/internal/account"
 )
 
 func testRemotePNG(t *testing.T, width, height int) []byte {

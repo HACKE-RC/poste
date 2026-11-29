@@ -1,14 +1,14 @@
 package ui
 
 import (
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"slices"
 	"sort"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"poste/internal/account"
+	"github.com/hacke-rc/poste/internal/account"
 )
 
 // command is one palette action: what the palette lists and what running it

@@ -18,7 +18,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/disintegration/imaging"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 var graphicsID = func() uint32 {

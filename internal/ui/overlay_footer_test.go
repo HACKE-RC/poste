@@ -7,8 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/mailbox"
-	"poste/internal/terminaltext"
+	"github.com/hacke-rc/poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 )
 
 func popupFooter(m Model) []string {

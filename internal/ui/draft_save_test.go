@@ -9,8 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	messagemail "github.com/emersion/go-message/mail"
-	"poste/internal/account"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 // The provider stores real serialized MIME, but holds the first upload so typing

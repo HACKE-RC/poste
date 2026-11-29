@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"poste/internal/account"
-	"poste/internal/background"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/background"
 )
 
 type settingsSection struct {

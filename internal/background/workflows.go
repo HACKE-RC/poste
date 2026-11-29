@@ -5,9 +5,9 @@ import (
 	"log"
 	"time"
 
-	"poste/internal/account"
-	"poste/internal/mailbox"
-	"poste/internal/notify"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/notify"
 )
 
 // Local deadlines are independent of network authentication and Inbox IDLE.

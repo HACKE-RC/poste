@@ -5,7 +5,7 @@ import (
 
 	"charm.land/bubbles/v2/spinner"
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 func TestDictationIndicatorMovesAcrossInputSurfaces(t *testing.T) {

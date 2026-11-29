@@ -3,7 +3,7 @@ package ui
 import (
 	"strings"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 func renderReply(body string, width int, folded bool) string {

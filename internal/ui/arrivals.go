@@ -3,7 +3,7 @@ package ui
 import (
 	"fmt"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 // announceArrivals shows a toast for mail that a refresh of the open Inbox

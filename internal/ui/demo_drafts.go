@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"poste/internal/account"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 // The demo keeps drafts in memory and mirrors them into the sample Drafts

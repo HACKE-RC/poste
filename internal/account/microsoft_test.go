@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"github.com/zalando/go-keyring"
 	"golang.org/x/oauth2"
-	"poste/internal/mailbox"
 )
 
 func TestMicrosoftRefreshSharedAcrossClientsAndRemoval(t *testing.T) {

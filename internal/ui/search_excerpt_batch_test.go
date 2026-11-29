@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 type excerptProviderCall struct {

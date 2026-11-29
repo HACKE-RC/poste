@@ -7,8 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/account"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 func TestAccountSwitcherPinnedBelowScrollingMailboxes(t *testing.T) {

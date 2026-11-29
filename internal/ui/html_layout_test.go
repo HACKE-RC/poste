@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/htmlmail"
+	"github.com/hacke-rc/poste/internal/htmlmail"
 )
 
 // The reader lays its text out with short references in place of link

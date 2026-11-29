@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"poste/internal/terminaltext"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"

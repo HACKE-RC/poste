@@ -3,10 +3,10 @@ package background
 import (
 	"context"
 	"fmt"
+	"github.com/hacke-rc/poste/internal/localfs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"poste/internal/localfs"
 	"runtime"
 	"strings"
 )

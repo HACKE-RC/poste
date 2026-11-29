@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"poste/internal/account"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 func TestMicrosoftSetupAndCancellation(t *testing.T) {

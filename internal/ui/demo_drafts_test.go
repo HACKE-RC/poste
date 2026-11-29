@@ -1,14 +1,14 @@
 package ui
 
 import (
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"os"
 	"path/filepath"
-	"poste/internal/mailbox"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/account"
+	"github.com/hacke-rc/poste/internal/account"
 )
 
 func demoDraftsMailbox(t *testing.T, m Model) Model {

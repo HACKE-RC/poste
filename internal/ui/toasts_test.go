@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"poste/internal/terminaltext"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"

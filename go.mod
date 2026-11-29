@@ -1,4 +1,4 @@
-module poste
+module github.com/hacke-rc/poste
 
 go 1.26.5
 

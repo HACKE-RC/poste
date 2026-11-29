@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 
 	"charm.land/lipgloss/v2"
-	"poste/internal/terminaltext"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 )
 
 // searchHighlights holds the patterns that mark an applied mailbox query in

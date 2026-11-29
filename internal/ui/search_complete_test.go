@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 func TestSearchCompletionsPreserveQueryAndCursor(t *testing.T) {

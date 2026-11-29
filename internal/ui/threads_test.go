@@ -3,7 +3,7 @@ package ui
 import (
 	tea "charm.land/bubbletea/v2"
 	"context"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"strings"
 	"testing"
 )

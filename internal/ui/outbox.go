@@ -3,8 +3,8 @@ package ui
 import (
 	"errors"
 	"fmt"
-	"poste/internal/account"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"strings"
 	"time"
 

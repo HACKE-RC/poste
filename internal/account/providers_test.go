@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"testing"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 
 	"github.com/zalando/go-keyring"
 )

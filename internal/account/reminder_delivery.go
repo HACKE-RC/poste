@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"poste/internal/notify"
+	"github.com/hacke-rc/poste/internal/notify"
 )
 
 func DeliverDueReminders(ctx context.Context, now time.Time) (ReminderStats, error) {

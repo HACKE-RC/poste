@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 type ActionRecord struct {

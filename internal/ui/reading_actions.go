@@ -3,9 +3,9 @@ package ui
 import (
 	"context"
 	"fmt"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 	"net/url"
 	"os/exec"
-	"poste/internal/terminaltext"
 	"regexp"
 	"strings"
 	"time"

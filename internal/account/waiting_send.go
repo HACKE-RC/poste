@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 var ErrDraftNotReady = errors.New("draft is no longer queued or its send deadline has not arrived")

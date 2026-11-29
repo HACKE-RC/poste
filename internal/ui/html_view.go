@@ -7,8 +7,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"poste/internal/htmlmail"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/htmlmail"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 type htmlView struct {

@@ -11,9 +11,9 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
-	"poste/internal/account"
-	"poste/internal/mailbox"
-	"poste/internal/notify"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/notify"
 )
 
 // Model is one account's mail screen and everything layered on it: popups,

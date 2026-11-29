@@ -7,7 +7,7 @@ import (
 	"image"
 	"strings"
 
-	"poste/internal/htmlmail"
+	"github.com/hacke-rc/poste/internal/htmlmail"
 )
 
 // cellAspect is how many times taller than wide a cell of the terminal is, or

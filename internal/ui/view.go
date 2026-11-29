@@ -2,10 +2,10 @@ package ui
 
 import (
 	"fmt"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 	"image/color"
-	"poste/internal/account"
-	"poste/internal/mailbox"
-	"poste/internal/terminaltext"
 	"regexp"
 	"strings"
 	"time"

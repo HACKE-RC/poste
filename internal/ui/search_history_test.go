@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"poste/internal/account"
+	"github.com/hacke-rc/poste/internal/account"
 	"testing"
 )
 

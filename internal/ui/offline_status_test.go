@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	"poste/internal/account"
+	"github.com/hacke-rc/poste/internal/account"
 )
 
 // Background replay speaks only when something happened: a change held for

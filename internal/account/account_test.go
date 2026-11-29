@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 func saveLegacyDraft(email string, d mailbox.Draft) error {

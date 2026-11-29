@@ -2,8 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"image/color"
-	"poste/internal/mailbox"
 	"slices"
 	"strings"
 

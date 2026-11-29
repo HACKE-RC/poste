@@ -7,8 +7,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"poste/internal/mailbox"
-	"poste/internal/notify"
+	"github.com/hacke-rc/poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/notify"
 )
 
 // searchProbe records the context of every search listing it is asked for.

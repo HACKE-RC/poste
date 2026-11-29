@@ -2,7 +2,7 @@ package account
 
 import (
 	"errors"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"testing"
 	"time"
 )

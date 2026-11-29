@@ -13,14 +13,14 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
-	"poste/internal/account"
-	"poste/internal/background"
-	"poste/internal/buildinfo"
-	"poste/internal/mailbox"
-	"poste/internal/notify"
-	"poste/internal/terminaltext"
-	"poste/internal/ui"
-	"poste/internal/update"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/background"
+	"github.com/hacke-rc/poste/internal/buildinfo"
+	"github.com/hacke-rc/poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/notify"
+	"github.com/hacke-rc/poste/internal/terminaltext"
+	"github.com/hacke-rc/poste/internal/ui"
+	"github.com/hacke-rc/poste/internal/update"
 )
 
 type options struct {

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"poste/internal/terminaltext"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"

@@ -1,8 +1,8 @@
 package ui
 
 import (
+	"github.com/hacke-rc/poste/internal/terminaltext"
 	"image/color"
-	"poste/internal/terminaltext"
 	"regexp"
 	"strconv"
 	"strings"

@@ -2,7 +2,7 @@ package ui
 
 import (
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"strings"
 	"testing"
 )

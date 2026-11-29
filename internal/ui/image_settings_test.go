@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"poste/internal/account"
+	"github.com/hacke-rc/poste/internal/account"
 )
 
 func TestImageRenderingMasterSwitch(t *testing.T) {

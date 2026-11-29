@@ -3,7 +3,7 @@ package ui
 import (
 	"sync/atomic"
 
-	"poste/internal/keyhold"
+	"github.com/hacke-rc/poste/internal/keyhold"
 )
 
 // keyReleases is set when the terminal reports key releases (the Kitty

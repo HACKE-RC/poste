@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 // Provider IDs stored in Identity.Provider. Gmail is the empty string, as it

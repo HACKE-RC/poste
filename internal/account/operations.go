@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 type OperationState string

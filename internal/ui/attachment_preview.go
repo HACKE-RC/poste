@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 const previewTextLimit = 128 * 1024

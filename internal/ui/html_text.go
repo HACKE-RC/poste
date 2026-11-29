@@ -10,8 +10,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"poste/internal/htmlmail"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/htmlmail"
+	"github.com/hacke-rc/poste/internal/mailbox"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"

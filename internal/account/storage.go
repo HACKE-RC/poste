@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/hacke-rc/poste/internal/localfs"
 	"os"
 	"path/filepath"
-	"poste/internal/localfs"
 	"strings"
 	"time"
 

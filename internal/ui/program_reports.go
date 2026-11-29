@@ -10,9 +10,9 @@ import (
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
-	"poste/internal/account"
-	"poste/internal/mailbox"
-	"poste/internal/notify"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/notify"
 )
 
 // resumePlace is what a resumed poste reopens: an account and, when a

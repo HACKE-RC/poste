@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/account"
+	"github.com/hacke-rc/poste/internal/account"
 )
 
 func TestSettingsCyclePlainValuesAndEditNumbers(t *testing.T) {

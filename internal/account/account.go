@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"poste/internal/localfs"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/localfs"
+	"github.com/hacke-rc/poste/internal/mailbox"
 
 	"github.com/zalando/go-keyring"
 )

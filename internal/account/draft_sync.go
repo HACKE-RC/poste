@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 var ErrDraftBusy = errors.New("draft is being processed by another Poste process")

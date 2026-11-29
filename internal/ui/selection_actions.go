@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"

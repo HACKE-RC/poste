@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/gofrs/flock"
+	"github.com/hacke-rc/poste/internal/localfs"
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"github.com/zalando/go-keyring"
 	"golang.org/x/oauth2"
-	"poste/internal/localfs"
-	"poste/internal/mailbox"
 )
 
 // promptingKeyring is a locked keyring: every request raises an unlock prompt

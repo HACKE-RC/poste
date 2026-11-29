@@ -8,8 +8,16 @@ import (
 	"runtime/debug"
 )
 
-// Version is the semantic version of this release.
+// Version is the semantic version of this release. A release tag vX.Y.Z
+// must match it; the release workflow checks.
 const Version = "0.15.4"
+
+// Module is poste's Go module path; checkouts and binaries from before it
+// moved to GitHub name the module plain "poste".
+const Module = "github.com/hacke-rc/poste"
+
+// IsModule reports whether path names poste's module, old name included.
+func IsModule(path string) bool { return path == Module || path == "poste" }
 
 // Info describes a build. Missing metadata remains empty; Dirty is true only
 // when the embedded metadata explicitly records local modifications.
@@ -36,7 +44,7 @@ func ReadBinary(path string) (Info, error) {
 	if err != nil {
 		return Info{}, fmt.Errorf("read build metadata from %q: %w", path, err)
 	}
-	if metadata.Main.Path != "poste" {
+	if !IsModule(metadata.Main.Path) {
 		return Info{}, fmt.Errorf("%q is not a poste binary (main module %q)", path, metadata.Main.Path)
 	}
 	return fromBuildInfo(metadata), nil

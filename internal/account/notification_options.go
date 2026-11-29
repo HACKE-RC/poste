@@ -1,7 +1,7 @@
 package account
 
 import (
-	"poste/internal/notify"
+	"github.com/hacke-rc/poste/internal/notify"
 	"strings"
 )
 

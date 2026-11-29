@@ -6,7 +6,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"poste/internal/account"
+	"github.com/hacke-rc/poste/internal/account"
 )
 
 // Two text lines and a gap between messages.

@@ -6,7 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/account"
+	"github.com/hacke-rc/poste/internal/account"
 )
 
 func runSettingFromPalette(t *testing.T, m Model, query string) Model {

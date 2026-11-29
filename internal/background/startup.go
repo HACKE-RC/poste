@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 const (

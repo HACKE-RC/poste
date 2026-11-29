@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"poste/internal/buildinfo"
+	"github.com/hacke-rc/poste/internal/buildinfo"
 )
 
 // DaemonState describes the service and its currently running executable.

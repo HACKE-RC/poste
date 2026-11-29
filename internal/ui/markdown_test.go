@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/mailbox"
 
 	"github.com/charmbracelet/x/ansi"
 )

@@ -7,7 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"poste/internal/account"
+	"github.com/hacke-rc/poste/internal/account"
 )
 
 type microsoftCode struct {

@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"poste/internal/account"
-	"poste/internal/background"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/background"
+	"github.com/hacke-rc/poste/internal/mailbox"
 
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textarea"

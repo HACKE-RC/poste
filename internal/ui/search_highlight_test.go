@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-	"poste/internal/mailbox"
-	"poste/internal/terminaltext"
+	"github.com/hacke-rc/poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 )
 
 func TestSearchHighlightsRouteTermsByField(t *testing.T) {

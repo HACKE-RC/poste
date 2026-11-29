@@ -1,8 +1,8 @@
 package ui
 
 import (
+	"github.com/hacke-rc/poste/internal/mailbox"
 	"net/mail"
-	"poste/internal/mailbox"
 	"strconv"
 	"strings"
 	"unicode"

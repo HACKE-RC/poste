@@ -17,9 +17,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/disintegration/imaging"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/mailbox"
 	_ "golang.org/x/image/webp"
-	"poste/internal/account"
-	"poste/internal/mailbox"
 )
 
 const (

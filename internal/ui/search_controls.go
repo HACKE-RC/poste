@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode"
 
-	"poste/internal/account"
-	"poste/internal/mailbox"
+	"github.com/hacke-rc/poste/internal/account"
+	"github.com/hacke-rc/poste/internal/mailbox"
 
 	tea "charm.land/bubbletea/v2"
 )

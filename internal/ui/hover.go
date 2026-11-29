@@ -5,7 +5,7 @@ import (
 	"image/color"
 	"strings"
 
-	"poste/internal/terminaltext"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 
 	"charm.land/lipgloss/v2"
 
