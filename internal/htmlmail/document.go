@@ -207,6 +207,9 @@ func (s sanitizer) rewriteAttributes(element *html.Node) {
 	if element.Data == "img" {
 		attrs = append(attrs, s.imageAttributes(element)...)
 	}
+	if href := Attr(element, "href"); element.Data == "a" && followable(href) {
+		attrs = append(attrs, html.Attribute{Key: linkAttribute, Val: strings.TrimSpace(href)})
+	}
 	element.Attr = attrs
 	if element.Data != "head" && element.Data != "style" && element.Data != "title" {
 		s.forceColors(element)

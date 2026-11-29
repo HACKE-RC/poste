@@ -21,6 +21,7 @@ type readerSelection struct {
 	left, right     int
 	rows            []string
 	link            string
+	picture         bool // dragged over the original HTML picture
 }
 
 type readingActionResult struct {
@@ -189,7 +190,7 @@ func (s readerSelection) text() string {
 
 func (m Model) selectionView(content string) string {
 	s := m.selection
-	if !s.active || !s.dragged {
+	if !s.active || !s.dragged || s.picture {
 		return content
 	}
 	rows := strings.Split(content, "\n")
@@ -224,6 +225,9 @@ func (m *Model) readerMouse(v mouseMsg) (tea.Cmd, bool) {
 	if v.Action == mouseMotion && s.active {
 		s.end = screenPoint{max(s.left, min(s.right-1, v.X)), max(mailTopPadding, min(m.height-4, v.Y))}
 		s.dragged = s.dragged || s.end != s.start
+		if s.picture {
+			return m.pictureHighlight(), true
+		}
 		return nil, true
 	}
 	if v.Action == mouseRelease && s.active {
@@ -231,14 +235,22 @@ func (m *Model) readerMouse(v mouseMsg) (tea.Cmd, bool) {
 		s.dragged = s.dragged || s.end != s.start
 		selection := *s
 		*s = readerSelection{}
+		var cmd tea.Cmd
 		if selection.dragged {
-			if text := selection.text(); strings.TrimSpace(text) != "" {
-				return copyText(text), true
+			text := selection.text()
+			if selection.picture {
+				text = m.pictureText(selection.start, selection.end)
+			}
+			if strings.TrimSpace(text) != "" {
+				cmd = copyText(text)
 			}
 		} else if selection.link != "" && v.X == selection.start.x && v.Y == selection.start.y {
-			return openLink(selection.link), true
+			cmd = openLink(selection.link)
 		}
-		return nil, true
+		if selection.picture && kittyEnabled() {
+			cmd = tea.Batch(tea.Raw(clearPictureHighlight()), cmd)
+		}
+		return cmd, true
 	}
 	if v.Action != mousePress || v.Button != tea.MouseLeft || v.X < reader+3 || v.X >= right || v.Y < mailTopPadding || v.Y > m.height-4 {
 		if v.Action == mousePress {
@@ -247,7 +259,13 @@ func (m *Model) readerMouse(v mouseMsg) (tea.Cmd, bool) {
 		return nil, false
 	}
 	if m.html.original && !preview && v.Y >= m.readerBodyTop() {
-		m.setStatus("H returns to selectable text · y copies the message", false)
+		if _, ok := m.pictureCell(v.X, v.Y); !ok {
+			return nil, true
+		}
+		m.focus = paneReader
+		point := screenPoint{v.X, v.Y}
+		*s = readerSelection{active: true, picture: true, start: point, end: point, left: reader + 3, right: right,
+			link: m.pictureLinkAt(v.X, v.Y)}
 		return nil, true
 	}
 	m.focus = paneReader

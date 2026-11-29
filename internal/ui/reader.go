@@ -155,6 +155,8 @@ func (m *Model) updateBody() {
 	}
 	// Browser image placeholders have exact cell positions; wrapping them would
 	// corrupt the image. Styled text and thread rows are already width-limited.
+	// The picture follows the two blank lines its content starts with.
+	m.html.pictureLine = strings.Count(text, "\n") + 2
 	text += body
 	if len(l.Attachments) > 0 && m.attachmentSidebarWidth() == 0 {
 		text += m.attachmentSummary(l.Attachments)

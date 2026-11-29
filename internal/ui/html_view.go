@@ -24,11 +24,17 @@ type htmlView struct {
 	styledPrivate               bool
 	// The last plain body read as Markdown, and its HTML ("" for none).
 	markdownSource, markdownHTML string
+	// The shown picture's links and text, without its tiles; how many rows
+	// of cells it covers, and the line of the reader's content it starts on.
+	picture                  htmlmail.Snapshot
+	pictureRows, pictureLine int
 }
 
 type htmlResult struct {
 	token                     int
 	content, protocol, images string
+	picture                   htmlmail.Snapshot
+	pictureRows               int
 	err                       error
 }
 
@@ -138,7 +144,12 @@ func (m *Model) renderHTML() tea.Cmd {
 		if img.err == nil && snap.Truncated {
 			img.content += "\n\n" + themeStyles().quiet.Render("Long HTML preview shortened · H returns to text")
 		}
-		return htmlResult{token: token, content: img.content, protocol: img.protocol, images: images, err: img.err}
+		rows := 0
+		for _, tile := range snap.Tiles {
+			rows += tile.Rows
+		}
+		snap.Tiles = nil
+		return htmlResult{token: token, content: img.content, protocol: img.protocol, images: images, picture: snap, pictureRows: rows, err: img.err}
 	}
 }
 
@@ -155,10 +166,11 @@ func (m *Model) acceptHTML(v htmlResult) tea.Cmd {
 		return m.renderImages()
 	}
 	m.html.content = v.content
+	m.html.picture, m.html.pictureRows = v.picture, v.pictureRows
 	m.imageProtocol = v.protocol
 	m.updateBody()
 	m.viewport.SetYOffset(max(0, m.thread.activeRow-4))
-	m.setStatus("Original HTML · "+v.images+" · j/k scroll · H styled reader", false)
+	m.setStatus("Original HTML · "+v.images+" · click links · drag to copy · H styled reader", false)
 	return nil
 }
 

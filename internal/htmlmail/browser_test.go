@@ -679,3 +679,57 @@ func TestCancellingOneConcurrentRenderLeavesTheOtherIsolated(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A click on the picture opens the link drawn there, and a drag copies the
+// text drawn in the dragged cells. Sixty columns of a 600 pixel page with
+// cells twice as tall as wide make each cell 10 by 20 pixels.
+func TestPictureKnowsItsLinksAndText(t *testing.T) {
+	requireChromium(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	r := &Renderer{}
+	defer r.Close()
+	at := func(left, top int) string {
+		return fmt.Sprintf("position:absolute;margin:0;left:%dpx;top:%dpx;font:16px/20px monospace", left, top)
+	}
+	letter := mailbox.Letter{HTML: `<body>` +
+		`<a href="https://example.com/inline" style="` + at(100, 40) + `">Open</a>` +
+		`<a href="https://example.com/button" style="` + at(0, 200) + `;display:block;width:200px;height:60px"></a>` +
+		`<a href="javascript:alert(1)" style="` + at(400, 40) + `">Script</a>` +
+		`<p style="` + at(300, 100) + `">first line<br>second line</p>` +
+		`<p style="` + at(0, 400) + `">x</p></body>`}
+	snap, err := r.Render(ctx, letter, Cells{Columns: 60, Aspect: 2, Scale: 2}, false, previewColors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		cell Cell
+		want string
+	}{
+		{Cell{2, 11}, "https://example.com/inline"}, // y 40-60, x 110-120
+		{Cell{2, 9}, ""},  // left of the link
+		{Cell{3, 11}, ""}, // below it
+		{Cell{11, 5}, "https://example.com/button"}, // inside the empty block
+		{Cell{13, 5}, ""}, // under the block, which ends at 260
+		{Cell{2, 41}, ""}, // a script is not a link
+	} {
+		if got := snap.LinkAt(c.cell); got != c.want {
+			t.Errorf("link at %+v = %q, want %q", c.cell, got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		from, to Cell
+		want     string
+	}{
+		{Cell{5, 0}, Cell{6, 59}, "first line\nsecond line"},
+		{Cell{6, 59}, Cell{5, 0}, "first line\nsecond line"}, // dragged upwards
+		{Cell{5, 0}, Cell{5, 59}, "first line"},
+		{Cell{5, 30}, Cell{6, 29}, "first line"}, // second line starts at column 30
+		{Cell{0, 0}, Cell{4, 59}, "Open Script"}, // one line; a script link is still text
+		{Cell{7, 0}, Cell{19, 59}, ""},           // nothing drawn there
+	} {
+		if got := snap.Text(c.from, c.to); got != c.want {
+			t.Errorf("text from %+v to %+v = %q, want %q", c.from, c.to, got, c.want)
+		}
+	}
+}

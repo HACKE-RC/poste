@@ -49,6 +49,12 @@ type Snapshot struct {
 	Columns       int // of cells the picture spans
 	Width, Height int // in pixels
 	Truncated     bool
+	// The page as it was laid out, in its own pixels: how wide it is, how
+	// much of its height a row of cells shows, and where it drew its links
+	// and text.
+	PageWidth, Row float64
+	Links          []Link
+	Runs           []TextRun
 }
 
 type Tile struct {
@@ -549,6 +555,10 @@ func (r *Renderer) capture(ctx, browser context.Context, width int, cells Cells)
 	grid := cells.grid(pageWidth, math.Min(size.Height, maxHeight))
 	snap.Columns = grid.columns
 	snap.Width, snap.Height = pageWidth*scale, grid.edge(grid.rows)*scale
+	snap.PageWidth, snap.Row = float64(pageWidth), grid.row
+	// Without them the picture is still worth showing; it is only not
+	// clickable.
+	snap.Links, snap.Runs, _ = layout(ctx)
 	for first := 0; first < grid.rows; first += grid.tile {
 		rows := min(grid.tile, grid.rows-first)
 		top := grid.edge(first)

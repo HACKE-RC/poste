@@ -75,7 +75,7 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 	}
 	if v.Action == mouseMotion && v.Button == tea.MouseNone && !m.selection.active {
 		m.pointer, m.pointerIn = screenPoint{v.X, v.Y}, true
-		return m.pointerMoved(), true
+		return tea.Batch(m.pointerMoved(), m.updatePointer()), true
 	}
 	// Anything but a rest of the pointer puts the preview away.
 	m.hidePeek()

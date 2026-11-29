@@ -102,7 +102,9 @@ func FilterMotion(model tea.Model, msg tea.Msg) tea.Msg {
 	if m.drawn == nil || mouse.Button != tea.MouseNone || m.selection.active || !m.pointerIn {
 		return msg
 	}
-	if hoverKey(*m.drawn, mouse.X, mouse.Y) == hoverKey(*m.drawn, m.pointer.x, m.pointer.y) {
+	// Links in the original HTML picture are no zones, but turn the pointer.
+	if hoverKey(*m.drawn, mouse.X, mouse.Y) == hoverKey(*m.drawn, m.pointer.x, m.pointer.y) &&
+		m.pictureLinkAt(mouse.X, mouse.Y) == m.pictureLinkAt(m.pointer.x, m.pointer.y) {
 		return nil
 	}
 	return msg

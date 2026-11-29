@@ -45,6 +45,7 @@ type Model struct {
 	drawn         *zones      // the last frame's zones, shared by every copy, for FilterMotion
 	pointer       screenPoint // where the mouse pointer last moved
 	pointerIn     bool        // the pointer is over the window
+	pointerShape  string      // the pointer's shape as last set, "" for never
 	resizing      bool        // the list's border is being dragged
 	mode          appMode
 	menu          overlay

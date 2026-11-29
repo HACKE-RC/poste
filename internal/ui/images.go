@@ -68,7 +68,7 @@ func ClearImages() string {
 	for i := uint32(0); i < 24; i++ {
 		fmt.Fprintf(&b, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", graphicsID+i)
 	}
-	return b.String()
+	return b.String() + clearPictureHighlight()
 }
 func (m Model) imagesEnabled() bool {
 	return !m.prefs.HideEmailAddresses && m.prefs.RenderImages && kittyEnabled()
