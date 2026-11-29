@@ -1,4 +1,4 @@
-.PHONY: build test check-live-drafts hooks install update
+.PHONY: build test check-live-drafts hooks install update dist
 build:
 	go build -buildvcs=true -trimpath -ldflags='-s -w' -o poste .
 test:
@@ -13,3 +13,6 @@ hooks:
 	git config core.hooksPath scripts/hooks
 install update:
 	go run . --update --source "$(CURDIR)"
+# Release archives and SHA256SUMS in dist/, as the release workflow publishes.
+dist:
+	scripts/dist.sh

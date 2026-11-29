@@ -1,0 +1,34 @@
+name: Release
+
+# Push a tag vX.Y.Z matching internal/buildinfo's Version to publish the
+# archives that install.sh downloads.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Tag matches the release version
+        run: |
+          version=$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/buildinfo/buildinfo.go)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match buildinfo Version $version"
+            exit 1
+          fi
+      - run: make test
+      - run: scripts/dist.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS dist/VERSION \
+            --title "poste ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag

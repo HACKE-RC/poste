@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # gofmt, go test -race and go vet, as the pre-commit hook runs them.
+      - run: make test
+      - name: Lint shell scripts
+        run: shellcheck scripts/*.sh scripts/hooks/*
+
+  macos:
+    name: Build (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go build ./...
+      - run: go vet ./...
+      # Compiles every test binary without running it: the suite is only
+      # known to pass on Linux so far.
+      - run: go test -run '^$' ./...
+
+  dist:
+    name: Release archives
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: scripts/dist.sh
+      - name: Installer installs this build
+        run: |
+          (cd dist && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 1
+          POSTE_DOWNLOAD_BASE=http://127.0.0.1:8765 POSTE_INSTALL_DIR="$RUNNER_TEMP/bin" sh scripts/install.sh
+          "$RUNNER_TEMP/bin/poste" --version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: poste-dist
+          path: dist/
