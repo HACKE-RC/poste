@@ -215,7 +215,9 @@ kbd + kbd { margin-left: .2em; }
   font-size: clamp(1.06rem, 1rem + .3vw, 1.2rem);
   line-height: 1.55;
   color: var(--ink-2);
+  text-wrap: balance;
 }
+.lede span { display: block; }
 .works { max-width: 48ch; font-size: .95rem; color: var(--muted); }
 .works b { font-weight: 500; color: var(--ink); }
 .hero-actions {
