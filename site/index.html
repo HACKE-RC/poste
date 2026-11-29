@@ -365,10 +365,11 @@
       <ol class="steps">
         <li>
           <h3>Install poste</h3>
-          <div class="tabs install-tabs" role="tablist" aria-label="Install method">
+          <div class="tabs install-tabs" role="tablist" aria-label="Install or try poste">
             <button type="button" role="tab" aria-selected="true" aria-controls="install-script" id="tab-script">curl</button>
             <button type="button" role="tab" aria-selected="false" aria-controls="install-go" id="tab-go">go install</button>
             <button type="button" role="tab" aria-selected="false" aria-controls="install-source" id="tab-source">From source</button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="install-try" id="tab-try">Try first</button>
           </div>
           <div class="install-pane" id="install-script" role="tabpanel" aria-labelledby="tab-script">
             <div class="snippet" data-copy="curl -fsSL https://hacke-rc.github.io/poste/install.sh | sh">
@@ -391,6 +392,13 @@
             </div>
             <p class="note">Later, <code>poste --update</code> rebuilds from the same checkout.</p>
           </div>
+          <div class="install-pane" id="install-try" role="tabpanel" aria-labelledby="tab-try" hidden>
+            <div class="snippet" data-copy="go run github.com/hacke-rc/poste@latest --demo">
+              <code><span class="t-p">$</span> <span class="t-k">go</span> run <span class="t-u">github.com/hacke-rc/poste@latest</span> <span class="t-f">--demo</span></code>
+              <button type="button" class="copy-btn" aria-label="Copy demo command"><svg class="i-copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg><svg class="i-done" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></button>
+            </div>
+            <p class="note">Runs poste on sample mail without installing it. Needs Go 1.26 or newer, and the first run takes a moment to build. You can also <a href="try/">try it in your browser</a>.</p>
+          </div>
         </li>
         <li>
           <h3>Sign in</h3>
@@ -401,14 +409,6 @@
           <p>Your inbox opens right away. Press <kbd>?</kbd> for the keys, or <kbd>Ctrl</kbd><kbd>K</kbd> to find anything.</p>
         </li>
       </ol>
-      <div class="demo-note">
-        <p>Want to look around first? <a href="try/">Try it in your browser</a>, or run the demo in your terminal without installing poste:</p>
-        <div class="snippet" data-copy="go run github.com/hacke-rc/poste@latest --demo">
-          <code><span class="t-p">$</span> <span class="t-k">go</span> run <span class="t-u">github.com/hacke-rc/poste@latest</span> <span class="t-f">--demo</span></code>
-          <button type="button" class="copy-btn" aria-label="Copy demo command"><svg class="i-copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg><svg class="i-done" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></button>
-        </div>
-        <p class="note">Needs Go 1.26 or newer, and the first run takes a moment to build. Once poste is installed, <code>poste --demo</code> opens the same sample mail.</p>
-      </div>
     </div>
     <figure class="start-shot">
       <div class="window"><!-- capture:setup --><pre class="term" style="--cols:72;--rows:29;--term-bg:#1e1e2e;--term-fg:#cdd6f4" role="img" aria-label="The Gmail sign-in form, asking for an email address and an app password, with the steps to create one">
