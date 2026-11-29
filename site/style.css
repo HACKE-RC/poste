@@ -304,6 +304,11 @@ main a:not(.btn):hover { color: var(--accent-hover); text-decoration-color: curr
   background: var(--term-bg);
   font-variant-ligatures: none;
   tab-size: 8;
+  /* A screen away from view is not laid out or painted until it comes near.
+     Its stand-in is its exact height, --rows lines at the size above, so
+     nothing moves when it renders. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(var(--rows) * 1.33 * 100cqi / (var(--cols) * 0.6 + 2.4));
 }
 .term .c { display: inline-block; text-align: center; white-space: pre; position: relative; z-index: 1; }
 figcaption { margin-top: 12px; font-size: .9rem; color: var(--muted); }
@@ -336,18 +341,10 @@ figcaption { margin-top: 12px; font-size: .9rem; color: var(--muted); }
   background: var(--accent-tint);
 }
 .pane-stack { display: grid; grid-template-columns: minmax(0, 1fr); }
-.pane {
-  grid-area: 1 / 1;
-  min-width: 0;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity .24s ease, visibility 0s .24s;
-}
-.pane.is-active {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity .24s ease;
-}
+.pane { grid-area: 1 / 1; min-width: 0; }
+/* A theme that is not picked costs nothing: no style, layout or paint. The
+   captures share one size, so switching does not move the page. */
+.pane:not(.is-active) { display: none; }
 
 /* How it works */
 .start {

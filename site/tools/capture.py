@@ -206,7 +206,11 @@ def capture(binary, home, name, theme, cols, rows, alt, steps):
     screen = tmux("capture-pane", "-e", "-p", "-t", name)
     tmux("kill-session", "-t", name, check=False)
     bg, fg = THEMES[theme]
-    return (f'<pre class="term" style="--cols:{cols};--term-bg:{bg};--term-fg:{fg}" role="img" '
+    # The lines to_html draws, which size the page's placeholder for a screen:
+    # fewer than rows, as tmux keeps its status row and blank lines at the
+    # bottom are dropped.
+    lines = len(screen.rstrip("\n").split("\n"))
+    return (f'<pre class="term" style="--cols:{cols};--rows:{lines};--term-bg:{bg};--term-fg:{fg}" role="img" '
             f'aria-label="{html.escape(alt)}">{to_html(screen)}</pre>')
 
 
