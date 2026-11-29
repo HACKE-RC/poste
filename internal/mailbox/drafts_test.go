@@ -11,6 +11,8 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -160,6 +162,75 @@ func TestSameRemoteDraftCanonicalSemanticsKeepRealEditsConflicting(t *testing.T)
 				t.Fatal("real content edit accepted as unchanged")
 			}
 		})
+	}
+}
+
+// Outlook names a recipient saved without a display name by its address, and
+// lists attachments as the base attachment type, whose $select reaches
+// contentId only through a cast. A draft to a bare address with an inline
+// image must save and read back unchanged, as it does against real Outlook.
+func TestMicrosoftDraftReadsBackAsOutlookStoresIt(t *testing.T) {
+	var mu sync.Mutex
+	var stored map[string]any
+	var attachment graphFileAttachment
+	g, _ := graphFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		path := r.URL.Path
+		switch {
+		case r.Method == http.MethodGet && strings.HasSuffix(path, "/mailFolders/drafts/messages") && stored == nil:
+			json.NewEncoder(w).Encode(map[string]any{"value": []any{}})
+		case r.Method == http.MethodPost && strings.HasSuffix(path, "/me/messages"):
+			if err := json.NewDecoder(r.Body).Decode(&stored); err != nil {
+				t.Error(err)
+			}
+			for _, field := range []string{"toRecipients", "ccRecipients", "bccRecipients", "replyTo"} {
+				for _, recipient := range stored[field].([]any) {
+					address := recipient.(map[string]any)["emailAddress"].(map[string]any)
+					if address["name"] == "" {
+						address["name"] = address["address"]
+					}
+				}
+			}
+			stored["id"], stored["isDraft"], stored["changeKey"], stored["@odata.etag"] = "draft-1", true, "revision1", `W/"revision1"`
+			json.NewEncoder(w).Encode(stored)
+		case r.Method == http.MethodPost && strings.HasSuffix(path, "/attachments"):
+			if err := json.NewDecoder(r.Body).Decode(&attachment); err != nil {
+				t.Error(err)
+			}
+			w.WriteHeader(http.StatusCreated)
+		case r.Method == http.MethodGet && strings.HasSuffix(path, "/attachments"):
+			fields := strings.Split(r.URL.Query().Get("$select"), ",")
+			if slices.Contains(fields, "contentId") {
+				w.WriteHeader(http.StatusBadRequest)
+				io.WriteString(w, `{"error":{"code":"BadRequest","message":"Could not find a property named 'contentId' on type 'microsoft.graph.attachment'."}}`)
+				return
+			}
+			item := map[string]any{"@odata.type": "#microsoft.graph.fileAttachment", "id": "attachment-1", "name": attachment.Name, "contentType": attachment.ContentType, "size": len(attachment.ContentBytes)}
+			if slices.Contains(fields, "microsoft.graph.fileAttachment/contentId") {
+				item["contentId"] = attachment.ContentID
+			}
+			json.NewEncoder(w).Encode(map[string]any{"value": []any{item}})
+		case r.Method == http.MethodGet && strings.HasSuffix(path, "/attachments/attachment-1/$value"):
+			w.Write(attachment.ContentBytes)
+		case r.Method == http.MethodGet && stored != nil:
+			json.NewEncoder(w).Encode(stored)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	})
+	image := []byte("\x89PNG\r\n\x1a\nimage")
+	draft := Draft{To: "friend@example.com", Subject: "Picture", Body: "See below", Attachments: []Attachment{{Name: "dot.png", ContentType: "image/png", ContentID: "dot", Data: image}}}
+	saved, err := g.SaveDraft(DraftWrite{Key: "draft123", Operation: "operation123", Draft: draft})
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if to, err := mail.ParseAddress(saved.Draft.To); err != nil || to.Name != "" || to.Address != "friend@example.com" {
+		t.Fatalf("recipient read back as %q", saved.Draft.To)
+	}
+	if len(saved.Draft.Attachments) != 1 || saved.Draft.Attachments[0].ContentID != "dot" || !bytes.Equal(saved.Draft.Attachments[0].Data, image) {
+		t.Fatalf("inline image read back as %+v", saved.Draft.Attachments)
 	}
 }
 

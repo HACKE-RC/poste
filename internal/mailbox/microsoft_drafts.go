@@ -192,7 +192,9 @@ func (g *Microsoft) draftMetadata(r DraftRef) (RemoteDraft, error) {
 
 func (g *Microsoft) readDraftAttachments(id string) ([]Attachment, error) {
 	var attachments []Attachment
-	next := "/me/messages/" + url.PathEscape(id) + "/attachments?$select=id,name,contentType,contentId,size&$top=100"
+	// contentId belongs to fileAttachment, not to the attachment type this
+	// collection lists; Graph refuses it in $select (400) unless cast.
+	next := "/me/messages/" + url.PathEscape(id) + "/attachments?$select=id,name,contentType,size,microsoft.graph.fileAttachment/contentId&$top=100"
 	seen := map[string]bool{}
 	total := 0
 	for next != "" {

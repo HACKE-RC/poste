@@ -32,7 +32,12 @@ const graphFields = "id,subject,conversationId,internetMessageId,parentFolderId,
 func graphAddresses(list []graphAddress) string {
 	var out []string
 	for _, a := range list {
-		out = append(out, (&mail.Address{Name: Clean(a.EmailAddress.Name), Address: Clean(a.EmailAddress.Address)}).String())
+		name, address := Clean(a.EmailAddress.Name), Clean(a.EmailAddress.Address)
+		if strings.EqualFold(name, address) {
+			// Outlook names a recipient saved without a name by its address.
+			name = ""
+		}
+		out = append(out, (&mail.Address{Name: name, Address: address}).String())
 	}
 	return strings.Join(out, ", ")
 }
