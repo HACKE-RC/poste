@@ -214,3 +214,110 @@ func TestAttachmentPreviewDragAndResizeCancellation(t *testing.T) {
 		t.Fatal("resizing retained stale selection coordinates")
 	}
 }
+
+func TestReaderSelectionAllowsBottomRows(t *testing.T) {
+	m, dir := actionFixture(t)
+	var body strings.Builder
+	for i := 1; i <= 40; i++ {
+		body.WriteString("Line ")
+		body.WriteString(strconv.Itoa(i))
+		body.WriteString(" unique text\n")
+	}
+	m.letter.HTML = ""
+	m.letter.Attachments = nil
+	m.letter.Body = strings.TrimSuffix(body.String(), "\n")
+	m.updateBody()
+	m.viewport.GotoBottom()
+
+	// Both m.height-2 (last content row) and m.height-3 were previously blocked by m.height-4.
+	bottomY := mailTopPadding + m.contentHeight() - 1
+	rows := strings.Split(m.viewContent(), "\n")
+	if bottomY >= len(rows) {
+		t.Fatalf("bottomY %d out of range %d", bottomY, len(rows))
+	}
+	if !strings.Contains(ansi.Strip(rows[bottomY]), "unique") {
+		bottomY--
+	}
+	if bottomY <= m.height-4 {
+		t.Fatalf("expected selectable row below old m.height-4=%d clamp, got %d", m.height-4, bottomY)
+	}
+	plain := ansi.Strip(rows[bottomY])
+	pos := strings.Index(plain, "unique")
+	if pos < 0 {
+		t.Fatalf("bottom row %d did not contain expected body text: %q", bottomY, plain)
+	}
+	col := ansi.StringWidthWc(plain[:pos])
+	start := screenPoint{col, bottomY}
+	end := screenPoint{col + len("unique") - 1, bottomY}
+	m, _ = mouseAt(m, start, mousePress)
+	m, _ = mouseAt(m, end, mouseMotion)
+	_, cmd := mouseAt(m, end, mouseRelease)
+	runReadingAction(t, cmd)
+	got, err := os.ReadFile(filepath.Join(dir, "clipboard"))
+	if err != nil || string(got) != "unique" {
+		t.Fatalf("bottom row selection copied %q, err %v", got, err)
+	}
+}
+
+func TestStyledSelectionSkipsEmptyMarginsAndBlankLines(t *testing.T) {
+	rows := []string{
+		"   Hello world                    ",
+		"                                  ",
+		"         Centered line            ",
+	}
+	m := Model{selection: readerSelection{
+		active:  true,
+		dragged: true,
+		start:   screenPoint{3, 0},
+		end:     screenPoint{25, 2},
+		left:    3,
+		right:   34,
+		rows:    rows,
+	}}
+	out := strings.Split(m.selectionView(strings.Join(rows, "\n")), "\n")
+	// Blank spacer row 1 must not receive any ANSI highlight styling.
+	if out[1] != rows[1] {
+		t.Fatalf("blank spacer line was highlighted: %q", out[1])
+	}
+	// Row 0 must preserve its trailing unhighlighted spaces.
+	if !strings.HasSuffix(out[0], strings.Repeat(" ", 20)) {
+		t.Fatalf("trailing empty margin on row 0 was highlighted: %q", out[0])
+	}
+	// Row 2 must preserve its leading unhighlighted spaces before "Centered".
+	if !strings.HasPrefix(out[2], strings.Repeat(" ", 9)) {
+		t.Fatalf("leading empty margin on row 2 was highlighted: %q", out[2])
+	}
+}
+
+func TestStyledDoubleAndTripleClickSelectWordAndLine(t *testing.T) {
+	m, dir := actionFixture(t)
+	m.letter.HTML = ""
+	m.letter.Body = "Alpha beta gamma delta"
+	m.updateBody()
+	p := textPoint(t, m, "beta")
+	// Single click + release (not a link, no copy)
+	m, _ = mouseAt(m, p, mousePress)
+	m, _ = mouseAt(m, p, mouseRelease)
+	// Double click -> selects and copies "beta"
+	m, _ = mouseAt(m, p, mousePress)
+	if !m.selection.active || !m.selection.dragged || m.selection.text() != "beta" {
+		t.Fatalf("double-click selected %q", m.selection.text())
+	}
+	m, cmd := mouseAt(m, p, mouseRelease)
+	runReadingAction(t, cmd)
+	got, err := os.ReadFile(filepath.Join(dir, "clipboard"))
+	if err != nil || string(got) != "beta" {
+		t.Fatalf("double-click copied %q, err %v", got, err)
+	}
+	// Triple click -> selects and copies full line
+	m, _ = mouseAt(m, p, mousePress)
+	if !m.selection.active || !m.selection.dragged || m.selection.text() != "Alpha beta gamma delta" {
+		t.Fatalf("triple-click selected %q", m.selection.text())
+	}
+	_, cmd = mouseAt(m, p, mouseRelease)
+	runReadingAction(t, cmd)
+	got, err = os.ReadFile(filepath.Join(dir, "clipboard"))
+	if err != nil || string(got) != "Alpha beta gamma delta" {
+		t.Fatalf("triple-click copied %q, err %v", got, err)
+	}
+}

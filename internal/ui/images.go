@@ -67,7 +67,8 @@ var graphicsEscape = regexp.MustCompile("\x1b_G[^\x1b]*\x1b\\\\")
 var sgrEscape = regexp.MustCompile("\x1b\\[[0-9;:]*m")
 
 type graphicsState struct {
-	sent string
+	sent                string
+	hasSelectionOverlay bool
 }
 
 type imageResult struct {
@@ -99,23 +100,43 @@ func (m *Model) syncGraphics() tea.Cmd {
 		return nil
 	}
 	want := m.activeImageProtocol()
+	clearOverlay := m.graphics.hasSelectionOverlay && (!m.selection.active || !m.selection.picture || !m.selection.dragged)
 	if want == m.graphics.sent {
+		if clearOverlay {
+			m.graphics.hasSelectionOverlay = false
+			return tea.Raw(clearPictureHighlight())
+		}
 		return nil
 	}
 	clear := ClearImages()
 	if m.graphics.sent == "" && (want == "" || want == clear) {
 		m.graphics.sent = want
+		if clearOverlay {
+			m.graphics.hasSelectionOverlay = false
+			return tea.Raw(clearPictureHighlight())
+		}
 		return nil
 	}
 	if want == "" {
 		if m.graphics.sent == clear {
 			m.graphics.sent = ""
+			if clearOverlay {
+				m.graphics.hasSelectionOverlay = false
+				return tea.Raw(clearPictureHighlight())
+			}
 			return nil
 		}
 		m.graphics.sent = clear
+		m.graphics.hasSelectionOverlay = false
 		return tea.Raw(clear)
 	}
 	m.graphics.sent = want
+	if strings.Contains(want, clearPictureHighlight()) {
+		m.graphics.hasSelectionOverlay = false
+	} else if clearOverlay {
+		m.graphics.hasSelectionOverlay = false
+		return tea.Raw(want + clearPictureHighlight())
+	}
 	return tea.Raw(want)
 }
 

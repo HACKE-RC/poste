@@ -80,10 +80,16 @@ func TestDragOnPictureCopiesItsText(t *testing.T) {
 	m := pictureFixture(t)
 	x, y := screenAt(m, 4, 0)
 	m.mouseEvent(mouseMsg{X: x, Y: y, Action: mousePress, Button: tea.MouseLeft})
-	ex, ey := screenAt(m, 5, 4) // "Hello" is columns 0-4
+	ex, ey := screenAt(m, 5, 4) // "Hello" is columns 0-4 on row 5; row 4 is blank
 	cmd, _ := m.mouseEvent(mouseMsg{X: ex, Y: ey, Action: mouseMotion, Button: tea.MouseLeft})
-	if out := rawOutput(cmd); !strings.Contains(out, "c=5,r=1") || strings.Count(out, "a=p") != 2 {
-		t.Fatalf("drag over two rows did not tint them: %q", out)
+	out := rawOutput(cmd)
+	if !strings.Contains(out, "a=T,f=32,o=z") || !strings.Contains(out, "c=5,r=1") {
+		t.Fatalf("drag did not emit tight pixel-accurate overlay over row 5 only: %q", out)
+	}
+	// Repeating motion without changing selected boxes emits nothing.
+	dup, _ := m.mouseEvent(mouseMsg{X: ex, Y: ey, Action: mouseMotion, Button: tea.MouseLeft})
+	if got := rawOutput(dup); got != "" {
+		t.Fatalf("unchanged motion emitted duplicate overlay: %q", got)
 	}
 	if !strings.Contains(m.selectionView("plain"), "plain") {
 		t.Fatal("picture drag restyled the reader's text")
@@ -94,6 +100,65 @@ func TestDragOnPictureCopiesItsText(t *testing.T) {
 	cmd, _ = m.mouseEvent(mouseMsg{X: ex, Y: ey, Action: mouseRelease, Button: tea.MouseLeft})
 	if cmd == nil || m.selection.active {
 		t.Fatal("release did not copy")
+	}
+	if !strings.Contains(rawOutput(cmd), clearPictureHighlight()) {
+		t.Fatal("release did not clear picture highlight")
+	}
+}
+
+func TestPictureTallHeadingHighlightAndOverlayCleanup(t *testing.T) {
+	m := pictureFixture(t)
+	m.html.picture.Runs = []htmlmail.TextRun{
+		{Text: "See what's new", Box: htmlmail.Box{X: 200, Y: 200, W: 200, H: 40}},
+		{Text: "on Instagram", Box: htmlmail.Box{X: 210, Y: 244, W: 180, H: 40}},
+	}
+	m.html.pictureRows = 20
+	sx, sy := screenAt(m, 10, 20)
+	ex, ey := screenAt(m, 11, 33)
+	m.mouseEvent(mouseMsg{X: sx, Y: sy, Action: mousePress, Button: tea.MouseLeft})
+	cmd, _ := m.mouseEvent(mouseMsg{X: ex, Y: ey, Action: mouseMotion, Button: tea.MouseLeft})
+	out := rawOutput(cmd)
+	// Tight overlay spans only the heading width (~14 cols), NOT the full 60-col width,
+	// and spans both rows (r=2) of the 40px heading in a single placement.
+	if !strings.Contains(out, "r=2,z=1") || strings.Contains(out, "c=60,") {
+		t.Fatalf("tall heading overlay had wrong bounds: %q", out)
+	}
+	if got := m.pictureText(m.selection.start, m.selection.end); got != "See what's" {
+		t.Fatalf("tall heading dragged text = %q, want %q", got, "See what's")
+	}
+	// Pressing Esc cancels selection and syncGraphics clears the orphaned overlay.
+	next, escCmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	m = next.(Model)
+	if m.selection.active {
+		t.Fatal("Esc did not cancel active picture selection")
+	}
+	if !strings.Contains(rawOutput(escCmd), clearPictureHighlight()) {
+		t.Fatalf("Esc left orphaned Kitty selection overlay: %q", rawOutput(escCmd))
+	}
+}
+
+func TestPictureDoubleAndTripleClickSelectWordAndLine(t *testing.T) {
+	m := pictureFixture(t)
+	x, y := screenAt(m, 5, 7) // inside "world"
+	// Click 1
+	m.mouseEvent(mouseMsg{X: x, Y: y, Action: mousePress, Button: tea.MouseLeft})
+	m.mouseEvent(mouseMsg{X: x, Y: y, Action: mouseRelease, Button: tea.MouseLeft})
+	// Click 2 -> selects word "world"
+	cmd, _ := m.mouseEvent(mouseMsg{X: x, Y: y, Action: mousePress, Button: tea.MouseLeft})
+	if !m.selection.active || !m.selection.fixed || m.selection.pictureSel.Text != "world" {
+		t.Fatalf("double-click selection = %+v", m.selection.pictureSel)
+	}
+	if out := rawOutput(cmd); !strings.Contains(out, "a=T,f=32,o=z") {
+		t.Fatalf("double-click did not paint overlay: %q", out)
+	}
+	m.mouseEvent(mouseMsg{X: x, Y: y, Action: mouseRelease, Button: tea.MouseLeft})
+	// Click 3 -> selects line "Hello world"
+	cmd, _ = m.mouseEvent(mouseMsg{X: x, Y: y, Action: mousePress, Button: tea.MouseLeft})
+	if !m.selection.active || !m.selection.fixed || m.selection.pictureSel.Text != "Hello world" {
+		t.Fatalf("triple-click selection = %+v", m.selection.pictureSel)
+	}
+	if out := rawOutput(cmd); !strings.Contains(out, "a=T,f=32,o=z") {
+		t.Fatalf("triple-click did not paint overlay: %q", out)
 	}
 }
 

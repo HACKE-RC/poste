@@ -12,6 +12,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -731,5 +732,54 @@ func TestPictureKnowsItsLinksAndText(t *testing.T) {
 		if got := snap.Text(c.from, c.to); got != c.want {
 			t.Errorf("text from %+v to %+v = %q, want %q", c.from, c.to, got, c.want)
 		}
+	}
+}
+
+func TestPictureSelectsCenteredTallHeadingWithoutMarginBars(t *testing.T) {
+	requireChromium(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	r := &Renderer{}
+	defer r.Close()
+	letter := mailbox.Letter{HTML: `<body style="margin:0;background:#1e1e2e;color:#cdd6f4">` +
+		`<div style="margin-top:80px;text-align:center;font:36px/44px sans-serif">See what's new<br>on Instagram</div>` +
+		`</body>`}
+	snap, err := r.Render(ctx, letter, Cells{Columns: 60, Aspect: 2, Scale: 2}, false, previewColors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Runs) < 2 {
+		t.Fatalf("expected 2 heading runs, got %+v", snap.Runs)
+	}
+	first := snap.Runs[0]
+	cw := snap.PageWidth / float64(snap.Columns)
+	startRow := int((first.Y + first.H*0.2) / snap.Row)
+	endRow := int((first.Y + first.H*0.75) / snap.Row)
+	if endRow <= startRow {
+		t.Fatalf("expected tall heading to span multiple rows, got %d..%d (run=%+v, row=%v)", startRow, endRow, first.Box, snap.Row)
+	}
+	startCol := int(first.X / cw)
+	midCol := int((first.X + first.W*0.65) / cw)
+
+	// Diagonal drag from top half to bottom half of the tall heading stays on line 1.
+	sel := snap.Select(Cell{Row: startRow, Col: startCol}, Cell{Row: endRow, Col: midCol})
+	if !strings.HasPrefix(sel.Text, "See what") || strings.Contains(sel.Text, "\n") {
+		t.Fatalf("diagonal drag inside tall heading = %q", sel.Text)
+	}
+	if len(sel.Boxes) != 1 {
+		t.Fatalf("expected 1 tight box, got %d: %+v", len(sel.Boxes), sel.Boxes)
+	}
+	if sel.Boxes[0].X < first.X-2 || sel.Boxes[0].X+sel.Boxes[0].W > first.X+first.W+2 {
+		t.Fatalf("highlight bled outside centered heading: box=%+v run=%+v", sel.Boxes[0], first.Box)
+	}
+
+	// Double-click word & triple-click line work on the tall heading.
+	lineSel := snap.SelectLine(Cell{Row: endRow, Col: startCol})
+	if lineSel.Text != "See what's new" {
+		t.Fatalf("SelectLine on bottom half of heading = %q", lineSel.Text)
+	}
+	wordSel := snap.SelectWord(Cell{Row: startRow, Col: startCol + 1})
+	if wordSel.Text != "See" {
+		t.Fatalf("SelectWord on first word = %q", wordSel.Text)
 	}
 }

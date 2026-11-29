@@ -125,6 +125,9 @@ type Model struct {
 	readerFullscreen            bool
 	readerPreviousFocus         pane
 	selection                   readerSelection
+	lastClickAt                 time.Time
+	lastClickPos                screenPoint
+	lastClickCount              int
 	misspelled                  map[string]bool // body words the spell checker did not know
 	fullKeys                    bool            // the terminal tells Shift+Enter from Enter and Ctrl+I from Tab
 	readerWide                  bool            // the reader has lines wider than itself, so < and > scroll
@@ -250,6 +253,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.BlurMsg:
 		m.windowBlurred = true
 		m.pointerIn = false
+		m.selection = readerSelection{}
 		m.hidePeek()
 		return nil
 	case tea.FocusMsg:

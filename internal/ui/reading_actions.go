@@ -3,16 +3,20 @@ package ui
 import (
 	"context"
 	"fmt"
-	"github.com/hacke-rc/poste/internal/terminaltext"
 	"net/url"
 	"os/exec"
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/hacke-rc/poste/internal/htmlmail"
+	"github.com/hacke-rc/poste/internal/terminaltext"
 )
+
+const multiClickWindow = 400 * time.Millisecond
 
 type screenPoint struct{ x, y int }
 type readerSelection struct {
@@ -22,6 +26,9 @@ type readerSelection struct {
 	rows            []string
 	link            string
 	picture         bool // dragged over the original HTML picture
+	fixed           bool // set by double/triple click until pointer moves
+	pictureSel      htmlmail.Selection
+	lastOverlay     []htmlmail.Box
 }
 
 type readingActionResult struct {
@@ -188,6 +195,97 @@ func (s readerSelection) text() string {
 	return strings.Trim(strings.Join(lines, "\n"), "\n")
 }
 
+func lineContentBounds(row string, minLeft, maxRight int) (int, int, bool) {
+	if maxRight <= minLeft {
+		return 0, 0, false
+	}
+	x := 0
+	first, last := -1, minLeft
+	for rest := row; len(rest) > 0; {
+		_, w, n, plain := terminaltext.Decode(rest)
+		if n == 0 {
+			break
+		}
+		if w > 0 {
+			if x >= maxRight {
+				break
+			}
+			if x+w > minLeft && strings.TrimSpace(plain) != "" {
+				if first < 0 {
+					first = max(minLeft, x)
+				}
+				last = min(maxRight, x+w)
+			}
+			x += w
+		}
+		rest = rest[n:]
+	}
+	if first < 0 || last <= first {
+		return 0, 0, false
+	}
+	return first, last, true
+}
+
+func cellWordClass(plain string) int {
+	if strings.TrimSpace(plain) == "" {
+		return 0
+	}
+	for _, r := range plain {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '\'' || r == '’' {
+			return 1
+		}
+	}
+	return 2
+}
+
+func wordBoundsAt(row string, col, minLeft, maxRight int) (int, int, bool) {
+	type cellTok struct {
+		start, end int
+		class      int
+	}
+	var toks []cellTok
+	x := 0
+	for rest := row; len(rest) > 0; {
+		_, w, n, plain := terminaltext.Decode(rest)
+		if n == 0 {
+			break
+		}
+		if w > 0 {
+			if x >= maxRight {
+				break
+			}
+			if x+w > minLeft {
+				toks = append(toks, cellTok{
+					start: max(minLeft, x),
+					end:   min(maxRight, x+w),
+					class: cellWordClass(plain),
+				})
+			}
+			x += w
+		}
+		rest = rest[n:]
+	}
+	hit := -1
+	for i, tok := range toks {
+		if col >= tok.start && col < tok.end {
+			hit = i
+			break
+		}
+	}
+	if hit < 0 || toks[hit].class == 0 {
+		return 0, 0, false
+	}
+	kind := toks[hit].class
+	lo, hi := hit, hit+1
+	for lo > 0 && toks[lo-1].class == kind && toks[lo-1].end == toks[lo].start {
+		lo--
+	}
+	for hi < len(toks) && toks[hi].class == kind && toks[hi].start == toks[hi-1].end {
+		hi++
+	}
+	return toks[lo].start, toks[hi-1].end, true
+}
+
 func (m Model) selectionView(content string) string {
 	s := m.selection
 	if !s.active || !s.dragged || s.picture {
@@ -197,11 +295,34 @@ func (m Model) selectionView(content string) string {
 	style := lipgloss.NewStyle().Background(themeStyles().selectedBG).Foreground(themeStyles().paper)
 	for y, row := range rows {
 		if left, right, ok := s.bounds(y); ok {
+			left, right, hasContent := lineContentBounds(row, left, right)
+			if !hasContent {
+				continue
+			}
 			selected := terminaltext.Unstyled(cutCells(row, left, right))
 			rows[y] = cutCells(row, 0, left) + style.Render(selected) + cutCells(row, right, terminaltext.Width(row))
 		}
 	}
 	return strings.Join(rows, "\n")
+}
+
+func (m *Model) registerClick(x, y int) int {
+	now := time.Now()
+	count := 1
+	dx := x - m.lastClickPos.x
+	if dx < 0 {
+		dx = -dx
+	}
+	if !m.lastClickAt.IsZero() && now.Sub(m.lastClickAt) <= multiClickWindow && y == m.lastClickPos.y && dx <= 1 {
+		count = m.lastClickCount + 1
+		if count > 3 {
+			count = 1
+		}
+	}
+	m.lastClickAt = now
+	m.lastClickPos = screenPoint{x, y}
+	m.lastClickCount = count
+	return count
 }
 
 func (m *Model) readerMouse(v mouseMsg) (tea.Cmd, bool) {
@@ -218,12 +339,21 @@ func (m *Model) readerMouse(v mouseMsg) (tea.Cmd, bool) {
 		}
 	}
 	right := reader + width - 3
+	maxY := max(mailTopPadding, mailTopPadding+m.contentHeight()-1)
 	// Both physical rows of a large heading select the same logical text.
 	if m.largeSubject() && !preview && !m.reading && m.visibleLetter() != nil && v.Y >= mailTopPadding && v.Y < mailTopPadding+m.subjectHeight() {
 		v.Y = mailTopPadding + ((v.Y-mailTopPadding)/2)*2 + 1
 	}
 	if v.Action == mouseMotion && s.active {
-		s.end = screenPoint{max(s.left, min(s.right-1, v.X)), max(mailTopPadding, min(m.height-4, v.Y))}
+		clamped := screenPoint{max(s.left, min(s.right-1, v.X)), max(mailTopPadding, min(maxY, v.Y))}
+		if s.fixed {
+			if clamped == m.lastClickPos {
+				return nil, true
+			}
+			s.fixed = false
+			s.start = m.lastClickPos
+		}
+		s.end = clamped
 		s.dragged = s.dragged || s.end != s.start
 		if s.picture {
 			return m.pictureHighlight(), true
@@ -231,15 +361,21 @@ func (m *Model) readerMouse(v mouseMsg) (tea.Cmd, bool) {
 		return nil, true
 	}
 	if v.Action == mouseRelease && s.active {
-		s.end = screenPoint{max(s.left, min(s.right-1, v.X)), max(mailTopPadding, min(m.height-4, v.Y))}
-		s.dragged = s.dragged || s.end != s.start
+		if !s.fixed {
+			s.end = screenPoint{max(s.left, min(s.right-1, v.X)), max(mailTopPadding, min(maxY, v.Y))}
+			s.dragged = s.dragged || s.end != s.start
+		}
 		selection := *s
 		*s = readerSelection{}
 		var cmd tea.Cmd
 		if selection.dragged {
 			text := selection.text()
 			if selection.picture {
-				text = m.pictureText(selection.start, selection.end)
+				if selection.fixed {
+					text = selection.pictureSel.Text
+				} else {
+					text = m.pictureText(selection.start, selection.end)
+				}
 			}
 			if strings.TrimSpace(text) != "" {
 				cmd = copyText(text)
@@ -248,22 +384,49 @@ func (m *Model) readerMouse(v mouseMsg) (tea.Cmd, bool) {
 			cmd = openLink(selection.link)
 		}
 		if selection.picture && kittyEnabled() {
+			if m.graphics != nil {
+				m.graphics.hasSelectionOverlay = false
+			}
 			cmd = tea.Batch(tea.Raw(clearPictureHighlight()), cmd)
 		}
 		return cmd, true
 	}
-	if v.Action != mousePress || v.Button != tea.MouseLeft || v.X < reader+3 || v.X >= right || v.Y < mailTopPadding || v.Y > m.height-4 {
+	if v.Action != mousePress || v.Button != tea.MouseLeft || v.X < reader+3 || v.X >= right || v.Y < mailTopPadding || v.Y > maxY {
 		if v.Action == mousePress {
 			*s = readerSelection{}
 		}
 		return nil, false
 	}
+	clickCount := m.registerClick(v.X, v.Y)
 	if m.html.original && !preview && v.Y >= m.readerBodyTop() {
-		if _, ok := m.pictureCell(v.X, v.Y); !ok {
+		cell, ok := m.pictureCell(v.X, v.Y)
+		if !ok {
 			return nil, true
 		}
 		m.focus = paneReader
 		point := screenPoint{v.X, v.Y}
+		if clickCount == 2 || clickCount == 3 {
+			var sel htmlmail.Selection
+			if clickCount == 2 {
+				sel = m.html.picture.SelectWord(cell)
+			} else {
+				sel = m.html.picture.SelectLine(cell)
+			}
+			if sel.Text != "" {
+				*s = readerSelection{
+					active:     true,
+					dragged:    true,
+					picture:    true,
+					fixed:      true,
+					pictureSel: sel,
+					start:      point,
+					end:        point,
+					left:       reader + 3,
+					right:      right,
+				}
+				return m.pictureHighlight(), true
+			}
+		}
 		*s = readerSelection{active: true, picture: true, start: point, end: point, left: reader + 3, right: right,
 			link: m.pictureLinkAt(v.X, v.Y)}
 		return nil, true
@@ -271,7 +434,30 @@ func (m *Model) readerMouse(v mouseMsg) (tea.Cmd, bool) {
 	m.focus = paneReader
 	point := screenPoint{v.X, v.Y}
 	content := m.viewContent()
+	rows := strings.Split(content, "\n")
+	if (clickCount == 2 || clickCount == 3) && v.Y >= 0 && v.Y < len(rows) {
+		var selLeft, selRight int
+		var ok bool
+		if clickCount == 2 {
+			selLeft, selRight, ok = wordBoundsAt(rows[v.Y], v.X, reader+3, right)
+		} else {
+			selLeft, selRight, ok = lineContentBounds(rows[v.Y], reader+3, right)
+		}
+		if ok && selRight > selLeft {
+			*s = readerSelection{
+				active:  true,
+				dragged: true,
+				fixed:   true,
+				start:   screenPoint{selLeft, v.Y},
+				end:     screenPoint{selRight - 1, v.Y},
+				left:    reader + 3,
+				right:   right,
+				rows:    rows,
+			}
+			return nil, true
+		}
+	}
 	*s = readerSelection{active: true, start: point, end: point, left: reader + 3, right: right,
-		rows: strings.Split(content, "\n"), link: m.html.styledDestinations.target(linkAt(content, point))}
+		rows: rows, link: m.html.styledDestinations.target(linkAt(content, point))}
 	return nil, true
 }
