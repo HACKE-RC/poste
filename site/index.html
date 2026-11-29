@@ -50,6 +50,10 @@
         <a class="btn btn-primary" href="#install">Install poste</a>
         <a class="btn btn-secondary" href="try/">Try it in your browser <span aria-hidden="true">→</span></a>
       </div>
+      <a class="film-link" href="media/poste-launch.mp4">
+        <span class="film-play" aria-hidden="true"><svg viewBox="0 0 9 11"><path d="M0 0v11l9-5.5z" fill="currentColor"/></svg></span>
+        Watch the launch video <span class="film-time">1:02</span>
+      </a>
     </div>
     <figure class="hero-shot">
       <div class="window"><!-- capture:inbox --><pre class="term" style="--cols:88;--rows:25;--term-bg:#1e1e2e;--term-fg:#cdd6f4" role="img" aria-label="poste&#x27;s message list beside an open email from Mira Chen">
@@ -489,6 +493,13 @@
     <a href="https://github.com/hacke-rc/poste/releases">Releases</a>
   </nav>
 </footer>
+
+<dialog class="film" id="film" aria-label="poste launch video">
+  <form method="dialog"><button class="film-close" aria-label="Close the video"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M1 1l12 12M13 1 1 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></form>
+  <video controls playsinline preload="none" autofocus>
+    <source src="media/poste-launch.mp4" type="video/mp4">
+  </video>
+</dialog>
 
 <script src="site.js" defer></script>
 <!-- Chromium prerenders the demo when a pointer rests on a link to it, or on

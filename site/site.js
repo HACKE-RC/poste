@@ -1,4 +1,5 @@
-// Copy buttons, theme preview switcher, and install method tabs.
+// Copy buttons, theme preview switcher, install method tabs, and the launch
+// video's player.
 // Everything on the page reads cleanly without JavaScript.
 
 // Copy buttons: the icon turns into a check, and a live region says so for
@@ -73,4 +74,22 @@ if (installList) {
       document.getElementById(t.getAttribute("aria-controls")).hidden = !selected;
     }
   });
+}
+
+// The launch video plays in a player over the page. Its link points at the
+// file, so without JavaScript the browser plays that instead.
+const film = document.getElementById("film");
+const filmLink = document.querySelector(".film-link");
+if (film && filmLink && film.showModal) {
+  const video = film.querySelector("video");
+  filmLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    film.showModal();
+    video.play().catch(() => {});
+  });
+  // A click outside the video lands on the dialog itself.
+  film.addEventListener("click", (event) => {
+    if (event.target === film) film.close();
+  });
+  film.addEventListener("close", () => video.pause());
 }

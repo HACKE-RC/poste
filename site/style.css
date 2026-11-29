@@ -125,13 +125,13 @@ kbd {
 }
 kbd + kbd { margin-left: .2em; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
-main a:not(.btn), .footer a {
+main a:not(.btn, .film-link), .footer a {
   color: var(--accent);
   text-underline-offset: 3px;
   text-decoration-color: var(--accent-line);
   transition: color .15s, text-decoration-color .15s;
 }
-main a:not(.btn):hover { color: var(--accent-hover); text-decoration-color: currentColor; }
+main a:not(.btn, .film-link):hover { color: var(--accent-hover); text-decoration-color: currentColor; }
 
 .sr-only {
   position: absolute;
@@ -222,6 +222,72 @@ main a:not(.btn):hover { color: var(--accent-hover); text-decoration-color: curr
 .hero h1 + .lede { margin-top: 22px; }
 .lede + .lede { margin-top: 10px; }
 .hero .cta { margin-top: 34px; }
+
+/* Launch video: a quiet link under the hero's actions opens it in a player
+   over the page, and nothing of it loads before then. */
+.film-link {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 12px;
+  margin-top: 26px;
+  color: var(--ink-2);
+  font: 500 .95rem/1 var(--sans);
+  text-decoration: none;
+  transition: color .15s;
+}
+.film-link:hover { color: var(--ink); }
+.film-play {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 50%;
+  color: var(--accent);
+  transition: border-color .15s, background .15s;
+}
+.film-link:hover .film-play { border-color: var(--accent); background: var(--accent-tint); }
+.film-play svg { width: 9px; height: 11px; margin-left: 2px; }
+.film-time { font: 500 .8rem/1 var(--mono); color: var(--muted); }
+/* The player dims the page behind it in either colour scheme, as a cinema
+   would, and fits the video within the window at 16:9. */
+.film {
+  width: min(1120px, 100vw - 2 * var(--gutter), (100dvh - 140px) * 16 / 9);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+.film::backdrop { background: rgb(17 17 27 / .9); }
+.film video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: #1e1e2e;
+  box-shadow: 0 30px 80px -30px rgb(0 0 0 / .7);
+}
+.film-close {
+  position: absolute;
+  top: -48px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  color: #cdd6f4;
+  background: rgb(205 214 244 / .1);
+  cursor: pointer;
+  transition: background .15s;
+}
+.film-close:hover { background: rgb(205 214 244 / .2); }
+.film-close svg { width: 14px; height: 14px; }
+html:has(.film[open]) { overflow: hidden; }
 
 /* Compatibility strip, where a logo bar would go. */
 .works {
