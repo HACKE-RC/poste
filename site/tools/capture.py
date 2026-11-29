@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Regenerates the terminal screens on the landing page from poste itself.
+
+Each scene runs `poste --demo` in a private tmux server, presses keys, and
+captures the pane with its colours. The capture becomes HTML spans, written
+into site/index.html between <!-- capture:NAME --> and <!-- /capture:NAME -->.
+Nothing is drawn by hand: what the page shows is what poste rendered.
+
+    python3 site/tools/capture.py            # all scenes
+    python3 site/tools/capture.py inbox      # some scenes
+
+Needs tmux and Go. Uses a throwaway HOME, so no real account is touched.
+"""
+
+import html
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+INDEX = ROOT / "site" / "index.html"
+SOCKET = "poste-site-capture"
+
+# The theme backgrounds, as poste paints them; cells without a background of
+# their own show the terminal's, which is this colour in a matching terminal.
+THEMES = dict(re.findall(r'\{"([a-z-]+)", "[^"]+", \[13\]string\{"(#[0-9A-Fa-f]{6})"',
+                         (ROOT / "internal/ui/themes.go").read_text()))
+
+# name: (theme, cols, rows, steps). A step is keys to send ("Enter", "C-k"),
+# ("type", text), or ("wait", seconds).
+SCENES = {
+    "inbox": ("poste", 116, 32, []),
+    "html": ("poste", 116, 32, ["Down", "Down", ("wait", 1.2)]),
+    "palette": ("poste", 116, 32, ["C-k", ("wait", 0.4), ("type", "arch")]),
+    "search": ("poste", 116, 32, ["/", ("wait", 0.4), ("type", "from:mira has:")]),
+    "compose": ("poste", 116, 32, ["r", ("wait", 0.8), ("type", "Saturday works. I'll bring the map and the good coffee.")]),
+    "providers": ("poste", 116, 32, ["C-a", ("wait", 0.4), "+"]),
+    "theme-poste": ("poste", 116, 32, []),
+    "theme-tokyo-night": ("tokyo-night", 116, 32, []),
+    "theme-catppuccin-mocha": ("catppuccin-mocha", 116, 32, []),
+    "theme-gruvbox-dark": ("gruvbox-dark", 116, 32, []),
+    "theme-solarized-light": ("solarized-light", 116, 32, []),
+}
+
+SGR = re.compile(r"\x1b\[([0-9;:]*)m")
+BASIC = ["#000000", "#cd3131", "#0dbc79", "#e5e510", "#2472c8", "#bc3fbc", "#11a8cd", "#e5e5e5",
+         "#666666", "#f14c4c", "#23d18b", "#f5f543", "#3b8eea", "#d670d6", "#29b8db", "#ffffff"]
+
+
+def xterm256(n):
+    if n < 16:
+        return BASIC[n]
+    if n < 232:
+        n -= 16
+        steps = [0, 95, 135, 175, 215, 255]
+        return "#%02x%02x%02x" % (steps[n // 36], steps[n // 6 % 6], steps[n % 6])
+    v = 8 + (n - 232) * 10
+    return "#%02x%02x%02x" % (v, v, v)
+
+
+def colour(params, i):
+    """Reads a 38/48 colour starting at params[i]; returns (colour, next index)."""
+    if i + 1 < len(params) and params[i + 1] == 2 and i + 4 < len(params):
+        return "#%02x%02x%02x" % tuple(params[i + 2:i + 5]), i + 5
+    if i + 1 < len(params) and params[i + 1] == 5 and i + 2 < len(params):
+        return xterm256(params[i + 2]), i + 3
+    return None, i + 1
+
+
+def to_html(screen):
+    """Converts SGR-coloured text, one terminal row per line, to spans."""
+    state = {"fg": None, "bg": None, "b": False, "d": False, "i": False, "u": False, "r": False}
+    out = []
+    for line in screen.rstrip("\n").split("\n"):
+        pos = 0
+        row = []
+        for m in list(SGR.finditer(line)) + [None]:
+            end = m.start() if m else len(line)
+            text = line[pos:end]
+            if text:
+                fg, bg = state["fg"], state["bg"]
+                if state["r"]:
+                    fg, bg = bg or "var(--term-bg)", fg or "var(--term-fg)"
+                style = []
+                if fg:
+                    style.append("color:" + fg)
+                if bg:
+                    style.append("background:" + bg)
+                if state["b"]:
+                    style.append("font-weight:700")
+                if state["d"]:
+                    style.append("opacity:.6")
+                if state["i"]:
+                    style.append("font-style:italic")
+                if state["u"]:
+                    style.append("text-decoration:underline")
+                body = html.escape(text, quote=False)
+                row.append('<span style="%s">%s</span>' % (";".join(style), body) if style else body)
+            if not m:
+                break
+            pos = m.end()
+            params = [int(p) if p else 0 for p in m.group(1).replace(":", ";").split(";")] or [0]
+            i = 0
+            while i < len(params):
+                p = params[i]
+                if p == 0:
+                    state = dict.fromkeys(state, None) | {"b": False, "d": False, "i": False, "u": False, "r": False}
+                elif p == 1:
+                    state["b"] = True
+                elif p == 2:
+                    state["d"] = True
+                elif p == 3:
+                    state["i"] = True
+                elif p == 4:
+                    state["u"] = True
+                elif p == 7:
+                    state["r"] = True
+                elif p == 22:
+                    state["b"] = state["d"] = False
+                elif p == 23:
+                    state["i"] = False
+                elif p == 24:
+                    state["u"] = False
+                elif p == 27:
+                    state["r"] = False
+                elif 30 <= p <= 37 or 90 <= p <= 97:
+                    state["fg"] = BASIC[p - 30 if p < 90 else p - 82]
+                elif 40 <= p <= 47 or 100 <= p <= 107:
+                    state["bg"] = BASIC[p - 40 if p < 100 else p - 92]
+                elif p == 39:
+                    state["fg"] = None
+                elif p == 49:
+                    state["bg"] = None
+                elif p in (38, 48):
+                    c, i = colour(params, i)
+                    state["fg" if p == 38 else "bg"] = c
+                    continue
+                i += 1
+        out.append("".join(row))
+    return "\n".join(out)
+
+
+def tmux(*args, check=True):
+    return subprocess.run(["tmux", "-L", SOCKET, *args], check=check, capture_output=True, text=True).stdout
+
+
+def capture(binary, home, name, theme, cols, rows, steps):
+    command = " ".join([
+        "env", "-u", "NO_COLOR", "-u", "CLICOLOR", "-u", "CLICOLOR_FORCE",
+        "TERM=xterm-256color", "COLORTERM=truecolor", "TZ=UTC", "LANG=C.UTF-8",
+        # The demo runs no other programs. An empty PATH also hides Voxtype,
+        # so a typed space is a space rather than hold-to-dictate.
+        f"PATH={home}/empty",
+        f"HOME={home}", f"XDG_CONFIG_HOME={home}/cfg", f"XDG_CACHE_HOME={home}/cache", "POSTE_NO_IMAGES=1",
+        binary, "--demo", "--theme", theme,
+    ])
+    tmux("new-session", "-d", "-s", name, "-x", str(cols), "-y", str(rows), command)
+    time.sleep(2.5)
+    for step in steps:
+        if isinstance(step, tuple) and step[0] == "wait":
+            time.sleep(step[1])
+        elif isinstance(step, tuple) and step[0] == "type":
+            # At a typing pace: poste resolves each Space before the next key.
+            for ch in step[1]:
+                tmux("send-keys", "-t", name, "-l", ch)
+                time.sleep(0.2 if ch == " " else 0.03)
+        else:
+            tmux("send-keys", "-t", name, step)
+        time.sleep(0.25)
+    time.sleep(0.8)
+    screen = tmux("capture-pane", "-e", "-p", "-t", name)
+    tmux("kill-session", "-t", name, check=False)
+    bg = THEMES[theme]
+    return (f'<pre class="term" style="--cols:{cols};--term-bg:{bg}" role="img" '
+            f'aria-label="poste, {name.replace("-", " ")} screen">{to_html(screen)}</pre>')
+
+
+def main(names):
+    unknown = [n for n in names if n not in SCENES]
+    if unknown:
+        sys.exit("unknown scenes: " + ", ".join(unknown))
+    if not shutil.which("tmux"):
+        sys.exit("needs tmux")
+    index = INDEX.read_text()
+    with tempfile.TemporaryDirectory() as home:
+        os.makedirs(f"{home}/cfg/poste")
+        binary = f"{home}/poste"
+        subprocess.run(["go", "build", "-o", binary, "."], cwd=ROOT, check=True)
+        # A server whose panes keep 24-bit colour, separate from the user's.
+        tmux("kill-server", check=False)
+        tmux("-f", "/dev/null", "new-session", "-d", "-s", "keep")
+        tmux("set", "-g", "default-terminal", "tmux-256color")
+        tmux("set", "-as", "terminal-features", ",*:RGB")
+        try:
+            for name in names or SCENES:
+                theme, cols, rows, steps = SCENES[name]
+                block = capture(binary, home, name, theme, cols, rows, steps)
+                pattern = re.compile(r"(<!-- capture:%s -->).*?(<!-- /capture:%s -->)" % (name, name), re.S)
+                if not pattern.search(index):
+                    print(f"skip {name}: no marker in index.html")
+                    continue
+                index = pattern.sub(lambda m: m.group(1) + block + m.group(2), index)
+                print("captured", name)
+        finally:
+            tmux("kill-server", check=False)
+    INDEX.write_text(index)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

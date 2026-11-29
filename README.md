@@ -1,6 +1,36 @@
 # poste
 
-A quieter Gmail and Outlook client, written in Go. Messages on the left, reading room on the right. Built on [Charm Bubble Tea](https://github.com/charmbracelet/bubbletea), Bubbles and Lip Gloss, with visual inspiration from [Glow](https://github.com/charmbracelet/glow).
+A quieter email client for the terminal, written in Go: Gmail, Outlook, iCloud, Fastmail, Yahoo, Proton Mail (through Bridge) and any IMAP server. Messages on the left, reading room on the right. Built on [Charm Bubble Tea](https://github.com/charmbracelet/bubbletea), Bubbles and Lip Gloss, with visual inspiration from [Glow](https://github.com/charmbracelet/glow).
+
+## Install
+
+Linux and macOS (amd64 and arm64):
+
+```sh
+curl -fsSL https://hacke-rc.github.io/poste/install.sh | sh
+```
+
+The script downloads the latest [release](https://github.com/hacke-rc/poste/releases), verifies it against the release's `SHA256SUMS`, and installs `poste` to `~/.local/bin` (set `POSTE_INSTALL_DIR` to change it, `POSTE_VERSION` to pin one). Run it again to update; it restarts background sync if that is running.
+
+With Go 1.26 or newer:
+
+```sh
+go install github.com/hacke-rc/poste@latest
+```
+
+From a checkout, `make install` builds and installs it; `poste --update` later rebuilds from that checkout.
+
+The [site](https://hacke-rc.github.io/poste/) lives in `site/`. Its terminal screens are captured from `poste --demo` by `python3 site/tools/capture.py`; rerun it after UI changes.
+
+### Releasing
+
+Bump `Version` in `internal/buildinfo/buildinfo.go`, commit, then push a matching tag:
+
+```sh
+git tag v0.15.4 && git push origin v0.15.4
+```
+
+The release workflow checks the tag against `Version`, runs the tests, builds the four archives with `scripts/dist.sh` (also `make dist`) and publishes them with `SHA256SUMS`. Windows is not supported: background sync and notifications use Unix process APIs.
 
 ## Start
 
@@ -18,7 +48,7 @@ poste --version            # release, full Git revision, dirty marker and Go too
 poste --version-json       # machine-readable build identity
 ```
 
-The local executable is installed at `~/.local/bin/poste`. Use `make install` (or `make update`) from this repository for the first install; both use the same updater as `poste --update`. Use `make build` for a standalone local binary. Requires Go 1.26 or newer and Git to build; Go is not needed to run the client.
+From a checkout, `make install` (or `make update`) installs to `~/.local/bin/poste` with the same updater as `poste --update`. Use `make build` for a standalone local binary. Requires Go 1.26 or newer and Git to build; Go is not needed to run the client.
 
 ### Updating safely
 
