@@ -482,6 +482,11 @@ func (r *htmlTextRenderer) element(n *html.Node, width, depth int) (string, bool
 		}
 	}
 	text, fits := r.children(n, width, depth)
+	if trimmed := strings.TrimSpace(text); trimmed != "" && !strings.ContainsAny(trimmed, "\n\x1b") && smallPrint(strings.ToLower(htmlmail.Attr(n, "style"))) {
+		// Fine print, such as a caption under a label, reads as secondary.
+		// Text already styled keeps its own colours.
+		text = strings.Replace(text, trimmed, r.paints.quiet.render(trimmed), 1)
+	}
 	switch n.Data {
 	case "h1", "h2", "h3", "h4", "h5", "h6":
 		return r.block(r.paints.heading.render(strings.TrimSpace(text)), width, false)
@@ -497,8 +502,12 @@ func (r *htmlTextRenderer) element(n *html.Node, width, depth int) (string, bool
 		return inline(r.paints.quiet.render(text))
 	case "code":
 		return inline(r.paints.accent.render(text))
-	case "p", "div", "section", "article", "header", "footer", "main", "center", "tr", "dl", "dt", "dd":
+	case "p", "div", "section", "article", "header", "footer", "main", "center", "dl", "dt", "dd":
 		return r.block(text, width, fits)
+	case "tr":
+		// Rows stack like lines: a label and its caption in two rows sit
+		// together. A row holding paragraphs still gets their spacing.
+		return "\n" + r.wrap(compactHTML(text), width, fits), width > 1
 	case "td", "th":
 		// The spaces around a cell's content are the markup's indentation.
 		return strings.Trim(text, " ") + " ", fits
@@ -786,6 +795,18 @@ func (r *htmlTextRenderer) table(n *html.Node, width, depth int) (string, bool) 
 		return "", false
 	}
 	return strings.Join(out, "\n"), true
+}
+
+var cssFontSize = regexp.MustCompile(`(?:^|;)\s*font-size\s*:\s*(\d+(?:\.\d+)?)px`)
+
+// smallPrint reports an inline style that sets text at 12 px or less.
+func smallPrint(style string) bool {
+	m := cssFontSize.FindStringSubmatch(style)
+	if m == nil {
+		return false
+	}
+	size, err := strconv.ParseFloat(m[1], 64)
+	return err == nil && size > 0 && size <= 12
 }
 
 // iconRow draws a row whose first cell holds only an icon, the common layout

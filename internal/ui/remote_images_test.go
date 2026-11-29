@@ -394,3 +394,15 @@ func TestIconsSitInTheLineBesideTheirText(t *testing.T) {
 		t.Fatalf("unloaded icon moved its text: %q", pending)
 	}
 }
+
+func TestLabelAndCaptionRowsStayTogether(t *testing.T) {
+	raw := `<table><tr><td> RC </td></tr><tr><td style="font-size: 12px"> Name and profile picture </td></tr></table><p>Next</p>`
+	text := renderStyledHTML(raw, 40, false, false).text
+	if got := ansi.Strip(text); got != "RC\nName and profile picture\n\nNext" {
+		t.Fatalf("got %q", got)
+	}
+	caption := themeStyles().paints().quiet.render("Name and profile picture")
+	if !strings.Contains(text, caption) {
+		t.Fatalf("12px caption is not muted: %q", text)
+	}
+}
