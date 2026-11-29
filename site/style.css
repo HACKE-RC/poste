@@ -209,12 +209,15 @@ kbd + kbd { margin-left: .2em; }
   gap: 32px 72px;
   align-items: start;
 }
+.hero-copy { display: grid; gap: 16px; min-width: 0; }
 .lede {
   max-width: 44ch;
   font-size: clamp(1.06rem, 1rem + .3vw, 1.2rem);
   line-height: 1.55;
   color: var(--ink-2);
 }
+.works { max-width: 48ch; font-size: .95rem; color: var(--muted); }
+.works b { font-weight: 500; color: var(--ink); }
 .hero-actions {
   display: grid;
   gap: 18px;
