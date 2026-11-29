@@ -28,6 +28,8 @@
   --accent-ink: #ffffff;
   --accent-line: rgb(136 57 239 / .35);
   --accent-tint: rgb(136 57 239 / .08);
+  /* poste's star colour: the scroll bar runs from the accent to it. */
+  --star: #8f6400;
   --masthead: rgb(246 246 243 / .85);
   --window-line: rgb(20 22 24 / .14);
   --shadow: 0 1px 2px rgb(30 30 46 / .06), 0 24px 56px -28px rgb(30 30 46 / .35);
@@ -68,6 +70,7 @@
     --accent-ink: #11111b;
     --accent-line: rgb(203 166 247 / .4);
     --accent-tint: rgb(203 166 247 / .1);
+    --star: #f9e2af;
     --masthead: rgb(17 17 27 / .82);
     --window-line: #313244;
     --shadow: 0 24px 56px -24px rgb(0 0 0 / .75);

@@ -1,5 +1,5 @@
-// Copy buttons, theme preview switcher, install method tabs, and the launch
-// video's player.
+// Copy buttons, theme preview switcher, install method tabs, the launch
+// video's player, and the masthead's scroll bar where CSS can't drive it.
 // Everything on the page reads cleanly without JavaScript.
 
 // Copy buttons: the icon turns into a check, and a live region says so for
@@ -106,4 +106,26 @@ if (film && filmLink && film.showModal) {
     video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + step));
   }, true);
   film.addEventListener("close", () => video.pause());
+}
+
+// Browsers without scroll-driven animations get the masthead's scroll bar
+// from here: --scrolled is how far down the page is, from 0 to 1.
+const masthead = document.querySelector(".masthead");
+if (masthead && !CSS.supports("animation-timeline: scroll()")) {
+  const root = document.documentElement;
+  let queued = false;
+  const update = () => {
+    queued = false;
+    const range = root.scrollHeight - root.clientHeight;
+    masthead.style.setProperty("--scrolled", Math.min(1, Math.max(0, scrollY / Math.max(1, range))));
+  };
+  const queue = () => {
+    if (!queued) {
+      queued = true;
+      requestAnimationFrame(update);
+    }
+  };
+  addEventListener("scroll", queue, { passive: true });
+  addEventListener("resize", queue);
+  update();
 }
