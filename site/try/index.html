@@ -6,10 +6,22 @@
 <title>Try poste in your browser</title>
 <meta name="description" content="Run poste's sample inbox in your browser. Nothing to install, no account, nothing leaves the page.">
 <meta name="theme-color" content="#101215">
-<link rel="preload" href="../fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="poste.wasm.zst" as="fetch" crossorigin>
+<link rel="preload" href="../fonts/JetBrainsMono-Regular-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/JetBrainsMono-Bold-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/JetBrainsMono-Italic-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/Geist-Variable-core.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../style.css">
 <link rel="stylesheet" href="vendor/xterm.css">
 <link rel="stylesheet" href="try.css">
+<script src="vendor/xterm.js" defer></script>
+<script src="vendor/addon-fit.js" defer></script>
+<script src="vendor/addon-webgl.js" defer></script>
+<script src="vendor/addon-unicode-graphemes.js" defer></script>
+<script src="vendor/zstddec.js" defer></script>
+<script src="zstd.js" defer></script>
+<script src="wasm_exec.js" defer></script>
+<script src="try.js" defer></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23181B20'/%3E%3Cpath d='M9 10h14v12H9z' fill='none' stroke='%23B1C9AA' stroke-width='2'/%3E%3Cpath d='m9 11 7 6 7-6' fill='none' stroke='%23B1C9AA' stroke-width='2'/%3E%3C/svg%3E">
 </head>
 <body class="try">
@@ -53,11 +65,5 @@
   </div>
 </main>
 
-<script src="vendor/xterm.js"></script>
-<script src="vendor/addon-fit.js"></script>
-<script src="vendor/addon-webgl.js"></script>
-<script src="vendor/addon-unicode-graphemes.js"></script>
-<script src="wasm_exec.js"></script>
-<script src="try.js"></script>
 </body>
 </html>

@@ -68,29 +68,47 @@
     }
   }
 
-  async function download(url) {
-    const response = await fetch(url);
+  // Downloads, unpacks and compiles poste in one pass: the browser compiles
+  // each part of the module as it arrives instead of after the whole file.
+  // zstd packs it a quarter smaller than gzip; browsers cannot unpack zstd
+  // themselves, so zstd.js does, as it arrives.
+  async function compile(url) {
+    const [response, unpack] = await Promise.all([fetch(url), zstdDecompressStream()]);
     if (!response.ok) throw new Error(`the download failed (HTTP ${response.status})`);
     const total = Number(response.headers.get("content-length")) || 0;
-    const reader = response.body.getReader();
-    const chunks = [];
     let got = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      got += value.length;
-      progress(got, total);
+    const body = response.body
+      .pipeThrough(new TransformStream({
+        transform(chunk, controller) {
+          progress((got += chunk.length), total);
+          controller.enqueue(chunk);
+        },
+        flush() {
+          loadingText.textContent = "Starting";
+        },
+      }))
+      .pipeThrough(unpack);
+    return WebAssembly.compileStreaming(new Response(body, { headers: { "Content-Type": "application/wasm" } }));
+  }
+
+  // Bold and italic load with the regular face: the renderer keeps each glyph
+  // as first drawn, so one drawn before its face arrived would stay wrong.
+  async function openTerminal() {
+    await Promise.all(["", "bold ", "italic "].map((style) => document.fonts.load(`${style}14px "JetBrains Mono"`)));
+    term.open($("terminal"));
+    // poste pads each Devanagari group with no-break spaces to the cells it
+    // needs (internal/terminaltext). Joining a group with its padding has
+    // the renderer shape it as one string, so vowel signs and conjuncts join
+    // up instead of each grapheme being drawn in a cell of its own.
+    term.registerCharacterJoiner((text) =>
+      Array.from(text.matchAll(/[\p{Script=Devanagari}\u200c\u200d]+\u00a0+/gu), (m) => [m.index, m.index + m[0].length]));
+    try {
+      term.loadAddon(new WebglAddon.WebglAddon());
+    } catch {
+      // The DOM renderer draws the same cells, a little slower.
     }
-    let blob = new Blob(chunks);
-    // The file is gzipped. A server that sends it with Content-Encoding has
-    // already unpacked it.
-    const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
-    if (head[0] === 0x1f && head[1] === 0x8b) {
-      loadingText.textContent = "Unpacking";
-      blob = await new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).blob();
-    }
-    return blob.arrayBuffer();
+    size();
+    new ResizeObserver(() => requestAnimationFrame(size)).observe($("terminal"));
   }
 
   function start() {
@@ -136,31 +154,21 @@
     });
   }
 
+  // A page prerendered from a Try link starts poste before it is shown, when
+  // the terminal cannot take focus yet.
+  document.addEventListener("prerenderingchange", () => term.focus());
+
   async function boot() {
-    if (!("WebAssembly" in window) || !("DecompressionStream" in window)) {
+    if (!("compileStreaming" in WebAssembly)) {
       show("This browser cannot run the demo. Try a recent Chrome, Firefox or Safari.", "Install instead", () => (location.href = "../#install"));
       return;
     }
     try {
-      await document.fonts.load('14px "JetBrains Mono"');
-      term.open($("terminal"));
-      // poste pads each Devanagari group with no-break spaces to the cells it
-      // needs (internal/terminaltext). Joining a group with its padding has
-      // the renderer shape it as one string, so vowel signs and conjuncts join
-      // up instead of each grapheme being drawn in a cell of its own.
-      term.registerCharacterJoiner((text) =>
-        Array.from(text.matchAll(/[\p{Script=Devanagari}\u200c\u200d]+\u00a0+/gu), (m) => [m.index, m.index + m[0].length]));
-      try {
-        term.loadAddon(new WebglAddon.WebglAddon());
-      } catch {
-        // The DOM renderer draws the same cells, a little slower.
-      }
-      size();
-      new ResizeObserver(() => requestAnimationFrame(size)).observe($("terminal"));
-      const bytes = await download("poste.wasm.gz");
-      loadingText.textContent = "Starting";
+      // The download takes longest, so it starts at once and the terminal is
+      // set up while it runs.
+      const [module] = await Promise.all([compile("poste.wasm.zst"), openTerminal()]);
       const go = new Go();
-      const { instance } = await WebAssembly.instantiate(bytes, go.importObject);
+      const instance = await WebAssembly.instantiate(module, go.importObject);
       go.run(instance).then(() => {
         running = false;
         restart.hidden = true;

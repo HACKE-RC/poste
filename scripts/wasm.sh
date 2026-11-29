@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the browser demo (cmd/poste-web) into a directory, by default
-# site/try: poste.wasm.gz and Go's wasm_exec.js.
+# site/try: poste.wasm.zst and Go's wasm_exec.js. zstd packs the module a
+# quarter smaller than gzip; the page unpacks it with site/try/zstd.js.
 #
 # Three dependencies do not build for js/wasm, so a throwaway Go workspace
 # swaps them for the browser build only; the native build is untouched:
@@ -38,6 +39,6 @@ EOF
 mkdir -p "$out"
 GOWORK=$work/go.work GOOS=js GOARCH=wasm CGO_ENABLED=0 \
 	go build -trimpath -ldflags='-s -w' -o "$work/poste.wasm" ./cmd/poste-web
-gzip -9 -n -c "$work/poste.wasm" >"$out/poste.wasm.gz"
+zstd -19 -q -f -o "$out/poste.wasm.zst" "$work/poste.wasm"
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$out/wasm_exec.js"
-echo "built $out/poste.wasm.gz ($(wc -c <"$out/poste.wasm.gz" | tr -d ' ') bytes, $(wc -c <"$work/poste.wasm" | tr -d ' ') unpacked)"
+echo "built $out/poste.wasm.zst ($(wc -c <"$out/poste.wasm.zst" | tr -d ' ') bytes, $(wc -c <"$work/poste.wasm" | tr -d ' ') unpacked)"

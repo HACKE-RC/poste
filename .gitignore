@@ -16,6 +16,6 @@ __pycache__/
 # Local web research cache
 .firecrawl/
 /dist/
-/site/try/poste.wasm.gz
+/site/try/poste.wasm.zst
 /site/try/wasm_exec.js
 /site/fonts/*.woff2

@@ -6,7 +6,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import zlib from "node:zlib";
+
+// The page's own zstd decoder, so the test unpacks the module as the page does.
+await import(new URL("../site/try/vendor/zstddec.js", import.meta.url).href);
+await import(new URL("../site/try/zstd.js", import.meta.url).href);
 
 const dir = process.argv[2] ?? "site/try";
 await import(pathToFileURL(path.resolve(dir, "wasm_exec.js")).href);
@@ -28,7 +31,8 @@ const until = (what, ok) => new Promise((resolve, reject) => {
 });
 
 const go = new Go();
-const bytes = zlib.gunzipSync(fs.readFileSync(path.resolve(dir, "poste.wasm.gz")));
+const packed = new Blob([fs.readFileSync(path.resolve(dir, "poste.wasm.zst"))]).stream();
+const bytes = await new Response(packed.pipeThrough(await zstdDecompressStream())).arrayBuffer();
 const { instance } = await WebAssembly.instantiate(bytes, go.importObject);
 go.run(instance);
 
