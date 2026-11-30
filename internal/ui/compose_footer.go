@@ -58,16 +58,17 @@ func (m Model) composeStatus(width int) string {
 }
 
 // composeFooter is the composer's last row, as a setup card ends: the way
-// out on the left, the other keys in the middle and Send on the right. When
-// the middle does not fit, its hints give way from the end, keeping ^K, which
-// lists the rest.
+// out on the left, the keys in the middle and the Send button on the right.
+// The button names only its action; its key leads the hints. When the
+// middle does not fit, hints give way from the end, keeping the send key
+// and, while there is room, ^K, which lists the rest.
 func (m Model) composeFooter(width int) (string, zones) {
 	p := themeStyles()
-	out, hints, send := m.composeFooterKeys()
+	out, hints, action := m.composeFooterKeys()
 	left := p.quiet.Render(out.key + " " + out.action)
 	right := ""
-	if send.key != "" {
-		right = p.quiet.Render(send.key+" ") + p.accent.Bold(true).Render(send.action+" →")
+	if action != "" {
+		right = p.accent.Bold(true).Render(action + " →")
 	}
 	middle := ""
 	for len(hints) > 0 {
@@ -80,10 +81,14 @@ func (m Model) composeFooter(width int) (string, zones) {
 			break
 		}
 		middle = ""
-		if len(hints) == 1 {
-			break
+		switch {
+		case len(hints) > 2:
+			hints = append(hints[:len(hints)-2:len(hints)-2], hints[len(hints)-1])
+		case len(hints) == 2:
+			hints = hints[:1]
+		default:
+			hints = nil
 		}
-		hints = append(hints[:len(hints)-2:len(hints)-2], hints[len(hints)-1])
 	}
 	var zs zones
 	zs.add("composeClose", 0, 0, lipgloss.Width(left), 1, zButton)
@@ -93,28 +98,28 @@ func (m Model) composeFooter(width int) (string, zones) {
 	return spreadRow(width, left, middle, right), zs
 }
 
-// composeFooterKeys are the footer's way out, its middle hints, most useful
-// first, and Send. Vim editing keys and the rarer composer actions stay in
-// help and the ^K list; dictation shows only its own keys.
-func (m Model) composeFooterKeys() (out keyHint, hints []keyHint, send keyHint) {
+// composeFooterKeys are the footer's way out, its hints, most useful first,
+// and the button's action. Vim editing keys and the rarer composer actions
+// stay in help and the ^K list; dictation shows only its own keys.
+func (m Model) composeFooterKeys() (out keyHint, hints []keyHint, action string) {
 	if m.spaceHold != nil {
-		return keyHint{"Esc", "cancel"}, []keyHint{{"release Space", "dictate"}}, keyHint{}
+		return keyHint{"Esc", "cancel"}, []keyHint{{"release Space", "dictate"}}, ""
 	}
 	if m.dictation != nil && !m.dictationClosing {
 		if m.dictationPhase == dictationRecording {
-			return keyHint{"Esc", "cancel"}, []keyHint{{"Alt+D", "transcribe"}}, keyHint{}
+			return keyHint{"Esc", "cancel"}, []keyHint{{"Alt+D", "transcribe"}}, ""
 		}
-		return keyHint{"Esc", "cancel"}, nil, keyHint{}
+		return keyHint{"Esc", "cancel"}, nil, ""
 	}
 	out = keyHint{"Esc", "close"}
 	if m.prefs.VimBindings {
 		out.key = "^C"
 	}
-	send = keyHint{"^X", "Send"}
+	send := keyHint{"^X", "send"}
 	if m.fullKeys {
-		send.key = "⇧Enter"
+		send.key = "Shift+Enter"
 	}
-	return out, []keyHint{{"^S", "save"}, {"^O", "attach"}, {"^K", "more"}}, send
+	return out, []keyHint{send, {"^S", "save"}, {"^O", "attach"}, {"^K", "more"}}, "Send"
 }
 
 func (m Model) composePadding() int {

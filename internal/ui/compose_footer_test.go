@@ -69,7 +69,7 @@ func TestComposerPromptsLeaveTheComposerAlone(t *testing.T) {
 			closeKey = "^C close"
 		}
 		editing := ansi.Strip(m.composeBottom(84))
-		if !strings.Contains(editing, "^X Send") || !strings.Contains(editing, closeKey) {
+		if !strings.Contains(editing, "^X send") || !strings.Contains(editing, "Send →") || !strings.Contains(editing, closeKey) {
 			t.Fatalf("vim=%v: composer keys missing: %q", vim, editing)
 		}
 		for confirm, want := range map[confirmKind]string{confirmSend: "Send message", confirmDraft: "Discard & close"} {
@@ -143,7 +143,7 @@ func TestFullKeyReportingSendsWithShiftEnter(t *testing.T) {
 		m.openDraft(mailbox.Draft{To: "friend@example.com", Subject: "Hi", Body: "Line"})
 		next, _ := m.Update(tea.KeyboardEnhancementsMsg{Flags: 1})
 		m = next.(Model)
-		if !strings.Contains(ansi.Strip(m.composeBottom(84)), "⇧Enter Send") {
+		if !strings.Contains(ansi.Strip(m.composeBottom(84)), "Shift+Enter send") {
 			t.Fatalf("vim=%v: footer does not offer Shift+Enter: %q", vim, ansi.Strip(m.composeBottom(84)))
 		}
 		m.composeField = 2

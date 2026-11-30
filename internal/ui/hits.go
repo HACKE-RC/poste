@@ -384,8 +384,6 @@ func hintKey(hint string) (tea.KeyPressMsg, bool) {
 		return tea.KeyPressMsg{Code: tea.KeyEnter}, true
 	case "Tab":
 		return tea.KeyPressMsg{Code: tea.KeyTab}, true
-	case "⇧Enter":
-		return tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift}, true
 	}
 	if letter, ok := strings.CutPrefix(hint, "^"); ok && len(letter) == 1 {
 		return tea.KeyPressMsg{Code: rune(strings.ToLower(letter)[0]), Mod: tea.ModCtrl}, true
