@@ -3,11 +3,25 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/mailbox"
 )
+
+func clickZone(t *testing.T, m Model, id string) (Model, tea.Cmd, bool) {
+	t.Helper()
+	_, zs := m.screen()
+	for _, z := range zs {
+		if z.id == id {
+			next, cmd := m.Update(mouseMsg{X: z.bounds.Min.X + 2, Y: z.bounds.Min.Y, Action: mousePress, Button: tea.MouseLeft})
+			return next.(Model), cmd, true
+		}
+	}
+	return m, nil, false
+}
 
 func TestComposerCloseShowsModalPopupWithKeyboardAndMouse(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -53,16 +67,8 @@ func TestComposerCloseShowsModalPopupWithKeyboardAndMouse(t *testing.T) {
 
 	// Open popup again and click Save draft -> saves draft and returns to mail.
 	m, _ = key(m, "esc")
-	_, zs := m.screen()
-	clicked := false
-	for _, z := range zs {
-		if z.id == "composeClose:0" {
-			next, _ = m.Update(mouseMsg{X: z.bounds.Min.X + 2, Y: z.bounds.Min.Y, Action: mousePress, Button: tea.MouseLeft})
-			m = next.(Model)
-			clicked = true
-			break
-		}
-	}
+	var clicked bool
+	m, _, clicked = clickZone(t, m, "confirmOption:0")
 	if !clicked || m.mode != modeMail || m.confirm != confirmNone {
 		t.Fatalf("clicking Save draft did not save and close: clicked=%v mode=%v confirm=%q", clicked, m.mode, m.confirm)
 	}
@@ -85,5 +91,237 @@ func TestComposerClosePopupResumedDraftAndSmallTerminal(t *testing.T) {
 	}
 	if lines := strings.Split(frame, "\n"); len(lines) != 18 {
 		t.Fatalf("popup overflowed 60x18 terminal: got %d lines", len(lines))
+	}
+}
+
+func TestConfirmSendAndConflictPopups(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.width, m.height = 100, 32
+	m.openDraft(mailbox.Draft{
+		To:      "alice@example.com",
+		CC:      "bob@example.com",
+		Subject: "Quarterly report",
+		Body:    "Please see the attached file.",
+	})
+
+	m, _ = key(m, "ctrl+x")
+	if m.confirm != confirmSend || m.confirmChoice != 0 {
+		t.Fatalf("Ctrl+X did not open send popup: confirm=%q choice=%d", m.confirm, m.confirmChoice)
+	}
+	frame, cur := m.frameAndCursor()
+	if cur != nil {
+		t.Fatalf("cursor remained visible behind send popup: %+v", cur)
+	}
+	plain := ansi.Strip(frame)
+	for _, want := range []string{"Send this message?", "alice@example.com", "(+1 Cc/Bcc)", "Quarterly report", "mentions an attachment", "Send message", "Keep editing"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("send popup missing %q:\n%s", want, plain)
+		}
+	}
+
+	// Navigating to Keep editing and pressing Enter cancels without sending.
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m = next.(Model)
+	m, _ = key(m, "enter")
+	if m.confirm != confirmNone || m.mode != modeCompose {
+		t.Fatalf("Keep editing did not return to composer: confirm=%q mode=%v", m.confirm, m.mode)
+	}
+
+	// Send conflict renders warning modal; clicking option 0 confirms send.
+	m.confirm = confirmSendConflict
+	m.confirmChoice = 0
+	conflictPlain := ansi.Strip(m.frame())
+	if !strings.Contains(conflictPlain, "Draft changed on server") || !strings.Contains(conflictPlain, "Send my version") {
+		t.Fatalf("conflict popup missing expected text:\n%s", conflictPlain)
+	}
+	m.confirm = confirmSend
+	var clicked bool
+	m, _, clicked = clickZone(t, m, "confirmOption:0")
+	if !clicked || m.confirm != confirmNone || m.mode != modeMail {
+		t.Fatalf("clicking Send message did not queue send: clicked=%v confirm=%q mode=%v", clicked, m.confirm, m.mode)
+	}
+}
+
+func TestConfirmTrashPopupSingleAndBatch(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.width, m.height = 100, 32
+	m.focus = paneList
+	subject := m.messages[0].Subject
+
+	m, _ = key(m, "#")
+	if m.confirm != confirmTrash || m.confirmChoice != 0 {
+		t.Fatalf("# did not open trash popup: confirm=%q choice=%d", m.confirm, m.confirmChoice)
+	}
+	plain := ansi.Strip(m.frame())
+	for _, want := range []string{"Move to Trash?", subject, "Move to Trash", "Cancel"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("trash popup missing %q:\n%s", want, plain)
+		}
+	}
+
+	// Clicking Cancel dismisses without deleting.
+	var clicked bool
+	m, _, clicked = clickZone(t, m, "confirmOption:1")
+	if !clicked || m.confirm != confirmNone || m.messages[0].Subject != subject {
+		t.Fatalf("clicking Cancel did not preserve message: clicked=%v confirm=%q", clicked, m.confirm)
+	}
+
+	// Batch selection shows count in popup and clicking Move moves them.
+	m.batchSelection = map[uint32]bool{m.messages[0].UID: true, m.messages[1].UID: true}
+	m, _ = key(m, "#")
+	batchPlain := ansi.Strip(m.frame())
+	if !strings.Contains(batchPlain, "Move 2 messages to Trash?") {
+		t.Fatalf("batch trash popup missing count:\n%s", batchPlain)
+	}
+	m, _, clicked = clickZone(t, m, "confirmOption:0")
+	if !clicked || m.confirm != confirmNone {
+		t.Fatalf("clicking Move to Trash did not run: clicked=%v confirm=%q", clicked, m.confirm)
+	}
+}
+
+func TestConfirmQuitWithPendingSendsPopup(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.width, m.height = 100, 32
+
+	// With no pending sends, q quits immediately.
+	mEmpty, cmd := key(m, "q")
+	if !mEmpty.quitting || cmd == nil {
+		t.Fatalf("q without pending sends did not quit immediately: quitting=%v cmd=%v", mEmpty.quitting, cmd)
+	}
+
+	// With a queued send, q opens the modal popup instead of quitting.
+	m.outbox = map[string]account.DraftRecord{
+		"draft-1": {
+			ID:     "draft-1",
+			Email:  m.email,
+			State:  account.DraftStateQueued,
+			SendAt: time.Now().Add(20 * time.Second),
+			Draft:  mailbox.Draft{To: "alice@example.com", Subject: "Pending"},
+		},
+	}
+	m, cmd = key(m, "q")
+	if m.quitting || cmd != nil || m.confirm != confirmQuit {
+		t.Fatalf("q with pending sends did not open quit popup: quitting=%v confirm=%q", m.quitting, m.confirm)
+	}
+	plain := ansi.Strip(m.frame())
+	for _, want := range []string{"Pending sends in outbox", "Stay in Poste", "Send now & stay", "Quit anyway"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("quit popup missing %q:\n%s", want, plain)
+		}
+	}
+
+	// Pressing Enter on default option (Stay in Poste) keeps Poste open.
+	m, cmd = key(m, "enter")
+	if m.quitting || cmd != nil || m.confirm != confirmNone {
+		t.Fatalf("Stay in Poste did not keep Poste open: quitting=%v confirm=%q", m.quitting, m.confirm)
+	}
+
+	// Pressing q twice quits anyway.
+	m, _ = key(m, "q")
+	m, cmd = key(m, "q")
+	if !m.quitting || cmd == nil {
+		t.Fatalf("second q in quit popup did not quit: quitting=%v cmd=%v", m.quitting, cmd)
+	}
+}
+
+func TestRemoveBackgroundSyncRequiresConfirmation(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	oldInstalled, oldRemove := backgroundInstalled, backgroundRemove
+	defer func() {
+		backgroundInstalled = oldInstalled
+		backgroundRemove = oldRemove
+	}()
+	removed := false
+	backgroundInstalled = func() bool { return true }
+	backgroundRemove = func() error {
+		removed = true
+		return nil
+	}
+
+	m := fixture(t)
+	m.width, m.height = 100, 32
+	m.openMenu(menuSync)
+	cmd := m.toggleBackgroundService()
+	if cmd != nil || removed || m.menu.kind != menuRemoveBackground {
+		t.Fatalf("Remove background sync did not open confirmation menu: menu=%q removed=%v", m.menu.kind, removed)
+	}
+
+	// Default selection (Keep background sync) returns to Sync & storage without removing.
+	m, cmd = key(m, "enter")
+	if cmd != nil || removed || m.menu.kind != menuSync {
+		t.Fatalf("Keep background sync did not cancel cleanly: menu=%q removed=%v", m.menu.kind, removed)
+	}
+
+	// Confirming Remove runs backgroundRemove.
+	m.toggleBackgroundService()
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m = next.(Model)
+	m, cmd = key(m, "enter")
+	if cmd == nil || m.menu.kind != menuSync {
+		t.Fatalf("Remove background sync did not dispatch removal: menu=%q cmd=%v", m.menu.kind, cmd)
+	}
+	_ = cmd()
+	if !removed {
+		t.Fatal("confirmed removal did not invoke backgroundRemove")
+	}
+}
+
+func TestFolderPickerFloatsOverDimmedInboxWithMouse(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.width, m.height = 100, 32
+	m, _ = key(m, "b")
+	if !m.folderPicker {
+		t.Fatal("b did not open folder picker")
+	}
+	plain := ansi.Strip(m.frame())
+	if !strings.Contains(plain, "Mailboxes") || !strings.Contains(plain, "●") {
+		t.Fatalf("folder popup missing title or active marker:\n%s", plain)
+	}
+	// Clicking outside the popup closes it.
+	next, _ := m.Update(mouseMsg{X: 0, Y: 0, Action: mousePress, Button: tea.MouseLeft})
+	m = next.(Model)
+	if m.folderPicker {
+		t.Fatal("clicking outside folder popup did not close it")
+	}
+	// Clicking a mailbox row opens that folder.
+	m, _ = key(m, "b")
+	var clicked bool
+	m, _, clicked = clickZone(t, m, "folderChoice:1")
+	if !clicked || m.folderPicker || m.folder != 1 {
+		t.Fatalf("clicking folderChoice:1 did not open folder 1: clicked=%v open=%v folder=%d", clicked, m.folderPicker, m.folder)
+	}
+}
+
+func TestThemePickerFloatsOverLiveInboxWithMouse(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	old := themeStyles().theme.ID
+	defer SetTheme(old)
+	_ = SetTheme("poste")
+
+	m := fixture(t)
+	m.width, m.height = 120, 34
+	m, _ = key(m, "T")
+	if !m.themePicker {
+		t.Fatal("T did not open theme picker")
+	}
+	plain := ansi.Strip(m.frame())
+	// Live mail screen stays visible around the floating theme popup.
+	if !strings.Contains(plain, "Choose your colors") || !strings.Contains(plain, "MAILBOXES") || !strings.Contains(plain, "Inbox") {
+		t.Fatalf("theme popup did not float over live inbox:\n%s", plain)
+	}
+	// Clicking another theme previews it; clicking outside cancels and reverts.
+	var clicked bool
+	m, _, clicked = clickZone(t, m, "theme:1")
+	if !clicked || !m.themePicker || themeStyles().theme.ID != themes[1].ID {
+		t.Fatalf("clicking theme:1 did not preview: clicked=%v open=%v theme=%q", clicked, m.themePicker, themeStyles().theme.ID)
+	}
+	next, _ := m.Update(mouseMsg{X: 0, Y: 0, Action: mousePress, Button: tea.MouseLeft})
+	m = next.(Model)
+	if m.themePicker || themeStyles().theme.ID != "poste" {
+		t.Fatalf("clicking outside theme popup did not revert: open=%v theme=%q", m.themePicker, themeStyles().theme.ID)
 	}
 }

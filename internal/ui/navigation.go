@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -109,28 +110,82 @@ func (m *Model) folderKey(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func (m Model) folderView() string {
+func (m Model) folderPopup(base string) (string, zones) {
 	styles := themeStyles()
-	width := min(48, m.width-12)
-	rows := []string{styles.accent.Bold(true).Render("Mailboxes"), ""}
-	capacity := max(1, m.height-10)
-	start := max(0, m.folderChoice-capacity+1)
-	for i := start; i < len(m.folders) && i < start+capacity; i++ {
-		text := "  " + m.folders[i].Name
-		style := styles.normal
-		if i == m.folderChoice {
-			text = "› " + m.folders[i].Name
-			style = styles.accent.Bold(true).Background(styles.selectedBG)
-		}
-		rows = append(rows, style.Width(width).Render(m.clip(text, width)))
+	w := min(48, max(32, m.width-12))
+	count := ""
+	if len(m.folders) > 0 {
+		count = fmt.Sprintf("%d / %d", min(m.folderChoice+1, len(m.folders)), len(m.folders))
 	}
+	header := styles.accent.Bold(true).Render("Mailboxes")
+	if count != "" {
+		header += strings.Repeat(" ", max(1, w-lipgloss.Width(header)-len(count))) + styles.quiet.Render(count)
+	}
+	rows := []string{header, ""}
+	capacity := max(1, min(len(m.folders), m.height-10))
+	start := max(0, m.folderChoice-capacity+1)
+	var cardZones zones
+	for i := start; i < len(m.folders) && i < start+capacity; i++ {
+		selected := i == m.folderChoice
+		prefix, nameStyle := "  ", styles.normal
+		if selected {
+			prefix, nameStyle = "› ", styles.strong
+		}
+		marker := ""
+		if i == m.folder {
+			marker = "●"
+		}
+		label := nameStyle.Render(m.clip(m.folders[i].Name, w-4-len(marker)))
+		line := prefix + label
+		if marker != "" {
+			line += strings.Repeat(" ", max(1, w-lipgloss.Width(line)-lipgloss.Width(marker))) + styles.accent.Render(marker)
+		}
+		if selected {
+			line = fillSurface(line, styles.selectedBG, w)
+		}
+		cardZones.add(fmt.Sprintf("folderChoice:%d", i), 1, 1+len(rows), w+2, 1, zPopupRow)
+		rows = append(rows, line)
+	}
+	rows = append(rows, styles.quiet.Render(strings.Repeat("─", w)))
 	hint := "↑/↓ choose   Enter open   Esc cancel"
 	if m.busy {
 		hint = "Loading mailbox… choose now, open when ready"
 	}
-	rows = append(rows, "", styles.quiet.Render(hint))
-	card := lipgloss.NewStyle().Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(strings.Join(rows, "\n"))
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
+	rows = append(rows, styles.quiet.Render(m.clip(hint, w)))
+	card := lipgloss.NewStyle().
+		Width(w+4).
+		Padding(0, 1).
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(styles.accent.GetForeground()).
+		Render(strings.Join(rows, "\n"))
+	cardW, cardH := lipgloss.Width(card), lipgloss.Height(card)
+	x := max(0, (m.width-cardW)/2)
+	y := max(0, (m.height-cardH)/2)
+	var all zones
+	all.add("folderPickerBox", x, y, cardW, cardH, zPane)
+	all.place(x, y, cardZones)
+	screen := lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(
+		lipgloss.NewLayer(dimmed(base)),
+		lipgloss.NewLayer(card).X(x).Y(y).Z(1),
+	)).Render()
+	return screen, all
+}
+
+func (m *Model) folderMouse(v mouseMsg, t target) tea.Cmd {
+	switch {
+	case v.Button == tea.MouseWheelDown:
+		return m.folderKey(tea.KeyPressMsg{Code: tea.KeyDown})
+	case v.Button == tea.MouseWheelUp:
+		return m.folderKey(tea.KeyPressMsg{Code: tea.KeyUp})
+	case v.Button == tea.MouseLeft && t.kind == "folderChoice":
+		if t.index >= 0 && t.index < len(m.folders) {
+			m.folderChoice = t.index
+			return m.folderKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+		}
+	case v.Button == tea.MouseLeft && t.kind != "folderPickerBox":
+		m.folderPicker = false
+	}
+	return nil
 }
 
 func (m *Model) startSearch() tea.Cmd {

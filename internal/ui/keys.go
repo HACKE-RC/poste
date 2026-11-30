@@ -124,13 +124,14 @@ func (m *Model) readerContentKey(v tea.KeyPressMsg) (tea.Cmd, bool) {
 }
 
 func (m *Model) confirmKey(key string) tea.Cmd {
-	switch key {
-	case "esc", "n":
-		m.confirm = confirmNone
-	case "y", "enter":
-		m.confirm = confirmNone
-		return m.move(mailbox.FolderTrash)
+	switch m.confirm {
+	case confirmTrash:
+		return m.confirmTrashKey(key)
+	case confirmQuit:
+		return m.confirmQuitKey(key)
 	}
+	m.confirm = confirmNone
+	m.confirmChoice = 0
 	return nil
 }
 
@@ -216,7 +217,7 @@ func (m *Model) mailKey(v tea.KeyPressMsg) tea.Cmd {
 	key := v.String()
 	switch key {
 	case "q", "ctrl+c":
-		return m.quit()
+		return m.requestQuit()
 	case "ctrl+b":
 		return m.toggleMailboxRail()
 	case "b":

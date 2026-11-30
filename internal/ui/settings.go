@@ -134,7 +134,7 @@ func (m Model) settings(section menuKind) []setting {
 			startup = "Default sender"
 		}
 		serviceDetail, serviceAction := "Fetch recent Inbox mail even while Poste is closed", "Install…"
-		if background.Installed() {
+		if backgroundInstalled() {
 			serviceDetail, serviceAction = "Installed · Keeps recent mail cached for all saved accounts", "Remove…"
 		}
 		refreshSetting := m.numberSetting("refresh", "Background refresh", "How often to check for new mail · 0 = manual, up to 3600 seconds", refresh,
@@ -357,27 +357,54 @@ func (m *Model) reloadImages() tea.Cmd {
 	return m.renderImages()
 }
 
+var (
+	backgroundInstalled = background.Installed
+	backgroundInstall   = background.InstallCurrent
+	backgroundRemove    = background.Remove
+)
+
 type backgroundServiceResult struct {
 	installed bool
 	err       error
 }
 
 func (m *Model) toggleBackgroundService() tea.Cmd {
-	installed := background.Installed()
-	m.busy = true
-	if installed {
-		m.setStatus("Removing background mail sync…", false)
-	} else {
-		m.setStatus("Installing background mail sync…", false)
+	if backgroundInstalled() {
+		m.openMenu(menuRemoveBackground)
+		return nil
 	}
+	m.busy = true
+	m.setStatus("Installing background mail sync…", false)
 	return func() tea.Msg {
-		var err error
-		if installed {
-			err = background.Remove()
-		} else {
-			err = background.InstallCurrent()
-		}
-		return backgroundServiceResult{installed: !installed, err: err}
+		err := backgroundInstall()
+		return backgroundServiceResult{installed: true, err: err}
+	}
+}
+
+func removeBackgroundMenu() menuSpec {
+	return menuSpec{
+		title:  "Remove background mail sync",
+		parent: menuSync,
+		items: func(Model) []menuItem {
+			return []menuItem{
+				{"cancel", "SYNC", "Keep background sync", "Return to Sync & storage without changes", "Esc"},
+				{"remove", "SYNC", "Remove background sync", "Stops and uninstalls the background daemon; cached mail stays on disk", ""},
+			}
+		},
+		choose: (*Model).confirmRemoveBackgroundService,
+	}
+}
+
+func (m *Model) confirmRemoveBackgroundService(item menuItem) tea.Cmd {
+	m.openMenu(menuSync)
+	if item.id != "remove" {
+		return nil
+	}
+	m.busy = true
+	m.setStatus("Removing background mail sync…", false)
+	return func() tea.Msg {
+		err := backgroundRemove()
+		return backgroundServiceResult{installed: false, err: err}
 	}
 }
 

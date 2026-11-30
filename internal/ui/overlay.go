@@ -33,6 +33,7 @@ const (
 	menuEditNotifyHours    menuKind = "edit-notify-hours"
 	menuEditDictationModel menuKind = "edit-dictation-model"
 	menuEditEditor         menuKind = "edit-editor"
+	menuRemoveBackground   menuKind = "remove-background"
 
 	menuSelection   menuKind = "selection"
 	menuMove        menuKind = "move"
@@ -133,6 +134,8 @@ func (k menuKind) spec() menuSpec {
 		return dictationModelPrompt()
 	case menuEditEditor:
 		return editorPrompt()
+	case menuRemoveBackground:
+		return removeBackgroundMenu()
 	case menuSelection:
 		return selectionMenu()
 	case menuMove:

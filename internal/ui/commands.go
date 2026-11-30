@@ -476,6 +476,7 @@ func (m *Model) trashSelected() tea.Cmd {
 	}
 	if _, ok := m.selected(); ok {
 		m.confirm = confirmTrash
+		m.confirmChoice = 0
 	}
 	return nil
 }

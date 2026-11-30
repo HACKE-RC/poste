@@ -190,12 +190,6 @@ func (m Model) screen() (string, zones) {
 	if m.mode == modeCompose {
 		return m.composeScreen()
 	}
-	if m.themePicker {
-		return m.themeView()
-	}
-	if m.folderPicker {
-		return m.folderView(), nil
-	}
 	h := m.contentHeight()
 	var all zones
 	var blocks []string
@@ -247,7 +241,17 @@ func (m Model) screen() (string, zones) {
 			lipgloss.NewLayer(bar).X(0).Y(m.height-footerHeight-1).Z(1),
 		)).Render()
 	}
-	return m.drawToasts(m.peekLayer(screen), &all), all
+	base := m.drawToasts(m.peekLayer(screen), &all)
+	if m.themePicker {
+		return m.themePopup(base)
+	}
+	if m.folderPicker {
+		return m.folderPopup(base)
+	}
+	if m.hasConfirmPopup() {
+		return m.confirmPopup(base)
+	}
+	return base, all
 }
 
 // folderIcons marks each mailbox role; every role the sidebar can show needs

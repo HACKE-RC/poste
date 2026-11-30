@@ -51,6 +51,7 @@ type drawnKey struct {
 	themePicker        bool
 	themeChoice        int
 	folderPicker       bool
+	folderChoice       int
 	searching          bool
 	searchChoicesLen   int
 	spotItemsLen       int
@@ -126,6 +127,7 @@ func (m Model) drawnKey() drawnKey {
 		themePicker:        m.themePicker,
 		themeChoice:        m.themeChoice,
 		folderPicker:       m.folderPicker,
+		folderChoice:       m.folderChoice,
 		searching:          m.searching,
 		searchChoicesLen:   len(m.searchChoices),
 		spotItemsLen:       len(m.spot.page.Messages),

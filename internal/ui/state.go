@@ -19,6 +19,7 @@ const (
 	confirmSend         confirmKind = "send"
 	confirmSendConflict confirmKind = "send-conflict"
 	confirmDraft        confirmKind = "draft"
+	confirmQuit         confirmKind = "quit"
 )
 
 // pane is the mail-screen column that has keyboard focus.

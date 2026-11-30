@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"errors"
 	"strings"
 
 	"github.com/hacke-rc/poste/internal/account"
@@ -227,6 +226,7 @@ func (m *Model) composeKey(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		m.confirm = confirmSend
+		m.confirmChoice = 0
 		return nil
 	case "ctrl+a":
 		if err := m.persistDraft(account.DraftStateDraft); err != nil {
@@ -261,39 +261,6 @@ func (m *Model) composeKey(k tea.KeyPressMsg) tea.Cmd {
 		return textinput.Blink
 	}
 	return m.updateComposeField(k)
-}
-
-// confirmSendKey answers "Send?" and, when the provider's copy of the draft
-// changed underneath, "Send your version as a new message?".
-func (m *Model) confirmSendKey(key string) tea.Cmd {
-	if key == "esc" || strings.EqualFold(key, "n") {
-		m.confirm = confirmNone
-		return nil
-	}
-	// Ctrl+Y covers Ctrl+X, Ctrl+Y typed without releasing Ctrl.
-	if !strings.EqualFold(key, "y") && key != "ctrl+y" && key != "enter" {
-		return nil
-	}
-	resolving := m.confirm == confirmSendConflict
-	m.confirm = confirmNone
-	if resolving {
-		// The local version becomes a new draft; the provider's copy
-		// is left exactly as it is.
-		if err := account.KeepDraftAsCopy(m.email, m.draftID); err != nil {
-			m.setStatus("Cannot send: "+err.Error(), true)
-			return nil
-		}
-	}
-	cmd, err := m.queueSend()
-	if errors.Is(err, mailbox.ErrDraftConflict) && !resolving {
-		m.confirm = confirmSendConflict
-		return nil
-	}
-	if err != nil {
-		m.setStatus("Cannot queue message: "+err.Error(), true)
-		return nil
-	}
-	return cmd
 }
 
 // clearComposeBuffers releases heavy compose buffers (attachments, original
@@ -439,8 +406,11 @@ func (m Model) composeScreen() (string, zones) {
 	var all zones
 	all.place((m.width-lipgloss.Width(card))/2+3, (m.height-1-lipgloss.Height(card))/2+1+m.composePadding(), cursors)
 	base := lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, card) + "\n" + styles.quiet.Render(m.composeMode())
-	if m.confirm == confirmDraft {
-		return m.composeClosePopup(base)
+	if m.themePicker {
+		return m.themePopup(base)
+	}
+	if m.hasConfirmPopup() {
+		return m.confirmPopup(base)
 	}
 	return base, all
 }

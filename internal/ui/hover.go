@@ -21,7 +21,8 @@ var hoverable = map[string]bool{
 	"key": true, "toast": true, "sendNow": true, "readerFind": true,
 	"search": true, "searchScope": true, "filter": true, "completion": true,
 	"accounts": true, "nextPage": true, "menuItem": true, "theme": true,
-	"composeFiles": true, "composeQuote": true, "composeFrom": true, "composeChoice": true, "composeClose": true,
+	"composeFiles": true, "composeQuote": true, "composeFrom": true, "composeChoice": true,
+	"confirmOption": true, "folderChoice": true,
 	"selection": true, "divider": true,
 }
 
@@ -48,8 +49,10 @@ func (m Model) alreadyLit(t target) bool {
 		return t.index == m.themeChoice
 	case "composeChoice":
 		return t.index == m.composeChoice
-	case "composeClose":
+	case "confirmOption":
 		return t.index == m.confirmChoice
+	case "folderChoice":
+		return t.index == m.folderChoice
 	}
 	return false
 }

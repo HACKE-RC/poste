@@ -95,37 +95,55 @@ func (m *Model) themeKey(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func (m Model) themeView() (string, zones) {
+func (m Model) themePopup(base string) (string, zones) {
 	s := themeStyles()
-	width := min(54, m.width-12)
-	rows := []string{s.accent.Bold(true).Render("Choose your colors"), s.quiet.Render("Live preview · your inbox, your palette"), ""}
-	count := max(1, m.height-12)
+	width := min(50, max(34, m.width-12))
+	countStr := fmt.Sprintf("%d / %d", min(m.themeChoice+1, len(themes)), len(themes))
+	header := s.accent.Bold(true).Render("Choose your colors")
+	header += strings.Repeat(" ", max(1, width-lipgloss.Width(header)-len(countStr))) + s.quiet.Render(countStr)
+	rows := []string{header, s.quiet.Render("Live preview · your inbox, your palette"), ""}
+	count := max(1, min(len(themes), m.height-10))
 	start := max(0, m.themeChoice-count+1)
-	var rowZones zones
+	var cardZones zones
 	for i := start; i < min(len(themes), start+count); i++ {
-		rowZones.add(fmt.Sprintf("theme:%d", i), 0, len(rows), width, 1, zPopupRow)
-		style, prefix := s.normal, "  "
-		if i == m.themeChoice {
-			style, prefix = s.accent.Bold(true).Background(s.selectedBG), "› "
+		selected := i == m.themeChoice
+		prefix, nameStyle := "  ", s.normal
+		if selected {
+			prefix, nameStyle = "› ", s.strong
 		}
 		t := themes[i]
-		label := prefix + t.Name
-		label += strings.Repeat(" ", max(1, width-12-lipgloss.Width(label)))
+		swatches := ""
 		for _, c := range []string{t.Colors[9], t.Colors[10], t.Colors[11], t.Colors[6]} {
-			label += lipgloss.NewStyle().Foreground(lipgloss.Color(c)).Render("● ")
+			swatches += lipgloss.NewStyle().Foreground(lipgloss.Color(c)).Render("● ")
 		}
-		rows = append(rows, style.Width(width).Render(label))
+		name := nameStyle.Render(m.clip(t.Name, max(1, width-lipgloss.Width(swatches)-4)))
+		line := prefix + name + strings.Repeat(" ", max(1, width-lipgloss.Width(prefix+name)-lipgloss.Width(swatches))) + swatches
+		if selected {
+			line = fillSurface(line, s.selectedBG, width)
+		}
+		cardZones.add(fmt.Sprintf("theme:%d", i), 1, 1+len(rows), width+2, 1, zPopupRow)
+		rows = append(rows, line)
 	}
-	rows = append(rows, "", s.quiet.Render("↑/↓ preview · Enter save · Esc cancel"))
-	card := lipgloss.NewStyle().Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(s.line).Render(strings.Join(rows, "\n"))
-	// Rows span the card: placed past its border and top padding, widened by
-	// the border and side padding.
-	cardWidth, cardHeight := lipgloss.Width(card), lipgloss.Height(card)
+	rows = append(rows, s.quiet.Render(strings.Repeat("─", width)))
+	rows = append(rows, s.quiet.Render(m.clip("↑/↓ preview · Enter save · Esc cancel", width)))
+	card := lipgloss.NewStyle().
+		Width(width+4).
+		Padding(0, 1).
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(s.accent.GetForeground()).
+		Render(strings.Join(rows, "\n"))
+	cardW, cardH := lipgloss.Width(card), lipgloss.Height(card)
+	x := max(0, (m.width-cardW)/2)
+	y := max(0, (m.height-cardH)/2)
 	var all zones
-	for _, z := range rowZones {
-		all.add(z.id, (m.width-cardWidth)/2, (m.height-cardHeight)/2+2+z.bounds.Min.Y, cardWidth, 1, zPopupRow)
-	}
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card), all
+	all.add("themeBox", x, y, cardW, cardH, zPane)
+	all.place(x, y, cardZones)
+	// Float over the live (undimmed) mail view so the user sees the palette on their inbox.
+	screen := lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(
+		lipgloss.NewLayer(base),
+		lipgloss.NewLayer(card).X(x).Y(y).Z(1),
+	)).Render()
+	return screen, all
 }
 
 func (m *Model) themeMouse(v mouseMsg, t target) tea.Cmd {
@@ -135,9 +153,16 @@ func (m *Model) themeMouse(v mouseMsg, t target) tea.Cmd {
 	case v.Button == tea.MouseWheelUp:
 		return m.themeKey(tea.KeyPressMsg{Code: tea.KeyUp})
 	case v.Button == tea.MouseLeft && t.kind == "theme":
-		m.themeChoice = t.index
-		_ = SetTheme(themes[m.themeChoice].ID)
-		m.refreshTheme()
+		if t.index >= 0 && t.index < len(themes) {
+			if m.themeChoice == t.index {
+				return m.themeKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+			}
+			m.themeChoice = t.index
+			_ = SetTheme(themes[m.themeChoice].ID)
+			m.refreshTheme()
+		}
+	case v.Button == tea.MouseLeft && t.kind != "themeBox":
+		return m.themeKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 	}
 	return nil
 }
