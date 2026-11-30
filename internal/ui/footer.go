@@ -54,7 +54,6 @@ func (m Model) footerState() footer {
 	f.sizingReader(&m)
 	f.onDraftRow(&m)
 	f.searching(&m)
-	f.confirmingTrash(&m)
 	if pending := m.pendingNotice(); pending != "" && m.confirm == confirmNone {
 		f.status = pending
 	}
@@ -312,18 +311,6 @@ func (f *footer) searching(m *Model) {
 	}
 }
 
-func (f *footer) confirmingTrash(m *Model) {
-	if m.confirm != confirmTrash {
-		return
-	}
-	f.badge, f.status = "TRASH", "Trash this message?"
-	if n := len(m.batchSelection); n > 0 {
-		f.status = fmt.Sprintf("Move %d selected messages to Trash?", n)
-	}
-	f.color = lipgloss.Color(themeStyles().theme.Colors[8])
-	f.groups = []hintGroup{{"CONFIRM", []keyHint{{"y/Enter", "move"}, {"Esc", "cancel"}}}}
-}
-
 func (f *footer) dictating(m *Model) {
 	indicator := m.dictationIndicator()
 	if indicator == "" {
@@ -376,7 +363,7 @@ func (m Model) footerView() string {
 	}
 	if f.status != "" {
 		statusStyle := p.normal
-		if m.failure || m.confirm == confirmTrash {
+		if m.failure {
 			statusStyle = lipgloss.NewStyle().Foreground(f.color)
 		}
 		status := m.clip(f.status, max(0, room-x))

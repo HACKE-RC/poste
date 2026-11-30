@@ -19,13 +19,14 @@ type confirmOption struct {
 	destructive bool
 }
 
+// confirmDialogSpec is a question in a popup. Each option shows its own key,
+// so the popup needs no key line, and the highlighted option's detail says
+// what choosing it does.
 type confirmDialogSpec struct {
-	title    string
-	subtitle string
-	meta     []string
-	warning  string
-	options  []confirmOption
-	hints    []keyHint
+	title   string
+	meta    []string
+	warning string
+	options []confirmOption
 }
 
 // renderConfirmPopup floats a centered modal confirmation dialog over a dimmed
@@ -45,11 +46,6 @@ func (m Model) renderConfirmPopup(base string, spec confirmDialogSpec) (string, 
 
 	var cardZones zones
 	rows := []string{titleStyle.Render(m.clip(spec.title, w))}
-	if spec.subtitle != "" {
-		for _, line := range strings.Split(m.wrap(spec.subtitle, w), "\n") {
-			rows = append(rows, p.quiet.Render(line))
-		}
-	}
 	if len(spec.meta) > 0 {
 		for _, line := range spec.meta {
 			rows = append(rows, line)
@@ -92,9 +88,6 @@ func (m Model) renderConfirmPopup(base string, spec confirmDialogSpec) (string, 
 	if m.failure && m.status != "" {
 		rows = append(rows, p.warning.Render(m.clip(m.status, w)))
 	}
-	if len(spec.hints) > 0 {
-		rows = append(rows, m.keyLines(spec.hints, w)...)
-	}
 
 	card := lipgloss.NewStyle().
 		Width(w+4).
@@ -129,25 +122,21 @@ func (m Model) confirmMetaRow(label, value string, width int) string {
 func (m Model) composeCloseSpec() confirmDialogSpec {
 	if m.draftOriginal != nil {
 		return confirmDialogSpec{
-			title:    "Keep your changes?",
-			subtitle: "Save your edits, or discard them and keep the original.",
+			title: "Keep your changes?",
 			options: []confirmOption{
-				{title: "Save changes", detail: "Save your edits to this draft and return to mail", key: "s"},
-				{title: "Discard changes", detail: "Drop your edits and keep the previously saved draft", key: "d", destructive: true},
-				{title: "Keep writing", detail: "Return to the composer", key: "Esc"},
+				{title: "Save changes", detail: "Update the saved draft", key: "s"},
+				{title: "Discard changes", detail: "Keep the draft as it was saved", key: "d", destructive: true},
+				{title: "Keep writing", detail: "Back to your message", key: "Esc"},
 			},
-			hints: []keyHint{{"↑/↓", "choose"}, {"Enter", "confirm"}, {"s", "save"}, {"d", "discard"}, {"Esc", "cancel"}},
 		}
 	}
 	return confirmDialogSpec{
-		title:    "Keep this draft?",
-		subtitle: "Save this message as a draft, or discard and close.",
+		title: "Keep this draft?",
 		options: []confirmOption{
-			{title: "Save draft", detail: "Save this message as a draft and return to mail", key: "s"},
-			{title: "Discard & close", detail: "Close the composer without saving", key: "d", destructive: true},
-			{title: "Keep writing", detail: "Return to the composer", key: "Esc"},
+			{title: "Save draft", detail: "Resume it later with d", key: "s"},
+			{title: "Discard & close", detail: "Close without saving", key: "d", destructive: true},
+			{title: "Keep writing", detail: "Back to your message", key: "Esc"},
 		},
-		hints: []keyHint{{"↑/↓", "choose"}, {"Enter", "confirm"}, {"s", "save"}, {"d", "discard"}, {"Esc", "cancel"}},
 	}
 }
 
@@ -260,9 +249,8 @@ func (m Model) confirmSendSpec() confirmDialogSpec {
 		warning: warning,
 		options: []confirmOption{
 			{title: sendTitle, detail: sendDetail, key: "Y"},
-			{title: "Keep editing", detail: "Return to the composer without sending", key: "Esc"},
+			{title: "Keep editing", detail: "Back to your message", key: "Esc"},
 		},
-		hints: []keyHint{{"↑/↓", "choose"}, {"Y/Enter", "confirm"}, {"Esc", "cancel"}},
 	}
 }
 
@@ -333,13 +321,11 @@ func (m Model) confirmTrashSpec() confirmDialogSpec {
 	w := min(56, max(36, m.width-10))
 	if n := len(m.batchSelection); n > 0 {
 		return confirmDialogSpec{
-			title:    fmt.Sprintf("Move %d messages to Trash?", n),
-			subtitle: "All selected messages will be moved to Trash.",
+			title: fmt.Sprintf("Move %d messages to Trash?", n),
 			options: []confirmOption{
-				{title: fmt.Sprintf("Move %d to Trash", n), detail: "Move every selected message to Trash", key: "y", destructive: true},
-				{title: "Cancel", detail: "Keep the selected messages where they are", key: "Esc"},
+				{title: fmt.Sprintf("Move %d to Trash", n), detail: "z undoes it", key: "y", destructive: true},
+				{title: "Cancel", detail: "Nothing changes", key: "Esc"},
 			},
-			hints: []keyHint{{"↑/↓", "choose"}, {"y/Enter", "move"}, {"Esc", "cancel"}},
 		}
 	}
 	var meta []string
@@ -361,10 +347,9 @@ func (m Model) confirmTrashSpec() confirmDialogSpec {
 		title: "Move to Trash?",
 		meta:  meta,
 		options: []confirmOption{
-			{title: "Move to Trash", detail: "Move this message to Trash", key: "y", destructive: true},
-			{title: "Cancel", detail: "Keep this message where it is", key: "Esc"},
+			{title: "Move to Trash", detail: "z undoes it", key: "y", destructive: true},
+			{title: "Cancel", detail: "Nothing changes", key: "Esc"},
 		},
-		hints: []keyHint{{"↑/↓", "choose"}, {"y/Enter", "move"}, {"Esc", "cancel"}},
 	}
 }
 
@@ -452,11 +437,9 @@ func (m Model) confirmQuitSpec() confirmDialogSpec {
 		destructive: true,
 	})
 	return confirmDialogSpec{
-		title:    "Pending sends in outbox",
-		subtitle: "Quitting now pauses queued sends until you review them next time.",
-		warning:  warning,
-		options:  options,
-		hints:    []keyHint{{"↑/↓", "choose"}, {"Enter", "confirm"}, {"q", "quit"}, {"Esc", "stay"}},
+		title:   "Pending sends in outbox",
+		warning: warning,
+		options: options,
 	}
 }
 

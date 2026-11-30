@@ -159,8 +159,8 @@ func TestFooterRetainsContextAndWholeShortcuts(t *testing.T) {
 			if width >= 140 && mode != "search" && mode != "trash" && mode != "files" && !strings.Contains(footer, ", settings") {
 				t.Fatal("lost settings shortcut")
 			}
-			if mode == "trash" && (!strings.Contains(footer, "y/Enter move") || !strings.Contains(footer, "Esc cancel")) {
-				t.Fatal("confirmation actions missing")
+			if mode == "trash" && strings.Contains(footer, "Trash this message?") {
+				t.Fatal("the footer repeats the trash popup's question")
 			}
 			if mode == "sync" && (!strings.Contains(footer, "↻") || strings.Contains(footer, "━━━")) {
 				t.Fatalf("refresh state is not quiet: %s", footer)
