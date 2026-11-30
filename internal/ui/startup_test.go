@@ -67,8 +67,18 @@ func TestInvalidSavedCredentialsShowSignIn(t *testing.T) {
 func TestFirstRunStillShowsSetup(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := New(false)
+	if m.mode != modeOnboarding || !strings.Contains(m.frame(), "Your inbox, a little quieter.") {
+		t.Fatalf("first-run onboarding missing: mode=%q", m.mode)
+	}
+	// Skipping onboarding immediately opens the sign-in setup form and remembers completion.
+	m, _ = key(m, "esc")
 	if m.mode != modeSetup || !strings.Contains(m.frame(), "APP PASSWORD") {
-		t.Fatal("first-run setup missing")
+		t.Fatalf("skipping first-run onboarding did not open setup: mode=%q", m.mode)
+	}
+	// Once onboarding has been completed or skipped, subsequent launches go directly to setup.
+	again := New(false)
+	if again.mode != modeSetup || !strings.Contains(again.frame(), "APP PASSWORD") {
+		t.Fatalf("second launch did not remember skipped onboarding: mode=%q", again.mode)
 	}
 }
 

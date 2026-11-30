@@ -48,6 +48,7 @@ type Model struct {
 	pointerShape  string      // the pointer's shape as last set, "" for never
 	resizing      bool        // the list's border is being dragged
 	mode          appMode
+	onboarding    onboardingState
 	menu          overlay
 	confirm       confirmKind
 	confirmChoice int

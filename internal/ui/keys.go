@@ -36,6 +36,8 @@ func (m *Model) keyPressed(v tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	switch m.mode {
+	case modeOnboarding:
+		return m.onboardingKey(v)
 	case modeConnecting:
 		return m.connectingKey(v)
 	case modeSetup:

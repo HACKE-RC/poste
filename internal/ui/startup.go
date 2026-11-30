@@ -140,6 +140,8 @@ func newModel(demo bool, accountOverride string, runtime *dictationRuntime) Mode
 			key = accountOverride
 		}
 		m.resumeAccount(key)
+	} else if !m.prefs.OnboardingDone {
+		m.startOnboarding(false)
 	}
 	if !m.demo && m.email != "" {
 		m.history, _ = account.LoadHistory(m.email)
@@ -370,7 +372,7 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 	m.email = v.email
 	m.folders = v.folders
 	m.foldersRemembered = v.remembered
-	if m.mode != modeCompose {
+	if m.mode != modeCompose && m.mode != modeOnboarding {
 		m.mode = modeMail
 	}
 	m.selectFolder(oldFolder)

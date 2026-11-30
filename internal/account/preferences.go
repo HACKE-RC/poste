@@ -58,6 +58,7 @@ type Preferences struct {
 	DictationHoldMS           int             `json:"dictation_hold_ms"`
 	DictationTimeoutSeconds   int             `json:"dictation_timeout_seconds"`
 	DictationModel            string          `json:"dictation_model"`
+	OnboardingDone            bool            `json:"onboarding_done,omitempty"`
 }
 
 const (

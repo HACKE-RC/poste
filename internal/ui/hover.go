@@ -23,6 +23,11 @@ var hoverable = map[string]bool{
 	"accounts": true, "nextPage": true, "menuItem": true, "theme": true,
 	"composeFiles": true, "composeQuote": true, "composeFrom": true, "composeChoice": true,
 	"confirmOption": true, "folderChoice": true,
+	"onboardSkip": true, "onboardBack": true, "onboardNext": true, "onboardStep": true,
+	"onboardWelcome": true, "onboardLook": true, "onboardThemePrev": true, "onboardThemeNext": true,
+	"onboardHands": true, "onboardDelay": true, "onboardSandbox": true,
+	"onboardSandboxStar": true, "onboardSandboxArchive": true, "onboardSandboxReset": true,
+	"onboardProvider": true, "onboardFinishMail": true,
 	"selection": true, "divider": true,
 }
 
@@ -53,6 +58,14 @@ func (m Model) alreadyLit(t target) bool {
 		return t.index == m.confirmChoice
 	case "folderChoice":
 		return t.index == m.folderChoice
+	case "onboardWelcome":
+		return t.index == m.onboarding.welcomeChoice
+	case "onboardLook", "onboardHands", "onboardFinishMail":
+		return t.index == m.onboarding.row
+	case "onboardSandbox":
+		return t.index == m.onboarding.sandboxCursor
+	case "onboardProvider":
+		return t.index == m.onboarding.providerRow
 	}
 	return false
 }

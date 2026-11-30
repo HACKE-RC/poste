@@ -119,6 +119,8 @@ func (m Model) View() tea.View {
 // the mailbox with its unread count, or the message being written.
 func (m Model) windowTitle() string {
 	switch m.mode {
+	case modeOnboarding:
+		return "Welcome · poste"
 	case modeCompose:
 		if m.replyID != "" {
 			return "Reply · poste"
@@ -180,6 +182,9 @@ func (m Model) screen() (string, zones) {
 	}
 	if m.mode == modeMail && m.searching {
 		return m.spotlightFrame()
+	}
+	if m.mode == modeOnboarding {
+		return m.onboardingScreen()
 	}
 	if m.mode == modeConnecting {
 		return m.connectingView(), nil

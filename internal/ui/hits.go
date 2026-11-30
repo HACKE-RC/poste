@@ -37,77 +37,85 @@ type drawnSnapshot struct {
 }
 
 type drawnKey struct {
-	width, height      int
-	mode               appMode
-	setupProvider      string
-	microsoftSetup     bool
-	menuKind           menuKind
-	menuCursor         int
-	menuFilter         string
-	menuAllKeys        bool
-	menuEditingNumber  bool
-	confirm            confirmKind
-	confirmChoice      int
-	themePicker        bool
-	themeChoice        int
-	folderPicker       bool
-	folderChoice       int
-	searching          bool
-	searchChoicesLen   int
-	spotItemsLen       int
-	searchControlLines int
-	readerFullscreen   bool
-	mailboxRailHidden  bool
-	listWidthPref      int
-	compact            bool
-	showUnread         bool
-	folder             int
-	foldersLen         int
-	messagesLen        int
-	cursor             int
-	offset             int
-	focus              pane
-	nextBefore         uint32
-	batchSelectionLen  int
-	mailRangeActive    bool
-	query              string
-	unreadFilter       bool
-	threadOpen         bool
-	threadActive       int
-	threadCount        int
-	threadHitRowsLen   int
-	threadReading      bool
-	attachmentsOpen    bool
-	attachmentsFocused bool
-	attachmentsParts   int
-	attachmentsReading bool
-	readerFindEditing  bool
-	readerFindQuery    string
-	viewportYOffset    int
-	readerWide         bool
-	htmlOriginal       bool
-	htmlLoading        bool
-	reading            bool
-	hasLetter          bool
-	letterUID          uint32
-	letterSubject      string
-	letterStarred      bool
-	letterHasHTML      bool
-	statusSeq          int
-	statusSeen         int
-	status             string
-	failure            bool
-	heldChanges        int
-	outboxLen          int
-	toastsLen          int
-	peekVisible        bool
-	busy               bool
-	syncing            bool
-	restoring          bool
-	dictationActive    bool
-	replyQuoteNonEmpty bool
-	composeChoicesLen  int
-	composeChoice      int
+	width, height       int
+	mode                appMode
+	setupProvider       string
+	microsoftSetup      bool
+	menuKind            menuKind
+	menuCursor          int
+	menuFilter          string
+	menuAllKeys         bool
+	menuEditingNumber   bool
+	confirm             confirmKind
+	confirmChoice       int
+	themePicker         bool
+	themeChoice         int
+	folderPicker        bool
+	folderChoice        int
+	searching           bool
+	searchChoicesLen    int
+	spotItemsLen        int
+	searchControlLines  int
+	readerFullscreen    bool
+	mailboxRailHidden   bool
+	listWidthPref       int
+	compact             bool
+	showUnread          bool
+	folder              int
+	foldersLen          int
+	messagesLen         int
+	cursor              int
+	offset              int
+	focus               pane
+	nextBefore          uint32
+	batchSelectionLen   int
+	mailRangeActive     bool
+	query               string
+	unreadFilter        bool
+	threadOpen          bool
+	threadActive        int
+	threadCount         int
+	threadHitRowsLen    int
+	threadReading       bool
+	attachmentsOpen     bool
+	attachmentsFocused  bool
+	attachmentsParts    int
+	attachmentsReading  bool
+	readerFindEditing   bool
+	readerFindQuery     string
+	viewportYOffset     int
+	readerWide          bool
+	htmlOriginal        bool
+	htmlLoading         bool
+	reading             bool
+	hasLetter           bool
+	letterUID           uint32
+	letterSubject       string
+	letterStarred       bool
+	letterHasHTML       bool
+	statusSeq           int
+	statusSeen          int
+	status              string
+	failure             bool
+	heldChanges         int
+	outboxLen           int
+	toastsLen           int
+	peekVisible         bool
+	busy                bool
+	syncing             bool
+	restoring           bool
+	dictationActive     bool
+	replyQuoteNonEmpty  bool
+	composeChoicesLen   int
+	composeChoice       int
+	onboardStep         int
+	onboardRow          int
+	onboardWelcome      int
+	onboardProvider     int
+	onboardSandboxLen   int
+	onboardSandboxCur   int
+	onboardSandboxFlags int
+	onboardTheme        string
 }
 
 func (m Model) drawnKey() drawnKey {
@@ -179,6 +187,22 @@ func (m Model) drawnKey() drawnKey {
 		replyQuoteNonEmpty: m.replyQuote != "",
 		composeChoicesLen:  len(m.composeChoices),
 		composeChoice:      m.composeChoice,
+		onboardStep:        m.onboarding.step,
+		onboardRow:         m.onboarding.row,
+		onboardWelcome:     m.onboarding.welcomeChoice,
+		onboardProvider:    m.onboarding.providerRow,
+		onboardSandboxLen:  len(m.onboardingVisibleSandbox()),
+		onboardSandboxCur:  m.onboarding.sandboxCursor,
+		onboardTheme:       themeStyles().theme.ID,
+	}
+	if m.onboarding.triedMove {
+		k.onboardSandboxFlags |= 1
+	}
+	if m.onboarding.triedStar {
+		k.onboardSandboxFlags |= 2
+	}
+	if m.onboarding.triedArchive {
+		k.onboardSandboxFlags |= 4
 	}
 	if l := m.visibleLetter(); l != nil {
 		k.hasLetter = true

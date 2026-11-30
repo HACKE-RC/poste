@@ -87,13 +87,15 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 			cmd, _ := m.readerMouse(v)
 			return cmd, true
 		}
-		return nil, m.menu.kind != menuNone || m.themePicker || m.folderPicker || m.hasConfirmPopup() || m.mode == modeMail && m.searching || m.mailScreen() || m.attachments.open
+		return nil, m.menu.kind != menuNone || m.mode == modeOnboarding || m.themePicker || m.folderPicker || m.hasConfirmPopup() || m.mode == modeMail && m.searching || m.mailScreen() || m.attachments.open
 	}
 	t := m.targetAt(v.X, v.Y)
 	left := v.Button == tea.MouseLeft
 	switch {
 	case m.menu.kind != menuNone:
 		return m.menuMouse(v, t), true
+	case m.mode == modeOnboarding:
+		return m.onboardingMouse(v, t), true
 	case m.themePicker:
 		return m.themeMouse(v, t), true
 	case m.folderPicker:

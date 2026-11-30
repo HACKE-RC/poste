@@ -106,6 +106,7 @@ func (m Model) settings(section menuKind) []setting {
 			hideEmails,
 			m.onOffSetting("hover", "Hover highlight and previews", "Tint what a click would hit; preview mail the pointer rests on.", func(p *account.Preferences) *bool { return &p.HoverHighlight }),
 			m.onOffSetting("unread-counts", "Show unread counts", "Unread totals beside folders and accounts. Per-message unread markers always show.", func(p *account.Preferences) *bool { return &p.ShowUnreadCounts }),
+			{id: "onboarding", title: "Welcome & onboarding", detail: "Re-run the quick guided setup for colors, editor keys and safety net.", value: "Open…", run: func(m *Model) tea.Cmd { m.OpenOnboarding(); return nil }},
 		}
 	case menuReading:
 		quotes := m.onOffSetting("quotes", "Expand quoted history", "Show earlier quoted replies in full instead of collapsed.", func(p *account.Preferences) *bool { return &p.ExpandQuotes })

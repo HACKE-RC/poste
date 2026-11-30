@@ -16,7 +16,9 @@ func clickZone(t *testing.T, m Model, id string) (Model, tea.Cmd, bool) {
 	_, zs := m.screen()
 	for _, z := range zs {
 		if z.id == id {
-			next, cmd := m.Update(mouseMsg{X: z.bounds.Min.X + 2, Y: z.bounds.Min.Y, Action: mousePress, Button: tea.MouseLeft})
+			x := (z.bounds.Min.X + z.bounds.Max.X) / 2
+			y := (z.bounds.Min.Y + z.bounds.Max.Y) / 2
+			next, cmd := m.Update(mouseMsg{X: x, Y: y, Action: mousePress, Button: tea.MouseLeft})
 			return next.(Model), cmd, true
 		}
 	}

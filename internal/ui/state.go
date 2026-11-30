@@ -4,6 +4,7 @@ package ui
 type appMode string
 
 const (
+	modeOnboarding appMode = "onboarding"
 	modeSetup      appMode = "setup"
 	modeConnecting appMode = "connecting"
 	modeMail       appMode = "mail"

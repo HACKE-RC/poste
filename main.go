@@ -25,6 +25,7 @@ import (
 
 type options struct {
 	demo               bool
+	onboarding         bool
 	logout             bool
 	clearCache         bool
 	version            bool
@@ -48,6 +49,7 @@ type options struct {
 func parseOptions() options {
 	var o options
 	flag.BoolVar(&o.demo, "demo", false, "explore a sample inbox without connecting an account")
+	flag.BoolVar(&o.onboarding, "onboarding", false, "open the interactive welcome & onboarding setup")
 	flag.BoolVar(&o.logout, "logout", false, "remove the last active account and its saved credentials")
 	flag.BoolVar(&o.clearCache, "clear-cache", false, "remove cached mail for the last active account")
 	flag.BoolVar(&o.version, "version", false, "print version")
@@ -143,7 +145,7 @@ func run(o options) error {
 	case o.logout:
 		return announce(account.Forget(), "Remembered account removed.")
 	}
-	return runTUI(o.demo, o.theme, o.resume)
+	return runTUI(o.demo, o.onboarding, o.theme, o.resume)
 }
 
 func interruptible() (context.Context, context.CancelFunc) {
@@ -206,7 +208,7 @@ func clearCache() error {
 	return announce(store.Clear(), "Cached mail removed.")
 }
 
-func runTUI(demo bool, theme, resume string) error {
+func runTUI(demo, onboarding bool, theme, resume string) error {
 	// Unreadable preferences or an unknown saved theme leave the built-in theme.
 	if prefs, err := account.LoadPreferences(); err == nil {
 		_ = ui.SetTheme(prefs.Theme)
@@ -225,6 +227,9 @@ func runTUI(demo bool, theme, resume string) error {
 		app = resumed
 	} else {
 		app = ui.NewApp(demo)
+	}
+	if onboarding {
+		app.OpenOnboarding()
 	}
 	defer func() { fmt.Print(ui.ClearImages()) }()
 	defer notify.ClearPresence()
