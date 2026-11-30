@@ -93,6 +93,7 @@ func (m *Model) rememberView() {
 	m.accountViews[strings.ToLower(m.email)] = &snapshot
 }
 func (m *Model) switchAccount(email string) tea.Cmd {
+	m.stopBrowserOAuth()
 	email = strings.TrimSpace(email)
 	if email == allAccountsKey {
 		return m.openAllAccounts()
@@ -213,6 +214,7 @@ func (m *Model) addAccount() tea.Cmd {
 }
 
 func (m *Model) startAccountSetup(provider string) tea.Cmd {
+	m.stopBrowserOAuth()
 	if m.busy && !m.restoring {
 		m.setStatus("Wait for the current operation to finish", true)
 		return nil
@@ -360,7 +362,7 @@ func providersMenu() menuSpec {
 				{account.GmailProvider, "PROVIDER", "Gmail", "Gmail or Google Workspace · Sign in in your browser", ""},
 				{account.MicrosoftProvider, "PROVIDER", "Microsoft Outlook", "Outlook, Hotmail or Microsoft 365 · Sign in in your browser", ""},
 				{account.ICloudProvider, "PROVIDER", "iCloud Mail", "@icloud.com, @me.com, @mac.com · App-specific password", ""},
-				{account.FastmailProvider, "PROVIDER", "Fastmail", "Fastmail and its domains · App password", ""},
+				{account.FastmailProvider, "PROVIDER", "Fastmail", "Fastmail and its domains · Sign in in your browser", ""},
 				{account.YahooProvider, "PROVIDER", "Yahoo Mail", "Yahoo and Ymail addresses · App password", ""},
 				{account.ProtonProvider, "PROVIDER", "Proton Mail", "Through Proton Mail Bridge on this computer", ""},
 				{account.CustomProvider, "PROVIDER", "Other IMAP server", "Any provider with IMAP and SMTP · Enter its servers", ""},

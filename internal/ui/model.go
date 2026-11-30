@@ -150,25 +150,25 @@ type Model struct {
 	notificationLookup          abandonable[int] // the mailbox scan locating a clicked notification's message
 
 	// Account setup form.
-	inputs                  []textinput.Model
-	field                   int
-	remember                bool
-	microsoftSetup          bool
-	googleSetup             bool
-	setupProvider           string // the setup provider; "" is Gmail
-	setupChoosing           bool   // the provider list shows instead of a form
-	setupChoice             int    // the provider list's highlighted row
-	setupIMAPSecurity       string // "tls" or "starttls" for CustomProvider
-	setupSMTPSecurity       string // "tls" or "starttls" for CustomProvider
-	setupIMAPSecurityManual bool
-	setupSMTPSecurityManual bool
-	microsoftLogin          *account.MicrosoftLogin
-	cancelMicrosoft         context.CancelFunc
-	microsoftAttempt        uint64
-	googleLogin             *account.GoogleLogin
-	cancelGoogle            context.CancelFunc
-	googleAttempt           uint64
-	googleExpectedEmail     string // set only when reconnecting a Google identity
+	inputs                    []textinput.Model
+	field                     int
+	remember                  bool
+	microsoftSetup            bool
+	browserOAuthSetup         bool
+	setupProvider             string // the setup provider; "" is Gmail
+	setupChoosing             bool   // the provider list shows instead of a form
+	setupChoice               int    // the provider list's highlighted row
+	setupIMAPSecurity         string // "tls" or "starttls" for CustomProvider
+	setupSMTPSecurity         string // "tls" or "starttls" for CustomProvider
+	setupIMAPSecurityManual   bool
+	setupSMTPSecurityManual   bool
+	microsoftLogin            *account.MicrosoftLogin
+	cancelMicrosoft           context.CancelFunc
+	microsoftAttempt          uint64
+	browserOAuthLogin         browserLogin
+	cancelBrowserOAuth        context.CancelFunc
+	browserOAuthAttempt       uint64
+	browserOAuthExpectedEmail string // set only when reconnecting a browser OAuth identity
 
 	// Composer.
 	compose             []textinput.Model
@@ -312,10 +312,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.acceptMicrosoftCode(v)
 	case microsoftConnected:
 		return m.acceptMicrosoftConnected(v)
-	case googleReady:
-		return m.acceptGoogleReady(v)
-	case googleConnected:
-		return m.acceptGoogleConnected(v)
+	case browserOAuthReady:
+		return m.acceptBrowserOAuthReady(v)
+	case browserOAuthConnected:
+		return m.acceptBrowserOAuthConnected(v)
 	case backgroundServiceResult:
 		return m.acceptBackgroundService(v)
 

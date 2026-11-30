@@ -81,7 +81,7 @@ var executable = sync.OnceValue(func() string {
 // quit leaves poste for good: the last frame withdraws the resume command so
 // the terminal does not bring back a program the user closed.
 func (m *Model) quit() tea.Cmd {
-	m.stopGoogle()
+	m.stopBrowserOAuth()
 	m.quitting = true
 	return tea.Quit
 }

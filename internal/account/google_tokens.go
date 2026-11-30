@@ -150,6 +150,9 @@ func SaveGoogle(identity Identity, token *oauth2.Token) error {
 		copyToken := *token
 		if i >= 0 {
 			old := registry.Accounts[i]
+			if old.Provider != "" && old.Provider != GmailProvider {
+				return errors.New("this address belongs to a different saved provider; remove that account before adding Google")
+			}
 			identity.Email, identity.Name, identity.Signature = old.Email, old.Name, old.Signature
 			if copyToken.RefreshToken == "" && old.Auth == GoogleAuth && old.RemoteID == identity.RemoteID && old.ClientID == identity.ClientID {
 				previous, loadErr := loadGoogleToken(old.Email)
@@ -237,6 +240,9 @@ func connectGoogle(ctx context.Context, login *GoogleLogin, remember bool, expec
 	}
 	if i := registry.indexOf(identity.Key()); i >= 0 {
 		old := registry.Accounts[i]
+		if old.Provider != "" && old.Provider != GmailProvider {
+			return GoogleConnection{}, errors.New("this address belongs to a different saved provider; remove that account before adding Google")
+		}
 		identity.Email, identity.Name, identity.Signature = old.Email, old.Name, old.Signature
 	}
 	service, err := GoogleService(identity, token, false)

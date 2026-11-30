@@ -12,6 +12,7 @@ import (
 const allAccountsKey = "all-accounts"
 
 func (m *Model) openAllAccounts() tea.Cmd {
+	m.stopBrowserOAuth()
 	m.rememberView()
 	if saved := m.accountViews[allAccountsKey]; saved != nil && sameAccountKeys(saved.identities, m.identities) {
 		return m.restoreAllAccounts(saved)

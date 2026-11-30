@@ -224,7 +224,7 @@ func TestOnboardingMousePipsAndFooterNavigation(t *testing.T) {
 	// Pressing Esc from sign-in form opened via onboarding Step 4 returns to provider picker instead of quitting.
 	m.onboardingStepTo(onboardingFinish)
 	m, _, _ = clickZone(t, m, "onboardProvider:0")
-	if m.mode != modeSetup || !m.googleSetup {
+	if m.mode != modeSetup || !m.browserOAuthSetup {
 		t.Fatalf("expected Google browser setup after picking Gmail, got %q", m.mode)
 	}
 	m, cmd := key(m, "esc")

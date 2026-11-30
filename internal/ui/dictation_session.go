@@ -225,9 +225,10 @@ func (m Model) dictationIndicator() string {
 	}
 }
 
-// CloseDictation releases microphone ownership and removes temporary transcripts
-// before the terminal process exits, including on signals or terminal errors.
+// CloseDictation releases microphone ownership, temporary transcripts, and
+// browser sign-in listeners when the terminal exits, including on errors.
 func (a App) CloseDictation() {
+	a.stopBrowserOAuth()
 	closeSession := func(m Model) {
 		if s := m.dictation; s != nil {
 			s.cancel()
@@ -236,6 +237,7 @@ func (a App) CloseDictation() {
 	}
 	closeSession(a.Model)
 	for _, m := range a.accountViews {
+		m.stopBrowserOAuth()
 		closeSession(*m)
 	}
 	if a.dictationRuntime != nil && a.dictationRuntime.spaceKey != nil {

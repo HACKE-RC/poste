@@ -35,6 +35,7 @@ type options struct {
 	source             string
 	googleClient       string
 	addGoogle          bool
+	addFastmail        bool
 	microsoftClientID  string
 	microsoftTenant    string
 	addMicrosoft       bool
@@ -61,6 +62,7 @@ func parseOptions() options {
 	flag.StringVar(&o.source, "source", "", "local Poste checkout to use with --update")
 	flag.StringVar(&o.googleClient, "google-client", "", "import a Google Desktop app OAuth client JSON file")
 	flag.BoolVar(&o.addGoogle, "add-google", false, "sign in to a Gmail mailbox in your browser")
+	flag.BoolVar(&o.addFastmail, "add-fastmail", false, "sign in to a Fastmail mailbox in your browser")
 	flag.StringVar(&o.microsoftClientID, "microsoft-client-id", "", "save the public Microsoft Application (client) ID")
 	flag.StringVar(&o.microsoftTenant, "microsoft-tenant", "", "save the Microsoft Directory (tenant) ID, or common")
 	flag.BoolVar(&o.addMicrosoft, "add-microsoft", false, "sign in to a Microsoft mailbox in your browser")
@@ -129,6 +131,8 @@ func run(o options) error {
 		return configureGoogle(o.googleClient)
 	case o.addGoogle:
 		return addGoogle()
+	case o.addFastmail:
+		return addFastmail()
 	case o.microsoftClientID != "":
 		return configureMicrosoft(o.microsoftClientID)
 	case o.addMicrosoft:
@@ -198,6 +202,32 @@ func addGoogle() error {
 	}
 	defer result.Service.Close()
 	fmt.Println("Google account connected.")
+	if result.Notice != "" {
+		fmt.Println(result.Notice)
+	}
+	return nil
+}
+
+func addFastmail() error {
+	parent, stop := interruptible()
+	defer stop()
+	ctx, cancel := context.WithTimeout(parent, 15*time.Minute)
+	defer cancel()
+	login, err := account.BeginFastmail(ctx)
+	if err != nil {
+		return err
+	}
+	defer login.Close()
+	fmt.Printf("Open %s\nWaiting for Fastmail sign-in…\n", login.URL)
+	openCtx, closeOpen := context.WithTimeout(ctx, 10*time.Second)
+	_ = exec.CommandContext(openCtx, "xdg-open", login.URL).Run()
+	closeOpen()
+	result, err := account.ConnectFastmail(ctx, login, true, "")
+	if err != nil {
+		return err
+	}
+	defer result.Service.Close()
+	fmt.Println("Fastmail account connected.")
 	if result.Notice != "" {
 		fmt.Println(result.Notice)
 	}

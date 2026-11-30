@@ -60,7 +60,7 @@ func onboardingProviders() []onboardingProviderChoice {
 		{id: account.GmailProvider, title: "Gmail", detail: "Gmail or Google Workspace · Browser sign-in"},
 		{id: account.MicrosoftProvider, title: "Microsoft Outlook", detail: "Outlook, Hotmail or Microsoft 365"},
 		{id: account.ICloudProvider, title: "iCloud Mail", detail: "Apple Mail with an app-specific password"},
-		{id: account.FastmailProvider, title: "Fastmail", detail: "Fastmail with an IMAP/SMTP app password"},
+		{id: account.FastmailProvider, title: "Fastmail", detail: "Fastmail and its domains · Browser sign-in"},
 		{id: account.YahooProvider, title: "Yahoo Mail", detail: "Yahoo Mail with a generated app password"},
 		{id: account.ProtonProvider, title: "Proton Mail Bridge", detail: "Local IMAP & SMTP via Proton Bridge"},
 		{id: account.CustomProvider, title: "Custom IMAP / SMTP", detail: "Any provider or self-hosted mail server"},
@@ -102,6 +102,7 @@ func defaultOnboardingSandbox() []onboardingMessage {
 }
 
 func (m *Model) startOnboarding(fromMail bool) {
+	m.stopBrowserOAuth()
 	m.mode = modeOnboarding
 	m.menu = overlay{}
 	m.themePicker = false

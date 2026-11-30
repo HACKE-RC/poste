@@ -23,9 +23,9 @@ func configureGoogleUI(t *testing.T) {
 	}
 }
 
-func googleCallbackAddress(t *testing.T, login *account.GoogleLogin) string {
+func googleCallbackAddress(t *testing.T, login browserLogin) string {
 	t.Helper()
-	auth, err := url.Parse(login.URL)
+	auth, err := url.Parse(browserLoginURL(login))
 	if err != nil {
 		t.Fatal("invalid Google authorization URL")
 	}
@@ -54,7 +54,7 @@ func TestGoogleSetupDefaultsAndPasswordAlternative(t *testing.T) {
 	m.openSetupForm(account.GmailProvider)
 	frame, cursor := m.frameAndCursor()
 	view := ansi.Strip(frame)
-	if !m.googleSetup || m.microsoftSetup || cursor != nil || m.googleExpectedEmail != "" {
+	if !m.browserOAuthSetup || m.microsoftSetup || cursor != nil || m.browserOAuthExpectedEmail != "" {
 		t.Fatal("Gmail did not open a clean browser sign-in")
 	}
 	for _, text := range []string{"Sign in with your browser.", "Remember in system keyring", "Sign in →", "Alt+P"} {
@@ -78,29 +78,29 @@ func TestGoogleSetupDefaultsAndPasswordAlternative(t *testing.T) {
 		t.Fatal("remember click did not toggle")
 	}
 	m.setupKey(tea.KeyPressMsg{Code: 'p', Mod: tea.ModAlt})
-	if m.googleSetup || !strings.Contains(m.setupView(), "App password") || !strings.Contains(m.setupView(), "Alt+B") {
+	if m.browserOAuthSetup || !strings.Contains(m.setupView(), "App password") || !strings.Contains(m.setupView(), "Alt+B") {
 		t.Fatal("Alt+P did not offer Gmail app-password sign-in")
 	}
 	m.setupKey(tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt})
-	if !m.googleSetup {
+	if !m.browserOAuthSetup {
 		t.Fatal("Alt+B did not return to browser sign-in")
 	}
 	m, _, _ = clickZone(t, m, "setupAuth")
-	if m.googleSetup {
+	if m.browserOAuthSetup {
 		t.Fatal("app-password target did not switch the form")
 	}
 	m, _, _ = clickZone(t, m, "setupAuth")
-	if !m.googleSetup {
+	if !m.browserOAuthSetup {
 		t.Fatal("browser target did not switch the form")
 	}
-	for _, provider := range []string{account.ICloudProvider, account.FastmailProvider, account.YahooProvider, account.ProtonProvider, account.CustomProvider} {
+	for _, provider := range []string{account.ICloudProvider, account.YahooProvider, account.ProtonProvider, account.CustomProvider} {
 		m.openSetupForm(provider)
-		if m.googleSetup || m.microsoftSetup {
+		if m.browserOAuthSetup || m.microsoftSetup {
 			t.Fatalf("browser sign-in leaked into %s", provider)
 		}
 	}
 	m.openSetupForm(account.MicrosoftProvider)
-	if !m.microsoftSetup || m.googleSetup {
+	if !m.microsoftSetup || m.browserOAuthSetup {
 		t.Fatal("Outlook no longer uses Microsoft sign-in")
 	}
 }
@@ -111,13 +111,13 @@ func TestGoogleCancellationClosesListenerAndRejectsReady(t *testing.T) {
 		for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEscape}, {Code: 'c', Mod: tea.ModCtrl}, {Code: 'p', Mod: tea.ModAlt}} {
 			m := blankModel(false, nil)
 			m.openSetupForm(account.GmailProvider)
-			m.googleExpectedEmail = "reconnect@example.com"
+			m.browserOAuthExpectedEmail = "reconnect@example.com"
 			m.remember = false
 			cmd := m.setupKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-			if cmd == nil || !m.busy || m.cancelGoogle == nil {
+			if cmd == nil || !m.busy || m.cancelBrowserOAuth == nil {
 				t.Fatal("Enter did not start Google sign-in")
 			}
-			ready, ok := cmd().(googleReady)
+			ready, ok := cmd().(browserOAuthReady)
 			if !ok || ready.err != nil || ready.login == nil {
 				t.Fatal("could not prepare local Google sign-in")
 			}
@@ -127,7 +127,7 @@ func TestGoogleCancellationClosesListenerAndRejectsReady(t *testing.T) {
 			}
 			address := googleCallbackAddress(t, ready.login)
 			if readyFirst {
-				if m.acceptGoogleReady(ready) == nil || m.googleLogin != ready.login {
+				if m.acceptBrowserOAuthReady(ready) == nil || m.browserOAuthLogin != ready.login {
 					t.Fatal("ready sign-in did not wait for browser approval")
 				}
 				if m.setupKey(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl}) == nil {
@@ -138,28 +138,28 @@ func TestGoogleCancellationClosesListenerAndRejectsReady(t *testing.T) {
 				}
 			}
 			m.setupKey(key)
-			if m.cancelGoogle != nil || m.googleLogin != nil || m.busy || ready.ctx.Err() == nil || m.googleAttempt == ready.attempt {
+			if m.cancelBrowserOAuth != nil || m.browserOAuthLogin != nil || m.busy || ready.ctx.Err() == nil || m.browserOAuthAttempt == ready.attempt {
 				t.Fatal("cancellation retained the pending Google sign-in")
 			}
-			if cmd := m.acceptGoogleReady(ready); cmd != nil || m.failure {
+			if cmd := m.acceptBrowserOAuthReady(ready); cmd != nil || m.failure {
 				t.Fatal("cancelled Google ready result changed the screen")
 			}
 			assertGoogleListenerClosed(t, address)
-			attempt := m.googleAttempt
-			m.stopGoogle()
-			if m.googleAttempt != attempt {
+			attempt := m.browserOAuthAttempt
+			m.stopBrowserOAuth()
+			if m.browserOAuthAttempt != attempt {
 				t.Fatal("stopping an inactive Google sign-in is not idempotent")
 			}
 		}
 	}
 }
 
-type googleClosedService struct {
+type closedMailboxService struct {
 	mailbox.Service
 	closed bool
 }
 
-func (s *googleClosedService) Close() {
+func (s *closedMailboxService) Close() {
 	s.closed = true
 	closeMailboxService(s.Service)
 }
@@ -168,17 +168,17 @@ func TestGoogleCancelledSuccessNeverReplacesMailbox(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
 	original, originalEmail := m.service, m.email
-	late := &googleClosedService{Service: mailbox.NewDemo()}
-	m.googleAttempt = 2
-	if cmd := m.acceptGoogleConnected(googleConnected{attempt: 1, connected: connected{service: late, email: "late@example.com"}}); cmd != nil {
+	late := &closedMailboxService{Service: mailbox.NewDemo()}
+	m.browserOAuthAttempt = 2
+	if cmd := m.acceptBrowserOAuthConnected(browserOAuthConnected{attempt: 1, connected: connected{service: late, email: "late@example.com"}}); cmd != nil {
 		t.Fatal("stale success scheduled work")
 	}
 	if !late.closed || m.service != original || m.email != originalEmail || m.mode != modeMail {
 		t.Fatal("stale Google success replaced the current mailbox or leaked its service")
 	}
 	// A result with a matching attempt is still stale after its form has left.
-	late = &googleClosedService{Service: mailbox.NewDemo()}
-	m.acceptGoogleConnected(googleConnected{attempt: 2, connected: connected{service: late}})
+	late = &closedMailboxService{Service: mailbox.NewDemo()}
+	m.acceptBrowserOAuthConnected(browserOAuthConnected{attempt: 2, connected: connected{service: late}})
 	if !late.closed || m.service != original {
 		t.Fatal("departed Google form accepted a late success")
 	}
@@ -190,20 +190,20 @@ func TestGoogleFailureKeepsBrowserFormAndAllowsRetry(t *testing.T) {
 		m := blankModel(false, nil)
 		m.openSetupForm(account.GmailProvider)
 		ctx, cancel := context.WithCancel(context.Background())
-		m.cancelGoogle, m.googleAttempt, m.busy = cancel, 1, true
+		m.cancelBrowserOAuth, m.browserOAuthAttempt, m.busy = cancel, 1, true
 		failure := errors.New("Google sign-in declined")
 		if readyError {
-			m.acceptGoogleReady(googleReady{attempt: 1, err: failure})
+			m.acceptBrowserOAuthReady(browserOAuthReady{attempt: 1, err: failure})
 		} else {
-			m.acceptGoogleConnected(googleConnected{attempt: 1, connected: connected{err: failure}})
+			m.acceptBrowserOAuthConnected(browserOAuthConnected{attempt: 1, connected: connected{err: failure}})
 		}
-		if !m.googleSetup || m.mode != modeSetup || m.busy || !m.failure || m.status != failure.Error() || m.cancelGoogle != nil || ctx.Err() == nil {
+		if !m.browserOAuthSetup || m.mode != modeSetup || m.busy || !m.failure || m.status != failure.Error() || m.cancelBrowserOAuth != nil || ctx.Err() == nil {
 			t.Fatal("Google failure abandoned its browser form or retained the attempt")
 		}
 		if m.setupKey(tea.KeyPressMsg{Code: tea.KeyEnter}) == nil || !m.busy {
 			t.Fatal("Google failure did not allow another attempt")
 		}
-		m.stopGoogle()
+		m.stopBrowserOAuth()
 	}
 }
 
@@ -213,7 +213,7 @@ func TestGoogleReconnectAnchorsExpectedMailboxOnly(t *testing.T) {
 	m := blankModel(false, nil)
 	m.email, m.identities = identity.Key(), []account.Identity{identity}
 	m.signInAgain()
-	if !m.googleSetup || m.googleExpectedEmail != identity.Email || !strings.Contains(m.setupView(), "Reconnect "+identity.Email) {
+	if !m.browserOAuthSetup || m.browserOAuthExpectedEmail != identity.Email || !strings.Contains(m.setupView(), "Reconnect "+identity.Email) {
 		t.Fatal("Google reconnect did not preserve the expected mailbox")
 	}
 	m.prefs.HideEmailAddresses = true
@@ -221,18 +221,18 @@ func TestGoogleReconnectAnchorsExpectedMailboxOnly(t *testing.T) {
 		t.Fatal("Google reconnect ignored address privacy")
 	}
 	m.openSetupForm(account.GmailProvider)
-	if m.googleExpectedEmail != "" || strings.Contains(m.setupView(), "Reconnect") {
+	if m.browserOAuthExpectedEmail != "" || strings.Contains(m.setupView(), "Reconnect") {
 		t.Fatal("new Google account inherited the reconnect identity")
 	}
 	// Authentication failures during restore must use the saved Google method,
 	// including session identities that were not persisted in the registry.
 	m.mode, m.busy = modeConnecting, true
 	m.acceptConnection(connected{email: identity.Key(), signInRequired: true, err: mailbox.ErrAuthentication})
-	if !m.googleSetup || m.googleExpectedEmail != identity.Email || m.mode != modeSetup {
+	if !m.browserOAuthSetup || m.browserOAuthExpectedEmail != identity.Email || m.mode != modeSetup {
 		t.Fatal("restoring Google credentials opened the password form")
 	}
 	m.prepareSignInAgain(account.Identity{Email: identity.Email})
-	if m.googleSetup || m.googleExpectedEmail != "" || m.inputs[setupFieldEmail].Value() != identity.Email || !strings.Contains(m.setupView(), "App password") {
+	if m.browserOAuthSetup || m.browserOAuthExpectedEmail != "" || m.inputs[setupFieldEmail].Value() != identity.Email || !strings.Contains(m.setupView(), "App password") {
 		t.Fatal("existing Gmail app-password identity lost its sign-in method")
 	}
 }
@@ -244,14 +244,14 @@ func TestGoogleConnectionPreservesSameMailboxState(t *testing.T) {
 	m.compose[1].SetValue(draftSubject)
 	m.openSetupForm(account.GmailProvider)
 	_, cancel := context.WithCancel(context.Background())
-	m.cancelGoogle, m.googleAttempt, m.busy = cancel, 1, true
+	m.cancelBrowserOAuth, m.browserOAuthAttempt, m.busy = cancel, 1, true
 	service := mailbox.NewDemo()
 	folders, _ := service.Folders()
-	m.acceptGoogleConnected(googleConnected{attempt: 1, connected: connected{identity: identity, email: identity.Key(), service: service, folders: folders}})
+	m.acceptBrowserOAuthConnected(browserOAuthConnected{attempt: 1, connected: connected{identity: identity, email: identity.Key(), service: service, folders: folders}})
 	if m.mode != modeMail || m.email != identity.Key() || len(m.messages) != messages || m.compose[1].Value() != draftSubject {
 		t.Fatal("upgrading the same Gmail mailbox discarded cached mail or local draft state")
 	}
-	if m.currentIdentity().Auth != account.GoogleAuth || m.cancelGoogle != nil || m.googleLogin != nil {
+	if m.currentIdentity().Auth != account.GoogleAuth || m.cancelBrowserOAuth != nil || m.browserOAuthLogin != nil {
 		t.Fatal("Google identity was not retained or its login was not released")
 	}
 }
@@ -264,15 +264,15 @@ func TestDiscardGoogleResourcesFromDepartedView(t *testing.T) {
 	}
 	t.Cleanup(login.Close)
 	address := googleCallbackAddress(t, login)
-	if !discardGoogleMessage(googleReady{login: login}) {
+	if !discardBrowserOAuthMessage(browserOAuthReady{login: login}) {
 		t.Fatal("departed Google ready message was not recognized")
 	}
 	assertGoogleListenerClosed(t, address)
-	service := &googleClosedService{Service: mailbox.NewDemo()}
-	if !discardGoogleMessage(googleConnected{connected: connected{service: service}}) || !service.closed {
+	service := &closedMailboxService{Service: mailbox.NewDemo()}
+	if !discardBrowserOAuthMessage(browserOAuthConnected{connected: connected{service: service}}) || !service.closed {
 		t.Fatal("departed Google success service was not released")
 	}
-	if discardGoogleMessage(connected{}) {
+	if discardBrowserOAuthMessage(connected{}) {
 		t.Fatal("Google cleanup consumed an unrelated provider result")
 	}
 }
@@ -282,7 +282,7 @@ func TestGoogleSetupHitCacheTracksBrowserLayout(t *testing.T) {
 	m := blankModel(false, nil)
 	m.openSetupForm(account.GmailProvider)
 	initial := m.drawnKey()
-	m.googleExpectedEmail = "reconnect@example.com"
+	m.browserOAuthExpectedEmail = "reconnect@example.com"
 	reconnect := m.drawnKey()
 	if initial == reconnect {
 		t.Fatal("reconnect identity did not invalidate setup hit positions")
@@ -291,13 +291,13 @@ func TestGoogleSetupHitCacheTracksBrowserLayout(t *testing.T) {
 	if m.drawnKey() == reconnect {
 		t.Fatal("masked reconnect identity did not invalidate setup hit positions")
 	}
-	m.googleLogin = &account.GoogleLogin{URL: "https://accounts.google.com/o/oauth2/v2/auth"}
+	m.browserOAuthLogin = &account.GoogleLogin{URL: "https://accounts.google.com/o/oauth2/v2/auth"}
 	waiting := m.drawnKey()
-	m.googleLogin = nil
+	m.browserOAuthLogin = nil
 	if m.drawnKey() == waiting {
 		t.Fatal("waiting browser state did not invalidate setup hit positions")
 	}
-	m.switchGoogleSetup(false)
+	m.switchBrowserOAuthSetup(false)
 	if m.drawnKey() == initial {
 		t.Fatal("password alternative did not invalidate setup hit positions")
 	}
@@ -306,11 +306,11 @@ func TestGoogleSetupHitCacheTracksBrowserLayout(t *testing.T) {
 func TestAppDiscardsDepartedGoogleSuccess(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := App{Model: fixture(t)}
-	service := &googleClosedService{Service: mailbox.NewDemo()}
+	service := &closedMailboxService{Service: mailbox.NewDemo()}
 	email := app.email
 	next, _ := app.Update(scopedMessage{
 		generation: app.generation + 1,
-		value:      googleConnected{connected: connected{service: service, email: "late@example.com"}},
+		value:      browserOAuthConnected{connected: connected{service: service, email: "late@example.com"}},
 	})
 	app = next.(App)
 	if !service.closed || app.email != email {

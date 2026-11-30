@@ -32,8 +32,8 @@ type SyncStats struct {
 	Messages, Cached, Downloaded, Skipped, Failed int
 }
 
-// rememberedAccount includes the authorization mode so changing an existing
-// Gmail account from an app password to Google OAuth replaces its worker too.
+// rememberedAccount includes authorization mode and registration so upgrading
+// a password account to browser sign-in replaces its worker too.
 type rememberedAccount struct {
 	key, auth, clientID string
 }

@@ -53,7 +53,9 @@ func SaveMail(identity Identity, password string) error {
 // separate SMTP password in the system keyring when smtpPassword is non-empty.
 func SaveMailCredentials(identity Identity, password, smtpPassword string) error {
 	return withGoogleLock(identity.Email, func() error {
-		return saveMailCredentials(identity, password, smtpPassword)
+		return withFastmailLock(identity.Email, func() error {
+			return saveMailCredentials(identity, password, smtpPassword)
+		})
 	})
 }
 
@@ -65,6 +67,10 @@ func saveMailCredentials(identity Identity, password, smtpPassword string) error
 	}
 	i := r.indexOf(identity.Email)
 	if i >= 0 {
+		old := r.Accounts[i]
+		if (old.Provider == FastmailProvider || identity.Provider == FastmailProvider) && old.Provider != identity.Provider {
+			return errors.New("this address belongs to a different saved provider; remove that account before changing providers")
+		}
 		identity.Email = r.Accounts[i].Email
 	}
 	if err := secrets.Set(passwordKeyring, identity.Email, password); err != nil {
@@ -93,8 +99,12 @@ func saveMailCredentials(identity Identity, password, smtpPassword string) error
 	}
 	// Switching back to an app password retires the OAuth grant. Refreshers
 	// share this lock and check the saved authentication method before use.
-	if err := secrets.Delete(googleKeyring, strings.ToLower(identity.Email)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
-		return err
+	service := googleKeyring
+	if identity.Provider == FastmailProvider {
+		service = fastmailKeyring
+	}
+	if err := secrets.Delete(service, strings.ToLower(identity.Email)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		return errors.New("could not remove obsolete OAuth credentials; unlock your keyring and retry")
 	}
 	return nil
 }
@@ -140,7 +150,16 @@ func Remove(email string) error {
 		})
 	}
 	return withGoogleLock(a.Email, func() error {
-		return removeGoogleAccount(a.Key())
+		return withFastmailLock(a.Email, func() error {
+			current, err := Accounts()
+			if err != nil {
+				return err
+			}
+			if i := current.indexOf(a.Key()); i >= 0 && current.Accounts[i].Provider == FastmailProvider {
+				return removeFastmailAccount(a.Key())
+			}
+			return removeGoogleAccount(a.Key())
+		})
 	})
 }
 

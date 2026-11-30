@@ -60,7 +60,7 @@ func TestInvalidSavedCredentialsShowSignIn(t *testing.T) {
 	m := savedStartup(t)
 	n, _ := m.Update(connected{email: m.email, signInRequired: true, err: mailbox.ErrAuthentication})
 	m = n.(Model)
-	if m.mode != modeSetup || m.googleSetup || m.field != 1 || m.inputs[0].Value() != "you@gmail.com" {
+	if m.mode != modeSetup || m.browserOAuthSetup || m.field != 1 || m.inputs[0].Value() != "you@gmail.com" {
 		t.Fatal("sign-in recovery not initialized")
 	}
 }

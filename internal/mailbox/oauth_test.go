@@ -83,8 +83,12 @@ func serveGoogleProtocol(t *testing.T, handle func(net.Conn)) func(string) (net.
 	return dial
 }
 
-func googleIMAPFixture(t *testing.T, reject, announce bool) (*Gmail, *googleProtocolLog, *googleTestTokens) {
+func oauthIMAPFixture(t *testing.T, provider string, reject, announce bool) (*Gmail, *googleProtocolLog, *googleTestTokens) {
 	t.Helper()
+	mechanism, failureReply, capabilities := "XOAUTH2", "\r\n", "IMAP4rev1 X-GM-EXT-1"
+	if provider == "fastmail" {
+		mechanism, failureReply, capabilities = "OAUTHBEARER", "AQ==\r\n", "IMAP4rev1 IDLE"
+	}
 	log := &googleProtocolLog{}
 	dial := serveGoogleProtocol(t, func(conn net.Conn) {
 		fmt.Fprint(conn, "* OK Gimap ready for requests\r\n")
@@ -97,7 +101,7 @@ func googleIMAPFixture(t *testing.T, reject, announce bool) (*Gmail, *googleProt
 			tag, command, _ := strings.Cut(strings.TrimSuffix(line, "\r\n"), " ")
 			log.command(command)
 			switch command {
-			case "AUTHENTICATE XOAUTH2":
+			case "AUTHENTICATE " + mechanism:
 				fmt.Fprint(conn, "+ \r\n")
 				payload, err := r.ReadString('\n')
 				if err != nil {
@@ -105,26 +109,26 @@ func googleIMAPFixture(t *testing.T, reject, announce bool) (*Gmail, *googleProt
 				}
 				decoded, err := base64.StdEncoding.DecodeString(strings.TrimSuffix(payload, "\r\n"))
 				if err != nil {
-					t.Error("invalid IMAP XOAUTH2 encoding")
+					t.Error("invalid IMAP OAuth encoding")
 					return
 				}
 				log.payload(string(decoded))
 				if reject {
 					fmt.Fprintf(conn, "+ %s\r\n", base64.StdEncoding.EncodeToString([]byte(`{"status":"401","private":"fixture-server-secret"}`)))
 					response, err := r.ReadString('\n')
-					if err != nil || response != "\r\n" {
-						t.Error("IMAP error challenge did not receive an empty response")
+					if err != nil || response != failureReply {
+						t.Error("IMAP error challenge received the wrong SASL response")
 						return
 					}
 					fmt.Fprintf(conn, "%s NO [AUTHENTICATIONFAILED] fixture-server-secret\r\n", tag)
 					continue
 				}
 				if announce {
-					fmt.Fprint(conn, "* CAPABILITY IMAP4rev1 X-GM-EXT-1\r\n")
+					fmt.Fprintf(conn, "* CAPABILITY %s\r\n", capabilities)
 				}
 				fmt.Fprintf(conn, "%s OK authenticated\r\n", tag)
 			case "CAPABILITY":
-				fmt.Fprintf(conn, "* CAPABILITY IMAP4rev1 X-GM-EXT-1\r\n%s OK capabilities\r\n", tag)
+				fmt.Fprintf(conn, "* CAPABILITY %s\r\n%s OK capabilities\r\n", capabilities, tag)
 			case "NOOP":
 				fmt.Fprintf(conn, "%s OK completed\r\n", tag)
 			case "LOGOUT":
@@ -138,12 +142,15 @@ func googleIMAPFixture(t *testing.T, reject, announce bool) (*Gmail, *googleProt
 	})
 	tokens := &googleTestTokens{}
 	g := &Gmail{Email: "fixture@example.invalid", Password: "must-not-be-used", TokenSource: tokens, dialTLS: dial}
+	if provider == "fastmail" {
+		g.OAuthProvider, g.Server = provider, fastmailTestServer()
+	}
 	t.Cleanup(g.Close)
 	return g, log, tokens
 }
 
 func TestGoogleIMAPXOAUTH2SessionsReconnectAndCapabilities(t *testing.T) {
-	g, log, tokens := googleIMAPFixture(t, false, true)
+	g, log, tokens := oauthIMAPFixture(t, "", false, true)
 	cutoff := errors.New("fixture closes session")
 	if err := g.withClient(func(c *client.Client) error {
 		if err := c.Noop(); err != nil {
@@ -181,7 +188,7 @@ func TestGoogleIMAPXOAUTH2SessionsReconnectAndCapabilities(t *testing.T) {
 }
 
 func TestGoogleIMAPXOAUTH2CapabilityFallback(t *testing.T) {
-	g, log, _ := googleIMAPFixture(t, false, false)
+	g, log, _ := oauthIMAPFixture(t, "", false, false)
 	if err := g.withClient(func(c *client.Client) error { return c.Noop() }); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +210,7 @@ func assertGoogleAuthError(t *testing.T, err error) {
 }
 
 func TestGoogleIMAPXOAUTH2RejectionDoesNotDowngrade(t *testing.T) {
-	g, log, _ := googleIMAPFixture(t, true, true)
+	g, log, _ := oauthIMAPFixture(t, "", true, true)
 	assertGoogleAuthError(t, g.withClient(func(c *client.Client) error { return c.Noop() }))
 	commands, _ := log.snapshot()
 	if strings.Join(commands, ";") != "AUTHENTICATE XOAUTH2" {
@@ -211,8 +218,12 @@ func TestGoogleIMAPXOAUTH2RejectionDoesNotDowngrade(t *testing.T) {
 	}
 }
 
-func googleSMTPFixture(t *testing.T, reject bool) (*Gmail, *googleProtocolLog, *googleTestTokens) {
+func oauthSMTPFixture(t *testing.T, provider string, reject bool) (*Gmail, *googleProtocolLog, *googleTestTokens) {
 	t.Helper()
+	wantMechanism, failureReply := "XOAUTH2", "\r\n"
+	if provider == "fastmail" {
+		wantMechanism, failureReply = "OAUTHBEARER", "AQ==\r\n"
+	}
 	log := &googleProtocolLog{}
 	dial := serveGoogleProtocol(t, func(conn net.Conn) {
 		fmt.Fprint(conn, "220 fixture ESMTP\r\n")
@@ -227,24 +238,24 @@ func googleSMTPFixture(t *testing.T, reject bool) (*Gmail, *googleProtocolLog, *
 			log.command(verb)
 			switch verb {
 			case "EHLO":
-				fmt.Fprint(conn, "250-fixture\r\n250 AUTH XOAUTH2 PLAIN LOGIN\r\n")
+				fmt.Fprintf(conn, "250-fixture\r\n250 AUTH %s PLAIN LOGIN\r\n", wantMechanism)
 			case "AUTH":
 				mechanism, payload, _ := strings.Cut(arg, " ")
-				if mechanism != "XOAUTH2" {
+				if mechanism != wantMechanism {
 					t.Errorf("OAuth downgraded to %s", mechanism)
 					return
 				}
 				decoded, err := base64.StdEncoding.DecodeString(payload)
 				if err != nil {
-					t.Error("invalid SMTP XOAUTH2 encoding")
+					t.Error("invalid SMTP OAuth encoding")
 					return
 				}
 				log.payload(string(decoded))
 				if reject {
 					fmt.Fprintf(conn, "334 %s\r\n", base64.StdEncoding.EncodeToString([]byte(`{"status":"401","private":"fixture-server-secret"}`)))
 					response, err := r.ReadString('\n')
-					if err != nil || response != "\r\n" {
-						t.Error("SMTP error challenge did not receive an empty response")
+					if err != nil || response != failureReply {
+						t.Error("SMTP error challenge received the wrong SASL response")
 						return
 					}
 					fmt.Fprint(conn, "535 fixture-server-secret\r\n")
@@ -278,11 +289,14 @@ func googleSMTPFixture(t *testing.T, reject bool) (*Gmail, *googleProtocolLog, *
 	})
 	tokens := &googleTestTokens{}
 	g := &Gmail{Email: "fixture@example.invalid", Password: "must-not-be-used", TokenSource: tokens, dialTLS: dial}
+	if provider == "fastmail" {
+		g.OAuthProvider, g.Server = provider, fastmailTestServer()
+	}
 	return g, log, tokens
 }
 
 func TestGoogleSMTPXOAUTH2VerifyAndSendFreshTokens(t *testing.T) {
-	g, log, tokens := googleSMTPFixture(t, false)
+	g, log, tokens := oauthSMTPFixture(t, "", false)
 	if tokens.calls.Load() != 0 {
 		t.Fatal("token fetched before authentication")
 	}
@@ -315,7 +329,7 @@ func TestGoogleSMTPXOAUTH2VerifyAndSendFreshTokens(t *testing.T) {
 }
 
 func TestGoogleSMTPXOAUTH2RejectionDoesNotDowngrade(t *testing.T) {
-	g, log, tokens := googleSMTPFixture(t, true)
+	g, log, tokens := oauthSMTPFixture(t, "", true)
 	assertGoogleAuthError(t, g.VerifySMTP())
 	assertGoogleAuthError(t, g.Send(Draft{To: "recipient@example.invalid", Body: "Synthetic fixture"}))
 	commands, payloads := log.snapshot()
@@ -375,7 +389,7 @@ func TestGoogleSMTPXOAUTH2RefusesInsecureWrongHostOrUnsupportedAuth(t *testing.T
 func TestGoogleIMAPXOAUTH2RefusesPlaintextAndWrongHost(t *testing.T) {
 	for _, wrongHost := range []bool{false, true} {
 		t.Run(fmt.Sprint(wrongHost), func(t *testing.T) {
-			g, log, tokens := googleIMAPFixture(t, false, true)
+			g, log, tokens := oauthIMAPFixture(t, "", false, true)
 			if wrongHost {
 				g.Server = gmailServer
 				g.Server.IMAPHost = "imap.example.invalid"

@@ -121,6 +121,20 @@ Once an account is remembered, future launches show its cached inbox immediately
 
 IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, analytics, or hosted backend. Login verifies SMTP authentication without sending a message; no outgoing mail is sent until you explicitly confirm it in the composer.
 
+## Fastmail setup
+
+Choose **Ctrl+A → Add account → Fastmail**, then press Enter to approve Poste in your browser. No developer console, client secret, or app password is needed. Command-line sign-in is also available:
+
+```sh
+poste --add-fastmail
+```
+
+Poste registers a native public client automatically with Fastmail, uses PKCE and a provider-specific loopback callback, and requests mail and offline access only. The authenticated mailbox comes from Fastmail's token response, including custom-domain addresses. Mail connects directly over TLS to Fastmail's IMAP and SMTP servers using OAuth; login checks SMTP authentication without sending mail.
+
+Access and rotating refresh tokens stay in the system keyring. The TUI and background worker serialize renewal so they never reuse a superseded refresh token. Reconnecting preserves an existing Fastmail account's mail cache, drafts, name, and signature. An address saved for a different provider is not silently replaced.
+
+**Alt+P** on Fastmail's setup screen selects the app-password alternative; **Alt+B** returns to browser sign-in. **Ctrl+R** toggles remembering and **Ctrl+O** reopens the browser while waiting. See [Fastmail's developer documentation](https://www.fastmail.com/dev/#oauth-at-fastmail).
+
 ## Background mail sync
 
 On Linux with systemd, open **Settings → Sync & storage → Background mail sync → Install**, or run `poste --install-background`. Poste installs a private user service that starts with your user session and watches every remembered account. It caches the newest three Inbox pages and fetches recent message bodies while the TUI is closed, so most first opens come from disk. Gmail bodies are fetched ten per command. Messages over 8 MiB and bodies beyond the per-pass cache budget stay on demand. The normal per-account cache limit still applies.

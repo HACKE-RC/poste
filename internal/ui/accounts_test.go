@@ -49,7 +49,7 @@ func TestCancelAddAccountRestoresInbox(t *testing.T) {
 
 func TestAddAccountChoosesProviderBeforeLeavingMailbox(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, provider := range []string{"gmail", account.MicrosoftProvider} {
+	for _, provider := range []string{"gmail", account.MicrosoftProvider, account.FastmailProvider} {
 		t.Run(provider, func(t *testing.T) {
 			m := fixture(t)
 			m.cursor = 3
@@ -68,11 +68,14 @@ func TestAddAccountChoosesProviderBeforeLeavingMailbox(t *testing.T) {
 			if len(items) != 7 || items[0].title != "Gmail" || items[1].title != "Microsoft Outlook" || items[6].id != account.CustomProvider {
 				t.Fatal("provider choices missing", items)
 			}
-			if provider == account.MicrosoftProvider {
-				m, _ = key(m, "down")
+			for i, item := range items {
+				if item.id == provider {
+					m.menu.cursor = i
+					break
+				}
 			}
 			m, _ = key(m, "enter")
-			if m.mode != modeSetup || m.email != "" || m.returnAccount != email || m.microsoftSetup != (provider == account.MicrosoftProvider) || m.googleSetup != (provider == account.GmailProvider) || m.googleExpectedEmail != "" {
+			if m.mode != modeSetup || m.email != "" || m.returnAccount != email || m.microsoftSetup != (provider == account.MicrosoftProvider) || m.browserOAuthSetup != supportsBrowserOAuth(provider) || m.browserOAuthExpectedEmail != "" {
 				t.Fatal("provider opened the wrong sign-in flow")
 			}
 			m, _ = key(m, "esc")

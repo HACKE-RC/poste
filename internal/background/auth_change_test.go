@@ -72,6 +72,9 @@ func TestDaemonReopensAccountWhenAuthorizationChanges(t *testing.T) {
 	for i, identity := range []rememberedAccount{
 		{key: email, auth: "google", clientID: "first-client"},
 		{key: email, auth: "google", clientID: "replacement-client"},
+		{key: email, auth: "fastmail", clientID: "fastmail-client"},
+		{key: email, auth: "fastmail", clientID: "replacement-fastmail-client"},
+		{key: email},
 	} {
 		updates <- identity
 		seen := map[event]bool{await(): true, await(): true}

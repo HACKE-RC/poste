@@ -75,11 +75,12 @@ func (g *Gmail) VerifySMTP() error {
 
 func (g *Gmail) authenticateSMTP(c *smtp.Client, server Server) error {
 	if g.TokenSource != nil {
-		if server.SMTPHost != "smtp.gmail.com" {
-			return googleAuthError()
+		auth, err := g.oauthSMTPAuth(server)
+		if err != nil {
+			return err
 		}
-		if err := c.Auth(&googleSMTPAuth{source: g.TokenSource, user: g.smtpUsername()}); err != nil {
-			return googleAuthError()
+		if err := c.Auth(auth); err != nil {
+			return g.oauthAuthError()
 		}
 		return nil
 	}

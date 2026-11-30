@@ -409,6 +409,21 @@ func OpenService(email string) (mailbox.Service, error) {
 		}
 		return GoogleService(identity, token, true)
 	}
+	if identity.Auth == FastmailAuth && identity.Provider == FastmailProvider {
+		var token *oauth2.Token
+		err := withFastmailLock(identity.Email, func() error {
+			var err error
+			token, err = loadFastmailToken(identity.Email)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		return FastmailService(identity, token, true)
+	}
+	if identity.Auth != "" {
+		return nil, fmt.Errorf("%w: saved account authentication does not match its provider; sign in again", mailbox.ErrAuthentication)
+	}
 	if _, ok := MailProviderFor(identity.Provider); !ok {
 		return nil, errors.New("unsupported mail provider")
 	}

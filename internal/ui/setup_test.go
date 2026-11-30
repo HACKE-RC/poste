@@ -191,22 +191,35 @@ func TestSetupScreensFitEverySize(t *testing.T) {
 		{"gmail", func(m *Model) { m.openSetupForm(account.GmailProvider) }},
 		{"gmail password", func(m *Model) {
 			m.openSetupForm(account.GmailProvider)
-			m.switchGoogleSetup(false)
+			m.switchBrowserOAuthSetup(false)
 		}},
 		{"google waiting", func(m *Model) {
 			m.openSetupForm(account.GmailProvider)
-			m.googleLogin = &account.GoogleLogin{URL: "https://accounts.google.com/o/oauth2/v2/auth"}
-			m.cancelGoogle, m.busy = func() {}, true
+			m.browserOAuthLogin = &account.GoogleLogin{URL: "https://accounts.google.com/o/oauth2/v2/auth"}
+			m.cancelBrowserOAuth, m.busy = func() {}, true
 			m.setStatus("Waiting for Google approval…", false)
 		}},
 		{"google reconnect", func(m *Model) {
 			m.prepareSignInAgain(account.Identity{Email: "person@example.com", Auth: account.GoogleAuth})
 		}},
 		{"fastmail", func(m *Model) { m.openSetupForm(account.FastmailProvider) }},
+		{"fastmail password", func(m *Model) {
+			m.openSetupForm(account.FastmailProvider)
+			m.switchBrowserOAuthSetup(false)
+		}},
+		{"fastmail waiting", func(m *Model) {
+			m.openSetupForm(account.FastmailProvider)
+			m.browserOAuthLogin = &account.FastmailLogin{URL: "https://api.fastmail.com/oauth/authorize"}
+			m.cancelBrowserOAuth, m.busy = func() {}, true
+			m.setStatus("Waiting for Fastmail approval…", false)
+		}},
+		{"fastmail reconnect", func(m *Model) {
+			m.prepareSignInAgain(account.Identity{Provider: account.FastmailProvider, Email: "person@example.com", Auth: account.FastmailAuth})
+		}},
 		{"proton", func(m *Model) { m.openSetupForm(account.ProtonProvider) }},
 		{"failure", func(m *Model) {
 			m.openSetupForm(account.GmailProvider)
-			m.switchGoogleSetup(false)
+			m.switchBrowserOAuthSetup(false)
 			m.setStatus("Gmail rejected the app password. Check your app password at myaccount.google.com/apppasswords, then try again.", true)
 		}},
 		{"microsoft", func(m *Model) { m.openSetupForm(account.MicrosoftProvider) }},
@@ -264,11 +277,11 @@ func TestPasswordFormTakesKeysAndClicks(t *testing.T) {
 	}
 	// Gmail defaults to browser sign-in; its explicit alternative keeps the
 	// password form available for existing accounts.
-	if !m.googleSetup {
+	if !m.browserOAuthSetup {
 		t.Fatal("Gmail did not default to browser sign-in")
 	}
 	m, _, clicked = clickZone(t, m, "setupAuth")
-	if !clicked || m.googleSetup {
+	if !clicked || m.browserOAuthSetup {
 		t.Fatal("app-password alternative did not open")
 	}
 	// The cursor sits after the typed address, inside the email field.

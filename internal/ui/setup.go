@@ -72,11 +72,11 @@ func (m *Model) setupKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.setupChoosing {
 		return m.providerChooserKey(key)
 	}
-	if key == "alt+p" && m.googleSetup {
-		return m.switchGoogleSetup(false)
+	if key == "alt+p" && m.browserOAuthSetup {
+		return m.switchBrowserOAuthSetup(false)
 	}
-	if key == "alt+b" && !m.busy && !m.microsoftSetup && (m.setupProvider == "" || m.setupProvider == account.GmailProvider) {
-		return m.switchGoogleSetup(true)
+	if key == "alt+b" && !m.busy && !m.microsoftSetup && supportsBrowserOAuth(m.setupProvider) {
+		return m.switchBrowserOAuthSetup(true)
 	}
 	if m.busy {
 		if key == "ctrl+o" {
@@ -88,10 +88,10 @@ func (m *Model) setupKey(k tea.KeyPressMsg) tea.Cmd {
 		m.openMenu(menuProviders)
 		return nil
 	}
-	if m.googleSetup {
+	if m.browserOAuthSetup {
 		switch key {
 		case "enter":
-			return m.startGoogle()
+			return m.startBrowserOAuth()
 		case "ctrl+r":
 			m.remember = !m.remember
 		}
@@ -252,12 +252,13 @@ func (m *Model) resizeSetup() {
 
 // prepareSignInAgain restores a saved account's sign-in method and identity.
 func (m *Model) prepareSignInAgain(identity account.Identity) {
+	m.stopBrowserOAuth()
 	m.setupChoosing = false
 	m.microsoftSetup = identity.Provider == account.MicrosoftProvider
-	m.googleSetup = identity.Auth == account.GoogleAuth
-	m.googleExpectedEmail = ""
-	if m.googleSetup {
-		m.googleExpectedEmail = identity.Email
+	m.browserOAuthSetup = identity.Auth == account.GoogleAuth || identity.Auth == account.FastmailAuth
+	m.browserOAuthExpectedEmail = ""
+	if m.browserOAuthSetup {
+		m.browserOAuthExpectedEmail = identity.Email
 	}
 	if identity.Provider != account.MicrosoftProvider {
 		m.prepareSetup(identity.Provider)
@@ -295,8 +296,8 @@ func (m *Model) prepareSignInAgain(identity account.Identity) {
 // leaveSetup cancels browser sign-in first, then returns to the previous
 // account, onboarding step or provider list. Ctrl+C quits.
 func (m *Model) leaveSetup(key string) tea.Cmd {
-	if m.cancelGoogle != nil || m.googleLogin != nil {
-		m.stopGoogle()
+	if m.cancelBrowserOAuth != nil || m.browserOAuthLogin != nil {
+		m.stopBrowserOAuth()
 		m.busy = false
 		m.setStatus("Sign-in cancelled", false)
 		if key == "esc" {
@@ -339,23 +340,23 @@ func (m *Model) leaveSetup(key string) tea.Cmd {
 // showProviderChooser shows the provider list a sign-in starts from: the
 // first screen whenever there is no account to show.
 func (m *Model) showProviderChooser() {
-	m.stopGoogle()
+	m.stopBrowserOAuth()
 	m.mode = modeSetup
 	m.setupChoosing = true
 	m.microsoftSetup = false
-	m.googleSetup = false
-	m.googleExpectedEmail = ""
+	m.browserOAuthSetup = false
+	m.browserOAuthExpectedEmail = ""
 	m.setStatus("", false)
 }
 
 // openSetupForm shows provider's sign-in form, keeping what was typed.
 func (m *Model) openSetupForm(provider string) {
-	m.stopGoogle()
+	m.stopBrowserOAuth()
 	m.mode = modeSetup
 	m.setupChoosing = false
 	m.microsoftSetup = provider == account.MicrosoftProvider
-	m.googleSetup = provider == account.GmailProvider
-	m.googleExpectedEmail = ""
+	m.browserOAuthSetup = supportsBrowserOAuth(provider)
+	m.browserOAuthExpectedEmail = ""
 	if !m.microsoftSetup {
 		m.prepareSetup(provider)
 	}
@@ -396,11 +397,11 @@ func (m *Model) chooseSetupProvider(i int) tea.Cmd {
 // openSetupLink opens the page the form links to: where the provider makes
 // its passwords, or Microsoft's sign-in page once it has given a code.
 func (m Model) openSetupLink() tea.Cmd {
-	if m.googleSetup {
-		if m.googleLogin == nil {
+	if m.browserOAuthSetup {
+		if m.browserOAuthLogin == nil {
 			return nil
 		}
-		return openGoogleSignIn(m.googleLogin.URL)
+		return openBrowserSignIn(browserLoginURL(m.browserOAuthLogin))
 	}
 	if m.microsoftSetup {
 		if m.microsoftLogin == nil {
@@ -436,8 +437,8 @@ func (m *Model) setupMouse(v mouseMsg, t target) tea.Cmd {
 	case "setupLink":
 		return m.openSetupLink()
 	case "setupAuth":
-		if m.googleSetup || !m.busy {
-			return m.switchGoogleSetup(!m.googleSetup)
+		if supportsBrowserOAuth(m.setupProvider) && (m.browserOAuthSetup || !m.busy) {
+			return m.switchBrowserOAuthSetup(!m.browserOAuthSetup)
 		}
 		return nil
 	case "setupProvider":
@@ -453,8 +454,8 @@ func (m *Model) setupMouse(v mouseMsg, t target) tea.Cmd {
 			return m.chooseSetupProvider(m.setupChoice)
 		case m.microsoftSetup:
 			return m.startMicrosoft()
-		case m.googleSetup:
-			return m.startGoogle()
+		case m.browserOAuthSetup:
+			return m.startBrowserOAuth()
 		}
 		return m.connectMail()
 	case "setupSwitch":
@@ -629,8 +630,8 @@ func (m Model) setupScreen() (string, zones) {
 		return m.providerChooserScreen()
 	case m.microsoftSetup:
 		return m.microsoftSetupScreen()
-	case m.googleSetup:
-		return m.googleSetupScreen()
+	case m.browserOAuthSetup:
+		return m.browserOAuthSetupScreen()
 	case m.setupProvider == account.CustomProvider:
 		return m.customSetupScreen()
 	}
@@ -766,8 +767,8 @@ func (m Model) passwordSetupScreen() (string, zones) {
 			body = append(body, text)
 		}
 	}
-	if pr.ID == account.GmailProvider {
-		body = append(body, googleAuthRow(w, len(body), &zs, true))
+	if supportsBrowserOAuth(pr.ID) {
+		body = append(body, browserOAuthAuthRow(w, len(body), &zs, true))
 	}
 	gap()
 	body = append(body, m.rememberRow(w, len(body), &zs))
@@ -932,7 +933,7 @@ func (m Model) setupStatus(w int) []string {
 // sign-in it cannot call back is under way.
 func (m Model) setupBackLabel() string {
 	switch {
-	case m.cancelMicrosoft != nil || m.cancelGoogle != nil:
+	case m.cancelMicrosoft != nil || m.cancelBrowserOAuth != nil:
 		return "Esc cancel"
 	case m.busy && m.returnAccount == "" && !m.onboarding.returnToFinish:
 		return ""

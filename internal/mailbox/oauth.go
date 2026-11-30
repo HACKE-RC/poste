@@ -25,29 +25,39 @@ func googleAuthPayload(source oauth2.TokenSource, user string) ([]byte, error) {
 	if user == "" || strings.ContainsFunc(user, func(r rune) bool { return r <= ' ' || r == 127 }) {
 		return nil, googleAuthError()
 	}
-	token, err := source.Token()
-	if err != nil || token == nil || token.AccessToken == "" {
+	token, err := oauthBearerToken(source)
+	if err != nil {
 		return nil, googleAuthError()
 	}
-	// RFC 6750 b64token. In particular, reject SASL separators, whitespace,
-	// control characters and non-ASCII bytes before constructing the exchange.
-	for _, b := range token.AccessToken {
-		if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || strings.ContainsRune("-._~+/=", b)) {
-			return nil, googleAuthError()
-		}
-	}
-	return []byte("user=" + user + "\x01auth=Bearer " + token.AccessToken + "\x01\x01"), nil
+	return []byte("user=" + user + "\x01auth=Bearer " + token + "\x01\x01"), nil
 }
 
-// googleIMAPAuth retains the untagged capabilities received during AUTHENTICATE
+func oauthBearerToken(source oauth2.TokenSource) (string, error) {
+	if source == nil {
+		return "", ErrAuthentication
+	}
+	token, err := source.Token()
+	if err != nil || token == nil || token.AccessToken == "" {
+		return "", ErrAuthentication
+	}
+	// RFC 6750 b64token; SASL separators and non-ASCII bytes are forbidden.
+	for _, b := range token.AccessToken {
+		if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || strings.ContainsRune("-._~+/=", b)) {
+			return "", ErrAuthentication
+		}
+	}
+	return token.AccessToken, nil
+}
+
+// oauthIMAPAuth retains the untagged capabilities received during AUTHENTICATE
 // just as signIn does for LOGIN, without a pre-auth CAPABILITY round trip.
 // Replies and the SASL continuation exchange come from responses.Authenticate.
-type googleIMAPAuth struct {
+type oauthIMAPAuth struct {
 	*responses.Authenticate
 	announced bool
 }
 
-func (a *googleIMAPAuth) Handle(resp imap.Resp) error {
+func (a *oauthIMAPAuth) Handle(resp imap.Resp) error {
 	if name, _, ok := imap.ParseNamedResp(resp); ok && name == "CAPABILITY" {
 		a.announced = true
 	}
@@ -88,7 +98,7 @@ func (g *Gmail) signInGoogle(c *client.Client, conn net.Conn) error {
 		return err
 	}
 	sasl := &googleSASL{}
-	handler := &googleIMAPAuth{Authenticate: &responses.Authenticate{
+	handler := &oauthIMAPAuth{Authenticate: &responses.Authenticate{
 		Mechanism: sasl, InitialResponse: payload, RepliesCh: make(chan []byte, 10),
 	}}
 	// Do not query SASL-IR first: the ordinary continuation form works with

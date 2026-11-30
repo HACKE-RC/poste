@@ -158,6 +158,7 @@ func newModel(demo bool, accountOverride string, runtime *dictationRuntime) Mode
 }
 
 func (m *Model) startDemo(accountOverride string) {
+	m.stopBrowserOAuth()
 	m.service = mailbox.NewDemo()
 	m.online = true
 	m.email = "you@gmail.com"
@@ -312,6 +313,14 @@ func (m Model) freshView(demo bool) Model {
 }
 
 func (m *Model) acceptConnection(v connected) tea.Cmd {
+	// Startup results carry a service, not a new authentication identity.
+	// Keep session-only OAuth metadata even when the saved registry is older.
+	if v.err == nil && v.identity.Email == "" && strings.EqualFold(m.email, v.email) {
+		v.identity = m.currentIdentity()
+	}
+	if v.err == nil && len(v.folders) > 0 {
+		m.stopBrowserOAuth()
+	}
 	if v.err == nil && len(v.folders) > 0 && !strings.EqualFold(m.email, v.email) {
 		// A different login gets fresh mail, draft, thread, and outbox state.
 		// Pending deliveries belong to the saved account view in App.
@@ -508,7 +517,7 @@ func (m *Model) connectionFailed(v connected) tea.Cmd {
 	}
 	if m.mode != modeConnecting || v.signInRequired {
 		identity := account.IdentityFor(v.email)
-		if strings.EqualFold(v.email, m.email) && m.currentIdentity().Auth == account.GoogleAuth {
+		if strings.EqualFold(v.email, m.email) {
 			identity = m.currentIdentity()
 		}
 		if identity.Provider == "" && m.setupProvider != "" {

@@ -39,15 +39,16 @@ const defaultAbandonGrace = 3 * time.Second
 // is Gmail, whose extensions (labels, conversations, X-GM-RAW search) are used
 // whenever a server announces X-GM-EXT-1, and plain IMAP is used otherwise.
 type Gmail struct {
-	Email        string
-	Password     string `json:"-"`
-	IMAPUser     string // login for IMAP; defaults to Email
-	SMTPUser     string // login for SMTP; defaults to IMAPUser (then Email)
-	SMTPPassword string `json:"-"` // password for SMTP; defaults to Password
-	Server       Server
-	TokenSource  oauth2.TokenSource // OAuth access tokens; nil uses the account's password
-	dialTLS      func(string) (net.Conn, error)
-	abandonGrace time.Duration // defaultAbandonGrace when zero
+	Email         string
+	Password      string `json:"-"`
+	IMAPUser      string // login for IMAP; defaults to Email
+	SMTPUser      string // login for SMTP; defaults to IMAPUser (then Email)
+	SMTPPassword  string `json:"-"` // password for SMTP; defaults to Password
+	Server        Server
+	TokenSource   oauth2.TokenSource // OAuth access tokens; nil uses the account's password
+	OAuthProvider string             // "fastmail" uses OAUTHBEARER; empty/"google" uses Gmail XOAUTH2
+	dialTLS       func(string) (net.Conn, error)
+	abandonGrace  time.Duration // defaultAbandonGrace when zero
 
 	// Three sessions. Gmail answers a command about a third of a second
 	// after it is sent and go-imap v1 runs one command at a time per
@@ -168,7 +169,7 @@ func (g *Gmail) connectLocked(s *gmailSession) (*client.Client, error) {
 	c.Timeout = 30 * time.Second
 	c.ErrorLog = log.New(io.Discard, "", 0)
 	if g.TokenSource != nil {
-		err = g.signInGoogle(c, conn)
+		err = g.signInOAuth(c, conn)
 	} else if err = signIn(c, g.imapUsername(), g.Password); err != nil {
 		err = loginFailure(g.server(), err)
 	}
