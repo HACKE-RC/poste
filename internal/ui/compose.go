@@ -217,6 +217,7 @@ func (m *Model) composeKey(k tea.KeyPressMsg) tea.Cmd {
 	switch key {
 	case "esc", "ctrl+c":
 		m.confirm = confirmDraft
+		m.confirmChoice = 0
 		return nil
 	case "ctrl+s":
 		return m.saveDraft()
@@ -310,33 +311,6 @@ func (m *Model) clearComposeBuffers() {
 	clear(m.vim.undo[:])
 	clear(m.vim.redo[:])
 	m.draftRecords = nil
-}
-
-// confirmCloseKey answers "Save or discard?" when leaving the composer.
-func (m *Model) confirmCloseKey(key string) tea.Cmd {
-	switch key {
-	case "esc":
-		m.confirm = confirmNone
-	case "d", "D", "ctrl+d":
-		if err := m.discardDraft(); err != nil {
-			m.setStatus(err.Error(), true)
-			return nil
-		}
-		m.confirm = confirmNone
-		m.mode = modeMail
-		hadOriginal := m.draftOriginal != nil
-		draftID := m.draftID
-		m.clearComposeBuffers()
-		if hadOriginal {
-			m.setStatus("Changes discarded · draft kept as it was", false)
-		} else {
-			m.setStatus("Unsaved changes discarded", false)
-		}
-		return m.syncDraftCmd(draftID)
-	case "s", "enter":
-		return m.saveDraft()
-	}
-	return nil
 }
 
 func (m *Model) cycleComposeField(step int) {
@@ -464,5 +438,9 @@ func (m Model) composeScreen() (string, zones) {
 	card := lipgloss.NewStyle().Width(w+2).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(text)
 	var all zones
 	all.place((m.width-lipgloss.Width(card))/2+3, (m.height-1-lipgloss.Height(card))/2+1+m.composePadding(), cursors)
-	return lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, card) + "\n" + styles.quiet.Render(m.composeMode()), all
+	base := lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, card) + "\n" + styles.quiet.Render(m.composeMode())
+	if m.confirm == confirmDraft {
+		return m.composeClosePopup(base)
+	}
+	return base, all
 }

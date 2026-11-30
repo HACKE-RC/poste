@@ -21,7 +21,8 @@ var hoverable = map[string]bool{
 	"key": true, "toast": true, "sendNow": true, "readerFind": true,
 	"search": true, "searchScope": true, "filter": true, "completion": true,
 	"accounts": true, "nextPage": true, "menuItem": true, "theme": true,
-	"composeFiles": true, "composeQuote": true, "selection": true, "divider": true,
+	"composeFiles": true, "composeQuote": true, "composeFrom": true, "composeChoice": true, "composeClose": true,
+	"selection": true, "divider": true,
 }
 
 // hovered is the clickable zone under the pointer, if any.
@@ -45,6 +46,10 @@ func (m Model) alreadyLit(t target) bool {
 		return t.index == m.menu.cursor
 	case "theme":
 		return t.index == m.themeChoice
+	case "composeChoice":
+		return t.index == m.composeChoice
+	case "composeClose":
+		return t.index == m.confirmChoice
 	}
 	return false
 }

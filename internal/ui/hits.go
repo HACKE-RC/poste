@@ -47,6 +47,7 @@ type drawnKey struct {
 	menuAllKeys        bool
 	menuEditingNumber  bool
 	confirm            confirmKind
+	confirmChoice      int
 	themePicker        bool
 	themeChoice        int
 	folderPicker       bool
@@ -121,6 +122,7 @@ func (m Model) drawnKey() drawnKey {
 		menuAllKeys:        m.menu.allKeys,
 		menuEditingNumber:  m.menu.editingNumber,
 		confirm:            m.confirm,
+		confirmChoice:      m.confirmChoice,
 		themePicker:        m.themePicker,
 		themeChoice:        m.themeChoice,
 		folderPicker:       m.folderPicker,

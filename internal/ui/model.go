@@ -50,6 +50,7 @@ type Model struct {
 	mode          appMode
 	menu          overlay
 	confirm       confirmKind
+	confirmChoice int
 	status        string
 	failure       bool
 	statusSeq     int
