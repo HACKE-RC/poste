@@ -19,6 +19,7 @@ func privacyFixture(t *testing.T) Model {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("KITTY_WINDOW_ID", "")
+	t.Setenv("TERM_PROGRAM", "")
 	return fixture(t)
 }
 

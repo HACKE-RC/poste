@@ -99,7 +99,7 @@ func (m *Model) toggleHTML() tea.Cmd {
 		return nil
 	}
 	if !kittyEnabled() {
-		m.setStatus("Original HTML needs a direct Kitty terminal · the styled reader works here", false)
+		m.setStatus("Original HTML needs Kitty or Ghostty outside tmux · the styled reader works here", false)
 		return nil
 	}
 	m.clearReaderFind()

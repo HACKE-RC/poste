@@ -75,6 +75,33 @@ func TestOriginalHTMLIndependentOfImageSetting(t *testing.T) {
 	}
 }
 
+// Ghostty speaks Kitty's graphics protocol, Unicode placeholders included, so
+// the original HTML view and pictures work there as in Kitty, while OSC 66
+// text sizing stays off. A Ghostty under tmux, like a Kitty, gets text.
+func TestGhosttyShowsOriginalHTML(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("KITTY_WINDOW_ID", "")
+	t.Setenv("TMUX", "")
+	t.Setenv("POSTE_NO_IMAGES", "")
+	for _, env := range [][2]string{{"xterm-ghostty", "ghostty"}, {"xterm-256color", "ghostty"}} {
+		t.Setenv("TERM", env[0])
+		t.Setenv("TERM_PROGRAM", env[1])
+		if !KittyGraphics() || KittyTextSizingAvailable() {
+			t.Fatalf("TERM=%s TERM_PROGRAM=%s: graphics=%v text sizing=%v", env[0], env[1], KittyGraphics(), KittyTextSizingAvailable())
+		}
+		m := fixture(t)
+		m.letter.HTML = `<h1>Original design</h1>`
+		if m.toggleHTML(); !m.html.original || !m.html.loading {
+			t.Fatalf("TERM=%s: H did not open the original design: %q", env[0], m.status)
+		}
+		m.resetHTML()
+	}
+	t.Setenv("TMUX", "/tmp/tmux-1000/default,1,0")
+	if KittyGraphics() {
+		t.Fatal("Ghostty under tmux claimed pictures")
+	}
+}
+
 func TestAddressPrivacySuppressesPendingGraphics(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("TERM", "xterm-kitty")

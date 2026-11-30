@@ -52,7 +52,7 @@ func previewAttachment(ctx context.Context, a mailbox.Attachment, token, page, w
 	}
 	if _, _, err := image.DecodeConfig(bytes.NewReader(a.Data)); err == nil {
 		if !kitty {
-			r.body = "Image preview requires Image rendering in Settings → Reading and a Kitty terminal."
+			r.body = "Image preview requires Image rendering in Settings → Reading and Kitty or Ghostty."
 			return r
 		}
 		img := renderImagePartsSized(ctx, []mailbox.Attachment{{Data: a.Data}}, token, width, height)
@@ -150,7 +150,7 @@ func previewPDF(ctx context.Context, a mailbox.Attachment, r attachmentResult, p
 	}
 	r.body = previewText(text.String(), text.truncated)
 	if strings.TrimSpace(text.String()) == "" {
-		r.body = "This page has no extractable text.\nOpen poste in Kitty for a page image, or press D to save the PDF."
+		r.body = "This page has no extractable text.\nOpen poste in Kitty or Ghostty for a page image, or press D to save the PDF."
 	} else if kitty {
 		r.body = "Page image unavailable; showing text.\n\n" + r.body
 	}

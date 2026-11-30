@@ -140,8 +140,13 @@ func (m *Model) syncGraphics() tea.Cmd {
 	return tea.Raw(want)
 }
 
+// kittyEnabled reports whether the terminal shows pictures with Kitty's
+// graphics protocol and its Unicode placeholders: Kitty itself, or Ghostty,
+// which speaks the same protocol. tmux passes neither through.
 func kittyEnabled() bool {
-	return (os.Getenv("TERM") == "xterm-kitty" || os.Getenv("KITTY_WINDOW_ID") != "") && os.Getenv("TMUX") == "" && os.Getenv("POSTE_NO_IMAGES") == ""
+	term := os.Getenv("TERM")
+	graphics := term == "xterm-kitty" || os.Getenv("KITTY_WINDOW_ID") != "" || term == "xterm-ghostty" || os.Getenv("TERM_PROGRAM") == "ghostty"
+	return graphics && os.Getenv("TMUX") == "" && os.Getenv("POSTE_NO_IMAGES") == ""
 }
 
 // KittyGraphics reports whether poste shows pictures with Kitty's graphics
@@ -155,7 +160,9 @@ func KittyTextSizingAvailable() bool {
 	// Kitty sets no TERM_PROGRAM. Terminals that do, such as tern, may claim
 	// xterm-kitty and inherit KITTY_WINDOW_ID while honoring OSC 66's width
 	// but not its scale, which spreads normal-size title text across gaps.
-	if program := os.Getenv("TERM_PROGRAM"); program != "" && program != "kitty" {
+	// Ghostty shows pictures but is not trusted with OSC 66 either, even
+	// where sudo has dropped its TERM_PROGRAM.
+	if program := os.Getenv("TERM_PROGRAM"); program != "" && program != "kitty" || os.Getenv("TERM") == "xterm-ghostty" {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)

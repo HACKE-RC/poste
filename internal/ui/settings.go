@@ -114,14 +114,14 @@ func (m Model) settings(section menuKind) []setting {
 			m.showQuotes = m.prefs.ExpandQuotes
 			return nil
 		}
-		renderImages := m.onOffSetting("render-images", "Image rendering", "Image attachment previews in a direct Kitty terminal.", func(p *account.Preferences) *bool { return &p.RenderImages })
+		renderImages := m.onOffSetting("render-images", "Image rendering", "Image attachment previews in Kitty or Ghostty, outside tmux.", func(p *account.Preferences) *bool { return &p.RenderImages })
 		renderImages.reset = (*Model).imageRenderingChanged
 		renderImages.reload = (*Model).reloadImages
 		return []setting{
 			m.onOffSetting("mark", "Mark read when previewed", "Mark a message read as soon as it shows in the reader.", func(p *account.Preferences) *bool { return &p.MarkRead }),
 			quotes,
 			renderImages,
-			m.onOffSetting("html", "Prefer original HTML in Kitty", "Open HTML mail in the sender's design; H switches back to text.", func(p *account.Preferences) *bool { return &p.OriginalHTML }),
+			m.onOffSetting("html", "Prefer original HTML", "Open HTML mail in the sender's design in Kitty or Ghostty; H switches back to text.", func(p *account.Preferences) *bool { return &p.OriginalHTML }),
 			m.onOffSetting("markdown", "Format Markdown in plain-text mail", "Draw headings, lists, code and links in plain-text mail written in Markdown.", func(p *account.Preferences) *bool { return &p.RenderMarkdown }),
 			m.onOffSetting("live-search", "Live search matches", "The search popup lists cached mail that matches while you type.", func(p *account.Preferences) *bool { return &p.LiveSearch }),
 		}

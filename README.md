@@ -42,7 +42,7 @@ The release workflow checks the tag against `Version`, runs the tests, builds th
 
 ```sh
 poste          # connect Gmail, or open your remembered account
-poste --demo   # explore sample mail and drafts, including a Kitty image preview
+poste --demo   # explore sample mail and drafts, including image previews in Kitty or Ghostty
 poste --logout # remove the last active account and its saved credentials
 poste --clear-cache # remove disk cache for the last active account
 poste --install-background # install and start background mail sync
@@ -231,7 +231,7 @@ If the Voxtype daemon is installed and running, **hold Space** in any Poste text
 | D | Download all attachments |
 | a / Shift+A | Browse attachments; fullscreen keeps the email visible beside the preview |
 | Shift+V | Select an email range; j/k or arrows extend, V keeps, Enter opens actions, Esc clears |
-| H | Toggle styled reader / original HTML design in Kitty |
+| H | Toggle styled reader / original HTML design in Kitty or Ghostty |
 | Alt+1…9,0,a…z | Open the link with the matching marker in the email |
 | y | Copy the opened message to the clipboard |
 | d | Browse this account's local drafts |
@@ -288,7 +288,7 @@ HTML messages open in a styled terminal reader: headings, bold and italic text, 
 
 The text reader never shows images or loads anything from the network. Images appear only in the original HTML view (**H**), which loads every image in the email: embedded ones directly and remote ones through isolated HTTPS requests without cookies or referrers, with private-network destinations and tracking pixels rejected and byte and pixel limits enforced. Images that do not declare a size are shown small. **Settings → Reading → Image rendering** controls graphical attachment previews.
 
-Press **H** in a direct Kitty terminal to show the sender's HTML/CSS design as a scrollable image in the right pane. **j/k** scrolls; **H** returns to the styled reader at its previous position. In a conversation this renders the opened reply, and **v** also controls quoted history in the original-design view. Attachments remain available with **A**. Text stays visible while the browser renders; recent original previews are cached in memory. The first preview starts the browser and takes about 0.4 s; those that follow take about 0.1 s, and a very long mail up to 0.4 s. Kitty places an image of at most 296 rows, so a longer mail is drawn as several images stacked without a gap. The picture is sized to your terminal's real cells, which Kitty reports in pixels; a terminal that does not say is taken to have cells twice as tall as wide.
+Press **H** in Kitty or Ghostty, outside tmux, to show the sender's HTML/CSS design as a scrollable image in the right pane. **j/k** scrolls; **H** returns to the styled reader at its previous position. In a conversation this renders the opened reply, and **v** also controls quoted history in the original-design view. Attachments remain available with **A**. Text stays visible while the browser renders; recent original previews are cached in memory. The first preview starts the browser and takes about 0.4 s; those that follow take about 0.1 s, and a very long mail up to 0.4 s. Kitty's graphics protocol places an image of at most 296 rows, so a longer mail is drawn as several images stacked without a gap. The picture is sized to your terminal's real cells, which Kitty and Ghostty report in pixels; a terminal that does not say is taken to have cells twice as tall as wide.
 
 The HTML preview uses the active Poste theme's background and text color throughout, including nested sender tables and cards. Sender background colors and gradients are overridden together with text colors to preserve contrast; embedded image pixels remain unchanged. Saving or cancelling a theme choice refreshes an open HTML preview; cached snapshots are separated by theme colors.
 
@@ -328,13 +328,13 @@ The extra cells only affect display: selecting Hindi copies the original Unicode
 
 Press **A** to browse the opened message's files in the right pane. **j/k** or clicking a filename selects it and loads its preview. **Tab** switches between selecting files and scrolling the preview; **[ / ]** switches files from either focus. **D** saves only the selected file, and **Esc** returns to the message at the same scroll position. Opening previews does not mark mail read.
 
-Text files (including Markdown, JSON, source code, and logs in UTF-8) show as scrollable text, capped at 128 KiB per preview. PDFs open one page at a time: **n/p** changes pages. In Kitty they render as page images; **v** switches between image and text. Other terminals, including tmux, show extracted text. Scanned PDFs need Kitty for a visual preview. PDF support uses Poppler's `pdfinfo`, `pdftotext`, and `pdftoppm`, already installed on this machine. Temporary PDF files live in a private directory and are removed after conversion. Unsupported files remain selectable and downloadable.
+Text files (including Markdown, JSON, source code, and logs in UTF-8) show as scrollable text, capped at 128 KiB per preview. PDFs open one page at a time: **n/p** changes pages. In Kitty and Ghostty they render as page images; **v** switches between image and text. Other terminals, including tmux, show extracted text. Scanned PDFs need Kitty or Ghostty for a visual preview. PDF support uses Poppler's `pdfinfo`, `pdftotext`, and `pdftoppm`, already installed on this machine. Temporary PDF files live in a private directory and are removed after conversion. Unsupported files remain selectable and downloadable.
 
 The demo's first message includes an image, a two-page PDF, and a text file to try this out.
 
-## Kitty images
+## Images in Kitty and Ghostty
 
-With **Settings → Reading → Image rendering** enabled in a **direct Kitty terminal**, attached, MIME-embedded, and explicitly loaded remote PNG, JPEG, GIF, or WebP images render inside the right pane using Unicode graphics placeholders. Plain PNG/JPEG and basic WebP render directly in Poste, sized to the terminal's actual cells. Animation and richer color/orientation metadata still use `kitten icat`, so keep `kitten` on PATH for those images. No image viewer window is opened. Images move with the reading pane when scrolled.
+With **Settings → Reading → Image rendering** enabled in **Kitty or Ghostty**, outside tmux, attached, MIME-embedded, and explicitly loaded remote PNG, JPEG, GIF, or WebP images render inside the right pane using Unicode graphics placeholders. Plain PNG/JPEG and basic WebP render directly in Poste, sized to the terminal's actual cells. Animation and richer color/orientation metadata still use `kitten icat`, so keep `kitten` on PATH for those images. No image viewer window is opened. Images move with the reading pane when scrolled.
 
 The attachment renderer previews up to three images per message. Animated GIF/APNG and extended WebP retain Kitty's frame handling. Images larger than 16 million pixels are rejected. Graphics are disabled under tmux and in other terminals; text and PDF text previews still work. `POSTE_NO_IMAGES=1 poste` disables graphics explicitly. Original HTML previews block the browser's network access and remain entirely inside the terminal.
 
