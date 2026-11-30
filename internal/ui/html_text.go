@@ -259,7 +259,7 @@ func (r *htmlTextRenderer) document(root *html.Node, width int) styledTextDocume
 		text.WriteString("\n\n" + r.paints.quiet.render(wrap("Quoted history · v expand", width)))
 	}
 	if len(r.links) > 0 {
-		text.WriteString("\n\n" + readerDivider(width) + "\n" + r.paints.strong.render("Links") + r.paints.quiet.render("  Alt+key opens"))
+		text.WriteString("\n\n" + readerDivider(width) + "\n" + r.paints.strong.render("Links") + strings.Repeat(" ", max(2, width-len("Links")-len("Alt+key opens"))) + r.paints.quiet.render("Alt+key opens"))
 		for i, link := range r.links {
 			label := "[" + readerLinkKey(i) + "] " + shortLink(link)
 			text.WriteString("\n" + r.link(link, r.paints.link.render(r.wrap(label, width, false))))

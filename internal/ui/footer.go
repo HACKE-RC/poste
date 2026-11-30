@@ -257,9 +257,13 @@ func (f *footer) browsingFiles(m *Model) {
 	if m.attachments.previewFocus {
 		list, preview = preview, list
 	}
+	view := []keyHint{{"Tab", preview}}
+	if m.attachments.pages > 1 {
+		view = append(view, keyHint{"n/p", "page"})
+	}
 	f.groups = []hintGroup{
 		{"FILE", []keyHint{{"j/k", list}, {"[/]", "file"}}},
-		{"VIEW", []keyHint{{"Tab", preview}, {"n/p", "PDF page"}}},
+		{"VIEW", view},
 		{"SAVE", []keyHint{{c("D"), "save"}, {"Esc", "back"}}},
 	}
 }

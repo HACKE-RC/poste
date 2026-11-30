@@ -54,7 +54,7 @@ func remindersMenu() menuSpec {
 	return menuSpec{
 		title:   "Reminders · this device",
 		context: quietContext(func(Model) string { return "Local schedules · not synced to Gmail or Outlook" }),
-		hints:   hints(keyHint{"Enter", "manage"}, keyHint{"x", "cancel / unsnooze"}, keyHint{"/", "filter"}, keyHint{"Esc", "back"}),
+		hints:   hints(keyHint{"Enter", "manage"}, keyHint{"x", "cancel / unsnooze"}, keyHint{"Esc", "back"}),
 		items:   Model.reminderItems,
 		choose: func(m *Model, item menuItem) tea.Cmd {
 			m.manageReminder(item.id)
@@ -240,7 +240,7 @@ func reminderTimesMenu() menuSpec {
 	return menuSpec{
 		heading: reminderTimesTitle,
 		context: quietContext(reminderTimesContext),
-		hints:   hints(keyHint{"Enter", "select"}, keyHint{"↑/↓", "choose"}, keyHint{"Esc", "back"}, keyHint{"", "local time"}),
+		hints:   hints(keyHint{"Enter", "select"}, keyHint{"Esc", "back"}, keyHint{"", "local time"}),
 		items:   func(Model) []menuItem { return reminderTimeItems(time.Now()) },
 		choose:  (*Model).chooseReminderTime,
 	}

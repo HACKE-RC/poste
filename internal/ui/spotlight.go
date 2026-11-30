@@ -129,7 +129,8 @@ func (m Model) spotlightCard() string {
 		m.zone(id, 2+x, 1+len(rows), width, 1, zPopupRow)
 	}
 
-	// Title on the left, the mailboxes to search as tabs on the right.
+	// Title on the left, the mailboxes to search as tabs on the right, with
+	// the key that switches them in front.
 	scopes := m.spotlightScopes()
 	labels := make([]string, len(scopes))
 	tabsWidth := 0
@@ -137,9 +138,13 @@ func (m Model) spotlightCard() string {
 		labels[i] = " " + m.clip(f.Name, 18) + " "
 		tabsWidth += lipgloss.Width(labels[i]) + 1
 	}
+	key := ""
+	if len(scopes) > 1 {
+		key = p.quiet.Render("^S") + " "
+	}
 	title := p.accent.Bold(true).Render("Search")
-	gap := max(1, w-lipgloss.Width(title)-tabsWidth)
-	line, x := title+strings.Repeat(" ", gap), lipgloss.Width(title)+gap
+	gap := max(1, w-lipgloss.Width(title)-lipgloss.Width(key)-tabsWidth)
+	line, x := title+strings.Repeat(" ", gap)+key, lipgloss.Width(title)+gap+lipgloss.Width(key)
 	for i, f := range scopes {
 		style := p.quiet
 		if f.Path == m.searchScopePath() {
@@ -197,7 +202,7 @@ func (m Model) spotlightCard() string {
 		notice, style = feedback, p.warning
 	}
 	rows = append(rows, style.Render(m.clip(notice, w)))
-	hints := []keyHint{{"Enter", "search"}, {"↑/↓", "choose"}, {"Tab", "complete"}, {"^S", "mailbox"}, {"^F", "filters"}, {"Esc", "close"}}
+	hints := []keyHint{{"Enter", "search"}, {"Tab", "complete"}, {"^F", "filters"}, {"Esc", "close"}}
 	if m.searchUI.filterFocus {
 		hints = []keyHint{{"←/→", "choose filter"}, {"Enter", "edit"}, {"Del", "remove"}, {"Esc", "back to query"}}
 	}

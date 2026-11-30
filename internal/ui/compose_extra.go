@@ -73,7 +73,7 @@ func (m *Model) openFilePicker() {
 func filesMenu() menuSpec {
 	return menuSpec{
 		title:    "Attach a file",
-		hints:    hints(keyHint{"Enter/→", "open"}, keyHint{"←", "parent"}, keyHint{"↑/↓", "browse"}, keyHint{"/", "filter"}, keyHint{"Esc", "back"}),
+		hints:    hints(keyHint{"Enter/→", "open"}, keyHint{"←", "parent"}, keyHint{"Esc", "back"}),
 		items:    Model.fileItems,
 		choose:   func(m *Model, item menuItem) tea.Cmd { return m.attachFile(item.id) },
 		sideways: (*Model).browseFiles,
@@ -184,7 +184,7 @@ func composeFilesMenu() menuSpec {
 			limits := mailbox.AttachmentLimitsFor(m.service)
 			return p.quiet.Render(m.clip(fmt.Sprintf("%d file%s · %s of %s %s allows", len(m.draftFiles), plural(len(m.draftFiles)), sizeText(total), sizeText(int(limits.TotalBytes)), limits.Provider), width))
 		},
-		hints: hints(keyHint{"Enter/x", "remove"}, keyHint{"^O", "attach another"}, keyHint{"↑/↓", "choose"}, keyHint{"Esc", "back"}),
+		hints: hints(keyHint{"Enter/x", "remove"}, keyHint{"^O", "attach another"}, keyHint{"Esc", "back"}),
 		items: func(m Model) []menuItem {
 			var items []menuItem
 			for i, a := range m.draftFiles {
@@ -227,7 +227,7 @@ func (m *Model) removeDraftFile(item menuItem) tea.Cmd {
 func recipientsMenu() menuSpec {
 	return menuSpec{
 		title: "Recipients",
-		hints: hints(keyHint{"Enter", "add"}, keyHint{"↑/↓", "choose"}, keyHint{"/", "filter"}, keyHint{"Esc", "back"}),
+		hints: hints(keyHint{"Enter", "add"}, keyHint{"Esc", "back"}),
 		items: func(m Model) []menuItem {
 			var items []menuItem
 			for _, a := range m.recipientCandidates() {

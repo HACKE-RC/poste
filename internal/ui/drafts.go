@@ -62,7 +62,7 @@ func (m *Model) openDraftList(outbox bool) {
 func draftsMenu(outbox bool) menuSpec {
 	spec := menuSpec{
 		title:  "Drafts",
-		hints:  hints(keyHint{"Enter", "edit draft"}, keyHint{"x", "delete"}, keyHint{"c", "keep conflicted copy"}, keyHint{"↑/↓", "select"}, keyHint{"Esc", "back"}),
+		hints:  hints(keyHint{"Enter", "edit draft"}, keyHint{"x", "delete"}, keyHint{"c", "keep conflicted copy"}, keyHint{"Esc", "back"}),
 		items:  func(m Model) []menuItem { return m.draftItems(outbox) },
 		choose: func(m *Model, item menuItem) tea.Cmd { return m.resumeDraft(item.id) },
 		key: func(m *Model, key string) tea.Cmd {
@@ -80,7 +80,7 @@ func draftsMenu(outbox bool) menuSpec {
 	}
 	if outbox {
 		spec.title = "Outbox"
-		spec.hints = hints(keyHint{"Enter", "review"}, keyHint{"x", "delete"}, keyHint{"↑/↓", "select"}, keyHint{"Esc", "back"})
+		spec.hints = hints(keyHint{"Enter", "review"}, keyHint{"x", "delete"}, keyHint{"Esc", "back"})
 	}
 	return spec
 }

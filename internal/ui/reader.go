@@ -184,16 +184,19 @@ func (m *Model) updateBody() {
 	m.viewport.SetXOffset(m.viewport.XOffset()) // the new content may be narrower
 }
 
-// attachmentSummary lists a letter's files beneath its body.
+// attachmentSummary lists a letter's files beneath its body, with the keys
+// that open and save them at the right of the heading.
 func (m Model) attachmentSummary(attachments []mailbox.Attachment) string {
 	styles := themeStyles()
-	text := "\n\n" + readerDivider(m.viewport.Width()) + "\n" + styles.strong.Render("Attachments") + "\n"
+	width := m.viewport.Width()
+	heading, keys := styles.strong.Render("Attachments"), styles.quiet.Render("a open · D save all")
+	text := "\n\n" + readerDivider(width) + "\n" + heading + strings.Repeat(" ", max(2, width-cellWidth(heading)-cellWidth(keys))) + keys + "\n"
 	for _, a := range attachments {
 		name := styles.strong.Render(m.privateText(oneLine(a.Name)))
 		size := styles.quiet.Render(fmt.Sprintf("  ·  %d KB", max(1, len(a.Data)/1024)))
-		text += m.wrap("  ↳ "+name+size, m.viewport.Width()) + "\n"
+		text += m.wrap("  ↳ "+name+size, width) + "\n"
 	}
-	return text + "\n" + wrap("a preview attachments · D save all to Downloads/poste.", m.viewport.Width())
+	return text
 }
 
 // scrollSideways moves the reader a third of its width towards the code or

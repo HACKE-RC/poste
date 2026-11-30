@@ -352,7 +352,7 @@ func commandsMenu() menuSpec {
 		context: func(m Model, _ int) string {
 			return themeStyles().label.Bold(true).Render(m.commandContextLabel())
 		},
-		hints: hints(keyHint{"Enter", "run"}, keyHint{"↑/↓", "choose"}, keyHint{"Esc", "close"}),
+		hints: hints(keyHint{"Enter", "run"}, keyHint{"Esc", "close"}),
 		items: Model.commandItems,
 		choose: func(m *Model, item menuItem) tea.Cmd {
 			m.menu = overlay{}
@@ -377,7 +377,7 @@ func helpMenu() menuSpec {
 			if m.menu.allKeys {
 				scope = keyHint{"Tab", "keys here"}
 			}
-			return []keyHint{{"Enter", "run"}, {"↑/↓", "browse"}, {"/", "search all"}, scope, {"Esc", "close"}}
+			return []keyHint{{"Enter", "run"}, {"/", "search all"}, scope, {"Esc", "close"}}
 		},
 		items: Model.helpItems,
 		// Enter runs the row: a command as the palette runs it, any other

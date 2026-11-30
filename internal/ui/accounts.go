@@ -215,9 +215,10 @@ func accountsMenu() menuSpec {
 			styles := themeStyles()
 			return styles.accent.Render("● ") + styles.strong.Render(m.clip(m.accountAddressLabel(), max(1, width-2)))
 		},
+		// Add account shows its + on its own row.
 		hints: hints(
-			keyHint{"Enter", "switch"}, keyHint{"+", "add"}, keyHint{"r", "rename"}, keyHint{"x", "remove"},
-			keyHint{"s", "signature"}, keyHint{"d", "default sender"}, keyHint{"R", "reconnect"}, keyHint{"Esc", "back"},
+			keyHint{"Enter", "switch"}, keyHint{"r", "rename"}, keyHint{"x", "remove"}, keyHint{"s", "signature"},
+			keyHint{"d", "default sender"}, keyHint{"R", "reconnect"}, keyHint{"Esc", "back"},
 		),
 		items: Model.accountItems,
 		cursor: func(m Model) int {
@@ -334,7 +335,7 @@ func providersMenu() menuSpec {
 	return menuSpec{
 		title:   "Add account",
 		context: func(Model, int) string { return themeStyles().quiet.Render("Choose your email provider") },
-		hints:   hints(keyHint{"Enter", "continue"}, keyHint{"↑/↓", "choose"}, keyHint{"Esc", "back"}),
+		hints:   hints(keyHint{"Enter", "continue"}, keyHint{"Esc", "back"}),
 		parent:  menuAccounts,
 		width:   60,
 		items: func(Model) []menuItem {

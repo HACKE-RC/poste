@@ -123,8 +123,8 @@ func (m Model) menuRows(items []menuItem, capacity int) []menuRow {
 	return rows
 }
 
-// menuKeys lists a popup's shortcuts: its own actions first, then
-// navigation, then Esc. A hint without a key is a quiet note.
+// menuKeys lists a popup's shortcuts: its own actions first, then Esc.
+// Arrows and / need no hint: the › row and the filter row already show them.
 func (m Model) menuKeys() []keyHint {
 	spec := m.menu.kind.spec()
 	switch {
@@ -133,7 +133,7 @@ func (m Model) menuKeys() []keyHint {
 	case spec.save != nil:
 		return []keyHint{{"Enter", "save"}, {"Esc", "cancel"}}
 	}
-	return []keyHint{{"Enter", "select"}, {"↑/↓", "choose"}, {"/", "filter"}, {"Esc", "back"}}
+	return []keyHint{{"Enter", "select"}, {"Esc", "back"}}
 }
 
 func (m Model) menuKeyLines(w int) []string { return m.keyLines(m.menuKeys(), w) }

@@ -63,7 +63,7 @@ func labelsMenu() menuSpec {
 		title: "Labels",
 		hints: hints(
 			keyHint{"Enter", "apply"}, keyHint{"-", "remove"}, keyHint{"+", "create"}, keyHint{"r", "rename"},
-			keyHint{"x", "delete"}, keyHint{"/", "filter"}, keyHint{"Esc", "back"},
+			keyHint{"x", "delete"}, keyHint{"Esc", "back"},
 		),
 		items: func(m Model) []menuItem {
 			return m.folderItems(func(f mailbox.Folder) bool { return f.Role == mailbox.FolderLabel })

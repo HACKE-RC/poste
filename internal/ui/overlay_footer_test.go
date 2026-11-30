@@ -77,7 +77,8 @@ func TestContentSizedPopupRowsStayClickable(t *testing.T) {
 
 func TestPopupKeysBalanceAcrossLines(t *testing.T) {
 	m := privacyFixture(t)
-	m.width, m.height = 120, 36
+	// Narrow enough that the accounts popup's keys take two lines.
+	m.width, m.height = 80, 36
 	m.openMenu(menuAccounts)
 	lines := m.menuKeyLines(m.menuLayout().w)
 	if len(lines) != 2 {
