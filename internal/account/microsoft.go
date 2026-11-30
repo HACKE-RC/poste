@@ -397,6 +397,18 @@ func OpenService(email string) (mailbox.Service, error) {
 		}
 		return MicrosoftService(identity, token, true)
 	}
+	if identity.Auth == GoogleAuth && (identity.Provider == "" || identity.Provider == GmailProvider) {
+		var token *oauth2.Token
+		err := withGoogleLock(identity.Email, func() error {
+			var err error
+			token, err = loadGoogleToken(identity.Email)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		return GoogleService(identity, token, true)
+	}
 	if _, ok := MailProviderFor(identity.Provider); !ok {
 		return nil, errors.New("unsupported mail provider")
 	}

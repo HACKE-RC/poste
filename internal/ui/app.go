@@ -54,6 +54,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	} else if scoped, ok := msg.(scopedMessage); ok {
 		if scoped.generation != a.generation {
+			if discardGoogleMessage(scoped.value) {
+				return a, nil
+			}
 			for _, saved := range a.accountViews {
 				if saved.generation == scoped.generation && !strings.EqualFold(saved.email, a.email) {
 					return a, scopeCommand(saved.generation, saved.acceptHiddenMessage(scoped.value))

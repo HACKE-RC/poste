@@ -52,6 +52,13 @@ func SaveMail(identity Identity, password string) error {
 // SaveMailCredentials remembers an IMAP/SMTP account and optionally stores a
 // separate SMTP password in the system keyring when smtpPassword is non-empty.
 func SaveMailCredentials(identity Identity, password, smtpPassword string) error {
+	return withGoogleLock(identity.Email, func() error {
+		return saveMailCredentials(identity, password, smtpPassword)
+	})
+}
+
+func saveMailCredentials(identity Identity, password, smtpPassword string) error {
+	identity.Auth, identity.ClientID, identity.RemoteID = "", "", ""
 	r, err := Accounts()
 	if err != nil {
 		return err
@@ -81,7 +88,15 @@ func SaveMailCredentials(identity Identity, password, smtpPassword string) error
 		r.Accounts = append(r.Accounts, identity)
 	}
 	r.Active = identity.Key()
-	return SaveAccounts(r)
+	if err := SaveAccounts(r); err != nil {
+		return err
+	}
+	// Switching back to an app password retires the OAuth grant. Refreshers
+	// share this lock and check the saved authentication method before use.
+	if err := secrets.Delete(googleKeyring, strings.ToLower(identity.Email)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		return err
+	}
+	return nil
 }
 
 func Password(email string) (string, error) {
@@ -124,10 +139,9 @@ func Remove(email string) error {
 			return forgetAccount(r, i, microsoftKeyring, strings.ToLower(a.Email))
 		})
 	}
-	if err := secrets.Delete(smtpPasswordKeyring, a.Email); err != nil && !errors.Is(err, keyring.ErrNotFound) {
-		return err
-	}
-	return forgetAccount(r, i, passwordKeyring, a.Email)
+	return withGoogleLock(a.Email, func() error {
+		return removeGoogleAccount(a.Key())
+	})
 }
 
 func forgetAccount(r Registry, i int, keyringService, user string) error {

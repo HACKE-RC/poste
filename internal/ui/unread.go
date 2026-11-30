@@ -119,7 +119,7 @@ func (m *Model) refreshUnread() tea.Cmd {
 							result.err = err
 							return result
 						}
-						defer closeUnreadService(svc)
+						defer closeMailboxService(svc)
 						svc = mailbox.WithStore(svc, store)
 						account.AttachOperationJournal(svc, key)
 					}
@@ -158,7 +158,7 @@ func (m *Model) refreshUnread() tea.Cmd {
 	return tea.Batch(commands...)
 }
 
-func closeUnreadService(service mailbox.Service) {
+func closeMailboxService(service mailbox.Service) {
 	switch service := service.(type) {
 	case interface{ Close() }:
 		service.Close()

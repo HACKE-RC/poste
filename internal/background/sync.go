@@ -32,17 +32,23 @@ type SyncStats struct {
 	Messages, Cached, Downloaded, Skipped, Failed int
 }
 
+// rememberedAccount includes the authorization mode so changing an existing
+// Gmail account from an app password to Google OAuth replaces its worker too.
+type rememberedAccount struct {
+	key, auth, clientID string
+}
+
 // daemon is the background service's supervisor: one worker per remembered
 // account, plus the local reminder clock.
 type daemon struct {
-	accounts    func() (map[string]string, error)
+	accounts    func() (map[string]rememberedAccount, error)
 	runAccount  func(ctx context.Context, email string, logger *log.Logger)
 	reminders   func(ctx context.Context, logger *log.Logger)
 	scan, grace time.Duration
 }
 
 // Run keeps every remembered account's recent Inbox cache warm. Account
-// additions and removals are picked up without restarting the service.
+// additions, removals and authorization changes are picked up without a restart.
 func Run(ctx context.Context, output io.Writer) error {
 	broker, err := startStartupBroker(ctx)
 	if errors.Is(err, errStartupRunning) {
@@ -67,7 +73,10 @@ func (d daemon) run(ctx context.Context, output io.Writer) error {
 		output = io.Discard
 	}
 	logger := log.New(output, "poste-sync: ", log.LstdFlags)
-	workers := map[string]context.CancelFunc{}
+	workers := map[string]struct {
+		account rememberedAccount
+		cancel  context.CancelFunc
+	}{}
 	var wg sync.WaitGroup
 	wg.Go(func() { d.reminders(ctx, logger) })
 	reconcile := func() {
@@ -76,19 +85,22 @@ func (d daemon) run(ctx context.Context, output io.Writer) error {
 			logger.Printf("accounts: %v", err)
 			return
 		}
-		for key, cancel := range workers {
-			if _, ok := wanted[key]; !ok {
-				cancel()
+		for key, worker := range workers {
+			if wanted[key] != worker.account {
+				worker.cancel()
 				delete(workers, key)
 			}
 		}
-		for key, email := range wanted {
+		for key, identity := range wanted {
 			if _, ok := workers[key]; ok {
 				continue
 			}
 			workerCtx, cancel := context.WithCancel(ctx)
-			workers[key] = cancel
-			wg.Go(func() { d.runAccount(workerCtx, email, logger) })
+			workers[key] = struct {
+				account rememberedAccount
+				cancel  context.CancelFunc
+			}{identity, cancel}
+			wg.Go(func() { d.runAccount(workerCtx, identity.key, logger) })
 		}
 	}
 	reconcile()
@@ -97,8 +109,8 @@ func (d daemon) run(ctx context.Context, output io.Writer) error {
 	for {
 		select {
 		case <-ctx.Done():
-			for _, cancel := range workers {
-				cancel()
+			for _, worker := range workers {
+				worker.cancel()
 			}
 			stopped := make(chan struct{})
 			go func() { wg.Wait(); close(stopped) }()
@@ -116,16 +128,16 @@ func (d daemon) run(ctx context.Context, output io.Writer) error {
 	}
 }
 
-// rememberedAccounts maps each account's case-folded key to the key as saved.
-func rememberedAccounts() (map[string]string, error) {
+// rememberedAccounts maps case-folded keys to the current authorization mode.
+func rememberedAccounts() (map[string]rememberedAccount, error) {
 	registry, err := account.Accounts()
 	if err != nil {
 		return nil, err
 	}
-	accounts := make(map[string]string, len(registry.Accounts))
+	accounts := make(map[string]rememberedAccount, len(registry.Accounts))
 	for _, identity := range registry.Accounts {
 		if key := identity.Key(); key != "" {
-			accounts[strings.ToLower(key)] = key
+			accounts[strings.ToLower(key)] = rememberedAccount{key, identity.Auth, identity.ClientID}
 		}
 	}
 	return accounts, nil

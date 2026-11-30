@@ -18,6 +18,7 @@ import (
 	"github.com/emersion/go-imap/client"
 	"github.com/emersion/go-imap/commands"
 	"github.com/emersion/go-imap/responses"
+	"golang.org/x/oauth2"
 )
 
 const maxMessage = 25 << 20
@@ -44,6 +45,7 @@ type Gmail struct {
 	SMTPUser     string // login for SMTP; defaults to IMAPUser (then Email)
 	SMTPPassword string `json:"-"` // password for SMTP; defaults to Password
 	Server       Server
+	TokenSource  oauth2.TokenSource // OAuth access tokens; nil uses the account's password
 	dialTLS      func(string) (net.Conn, error)
 	abandonGrace time.Duration // defaultAbandonGrace when zero
 
@@ -165,9 +167,14 @@ func (g *Gmail) connectLocked(s *gmailSession) (*client.Client, error) {
 	}
 	c.Timeout = 30 * time.Second
 	c.ErrorLog = log.New(io.Discard, "", 0)
-	if err = signIn(c, g.imapUsername(), g.Password); err != nil {
+	if g.TokenSource != nil {
+		err = g.signInGoogle(c, conn)
+	} else if err = signIn(c, g.imapUsername(), g.Password); err != nil {
+		err = loginFailure(g.server(), err)
+	}
+	if err != nil {
 		c.Terminate()
-		return nil, loginFailure(g.server(), err)
+		return nil, err
 	}
 	s.client, s.conn = c, conn
 	return c, nil

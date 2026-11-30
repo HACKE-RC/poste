@@ -66,7 +66,7 @@ The updater builds and validates a temporary binary before replacing the install
 
 ## Microsoft setup
 
-Outlook, Hotmail, and Microsoft 365 mail use Microsoft Graph with browser sign-in. In **Ctrl+A → Add account → Microsoft Outlook**, press Enter to sign in, enter the displayed code at `microsoft.com/devicelogin`, and approve Poste. Choose **Gmail** in the same provider picker to connect a Google account with an app password. OAuth credentials stay in the system keyring and renew automatically, including when the background service is running. No IMAP or SMTP configuration is required.
+Outlook, Hotmail, and Microsoft 365 mail use Microsoft Graph with browser sign-in. In **Ctrl+A → Add account → Microsoft Outlook**, press Enter to sign in, enter the displayed code at `microsoft.com/devicelogin`, and approve Poste. OAuth credentials stay in the system keyring and renew automatically, including when the background service is running. No IMAP or SMTP configuration is required.
 
 Poste needs one public-client Microsoft Entra app registration. Under **App registrations**, register Poste for organizational and personal Microsoft accounts, enable **Authentication → Allow public client flows**, and configure the public identifiers once. An existing single-directory registration needs `signInAudience: "AzureADandPersonalMicrosoftAccount"` and `api.requestedAccessTokenVersion: 2` in its manifest to support personal accounts:
 
@@ -92,17 +92,34 @@ References: [Microsoft app registration](https://learn.microsoft.com/en-us/graph
 
 ## Gmail setup
 
+### Browser sign-in
+
+Configure a Google OAuth **Desktop app** client once, then choose **Ctrl+A → Add account → Gmail** and press Enter. Your browser opens Google's account chooser and consent screen; Poste never asks for your Google password.
+
+```sh
+# Import the downloaded Desktop app client JSON; it stays outside Git.
+poste --google-client /path/to/client_secret.json
+# Optional command-line sign-in instead of the account picker:
+poste --add-google
+```
+
+The client configuration is stored privately in `google.json` in Poste's config directory. Poste uses PKCE and a temporary loopback callback, and requests `openid`, `email`, and `https://mail.google.com/` for Gmail IMAP and SMTP. Access and refresh tokens stay in the system keyring and renew automatically across the TUI and background worker. Reconnecting an existing Gmail address preserves its cached mail, drafts, and account preferences.
+
+For a Google project in **Testing**, add your addresses to its test users; Gmail refresh tokens expire after seven days in that mode. A public release using the full mail scope requires Google's restricted-scope verification unless an exception applies. See [desktop OAuth](https://developers.google.com/identity/protocols/oauth2/native-app), [Gmail permissions](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol), and [verification requirements](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification).
+
+### App-password alternative
+
 1. Enable **2-Step Verification** on your Google account if needed.
 2. Open [Google App Passwords](https://myaccount.google.com/apppasswords), create one named **poste**, and copy the 16-letter code.
-3. Launch `poste`, choose **Gmail** from the provider list, enter your full email address and paste that code. Spaces are accepted. Press Enter.
+3. On Gmail's sign-in screen, choose **Alt+P app password**, enter your full email address and paste that code. Spaces are accepted. Press Enter. **Alt+B** returns to browser sign-in.
 
-Once an account is remembered, future launches show its cached inbox immediately and reconnect in the background. An animated progress bar shows connection and refresh activity while you keep reading. The first launch without a cache shows a brief loading view. Temporary connection failures keep cached mail visible; press R to retry or a to sign in again.
+This alternative needs no Google Cloud project or client configuration. Some managed accounts and Advanced Protection accounts cannot create app passwords. See [Google's requirements](https://support.google.com/accounts/answer/185833?hl=en).
 
-No Google Cloud project, API key, configuration file, or server settings are needed. Gmail uses **app-password authentication**; Microsoft accounts use browser OAuth. Gmail and Google Workspace accounts with Gmail service are supported; merely using Google to sign in to another email provider does not make it compatible. Some managed accounts and Advanced Protection accounts cannot create app passwords. See [Google's requirements](https://support.google.com/accounts/answer/185833?hl=en).
+Passwords and OAuth tokens are remembered in your **system keyring**, never in the account JSON. On Linux this needs a working Secret Service keyring, such as GNOME Keyring or compatible KWallet. If the keyring cannot save credentials, the account remains usable for that session, and the UI reports that it was not remembered. Ctrl+R disables remembering. Ctrl+O reopens the browser during OAuth sign-in, or Google's app-password page on the password form.
 
-The password is masked and remembered in your **system keyring**, never in the account JSON. On Linux this needs a working Secret Service keyring, such as GNOME Keyring or compatible KWallet. If the keyring cannot save it, the account remains usable for that session, and the UI reports that it was not remembered. Ctrl+R disables remembering. Ctrl+O on the setup screen opens Google's app-password page on Linux.
+Once an account is remembered, future launches show its cached inbox immediately and reconnect in the background. Temporary connection failures keep cached mail visible; press R to retry or a to sign in again.
 
-IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, analytics, or hosted backend. No outgoing mail is sent until you explicitly confirm it in the composer.
+IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, analytics, or hosted backend. Login verifies SMTP authentication without sending a message; no outgoing mail is sent until you explicitly confirm it in the composer.
 
 ## Background mail sync
 
@@ -129,7 +146,7 @@ seconds. The newer TUI run was capped at 75% of one CPU. Separate read-only
 broker requests returned genuine provider pages for all three saved accounts
 in 273–522 ms. These are observed timings, not a latency guarantee.
 
-The [Gmail API push mechanism](https://developers.google.com/workspace/gmail/api/guides/push) was considered, but `users.watch` requires OAuth, a Google Cloud project, a Cloud Pub/Sub topic and subscription, publish permissions, notification-history processing, and watch renewal. That would replace Poste's one-step app-password setup. IMAP `IDLE` is advertised directly by [Gmail's IMAP server](https://developers.google.com/workspace/gmail/imap/imap-extensions) and provides local push without a hosted webhook.
+The [Gmail API push mechanism](https://developers.google.com/workspace/gmail/api/guides/push) requires a Cloud Pub/Sub topic and subscription, publish permissions, notification-history processing, and watch renewal. Poste instead uses IMAP `IDLE`, advertised directly by [Gmail's IMAP server](https://developers.google.com/workspace/gmail/imap/imap-extensions), with either OAuth or an app password. It provides local push without a hosted webhook.
 
 ## Accounts and settings
 
@@ -351,7 +368,7 @@ The attachment renderer previews up to three images per message. Animated GIF/AP
   openings went from 301 ms (three foreground reads) to 15 µs (none). This is
   a synthetic cache-hit measurement, not a live-provider latency claim.
 - Archive is available from Inbox. Trash is a reversible move, not permanent deletion. Mailbox names come from IMAP special-use flags, so translated Gmail folders work.
-- **Ctrl+A → All accounts** combines inboxes from signed-in Gmail and Outlook accounts, newest first. Cached inboxes appear immediately; accounts refresh concurrently, with 20 messages per page and the next two pages prefetched. The reader identifies the owning account. Mailbox actions and undo route to that account; replies and forwards open its composer. New messages use the default sender. Microsoft uses device OAuth; Gmail uses app passwords. Offline mutation journals retain native account/message identities rather than merged row IDs.
+- **Ctrl+A → All accounts** combines inboxes from signed-in Gmail and Outlook accounts, newest first. Cached inboxes appear immediately; accounts refresh concurrently, with 20 messages per page and the next two pages prefetched. The reader identifies the owning account. Mailbox actions and undo route to that account; replies and forwards open its composer. New messages use the default sender. Microsoft uses device OAuth; Gmail supports browser OAuth and app passwords. Offline mutation journals retain native account/message identities rather than merged row IDs.
 - Search remembers the last 20 submitted queries per account (and a separate history for All accounts). Open mailbox search to see recent queries above operator suggestions; type to filter. **Enter** runs a recent query only after explicit arrow selection; **Tab** or a click accepts it into the field. Otherwise Enter submits literal input, even when it is empty or prefixes a recent query. History is saved privately in the config directory and survives restarts; cancelled and empty searches are not recorded.
 - A tiny accent on the active pane's divider marks keyboard focus. In the reader it grows from the left as you scroll, filling the divider at the end. A small focus cue remains at the beginning; a message that fits on one screen is already complete. Background activity stays in the footer and does not change reading progress.
 - Messages over 25 MB are left for Gmail. Email control sequences are stripped before terminal rendering.

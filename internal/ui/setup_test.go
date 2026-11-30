@@ -189,10 +189,24 @@ func TestSetupScreensFitEverySize(t *testing.T) {
 	}{
 		{"providers", (*Model).showProviderChooser},
 		{"gmail", func(m *Model) { m.openSetupForm(account.GmailProvider) }},
+		{"gmail password", func(m *Model) {
+			m.openSetupForm(account.GmailProvider)
+			m.switchGoogleSetup(false)
+		}},
+		{"google waiting", func(m *Model) {
+			m.openSetupForm(account.GmailProvider)
+			m.googleLogin = &account.GoogleLogin{URL: "https://accounts.google.com/o/oauth2/v2/auth"}
+			m.cancelGoogle, m.busy = func() {}, true
+			m.setStatus("Waiting for Google approval…", false)
+		}},
+		{"google reconnect", func(m *Model) {
+			m.prepareSignInAgain(account.Identity{Email: "person@example.com", Auth: account.GoogleAuth})
+		}},
 		{"fastmail", func(m *Model) { m.openSetupForm(account.FastmailProvider) }},
 		{"proton", func(m *Model) { m.openSetupForm(account.ProtonProvider) }},
 		{"failure", func(m *Model) {
 			m.openSetupForm(account.GmailProvider)
+			m.switchGoogleSetup(false)
 			m.setStatus("Gmail rejected the app password. Check your app password at myaccount.google.com/apppasswords, then try again.", true)
 		}},
 		{"microsoft", func(m *Model) { m.openSetupForm(account.MicrosoftProvider) }},
@@ -247,6 +261,15 @@ func TestPasswordFormTakesKeysAndClicks(t *testing.T) {
 	m, _, clicked := clickZone(t, m, "setupProvider:0")
 	if !clicked || m.setupChoosing || m.setupProvider != account.GmailProvider {
 		t.Fatalf("clicking Gmail did not open its form: clicked=%v provider=%q", clicked, m.setupProvider)
+	}
+	// Gmail defaults to browser sign-in; its explicit alternative keeps the
+	// password form available for existing accounts.
+	if !m.googleSetup {
+		t.Fatal("Gmail did not default to browser sign-in")
+	}
+	m, _, clicked = clickZone(t, m, "setupAuth")
+	if !clicked || m.googleSetup {
+		t.Fatal("app-password alternative did not open")
 	}
 	// The cursor sits after the typed address, inside the email field.
 	m.inputs[setupFieldEmail].SetValue("me@gmail.com")

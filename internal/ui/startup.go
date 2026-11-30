@@ -291,8 +291,7 @@ func (m *Model) signInAgain() tea.Cmd {
 	if m.online {
 		return nil
 	}
-	identity := account.IdentityFor(m.email)
-	m.microsoftSetup = identity.Provider == account.MicrosoftProvider
+	identity := m.currentIdentity()
 	m.mode = modeSetup
 	m.busy = false
 	m.prepareSignInAgain(identity)
@@ -321,11 +320,19 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 		*m = fresh
 	}
 	if v.err == nil {
-		if v.identity.Provider != "" {
-			m.identities = append(m.identities, v.identity)
-		}
 		if !m.demo {
 			m.refreshIdentities(v.email)
+		}
+		if v.identity.Email != "" {
+			// Session-only authentication may supersede the saved method.
+			i := slices.IndexFunc(m.identities, func(identity account.Identity) bool {
+				return strings.EqualFold(identity.Key(), v.identity.Key())
+			})
+			if i >= 0 {
+				m.identities[i] = v.identity
+			} else {
+				m.identities = append(m.identities, v.identity)
+			}
 		}
 		m.returnAccount = ""
 		if m.email != v.email {
@@ -501,6 +508,9 @@ func (m *Model) connectionFailed(v connected) tea.Cmd {
 	}
 	if m.mode != modeConnecting || v.signInRequired {
 		identity := account.IdentityFor(v.email)
+		if strings.EqualFold(v.email, m.email) && m.currentIdentity().Auth == account.GoogleAuth {
+			identity = m.currentIdentity()
+		}
 		if identity.Provider == "" && m.setupProvider != "" {
 			identity.Provider = m.setupProvider // a new account, not yet saved
 		}

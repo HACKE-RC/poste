@@ -96,8 +96,8 @@ func TestDaemonStopsWithoutAWorkerThatCannotBeInterrupted(t *testing.T) {
 	stuck := make(chan struct{})
 	defer close(stuck)
 	d := daemon{
-		accounts: func() (map[string]string, error) {
-			return map[string]string{"person@example.com": "person@example.com"}, nil
+		accounts: func() (map[string]rememberedAccount, error) {
+			return map[string]rememberedAccount{"person@example.com": {key: "person@example.com"}}, nil
 		},
 		runAccount: func(context.Context, string, *log.Logger) { close(running); <-stuck },
 		reminders:  func(ctx context.Context, _ *log.Logger) { <-ctx.Done() },
@@ -114,8 +114,8 @@ func TestDaemonStopsWithoutAWorkerThatCannotBeInterrupted(t *testing.T) {
 func TestDaemonStopsAsSoonAsItsWorkersDo(t *testing.T) {
 	running := make(chan struct{})
 	d := daemon{
-		accounts: func() (map[string]string, error) {
-			return map[string]string{"person@example.com": "person@example.com"}, nil
+		accounts: func() (map[string]rememberedAccount, error) {
+			return map[string]rememberedAccount{"person@example.com": {key: "person@example.com"}}, nil
 		},
 		runAccount: func(ctx context.Context, _ string, _ *log.Logger) { close(running); <-ctx.Done() },
 		reminders:  func(ctx context.Context, _ *log.Logger) { <-ctx.Done() },

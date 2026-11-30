@@ -357,7 +357,7 @@ func providersMenu() menuSpec {
 		width:   60,
 		items: func(Model) []menuItem {
 			return []menuItem{
-				{account.GmailProvider, "PROVIDER", "Gmail", "Gmail or Google Workspace · Sign in with an app password", ""},
+				{account.GmailProvider, "PROVIDER", "Gmail", "Gmail or Google Workspace · Sign in in your browser", ""},
 				{account.MicrosoftProvider, "PROVIDER", "Microsoft Outlook", "Outlook, Hotmail or Microsoft 365 · Sign in in your browser", ""},
 				{account.ICloudProvider, "PROVIDER", "iCloud Mail", "@icloud.com, @me.com, @mac.com · App-specific password", ""},
 				{account.FastmailProvider, "PROVIDER", "Fastmail", "Fastmail and its domains · App password", ""},

@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 	"time"
@@ -32,6 +33,8 @@ type options struct {
 	versionJSON        bool
 	update             bool
 	source             string
+	googleClient       string
+	addGoogle          bool
 	microsoftClientID  string
 	microsoftTenant    string
 	addMicrosoft       bool
@@ -56,6 +59,8 @@ func parseOptions() options {
 	flag.BoolVar(&o.versionJSON, "version-json", false, "print machine-readable release and Git build identity")
 	flag.BoolVar(&o.update, "update", false, "build and install the local checkout; restart an active daemon")
 	flag.StringVar(&o.source, "source", "", "local Poste checkout to use with --update")
+	flag.StringVar(&o.googleClient, "google-client", "", "import a Google Desktop app OAuth client JSON file")
+	flag.BoolVar(&o.addGoogle, "add-google", false, "sign in to a Gmail mailbox in your browser")
 	flag.StringVar(&o.microsoftClientID, "microsoft-client-id", "", "save the public Microsoft Application (client) ID")
 	flag.StringVar(&o.microsoftTenant, "microsoft-tenant", "", "save the Microsoft Directory (tenant) ID, or common")
 	flag.BoolVar(&o.addMicrosoft, "add-microsoft", false, "sign in to a Microsoft mailbox in your browser")
@@ -120,6 +125,10 @@ func run(o options) error {
 	}
 
 	switch {
+	case o.googleClient != "":
+		return configureGoogle(o.googleClient)
+	case o.addGoogle:
+		return addGoogle()
 	case o.microsoftClientID != "":
 		return configureMicrosoft(o.microsoftClientID)
 	case o.addMicrosoft:
@@ -158,6 +167,40 @@ func announce(err error, confirmation string) error {
 		return err
 	}
 	fmt.Println(confirmation)
+	return nil
+}
+
+func configureGoogle(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read Google client configuration: %w", err)
+	}
+	return announce(account.ConfigureGoogle(data), "Google sign-in configured. In Poste, choose Ctrl+A → Add account → Gmail.")
+}
+
+func addGoogle() error {
+	parent, stop := interruptible()
+	defer stop()
+	ctx, cancel := context.WithTimeout(parent, 15*time.Minute)
+	defer cancel()
+	login, err := account.BeginGoogle(ctx)
+	if err != nil {
+		return err
+	}
+	defer login.Close()
+	fmt.Printf("Open %s\nWaiting for Google sign-in…\n", login.URL)
+	openCtx, closeOpen := context.WithTimeout(ctx, 10*time.Second)
+	_ = exec.CommandContext(openCtx, "xdg-open", login.URL).Run()
+	closeOpen()
+	result, err := account.ConnectGoogle(ctx, login, true, "")
+	if err != nil {
+		return err
+	}
+	defer result.Service.Close()
+	fmt.Println("Google account connected.")
+	if result.Notice != "" {
+		fmt.Println(result.Notice)
+	}
 	return nil
 }
 

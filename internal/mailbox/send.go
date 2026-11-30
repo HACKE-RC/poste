@@ -27,8 +27,8 @@ func (g *Gmail) Send(d Draft) error {
 		return err
 	}
 	defer c.Close()
-	if err = smtpAuth(c, g.smtpUsername(), g.smtpPassword(), server.SMTPHost); err != nil {
-		return smtpAuthError(server)
+	if err = g.authenticateSMTP(c, server); err != nil {
+		return err
 	}
 	if err = c.Mail(g.Email); err != nil {
 		return err
@@ -66,10 +66,26 @@ func (g *Gmail) VerifySMTP() error {
 		return err
 	}
 	defer c.Close()
-	if err = smtpAuth(c, g.smtpUsername(), g.smtpPassword(), server.SMTPHost); err != nil {
-		return smtpAuthError(server)
+	if err = g.authenticateSMTP(c, server); err != nil {
+		return err
 	}
 	_ = c.Quit()
+	return nil
+}
+
+func (g *Gmail) authenticateSMTP(c *smtp.Client, server Server) error {
+	if g.TokenSource != nil {
+		if server.SMTPHost != "smtp.gmail.com" {
+			return googleAuthError()
+		}
+		if err := c.Auth(&googleSMTPAuth{source: g.TokenSource, user: g.smtpUsername()}); err != nil {
+			return googleAuthError()
+		}
+		return nil
+	}
+	if err := smtpAuth(c, g.smtpUsername(), g.smtpPassword(), server.SMTPHost); err != nil {
+		return smtpAuthError(server)
+	}
 	return nil
 }
 

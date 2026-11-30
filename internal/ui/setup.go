@@ -63,9 +63,7 @@ func defaultSecurityForPort(port int) string {
 	return mailbox.SecuritySTARTTLS
 }
 
-// setupKey handles the provider list and the sign-in forms: an address and
-// password for Gmail and the other IMAP providers, or the Microsoft browser
-// sign-in.
+// setupKey handles the provider list, browser sign-in and password forms.
 func (m *Model) setupKey(k tea.KeyPressMsg) tea.Cmd {
 	key := k.String()
 	if key == "esc" || key == "ctrl+c" {
@@ -73,6 +71,12 @@ func (m *Model) setupKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if m.setupChoosing {
 		return m.providerChooserKey(key)
+	}
+	if key == "alt+p" && m.googleSetup {
+		return m.switchGoogleSetup(false)
+	}
+	if key == "alt+b" && !m.busy && !m.microsoftSetup && (m.setupProvider == "" || m.setupProvider == account.GmailProvider) {
+		return m.switchGoogleSetup(true)
 	}
 	if m.busy {
 		if key == "ctrl+o" {
@@ -82,6 +86,15 @@ func (m *Model) setupKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if key == "ctrl+p" {
 		m.openMenu(menuProviders)
+		return nil
+	}
+	if m.googleSetup {
+		switch key {
+		case "enter":
+			return m.startGoogle()
+		case "ctrl+r":
+			m.remember = !m.remember
+		}
 		return nil
 	}
 	if m.microsoftSetup {
@@ -237,11 +250,15 @@ func (m *Model) resizeSetup() {
 	m.inputs[setupFieldSMTPPort].SetWidth(setupPortWidth - 3)
 }
 
-// prepareSignInAgain fills the form for a saved account whose sign-in stopped
-// working, so only its password is left to type.
+// prepareSignInAgain restores a saved account's sign-in method and identity.
 func (m *Model) prepareSignInAgain(identity account.Identity) {
 	m.setupChoosing = false
-	m.microsoftSetup = m.microsoftSetup || identity.Provider == account.MicrosoftProvider
+	m.microsoftSetup = identity.Provider == account.MicrosoftProvider
+	m.googleSetup = identity.Auth == account.GoogleAuth
+	m.googleExpectedEmail = ""
+	if m.googleSetup {
+		m.googleExpectedEmail = identity.Email
+	}
 	if identity.Provider != account.MicrosoftProvider {
 		m.prepareSetup(identity.Provider)
 	}
@@ -275,11 +292,17 @@ func (m *Model) prepareSignInAgain(identity account.Identity) {
 	m.focusSetupField(setupFieldPassword)
 }
 
-// leaveSetup handles Esc and Ctrl+C. Esc first cancels a Microsoft sign-in in
-// progress, then returns to the account or onboarding step setup was opened
-// from, or else goes from a form back to the provider list. Ctrl+C, or Esc on
-// that list, quits.
+// leaveSetup cancels browser sign-in first, then returns to the previous
+// account, onboarding step or provider list. Ctrl+C quits.
 func (m *Model) leaveSetup(key string) tea.Cmd {
+	if m.cancelGoogle != nil || m.googleLogin != nil {
+		m.stopGoogle()
+		m.busy = false
+		m.setStatus("Sign-in cancelled", false)
+		if key == "esc" {
+			return nil
+		}
+	}
 	if m.cancelMicrosoft != nil {
 		m.cancelMicrosoft()
 		m.cancelMicrosoft = nil
@@ -316,17 +339,23 @@ func (m *Model) leaveSetup(key string) tea.Cmd {
 // showProviderChooser shows the provider list a sign-in starts from: the
 // first screen whenever there is no account to show.
 func (m *Model) showProviderChooser() {
+	m.stopGoogle()
 	m.mode = modeSetup
 	m.setupChoosing = true
 	m.microsoftSetup = false
+	m.googleSetup = false
+	m.googleExpectedEmail = ""
 	m.setStatus("", false)
 }
 
 // openSetupForm shows provider's sign-in form, keeping what was typed.
 func (m *Model) openSetupForm(provider string) {
+	m.stopGoogle()
 	m.mode = modeSetup
 	m.setupChoosing = false
 	m.microsoftSetup = provider == account.MicrosoftProvider
+	m.googleSetup = provider == account.GmailProvider
+	m.googleExpectedEmail = ""
 	if !m.microsoftSetup {
 		m.prepareSetup(provider)
 	}
@@ -367,6 +396,12 @@ func (m *Model) chooseSetupProvider(i int) tea.Cmd {
 // openSetupLink opens the page the form links to: where the provider makes
 // its passwords, or Microsoft's sign-in page once it has given a code.
 func (m Model) openSetupLink() tea.Cmd {
+	if m.googleSetup {
+		if m.googleLogin == nil {
+			return nil
+		}
+		return openGoogleSignIn(m.googleLogin.URL)
+	}
 	if m.microsoftSetup {
 		if m.microsoftLogin == nil {
 			return nil
@@ -400,6 +435,11 @@ func (m *Model) setupMouse(v mouseMsg, t target) tea.Cmd {
 		return m.leaveSetup("esc")
 	case "setupLink":
 		return m.openSetupLink()
+	case "setupAuth":
+		if m.googleSetup || !m.busy {
+			return m.switchGoogleSetup(!m.googleSetup)
+		}
+		return nil
 	case "setupProvider":
 		return m.chooseSetupProvider(t.index)
 	}
@@ -413,6 +453,8 @@ func (m *Model) setupMouse(v mouseMsg, t target) tea.Cmd {
 			return m.chooseSetupProvider(m.setupChoice)
 		case m.microsoftSetup:
 			return m.startMicrosoft()
+		case m.googleSetup:
+			return m.startGoogle()
 		}
 		return m.connectMail()
 	case "setupSwitch":
@@ -587,6 +629,8 @@ func (m Model) setupScreen() (string, zones) {
 		return m.providerChooserScreen()
 	case m.microsoftSetup:
 		return m.microsoftSetupScreen()
+	case m.googleSetup:
+		return m.googleSetupScreen()
 	case m.setupProvider == account.CustomProvider:
 		return m.customSetupScreen()
 	}
@@ -721,6 +765,9 @@ func (m Model) passwordSetupScreen() (string, zones) {
 			}
 			body = append(body, text)
 		}
+	}
+	if pr.ID == account.GmailProvider {
+		body = append(body, googleAuthRow(w, len(body), &zs, true))
 	}
 	gap()
 	body = append(body, m.rememberRow(w, len(body), &zs))
@@ -885,7 +932,7 @@ func (m Model) setupStatus(w int) []string {
 // sign-in it cannot call back is under way.
 func (m Model) setupBackLabel() string {
 	switch {
-	case m.cancelMicrosoft != nil:
+	case m.cancelMicrosoft != nil || m.cancelGoogle != nil:
 		return "Esc cancel"
 	case m.busy && m.returnAccount == "" && !m.onboarding.returnToFinish:
 		return ""

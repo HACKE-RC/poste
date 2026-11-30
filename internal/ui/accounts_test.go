@@ -72,7 +72,7 @@ func TestAddAccountChoosesProviderBeforeLeavingMailbox(t *testing.T) {
 				m, _ = key(m, "down")
 			}
 			m, _ = key(m, "enter")
-			if m.mode != modeSetup || m.email != "" || m.returnAccount != email || m.microsoftSetup != (provider == account.MicrosoftProvider) {
+			if m.mode != modeSetup || m.email != "" || m.returnAccount != email || m.microsoftSetup != (provider == account.MicrosoftProvider) || m.googleSetup != (provider == account.GmailProvider) || m.googleExpectedEmail != "" {
 				t.Fatal("provider opened the wrong sign-in flow")
 			}
 			m, _ = key(m, "esc")
