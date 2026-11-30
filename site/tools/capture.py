@@ -45,7 +45,7 @@ SITE = "catppuccin-mocha"
 FULL = ["Down", "Down", "Down", "Down", ("wait", 0.5)]
 SCENES = {
     "inbox": (SITE, 88, 26, "poste's message list beside an open email from Mira Chen", []),
-    "setup": (SITE, 72, 31, "The Gmail sign-in form, asking for an email address and an app password, with the steps to create one",
+    "setup": (SITE, 72, 31, "The Gmail sign-in form, asking for an email address and an app password, with a link to where it is made",
               ["C-a", ("wait", 0.4), "+", ("wait", 0.3), "Enter", ("wait", 0.6)]),
     "receipt": (SITE, 84, 23, "An HTML receipt in the reader, with its table intact and its link listed as [1]",
                 ["Down"] * 7 + [("wait", 0.5)]),
