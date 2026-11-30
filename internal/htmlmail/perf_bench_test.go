@@ -77,3 +77,70 @@ func BenchmarkChromiumRenderWarm(b *testing.B) {
 		}
 	}
 }
+
+// Keep this probe small: one embedded image and one screenshot tile, so browser
+// startup, isolated-page setup and cache hits can be compared in seconds.
+func BenchmarkChromiumRenderSmall(b *testing.B) {
+	if _, err := exec.LookPath("chromium"); err != nil {
+		b.Skip("chromium unavailable")
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, 64, 32))
+	for y := range 32 {
+		for x := range 64 {
+			img.Pix[y*img.Stride+x*4+0] = uint8(x * 4)
+			img.Pix[y*img.Stride+x*4+1] = uint8(y * 8)
+			img.Pix[y*img.Stride+x*4+3] = 255
+		}
+	}
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, img); err != nil {
+		b.Fatal(err)
+	}
+	letter := mailbox.Letter{
+		HTML: `<p><a href="https://example.com">Small preview</a></p><img src="cid:small" width="64" height="32">`,
+		Attachments: []mailbox.Attachment{{
+			ContentID: "small", ContentType: "image/png", Data: encoded.Bytes(),
+		}},
+	}
+	cells := Cells{Columns: 60, Aspect: 2, Scale: 2}
+	colors := Colors{Background: "#181b20", Foreground: "#e6e1d6"}
+	for _, mode := range []string{"Cold", "WarmUncached", "Cached"} {
+		b.Run(mode, func(b *testing.B) {
+			r := &Renderer{}
+			defer func() { r.Close() }()
+			ctx := context.Background()
+			if mode != "Cold" {
+				if _, err := r.Render(ctx, letter, cells, false, colors); err != nil {
+					b.Fatal(err)
+				}
+				r.mu.Lock()
+				spare := r.spare
+				r.mu.Unlock()
+				if spare != nil {
+					<-spare.ready
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				if mode == "WarmUncached" {
+					r.remembered.Lock()
+					clear(r.cache)
+					r.order = r.order[:0]
+					r.bytes = 0
+					r.remembered.Unlock()
+				}
+				if _, err := r.Render(ctx, letter, cells, false, colors); err != nil {
+					b.Fatal(err)
+				}
+				if mode == "Cold" {
+					b.StopTimer()
+					r.Close()
+					r = &Renderer{}
+					b.StartTimer()
+				}
+			}
+			b.StopTimer()
+		})
+	}
+}

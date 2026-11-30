@@ -38,6 +38,7 @@ type htmlResult struct {
 	picture                   htmlmail.Snapshot
 	pictureRows               int
 	err                       error
+	next                      tea.Cmd // completes a preview shown while remote images load
 }
 
 func (m *Model) resetHTML() {
@@ -137,41 +138,17 @@ func (m *Model) renderHTML() tea.Cmd {
 		}
 	}
 	m.setStatus("Rendering original HTML locally · loading images", false)
-	return func() tea.Msg {
-		defer cancel()
-		fetchCtx, stop := context.WithTimeout(ctx, 12*time.Second)
-		letter, missing := inlineRemoteImages(fetchCtx, letter, store, folder)
-		stop()
-		images := "images shown"
-		if missing > 0 {
-			images = fmt.Sprintf("%d image%s not loaded", missing, plural(missing))
-		}
-		snap, err := originalHTML.Render(ctx, letter, cells, folded, colors)
-		if err != nil {
-			return htmlResult{token: token, err: err}
-		}
-		img := placeSnapshot(snap, token)
-		if img.err == nil && snap.Truncated {
-			img.content += "\n\n" + themeStyles().quiet.Render("Long HTML preview shortened · H returns to text")
-		}
-		rows := 0
-		for _, tile := range snap.Tiles {
-			rows += tile.Rows
-		}
-		snap.Tiles = nil
-		res := htmlResult{token: token, content: img.content, protocol: img.protocol, images: images, picture: snap, pictureRows: rows, err: img.err}
-		if res.err == nil && missing == 0 {
-			placedHTML.put(cacheKey, res, htmlResultBytes(res))
-		}
-		return res
-	}
+	work := htmlRender{token: token, letter: letter, cells: cells, folded: folded, colors: colors, key: cacheKey, renderer: originalHTML}
+	return func() tea.Msg { return work.start(ctx, cancel, store, folder) }
 }
 
 func (m *Model) acceptHTML(v htmlResult) tea.Cmd {
 	if m.prefs.HideEmailAddresses || !kittyEnabled() || !m.html.original || v.token != m.html.token || m.attachments.open {
 		return nil
 	}
-	m.html.loading = false
+	continuing := m.html.content != ""
+	offset := m.viewport.YOffset()
+	m.html.loading = v.next != nil
 	if v.err != nil {
 		m.html.original = false
 		m.html.content = ""
@@ -183,8 +160,23 @@ func (m *Model) acceptHTML(v htmlResult) tea.Cmd {
 	m.html.picture, m.html.pictureRows = v.picture, v.pictureRows
 	m.imageProtocol = v.protocol
 	m.updateBody()
-	m.viewport.SetYOffset(max(0, m.thread.activeRow-4))
-	m.setStatus("Original HTML · "+v.images+" · click links · drag to copy · H styled reader", false)
+	if continuing {
+		m.selection = readerSelection{}
+		m.viewport.SetYOffset(offset)
+	} else {
+		m.viewport.SetYOffset(max(0, m.thread.activeRow-4))
+	}
+	if v.next != nil {
+		m.setStatus("Original HTML · loading images · H styled reader", false)
+	} else {
+		m.setStatus("Original HTML · "+v.images+" · click links · drag to copy · H styled reader", false)
+	}
+	if v.next != nil {
+		// The first upload must precede a final image result that is already
+		// ready. Scope the continuation here: Tea's internal sequence message
+		// passes through App's wrapper unchanged.
+		return tea.Sequence(m.syncGraphics(), scopeCommand(m.generation, v.next))
+	}
 	return nil
 }
 

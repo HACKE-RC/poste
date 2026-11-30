@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/jpeg"
 	"io"
 	"net"
 	"net/http"
@@ -105,14 +106,14 @@ func fetchRemoteImage(ctx context.Context, client *http.Client, raw string) (mai
 	if err != nil {
 		return mailbox.RemoteImage{}, err
 	}
-	return mailbox.RemoteImage{URL: raw, ContentType: "image/png", Data: normalized, Saved: time.Now()}, nil
+	return mailbox.RemoteImage{URL: raw, ContentType: http.DetectContentType(normalized), Data: normalized, Saved: time.Now()}, nil
 }
 
-// normalizeRemoteImage delegates format decoding, EXIF orientation, resizing,
-// and PNG encoding to imaging. DecodeConfig is used only as a cheap allocation
-// guard before the framework performs a full decode of untrusted bytes.
+// normalizeRemoteImage decodes and auto-orients once, then encodes directly for
+// the HTML preview: JPEG photos or lossless PNG for other source formats.
+// DecodeConfig guards allocations before decoding untrusted bytes.
 func normalizeRemoteImage(data []byte) ([]byte, error) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
 		return nil, fmt.Errorf("unsupported image")
 	}
@@ -126,9 +127,15 @@ func normalizeRemoteImage(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("unsupported image")
 	}
-	decoded = fastFitImage(decoded, 1600, 1600)
+	// Match both the remote-image and preview bounds in a single resize.
+	decoded = fastFitImage(decoded, htmlImagePixels, 1600)
 	var output bytes.Buffer
-	if err = encodeFastPNG(&output, decoded); err != nil {
+	if format == "jpeg" {
+		err = jpeg.Encode(&output, decoded, &jpeg.Options{Quality: 85})
+	} else {
+		err = encodeFastPNG(&output, decoded)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("could not normalize image")
 	}
 	if output.Len() > maxRemoteImageBytes {
