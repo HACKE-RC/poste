@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/hacke-rc/poste/internal/account"
 )
 
@@ -38,6 +39,22 @@ func (m Model) accountAddressLabel() string {
 		return a.Email + " · " + a.ProviderLabel()
 	}
 	return a.Email
+}
+
+// accountLabelWithin fits the open account's label to width cells. Accounts
+// that share an address differ only in their provider, so the address gives
+// way first and the provider always shows.
+func (m Model) accountLabelWithin(width int) string {
+	a := m.currentIdentity()
+	if m.email == allAccountsKey || !m.sharedAddress(a) {
+		return m.clip(m.accountAddressLabel(), width)
+	}
+	provider := " · " + a.ProviderLabel()
+	room := width - ansi.StringWidth(provider)
+	if room < 1 {
+		return clip(a.ProviderLabel(), width)
+	}
+	return m.clip(a.Email, room) + provider
 }
 func (m *Model) rememberView() {
 	if m.email == "" || m.returnAccount != "" || m.mode == modeSetup {
@@ -213,7 +230,7 @@ func accountsMenu() menuSpec {
 		title: "Accounts",
 		context: func(m Model, width int) string {
 			styles := themeStyles()
-			return styles.accent.Render("● ") + styles.strong.Render(m.clip(m.accountAddressLabel(), max(1, width-2)))
+			return styles.accent.Render("● ") + styles.strong.Render(m.accountLabelWithin(max(1, width-2)))
 		},
 		// Add account shows its + on its own row.
 		hints: hints(

@@ -657,7 +657,7 @@ func (m Model) listHeaderHeight() int {
 	return 3 + len(m.searchControlLines())
 }
 func (m Model) accountSwitcher(w int) string {
-	return themeStyles().quiet.Render("  " + m.clip(m.accountAddressLabel(), w-6) + " ▾")
+	return themeStyles().quiet.Render("  " + m.accountLabelWithin(w-6) + " ▾")
 }
 func (m Model) listWidth() int {
 	if m.prefs.ListWidth >= 25 && m.prefs.ListWidth <= 50 {

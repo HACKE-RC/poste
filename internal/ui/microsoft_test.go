@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/mailbox"
 )
@@ -105,5 +106,13 @@ func TestSameAddressProvidersKeepSeparateCachedViews(t *testing.T) {
 	}
 	if !strings.Contains(m.accountAddressLabel(), "Outlook") || strings.Contains(m.accountAddressLabel(), "microsoft:") {
 		t.Fatal("address bar does not disambiguate the provider")
+	}
+	// The sidebar has no room for the whole label, and the provider is all
+	// that tells these two apart, so the address gives way first.
+	for _, view := range []struct{ key, provider string }{{outlook.Key(), "Outlook"}, {gmail.Key(), "Gmail"}} {
+		m.switchAccount(view.key)
+		if got := ansi.Strip(m.accountSwitcher(22)); !strings.Contains(got, " · "+view.provider+" ▾") || ansi.StringWidth(got) > 22 {
+			t.Fatalf("the narrow account switcher hid the provider: %q", got)
+		}
 	}
 }
