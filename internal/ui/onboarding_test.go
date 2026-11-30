@@ -211,4 +211,24 @@ func TestOnboardingMousePipsAndFooterNavigation(t *testing.T) {
 	if !clicked || m.prefs.SendDelay != 0 {
 		t.Fatalf("clicking delay pill 0 failed: clicked=%v delay=%d", clicked, m.prefs.SendDelay)
 	}
+	// Backspace and 'b' step backward cleanly.
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	m = next.(Model)
+	if m.onboarding.step != onboardingLook {
+		t.Fatalf("Backspace did not go back to step 1: step=%d", m.onboarding.step)
+	}
+	m, _ = key(m, "b")
+	if m.onboarding.step != onboardingWelcome {
+		t.Fatalf("'b' did not go back to step 0: step=%d", m.onboarding.step)
+	}
+	// Pressing Esc from sign-in form opened via onboarding Step 4 returns to provider picker instead of quitting.
+	m.onboardingStepTo(onboardingFinish)
+	m, _, _ = clickZone(t, m, "onboardProvider:0")
+	if m.mode != modeSetup {
+		t.Fatalf("expected modeSetup after picking Gmail, got %q", m.mode)
+	}
+	m, cmd := key(m, "esc")
+	if m.mode != modeOnboarding || m.onboarding.step != onboardingFinish || m.quitting || cmd != nil {
+		t.Fatalf("Esc from onboarding sign-in did not return to provider list: mode=%q step=%d quitting=%v", m.mode, m.onboarding.step, m.quitting)
+	}
 }

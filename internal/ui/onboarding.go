@@ -31,21 +31,22 @@ type onboardingMessage struct {
 }
 
 type onboardingState struct {
-	step          int
-	row           int
-	welcomeChoice int
-	providerRow   int
-	fromMail      bool
-	savedPrefs    account.Preferences
-	savedTheme    string
-	sandbox       []onboardingMessage
-	sandboxCursor int
-	sandboxUndo   []int
-	sandboxNote   string
-	triedMove     bool
-	triedStar     bool
-	triedRead     bool
-	triedArchive  bool
+	step           int
+	row            int
+	welcomeChoice  int
+	providerRow    int
+	fromMail       bool
+	returnToFinish bool
+	savedPrefs     account.Preferences
+	savedTheme     string
+	sandbox        []onboardingMessage
+	sandboxCursor  int
+	sandboxUndo    []int
+	sandboxNote    string
+	triedMove      bool
+	triedStar      bool
+	triedRead      bool
+	triedArchive   bool
 }
 
 type onboardingProviderChoice struct {
@@ -223,6 +224,7 @@ func (m *Model) finishOnboardingToProvider(id string) tea.Cmd {
 		return m.finishOnboardingToDemo()
 	}
 	m.onboardingPersistPrefs()
+	m.onboarding.returnToFinish = true
 	m.mode = modeSetup
 	m.microsoftSetup = id == account.MicrosoftProvider
 	if !m.microsoftSetup {
@@ -263,7 +265,7 @@ func (m *Model) onboardingKey(v tea.KeyPressMsg) tea.Cmd {
 		return m.quit()
 	case "esc":
 		return m.skipOnboarding()
-	case "backspace":
+	case "backspace", "b":
 		if m.onboarding.step > 0 {
 			m.onboardingStepTo(m.onboarding.step - 1)
 		}

@@ -276,6 +276,13 @@ func (m *Model) leaveSetup(key string) tea.Cmd {
 		m.busy = false
 		return m.switchAccount(m.returnAccount)
 	}
+	if key == "esc" && m.onboarding.returnToFinish {
+		m.busy = false
+		m.onboarding.returnToFinish = false
+		m.mode = modeOnboarding
+		m.onboardingStepTo(onboardingFinish)
+		return nil
+	}
 	return m.quit()
 }
 

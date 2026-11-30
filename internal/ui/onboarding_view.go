@@ -807,7 +807,7 @@ func (m Model) renderOnboardingFooter(w, cx, cy int, rows *[]string, zs *zones) 
 
 	left := ""
 	if m.onboarding.step > 0 {
-		left = p.quiet.Render("← Back")
+		left = p.quiet.Render("Bksp back")
 		zs.add("onboardBack", cx, y, lipgloss.Width(left), 1, zButton)
 	}
 
