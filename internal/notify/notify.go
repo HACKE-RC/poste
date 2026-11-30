@@ -122,6 +122,10 @@ func (c Checker) CheckInbox(ctx context.Context, accountID, folder string, servi
 	})
 }
 
+// ErrIncompleteSnapshot reports that a mailbox page returned a cached/partial
+// fallback rather than a live snapshot, so arrival scanning must wait.
+var ErrIncompleteSnapshot = errors.New("notification scan requires a complete live mailbox snapshot")
+
 // scanArrivalInterval pages back from the newest message until a page reaches
 // the persisted arrival boundary or the mailbox ends.
 func scanArrivalInterval(ctx context.Context, service mailbox.Service, folder string, initial *mailbox.Page, state arrivalState) ([]mailbox.Message, error) {
@@ -144,7 +148,7 @@ func scanArrivalInterval(ctx context.Context, service mailbox.Service, folder st
 			}
 		}
 		if page.Notice != "" {
-			return nil, errors.New("notification scan requires a complete live mailbox snapshot")
+			return nil, ErrIncompleteSnapshot
 		}
 		messages = append(messages, page.Messages...)
 		boundary := false

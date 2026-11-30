@@ -39,7 +39,7 @@ func (m Model) notificationPulse() tea.Cmd {
 	if m.demo {
 		return nil
 	}
-	consume := m.notificationTarget == nil && !m.notificationOpening && !m.busy && m.mode != modeCompose && m.mode != modeSetup
+	consume := m.notificationTarget == nil && !m.notificationOpening && !m.busy && m.mode != modeCompose && m.mode != modeSetup && m.mode != modeOnboarding
 	allowed := make([]string, 0, len(m.identities)+1)
 	for _, identity := range m.identities {
 		allowed = append(allowed, identity.Key())
@@ -149,7 +149,7 @@ func (m *Model) acceptNotificationTarget(target *notify.Target) tea.Cmd {
 
 func (m *Model) resumeNotificationTarget() tea.Cmd {
 	target := m.notificationTarget
-	if target == nil || m.notificationOpening || m.busy || m.restoring || m.mode == modeCompose || m.mode == modeSetup || m.service == nil {
+	if target == nil || m.notificationOpening || m.busy || m.restoring || m.mode == modeCompose || m.mode == modeSetup || m.mode == modeOnboarding || m.service == nil {
 		return nil
 	}
 	if !strings.EqualFold(m.email, target.AccountID) {

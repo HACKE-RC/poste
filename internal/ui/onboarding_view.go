@@ -11,8 +11,15 @@ import (
 
 func (m Model) onboardingScreen() (string, zones) {
 	p := themeStyles()
-	w := min(76, max(50, m.width-8))
+	maxW := 76
+	if m.onboarding.step == onboardingTryKeys {
+		maxW = 92
+	}
+	w := min(maxW, max(50, m.width-8))
 	short := m.height < 24
+	if m.onboarding.step == onboardingTryKeys && m.height < 26 {
+		short = true
+	}
 
 	var cardZones zones
 	var rows []string
@@ -473,7 +480,7 @@ func (m Model) renderOnboardingHands(w int, short bool, cx, cy int, rows *[]stri
 func (m Model) renderOnboardingSandbox(w int, short bool, cx, cy int, rows *[]string, zs *zones) {
 	p := themeStyles()
 	brass := lipgloss.NewStyle().Foreground(p.brass)
-	*rows = append(*rows, p.strong.Render("Try three shortcuts (optional)"))
+	*rows = append(*rows, p.strong.Render("Try a few shortcuts (optional)"))
 
 	badge := func(done bool, idle, complete string, style lipgloss.Style) string {
 		if done {
@@ -483,6 +490,7 @@ func (m Model) renderOnboardingSandbox(w int, short bool, cx, cy int, rows *[]st
 	}
 	checklist := badge(m.onboarding.triedMove, "j/k move", "✓ Moved", p.accent) + "   " +
 		badge(m.onboarding.triedStar, "s star", "★ Starred", brass) + "   " +
+		badge(m.onboarding.triedRead, "u read", "✓ Read/unread", p.accent) + "   " +
 		badge(m.onboarding.triedArchive, "e archive", "✓ Archived", p.accent)
 	*rows = append(*rows, checklist)
 	if !short {
@@ -490,39 +498,193 @@ func (m Model) renderOnboardingSandbox(w int, short bool, cx, cy int, rows *[]st
 	}
 
 	visible := m.onboardingVisibleSandbox()
-	if len(visible) == 0 {
-		*rows = append(*rows,
-			p.accent.Bold(true).Render("  All clear."),
-			p.quiet.Render("  Hit r to bring them back, or Enter to move on."),
-		)
-	} else {
-		for vi, idx := range visible {
-			msg := m.onboarding.sandbox[idx]
-			selected := vi == m.onboarding.sandboxCursor
-			prefix := "  "
-			if selected {
-				prefix = p.accent.Render("› ")
+	unreadCount := 0
+	for _, idx := range visible {
+		if m.onboarding.sandbox[idx].unread {
+			unreadCount++
+		}
+	}
+
+	if w >= 68 && m.height >= 24 {
+		listW := max(30, w*44/100)
+		readW := w - listW - 2
+		listInner := listW - 4
+		readInner := readW - 4
+		const paneInnerRows = 10
+
+		// Left pane: mini Poste message list with 2-line cards.
+		inboxTitle := p.accent.Render("▣ ") + p.strong.Render("Inbox")
+		if unreadCount > 0 {
+			inboxTitle += " " + p.quiet.Render(fmt.Sprintf("(%d)", unreadCount))
+		}
+		progress := 1.0
+		if len(visible) > 1 {
+			progress = float64(m.onboarding.sandboxCursor) / float64(len(visible)-1)
+		}
+		listLines := []string{
+			inboxTitle,
+			m.focusDivider(listInner, true, progress),
+		}
+		paneTopY := cy + len(*rows) + 1 // +1 for top border of the inner box
+		if len(visible) == 0 {
+			listLines = append(listLines,
+				"",
+				p.accent.Bold(true).Render("  All clear."),
+				p.quiet.Render("  Press z to undo or r to reset."),
+			)
+		} else {
+			for vi, idx := range visible {
+				msg := m.onboarding.sandbox[idx]
+				selected := vi == m.onboarding.sandboxCursor
+				dot := "  "
+				if msg.unread {
+					dot = p.accent.Render("● ")
+				}
+				star := ""
+				if msg.starred {
+					star = " " + brass.Render("★")
+				}
+				whenStr := p.quiet.Render(msg.when)
+				senderStyle := p.sender
+				if msg.unread {
+					senderStyle = p.strong
+				}
+				senderMax := max(6, listInner-lipgloss.Width(whenStr)-lipgloss.Width(star)-5)
+				sender := senderStyle.Render(m.clip(msg.from, senderMax))
+				row1Left := dot + sender + star
+				gap1 := max(1, listInner-1-lipgloss.Width(row1Left)-lipgloss.Width(whenStr))
+				r1 := row1Left + strings.Repeat(" ", gap1) + whenStr
+				subjStyle := p.quiet
+				if selected {
+					subjStyle = p.normal
+				}
+				r2 := "  " + subjStyle.Render(m.clip(msg.subject, max(4, listInner-3)))
+				if selected {
+					r1 = fillSurface(p.accent.Render("▎")+r1, p.selectedBG, listInner)
+					r2 = fillSurface(p.accent.Render("▎")+r2, p.selectedBG, listInner)
+				} else {
+					r1 = " " + r1
+					r2 = " " + r2
+				}
+				// Clickable 2-row hit zone inside left pane border + padding.
+				zs.add("onboardSandbox:"+strconv.Itoa(vi), cx+2, paneTopY+len(listLines), listInner, 2, zRow)
+				listLines = append(listLines, r1, r2)
 			}
-			dot := "  "
-			if msg.unread {
-				dot = p.accent.Render("● ")
-			}
-			star := "  "
+		}
+		for len(listLines) < paneInnerRows {
+			listLines = append(listLines, "")
+		}
+		listLines = listLines[:paneInnerRows]
+		listBox := lipgloss.NewStyle().
+			Width(listW).
+			Padding(0, 1).
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(p.line).
+			Render(strings.Join(listLines, "\n"))
+
+		// Right pane: live reading pane for the highlighted sample message.
+		readLines := make([]string, 0, paneInnerRows)
+		if len(visible) == 0 {
+			readLines = append(readLines,
+				"",
+				p.strong.Render("Nothing left in Inbox"),
+				"",
+				p.quiet.Render("Press z to undo the last archive,"),
+				p.quiet.Render("r to bring all four back, or Enter"),
+				p.quiet.Render("to continue."),
+			)
+		} else {
+			msg := m.onboarding.sandbox[visible[m.onboarding.sandboxCursor]]
+			star := ""
 			if msg.starred {
-				star = brass.Render("★ ")
+				star = "  " + brass.Render("★")
 			}
-			sender := p.sender.Render(fmt.Sprintf("%-15s", m.clip(msg.from, 14)))
-			subjW := max(10, w-24)
-			subjStyle := p.normal
-			if selected {
-				subjStyle = p.strong
+			statusTag := ""
+			if msg.unread {
+				statusTag = p.accent.Render("● unread")
+			} else {
+				statusTag = p.quiet.Render("read")
 			}
-			line := prefix + dot + star + sender + subjStyle.Render(m.clip(msg.subject, subjW))
-			if selected {
-				line = fillSurface(line, p.selectedBG, w)
+			readLines = append(readLines, p.strong.Render(m.clip(msg.subject, readInner-lipgloss.Width(star)))+star)
+			fromLeft := p.sender.Render(msg.from) + p.quiet.Render(" · "+msg.when)
+			gapMeta := max(1, readInner-lipgloss.Width(fromLeft)-lipgloss.Width(statusTag))
+			readLines = append(readLines, fromLeft+strings.Repeat(" ", gapMeta)+statusTag)
+			readLines = append(readLines, p.quiet.Render(strings.Repeat("─", readInner)))
+			for _, ln := range strings.Split(m.wrap(msg.body, readInner), "\n") {
+				if len(readLines) >= paneInnerRows-2 {
+					break
+				}
+				readLines = append(readLines, p.normal.Render(ln))
 			}
-			zs.add("onboardSandbox:"+strconv.Itoa(vi), cx, cy+len(*rows), w, 1, zPopupRow)
-			*rows = append(*rows, line)
+		}
+		for len(readLines) < paneInnerRows-1 {
+			readLines = append(readLines, "")
+		}
+		note := m.onboarding.sandboxNote
+		noteStyle := p.accent
+		if m.onboardingSandboxDone() {
+			note = "✓ Got the hang of it. Hit Enter when ready."
+			noteStyle = p.accent.Bold(true)
+		} else if note == "" {
+			note = "Try j/k, s, u, e, or click any row."
+			noteStyle = p.quiet
+		}
+		readLines = append(readLines, noteStyle.Render(m.clip(note, readInner)))
+		readBox := lipgloss.NewStyle().
+			Width(readW).
+			Padding(0, 1).
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(p.line).
+			Render(strings.Join(readLines, "\n"))
+
+		lRows := strings.Split(listBox, "\n")
+		rRows := strings.Split(readBox, "\n")
+		for i := range max(len(lRows), len(rRows)) {
+			l, r := "", ""
+			if i < len(lRows) {
+				l = lRows[i]
+			}
+			if i < len(rRows) {
+				r = rRows[i]
+			}
+			*rows = append(*rows, l+"  "+r)
+		}
+	} else {
+		// Compact fallback for narrow/short terminals (60x18).
+		if len(visible) == 0 {
+			*rows = append(*rows,
+				p.accent.Bold(true).Render("  All clear."),
+				p.quiet.Render("  Hit z to undo, r to reset, or Enter to move on."),
+			)
+		} else {
+			for vi, idx := range visible {
+				msg := m.onboarding.sandbox[idx]
+				selected := vi == m.onboarding.sandboxCursor
+				prefix := "  "
+				if selected {
+					prefix = p.accent.Render("› ")
+				}
+				dot := "  "
+				if msg.unread {
+					dot = p.accent.Render("● ")
+				}
+				star := "  "
+				if msg.starred {
+					star = brass.Render("★ ")
+				}
+				sender := p.sender.Render(fmt.Sprintf("%-14s", m.clip(msg.from, 13)))
+				subjW := max(8, w-22)
+				subjStyle := p.normal
+				if selected {
+					subjStyle = p.strong
+				}
+				line := prefix + dot + star + sender + subjStyle.Render(m.clip(msg.subject, subjW))
+				if selected {
+					line = fillSurface(line, p.selectedBG, w)
+				}
+				zs.add("onboardSandbox:"+strconv.Itoa(vi), cx, cy+len(*rows), w, 1, zRow)
+				*rows = append(*rows, line)
+			}
 		}
 	}
 
@@ -530,24 +692,31 @@ func (m Model) renderOnboardingSandbox(w int, short bool, cx, cy int, rows *[]st
 		*rows = append(*rows, "")
 	}
 	// Clickable action strip for mouse users too.
-	btnStar := p.accent.Render("[s]") + p.quiet.Render(" star")
-	btnArch := p.accent.Render("[e]") + p.quiet.Render(" archive")
-	btnReset := p.accent.Render("[r]") + p.quiet.Render(" reset")
+	type actionBtn struct {
+		id   string
+		text string
+	}
+	btns := []actionBtn{
+		{"onboardSandboxStar", p.accent.Render("[s]") + p.quiet.Render(" star")},
+		{"onboardSandboxRead", p.accent.Render("[u]") + p.quiet.Render(" read")},
+		{"onboardSandboxArchive", p.accent.Render("[e]") + p.quiet.Render(" archive")},
+		{"onboardSandboxUndo", p.accent.Render("[z]") + p.quiet.Render(" undo")},
+		{"onboardSandboxReset", p.accent.Render("[r]") + p.quiet.Render(" reset")},
+	}
 	yBtn := cy + len(*rows)
 	xBtn := cx
-	zs.add("onboardSandboxStar", xBtn, yBtn, lipgloss.Width(btnStar), 1, zButton)
-	xBtn += lipgloss.Width(btnStar) + 3
-	zs.add("onboardSandboxArchive", xBtn, yBtn, lipgloss.Width(btnArch), 1, zButton)
-	xBtn += lipgloss.Width(btnArch) + 3
-	zs.add("onboardSandboxReset", xBtn, yBtn, lipgloss.Width(btnReset), 1, zButton)
-	actionLine := btnStar + "   " + btnArch + "   " + btnReset
-	if m.onboardingSandboxDone() {
+	var btnParts []string
+	for _, b := range btns {
+		bw := lipgloss.Width(b.text)
+		zs.add(b.id, xBtn, yBtn, bw, 1, zButton)
+		xBtn += bw + 2
+		btnParts = append(btnParts, b.text)
+	}
+	actionLine := strings.Join(btnParts, "  ")
+	if m.onboardingSandboxDone() && (w < 68 || m.height < 24) {
 		doneMsg := p.accent.Bold(true).Render("✓ Got the hang of it.")
-		if lipgloss.Width(actionLine)+lipgloss.Width(doneMsg)+3 <= w {
+		if lipgloss.Width(actionLine)+lipgloss.Width(doneMsg)+2 <= w {
 			actionLine += strings.Repeat(" ", w-lipgloss.Width(actionLine)-lipgloss.Width(doneMsg)) + doneMsg
-		} else {
-			*rows = append(*rows, actionLine)
-			actionLine = doneMsg
 		}
 	}
 	*rows = append(*rows, actionLine)
@@ -662,7 +831,7 @@ func (m Model) renderOnboardingFooter(w, cx, cy int, rows *[]string, zs *zones) 
 	case onboardingLook, onboardingHands:
 		middle = p.quiet.Render("↑/↓ row · ←/→ change · Enter next")
 	case onboardingTryKeys:
-		middle = p.quiet.Render("j/k move · s star · e archive · Enter next")
+		middle = p.quiet.Render("j/k move · s star · u read · e archive · z undo")
 	case onboardingFinish:
 		middle = p.quiet.Render("↑/↓ choose · Enter confirm")
 	default:

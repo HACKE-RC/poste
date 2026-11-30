@@ -201,6 +201,9 @@ func (m Model) drawnKey() drawnKey {
 	if m.onboarding.triedStar {
 		k.onboardSandboxFlags |= 2
 	}
+	if m.onboarding.triedRead {
+		k.onboardSandboxFlags |= 8
+	}
 	if m.onboarding.triedArchive {
 		k.onboardSandboxFlags |= 4
 	}

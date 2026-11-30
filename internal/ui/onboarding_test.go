@@ -77,20 +77,27 @@ func TestOnboardingFullFlowPersistsPrefsAndRoutesToProvider(t *testing.T) {
 		t.Fatalf("SendDelay = %d, want 30", m.prefs.SendDelay)
 	}
 
-	// Step 2 -> Step 3 (Interactive 5s Sandbox)
+	// Step 2 -> Step 3 (Interactive Split-Pane Sandbox)
 	m, _ = key(m, "enter")
 	if m.onboarding.step != onboardingTryKeys {
 		t.Fatalf("expected try-keys sandbox step, got %d", m.onboarding.step)
 	}
 	m, _ = key(m, "j")
 	m, _ = key(m, "s")
+	m, _ = key(m, "u")
 	m, _ = key(m, "e")
 	if !m.onboardingSandboxDone() {
-		t.Fatalf("sandbox completion flags not set: move=%v star=%v archive=%v", m.onboarding.triedMove, m.onboarding.triedStar, m.onboarding.triedArchive)
+		t.Fatalf("sandbox completion flags not set: move=%v star=%v read=%v archive=%v", m.onboarding.triedMove, m.onboarding.triedStar, m.onboarding.triedRead, m.onboarding.triedArchive)
+	}
+	// Undo brings the archived message right back.
+	beforeUndo := len(m.onboardingVisibleSandbox())
+	m, _ = key(m, "z")
+	if len(m.onboardingVisibleSandbox()) != beforeUndo+1 {
+		t.Fatalf("z did not undo archived message: before=%d after=%d", beforeUndo, len(m.onboardingVisibleSandbox()))
 	}
 	sandboxPlain := ansi.Strip(m.frame())
-	if !strings.Contains(sandboxPlain, "Got the hang of it.") {
-		t.Fatalf("sandbox missing celebration line:\n%s", sandboxPlain)
+	if !strings.Contains(sandboxPlain, "Got the hang of it. Hit Enter when ready.") || !strings.Contains(sandboxPlain, "Just testing j and k.") {
+		t.Fatalf("sandbox missing split-pane reading view or completion message:\n%s", sandboxPlain)
 	}
 
 	// Step 3 -> Step 4 (Provider picker -> Custom IMAP / SMTP)

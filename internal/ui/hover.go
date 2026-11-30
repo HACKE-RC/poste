@@ -26,7 +26,7 @@ var hoverable = map[string]bool{
 	"onboardSkip": true, "onboardBack": true, "onboardNext": true, "onboardStep": true,
 	"onboardWelcome": true, "onboardLook": true, "onboardThemePrev": true, "onboardThemeNext": true,
 	"onboardHands": true, "onboardDelay": true, "onboardSandbox": true,
-	"onboardSandboxStar": true, "onboardSandboxArchive": true, "onboardSandboxReset": true,
+	"onboardSandboxStar": true, "onboardSandboxRead": true, "onboardSandboxArchive": true, "onboardSandboxUndo": true, "onboardSandboxReset": true,
 	"onboardProvider": true, "onboardFinishMail": true,
 	"selection": true, "divider": true,
 }

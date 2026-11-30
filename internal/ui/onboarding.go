@@ -23,6 +23,8 @@ var onboardingSendDelays = []int{0, 5, 10, 30}
 type onboardingMessage struct {
 	from     string
 	subject  string
+	when     string
+	body     string
 	unread   bool
 	starred  bool
 	archived bool
@@ -38,8 +40,11 @@ type onboardingState struct {
 	savedTheme    string
 	sandbox       []onboardingMessage
 	sandboxCursor int
+	sandboxUndo   []int
+	sandboxNote   string
 	triedMove     bool
 	triedStar     bool
+	triedRead     bool
 	triedArchive  bool
 }
 
@@ -64,9 +69,34 @@ func onboardingProviders() []onboardingProviderChoice {
 
 func defaultOnboardingSandbox() []onboardingMessage {
 	return []onboardingMessage{
-		{from: "Alex", subject: "Wi-Fi password is still wrong (s to star)", unread: true},
-		{from: "Parking", subject: "Your car is fine, just testing j/k", unread: true},
-		{from: "Weekly Digest", subject: "47 updates you don't need (e to archive)", unread: false},
+		{
+			from:    "Alex",
+			subject: "Wi-Fi password is still wrong",
+			when:    "10:42",
+			body:    "Did you change the office Wi-Fi again? Nobody can connect. Press s to star this so it stays at the top of your head.",
+			unread:  true,
+		},
+		{
+			from:    "Parking",
+			subject: "Your car is fine",
+			when:    "09:15",
+			body:    "Just testing j and k. Nothing actually happened to your car. Try pressing u to toggle read and unread.",
+			unread:  true,
+		},
+		{
+			from:    "Sam",
+			subject: "Found your jacket",
+			when:    "Yesterday",
+			body:    "You left it on the back of the chair at dinner last night. I'll bring it by tomorrow afternoon.",
+			unread:  false,
+		},
+		{
+			from:    "Weekly Digest",
+			subject: "47 updates you don't need",
+			when:    "Mon",
+			body:    "Top 47 trending threads you never signed up for. Press e to archive this out of sight. Hit z if you change your mind.",
+			unread:  false,
+		},
 	}
 }
 
@@ -142,7 +172,7 @@ func (m *Model) onboardingClampSandboxCursor() {
 }
 
 func (m Model) onboardingSandboxDone() bool {
-	return m.onboarding.triedMove && m.onboarding.triedStar && m.onboarding.triedArchive
+	return m.onboarding.triedMove && m.onboarding.triedStar && m.onboarding.triedRead && m.onboarding.triedArchive
 }
 
 func (m *Model) onboardingPersistPrefs() {
@@ -362,6 +392,7 @@ func (m *Model) onboardingSandboxKey(key string) tea.Cmd {
 			if next != m.onboarding.sandboxCursor {
 				m.onboarding.sandboxCursor = next
 				m.onboarding.triedMove = true
+				m.onboarding.sandboxNote = ""
 			}
 		}
 	case "up", "k":
@@ -370,6 +401,7 @@ func (m *Model) onboardingSandboxKey(key string) tea.Cmd {
 			if next != m.onboarding.sandboxCursor {
 				m.onboarding.sandboxCursor = next
 				m.onboarding.triedMove = true
+				m.onboarding.sandboxNote = ""
 			}
 		}
 	case "s", "S":
@@ -377,17 +409,52 @@ func (m *Model) onboardingSandboxKey(key string) tea.Cmd {
 			idx := visible[m.onboarding.sandboxCursor]
 			m.onboarding.sandbox[idx].starred = !m.onboarding.sandbox[idx].starred
 			m.onboarding.triedStar = true
+			if m.onboarding.sandbox[idx].starred {
+				m.onboarding.sandboxNote = "Starred " + m.onboarding.sandbox[idx].from
+			} else {
+				m.onboarding.sandboxNote = "Removed star from " + m.onboarding.sandbox[idx].from
+			}
+		}
+	case "u", "U":
+		if len(visible) > 0 {
+			idx := visible[m.onboarding.sandboxCursor]
+			m.onboarding.sandbox[idx].unread = !m.onboarding.sandbox[idx].unread
+			m.onboarding.triedRead = true
+			if m.onboarding.sandbox[idx].unread {
+				m.onboarding.sandboxNote = "Marked unread"
+			} else {
+				m.onboarding.sandboxNote = "Marked read"
+			}
 		}
 	case "e", "E":
 		if len(visible) > 0 {
 			idx := visible[m.onboarding.sandboxCursor]
 			m.onboarding.sandbox[idx].archived = true
+			m.onboarding.sandboxUndo = append(m.onboarding.sandboxUndo, idx)
 			m.onboarding.triedArchive = true
+			m.onboarding.sandboxNote = "Archived " + m.onboarding.sandbox[idx].from + " · press z to undo"
 			m.onboardingClampSandboxCursor()
+		}
+	case "z", "Z":
+		if n := len(m.onboarding.sandboxUndo); n > 0 {
+			idx := m.onboarding.sandboxUndo[n-1]
+			m.onboarding.sandboxUndo = m.onboarding.sandboxUndo[:n-1]
+			if idx >= 0 && idx < len(m.onboarding.sandbox) {
+				m.onboarding.sandbox[idx].archived = false
+				m.onboarding.sandboxNote = "Restored " + m.onboarding.sandbox[idx].from
+				for vi, orig := range m.onboardingVisibleSandbox() {
+					if orig == idx {
+						m.onboarding.sandboxCursor = vi
+						break
+					}
+				}
+			}
 		}
 	case "r", "R":
 		m.onboarding.sandbox = defaultOnboardingSandbox()
 		m.onboarding.sandboxCursor = 0
+		m.onboarding.sandboxUndo = nil
+		m.onboarding.sandboxNote = "Reset sample messages"
 	case "left":
 		m.onboardingStepTo(onboardingHands)
 	case "enter", "right", "tab":
@@ -459,6 +526,11 @@ func (m *Model) onboardingMouse(v mouseMsg, t target) tea.Cmd {
 			if m.onboarding.row == 0 {
 				m.onboardingSetTheme(m.onboardingThemeIndex() + delta)
 			}
+		case onboardingTryKeys:
+			if delta > 0 {
+				return m.onboardingSandboxKey("j")
+			}
+			return m.onboardingSandboxKey("k")
 		case onboardingFinish:
 			if !m.onboarding.fromMail {
 				n := len(onboardingProviders())
@@ -530,8 +602,12 @@ func (m *Model) onboardingMouse(v mouseMsg, t target) tea.Cmd {
 		}
 	case "onboardSandboxStar":
 		return m.onboardingSandboxKey("s")
+	case "onboardSandboxRead":
+		return m.onboardingSandboxKey("u")
 	case "onboardSandboxArchive":
 		return m.onboardingSandboxKey("e")
+	case "onboardSandboxUndo":
+		return m.onboardingSandboxKey("z")
 	case "onboardSandboxReset":
 		return m.onboardingSandboxKey("r")
 	case "onboardProvider":

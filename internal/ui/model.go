@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -400,7 +401,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case notificationPulseResult:
 		return m.acceptNotificationPulse(v)
 	case notificationCheckResult:
-		if v.err != nil {
+		if v.err != nil && !errors.Is(v.err, notify.ErrIncompleteSnapshot) {
 			m.setStatus("Notifications: "+v.err.Error(), true)
 		}
 		return nil
