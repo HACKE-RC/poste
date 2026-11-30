@@ -169,6 +169,7 @@ type Model struct {
 	compose             []textinput.Model
 	body                textarea.Model
 	composeField        int
+	composeCopies       bool // the Cc and Bcc rows show though both are empty
 	composeToken        int
 	composeContacts     []recipientChoice
 	composeChoices      []recipientChoice

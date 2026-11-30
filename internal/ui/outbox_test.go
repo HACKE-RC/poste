@@ -248,9 +248,9 @@ func TestConflictedDraftAsksBeforeSendingLocalVersion(t *testing.T) {
 	askToSend := func() {
 		m, _ = key(m, "ctrl+x")
 		m, _ = key(m, "y")
-		footer := ansi.Strip(m.composeBottom(200))
-		if m.confirm != confirmSendConflict || !strings.Contains(footer, "Send your version") {
-			t.Fatalf("conflict was not explained: confirm=%q footer=%q", m.confirm, footer)
+		popup := ansi.Strip(m.frame())
+		if m.confirm != confirmSendConflict || !strings.Contains(popup, "Send my version") {
+			t.Fatalf("conflict was not explained: confirm=%q popup=%q", m.confirm, popup)
 		}
 	}
 	askToSend()

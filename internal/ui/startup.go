@@ -74,15 +74,18 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 	smtpPassword.EchoCharacter = '•'
 	smtpPassword.CharLimit = 256
 
+	// Composer fields sit beside their labels, so they need no prompt, and
+	// only To shows an example of what goes in it.
 	to, subject, cc, bcc := textinput.New(), textinput.New(), textinput.New(), textinput.New()
 	to.Placeholder = "name@example.com"
 	to.CharLimit = 1000
-	subject.Placeholder = "Subject"
 	subject.CharLimit = 500
-	cc.Placeholder = "Cc (optional)"
-	bcc.Placeholder = "Bcc (optional)"
+	for _, input := range []*textinput.Model{&to, &subject, &cc, &bcc} {
+		input.Prompt = ""
+	}
 	body := textarea.New()
 	body.Placeholder = "Write something worth sending."
+	body.Prompt = ""
 	body.CharLimit = 100000
 	body.ShowLineNumbers = false
 	// The terminal draws the cursor of every field poste places on screen.

@@ -149,6 +149,12 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 		return nil, true
 	case m.mode == modeCompose && left && t.kind == "composeQuote" && m.confirm == confirmNone:
 		return m.toggleQuote(), true
+	case m.mode == modeCompose && left && t.kind == "composeCopies" && m.confirm == confirmNone:
+		return m.showComposeCopies(), true
+	case m.mode == modeCompose && left && t.kind == "composeClose" && m.confirm == confirmNone:
+		return m.composeKey(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}), true
+	case m.mode == modeCompose && left && t.kind == "composeSend" && m.confirm == confirmNone:
+		return m.composeKey(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl}), true
 	case m.mode == modeSetup:
 		return m.setupMouse(v, t), true
 	}

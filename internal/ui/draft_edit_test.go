@@ -117,8 +117,8 @@ func TestDiscardingAResumedDraftKeepsItAsItWas(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, _ = key(m, "esc")
-	if prompt := ansi.Strip(m.composeBottom(84)); !strings.Contains(prompt, "d discard changes") {
-		t.Fatalf("prompt does not say discard only drops changes: %q", prompt)
+	if popup := ansi.Strip(m.frame()); !strings.Contains(popup, "Discard changes") {
+		t.Fatalf("prompt does not say discard only drops changes: %q", popup)
 	}
 	m, _ = key(m, "d")
 	kept, err := account.LoadDraftRecord(m.email, record.ID)

@@ -9,7 +9,40 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
+// composeBottom is what follows the message body: the Files and Quote rows
+// when there is a file or an original, the status, and under a rule the
+// footer. A question asked about the message has a popup of its own, so the
+// composer behind it never repeats it.
 func (m Model) composeBottom(width int) string {
+	bottom, _ := m.composeBottomZones(width)
+	return bottom
+}
+
+// composeBottomZones is composeBottom and its clickable rows, from its
+// first row.
+func (m Model) composeBottomZones(width int) (string, zones) {
+	p := themeStyles()
+	var rows []string
+	var zs zones
+	if len(m.draftFiles) > 0 {
+		zs.add("composeFiles", 0, len(rows), width, 1, zButton)
+		rows = append(rows, m.composeFilesRow(width))
+	}
+	if row := m.composeQuoteRow(width); row != "" {
+		zs.add("composeQuote", 0, len(rows), width, 1, zButton)
+		rows = append(rows, row)
+	}
+	rows = append(rows, m.composeStatus(width))
+	rows = append(rows, lipgloss.NewStyle().Foreground(p.line).Render(strings.Repeat("─", width)))
+	footer, footerZones := m.composeFooter(width)
+	zs.place(0, strings.Count(strings.Join(rows, "\n"), "\n")+1, footerZones)
+	rows = append(rows, footer)
+	return strings.Join(rows, "\n"), zs
+}
+
+// composeStatus is what the composer last did or what went wrong. Its line
+// stays when empty, so a message arriving never moves the body.
+func (m Model) composeStatus(width int) string {
 	p := themeStyles()
 	status, style := m.status, p.quiet
 	if m.failure {
@@ -21,101 +54,67 @@ func (m Model) composeBottom(width int) string {
 	if indicator := m.dictationIndicator(); indicator != "" {
 		status, style = indicator, p.accent
 	}
-	// Prompts ask the question here; their keys replace the composer's on the
-	// key line below.
-	if m.confirm == confirmSend {
-		status, style = "Send this message?", p.accent
-		if !m.online {
-			status = "Queue this message until you are online?"
-		}
-		if m.mentionsMissingAttachment() {
-			status, style = "The message mentions an attachment, but no file is attached. "+status, p.warning
-		}
-	} else if m.confirm == confirmSendConflict {
-		status, style = "The server copy of this draft changed or was removed. Send your version and leave that copy as it is?", p.warning
-		if !m.online {
-			status = "The server copy of this draft changed or was removed. Queue your version until online and leave that copy as it is?"
-		}
-	} else if m.confirm == confirmDraft {
-		status, style = "Keep this draft?", p.accent
-		if m.draftOriginal != nil {
-			status = "Keep your changes to this draft?"
-		}
-	}
-	attachments := m.composeFilesRow(width)
-	if row := m.composeQuoteRow(width); row != "" {
-		attachments += "\n" + row
-	}
-	keys := m.composeKeyLines(width)
-	// Reserve the rows the editing keys need, so a prompt never moves the body.
-	if m.confirm != confirmNone || m.dictation != nil || m.spaceHold != nil {
-		editing := m
-		editing.confirm = confirmNone
-		editing.dictation = nil
-		editing.spaceHold = nil
-		for len(keys) < len(editing.composeKeyLines(width)) {
-			keys = append(keys, "")
-		}
-	}
-	return attachments + "\n" + style.Render(m.wrap(status, width)) + "\n" + strings.Join(keys, "\n")
+	return style.Render(m.wrap(status, width))
 }
 
-// composeKeys are the composer's own shortcuts. Vim editing keys stay in
-// help; a confirmation prompt shows only its answers.
-func (m Model) composeKeys() []keyHint {
+// composeFooter is the composer's last row, as a setup card ends: the way
+// out on the left, the other keys in the middle and Send on the right. When
+// the middle does not fit, its hints give way from the end, keeping ^K, which
+// lists the rest.
+func (m Model) composeFooter(width int) (string, zones) {
+	p := themeStyles()
+	out, hints, send := m.composeFooterKeys()
+	left := p.quiet.Render(out.key + " " + out.action)
+	right := ""
+	if send.key != "" {
+		right = p.quiet.Render(send.key+" ") + p.accent.Bold(true).Render(send.action+" →")
+	}
+	middle := ""
+	for len(hints) > 0 {
+		parts := make([]string, len(hints))
+		for i, h := range hints {
+			parts[i] = h.key + " " + h.action
+		}
+		middle = p.quiet.Render(strings.Join(parts, " · "))
+		if lipgloss.Width(left)+lipgloss.Width(middle)+lipgloss.Width(right)+4 <= width {
+			break
+		}
+		middle = ""
+		if len(hints) == 1 {
+			break
+		}
+		hints = append(hints[:len(hints)-2:len(hints)-2], hints[len(hints)-1])
+	}
+	var zs zones
+	zs.add("composeClose", 0, 0, lipgloss.Width(left), 1, zButton)
+	if right != "" {
+		zs.add("composeSend", width-lipgloss.Width(right), 0, lipgloss.Width(right), 1, zButton)
+	}
+	return spreadRow(width, left, middle, right), zs
+}
+
+// composeFooterKeys are the footer's way out, its middle hints, most useful
+// first, and Send. Vim editing keys and the rarer composer actions stay in
+// help and the ^K list; dictation shows only its own keys.
+func (m Model) composeFooterKeys() (out keyHint, hints []keyHint, send keyHint) {
 	if m.spaceHold != nil {
-		return []keyHint{{"release Space", "dictate"}, {"Esc", "cancel"}}
+		return keyHint{"Esc", "cancel"}, []keyHint{{"release Space", "dictate"}}, keyHint{}
 	}
 	if m.dictation != nil && !m.dictationClosing {
 		if m.dictationPhase == dictationRecording {
-			return []keyHint{{"Alt+D", "transcribe"}, {"Esc", "cancel"}}
+			return keyHint{"Esc", "cancel"}, []keyHint{{"Alt+D", "transcribe"}}, keyHint{}
 		}
-		return []keyHint{{"Esc", "cancel"}}
+		return keyHint{"Esc", "cancel"}, nil, keyHint{}
 	}
-	switch m.confirm {
-	case "send", "send-conflict":
-		verb := "send"
-		if !m.online {
-			verb = "queue"
-		}
-		if m.confirm == confirmSendConflict {
-			verb += " yours"
-		}
-		return []keyHint{{"Y/Enter", verb}, {"Esc", "cancel"}}
-	case "draft":
-		if m.draftOriginal != nil {
-			return []keyHint{{"s/Enter", "save"}, {"d", "discard changes"}, {"Esc", "cancel"}}
-		}
-		return []keyHint{{"s/Enter", "save"}, {"d", "discard"}, {"Esc", "cancel"}}
-	}
-	closeKey := keyHint{"Esc", "close"}
+	out = keyHint{"Esc", "close"}
 	if m.prefs.VimBindings {
-		closeKey = keyHint{"^C", "close"}
+		out.key = "^C"
 	}
-	send := keyHint{"^X", "send"}
+	send = keyHint{"^X", "Send"}
 	if m.fullKeys {
 		send.key = "⇧Enter"
 	}
-	// Most useful first: composeKeyLines drops from the end on small screens.
-	return []keyHint{send, {"^S", "save & close"}, {"^O", "attach"}, {"Alt+D", "dictate"}, {"^N", "contacts"}, {"Alt+E", "editor"}, {"Tab", "next field"}, {"^D", "files"}, {"^A", "from"}, closeKey}
-}
-
-// composeKeyLines keeps the key block to two rows (one on short terminals) so
-// it never crowds out the message body. Less useful hints go first; the last
-// hint (close or cancel) always stays.
-func (m Model) composeKeyLines(width int) []string {
-	rows := 2
-	if m.height < 22 {
-		rows = 1
-	}
-	hints := m.composeKeys()
-	for {
-		lines := m.keyLines(hints, width)
-		if len(lines) <= rows || len(hints) <= 2 {
-			return lines
-		}
-		hints = append(append([]keyHint(nil), hints[:len(hints)-2]...), hints[len(hints)-1])
-	}
+	return out, []keyHint{{"^S", "save"}, {"^O", "attach"}, {"^K", "more"}}, send
 }
 
 func (m Model) composePadding() int {
@@ -125,13 +124,22 @@ func (m Model) composePadding() int {
 	return 1
 }
 
-func (m Model) composeBodyHeight(bottom string) int {
-	// Compact the spacer above the body on the shortest supported terminals.
-	headerRows := 9
-	if m.height < 22 {
-		headerRows--
+// composeHeaderRows counts the card's rows above the body: the title and
+// the gap under it, From, To, Cc and Bcc while they show, Subject, the gap
+// above the rule on all but the shortest terminals, and the rule.
+func (m Model) composeHeaderRows() int {
+	rows := 6
+	if m.composeCopiesShown() {
+		rows += 2
 	}
-	return max(1, m.height-headerRows-m.composeSuggestionRows()-lipgloss.Height(bottom)-3-2*m.composePadding())
+	if m.height >= 22 {
+		rows++
+	}
+	return rows
+}
+
+func (m Model) composeBodyHeight(bottom string) int {
+	return max(1, m.height-m.composeHeaderRows()-m.composeSuggestionRows()-lipgloss.Height(bottom)-3-2*m.composePadding())
 }
 
 func (m Model) composeMode() string {
@@ -149,15 +157,12 @@ func (m Model) composeMode() string {
 	return "INSERT"
 }
 
-// composeFilesRow is the line above the status: the attached files with
-// their sizes and the total against the provider's limit, or how to attach
-// one. It lines up with the header's 8-cell labels.
+// composeFilesRow, under the body of a message with files, lists them with
+// their sizes and the total against the provider's limit. It lines up with
+// the header's 8-cell labels.
 func (m Model) composeFilesRow(width int) string {
 	p := themeStyles()
 	label := p.quiet.Render("Files   ")
-	if len(m.draftFiles) == 0 {
-		return label + p.quiet.Render(m.clip("none · ^O to attach, or drop files on the terminal", width-8))
-	}
 	total := 0
 	for _, a := range m.draftFiles {
 		total += len(a.Data)

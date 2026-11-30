@@ -110,6 +110,8 @@ type drawnKey struct {
 	dictationActive     bool
 	replyQuoteNonEmpty  bool
 	composeChoicesLen   int
+	composeCopies       bool
+	draftFilesLen       int
 	composeChoice       int
 	onboardStep         int
 	onboardRow          int
@@ -190,6 +192,8 @@ func (m Model) drawnKey() drawnKey {
 		syncing:            m.syncing,
 		restoring:          m.restoring,
 		dictationActive:    m.dictation != nil || m.spaceHold != nil,
+		composeCopies:      m.composeCopiesShown(),
+		draftFilesLen:      len(m.draftFiles),
 		replyQuoteNonEmpty: m.replyQuote != "",
 		composeChoicesLen:  len(m.composeChoices),
 		composeChoice:      m.composeChoice,

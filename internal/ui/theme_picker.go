@@ -35,6 +35,10 @@ func (m *Model) refreshTheme() {
 	for i := range m.compose {
 		styleInput(&m.compose[i], s)
 	}
+	// The subject is the letter's title, in the weight the reader gives it.
+	subject := m.compose[1].Styles()
+	subject.Focused.Text, subject.Blurred.Text = s.strong, s.strong
+	m.compose[1].SetStyles(subject)
 	body := m.body.Styles()
 	body.Focused.Text, body.Blurred.Text = s.normal, s.normal
 	body.Focused.Placeholder, body.Blurred.Placeholder = s.quiet, s.quiet

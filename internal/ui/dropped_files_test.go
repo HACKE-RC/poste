@@ -74,8 +74,8 @@ func TestDroppingFilesOnTheComposerAttachesThem(t *testing.T) {
 func TestComposerAttachmentsShowAndRemove(t *testing.T) {
 	m := fixture(t)
 	m, _ = key(m, "c")
-	if row := ansi.Strip(m.composeBottom(84)); !strings.Contains(row, "Files   none") {
-		t.Fatalf("no empty Files row: %q", row)
+	if bottom := ansi.Strip(m.composeBottom(84)); strings.Contains(bottom, "Files") || !strings.Contains(bottom, "^O attach") {
+		t.Fatalf("a message without files shows a Files row, or hides ^O: %q", bottom)
 	}
 	m.draftFiles = []mailbox.Attachment{{Name: "a.pdf", Data: make([]byte, 3000)}, {Name: "b.jpg", Data: make([]byte, 5)}}
 	row := ansi.Strip(m.composeBottom(84))

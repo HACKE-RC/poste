@@ -94,8 +94,8 @@ func TestComposerRecipientAutocompleteForToCcBcc(t *testing.T) {
 		t.Fatalf("missing cursor when autocomplete opened: %+v", cur)
 	}
 	row := rows[cur.Y]
-	idx := strings.Index(row, "To      > sa")
-	if idx < 0 || cur.X != len([]rune(row[:idx]))+len("To      > sa") {
+	idx := strings.Index(row, "To      sa")
+	if idx < 0 || cur.X != len([]rune(row[:idx]))+len("To      sa") {
 		t.Fatalf("cursor shifted when autocomplete opened: cur=%+v row=%q", cur, row)
 	}
 	// Down picks second match, Tab accepts it into To.

@@ -148,11 +148,12 @@ func composeCommands() []command {
 	return []command{
 		{"compose-send", "COMPOSER", "Review and send", "Validate the message, then ask for confirmation; Shift+Enter or Ctrl+Enter too, in terminals that report them", "Ctrl+X", "", press(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})},
 		{"compose-save", "COMPOSER", "Save and close", "Save this account's local draft and return to mail", "Ctrl+S", "", press(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})},
-		{"compose-attach", "COMPOSER", "Attach a file", "Open the local file picker", "Ctrl+O", "", press(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})},
+		{"compose-attach", "COMPOSER", "Attach a file", "Open the local file picker; files dropped on the terminal attach too", "Ctrl+O", "", press(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})},
 		{"compose-editor", "COMPOSER", "Write in your editor", "Open the message body in your own editor; it comes back here when you quit", "Alt+E", "", press(tea.KeyPressMsg{Code: 'e', Mod: tea.ModAlt})},
 		{"compose-dictate", "COMPOSER", "Voice dictation", "Hold Space to record in the focused field; release to transcribe; Alt+D toggles, Esc cancels", "Hold Space / Alt+D", "", press(tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt})},
 		{"compose-remove", "COMPOSER", "Remove an attachment", "Choose a file already attached to this draft", "Ctrl+D", "", press(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})},
 		{"compose-recipients", "COMPOSER", "Suggest recipients", "Search contacts learned from this account's cached mail", "Ctrl+N", "", press(tea.KeyPressMsg{Code: 'n', Mod: tea.ModCtrl})},
+		{"compose-copies", "COMPOSER", "Add Cc and Bcc", "Show the Cc and Bcc fields and move to Cc", "Alt+C", "", press(tea.KeyPressMsg{Code: 'c', Mod: tea.ModAlt})},
 		{"compose-account", "COMPOSER", "Switch sending account", "Save this draft before changing accounts", "Ctrl+A", "", press(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})},
 		// Ctrl+C, not Esc: Vim bindings give Esc to the editor.
 		{"compose-close", "COMPOSER", "Close composer", "Choose whether to save, discard, or keep writing", "Esc", "", press(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})},

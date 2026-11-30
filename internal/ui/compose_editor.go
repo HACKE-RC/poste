@@ -143,8 +143,9 @@ func (m Model) quoteIncluded() bool {
 	return m.replyQuote != "" && strings.Contains(m.body.Value(), attribution)
 }
 
-// composeQuoteRow, under Files on a reply, folds the original to one line:
-// who wrote it and how long it is, and whether it goes in this message.
+// composeQuoteRow, under the body of a reply, folds the original to one
+// line: who wrote it, how long it is and whether it goes in this message,
+// with the key that puts it in or takes it out at the right.
 func (m Model) composeQuoteRow(width int) string {
 	if m.replyQuote == "" {
 		return ""
@@ -152,13 +153,14 @@ func (m Model) composeQuoteRow(width int) string {
 	p := themeStyles()
 	_, rest, _ := strings.Cut(m.replyQuote, "\n")
 	lines := strings.Count(rest, "\n") + 1
-	action := " · Alt+Q add below your text"
+	state, key := "", p.quiet.Render("Alt+Q add")
 	if m.quoteIncluded() {
-		action = " · in the message · Alt+Q remove"
+		state, key = " · in the message", p.quiet.Render("Alt+Q remove")
 	}
-	summary := fmt.Sprintf(" · %d line%s%s", lines, plural(lines), action)
-	who := m.clip(m.replyQuoteFrom, max(1, width-8-2-lipgloss.Width(summary)))
-	return p.quiet.Render("Quote   ") + lipgloss.NewStyle().Foreground(p.secondary).Render("▸ "+who) + p.quiet.Render(summary)
+	summary := fmt.Sprintf(" · %d line%s%s", lines, plural(lines), state)
+	who := m.clip(m.replyQuoteFrom, max(1, width-8-2-lipgloss.Width(summary)-lipgloss.Width(key)-2))
+	row := p.quiet.Render("Quote   ") + lipgloss.NewStyle().Foreground(p.secondary).Render("▸ "+who) + p.quiet.Render(summary)
+	return row + strings.Repeat(" ", max(2, width-lipgloss.Width(row)-lipgloss.Width(key))) + key
 }
 
 // toggleQuote puts the quoted original below the body, or takes it out

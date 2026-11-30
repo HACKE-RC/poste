@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/hacke-rc/poste/internal/account"
@@ -10,20 +11,40 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Tab order of the composer's fields, as composeField values: To, Cc, Bcc,
-// Subject, body.
+// Subject, body. Cc and Bcc are skipped while their rows are hidden.
 var composeTabOrder = []int{0, 3, 4, 1, 2}
+
+// composeCopiesKey waits at the end of the To row while Cc and Bcc are hidden.
+const composeCopiesKey = "Alt+C Cc/Bcc"
 
 func (m *Model) resizeCompose() {
 	w := max(20, min(88, m.width-12))
 	for i := range m.compose {
 		m.compose[i].SetWidth(w - 12)
 	}
+	if !m.composeCopiesShown() {
+		// To makes room for the Cc/Bcc key, two cells clear of it.
+		m.compose[0].SetWidth(max(1, w-12-lipgloss.Width(composeCopiesKey)-3))
+	}
 	m.body.SetWidth(w - 4)
 	m.body.SetHeight(m.composeBodyHeight(m.composeBottom(w - 4)))
 	m.vimScroll()
+}
+
+// composeCopiesShown reports whether the Cc and Bcc rows show: once asked
+// for, or while either has an address.
+func (m Model) composeCopiesShown() bool {
+	return m.composeCopies || m.compose[2].Value() != "" || m.compose[3].Value() != ""
+}
+
+// showComposeCopies brings in the Cc and Bcc rows and moves to Cc.
+func (m *Model) showComposeCopies() tea.Cmd {
+	m.focusCompose(3)
+	return textinput.Blink
 }
 
 func (m *Model) openDraft(d mailbox.Draft) {
@@ -45,9 +66,10 @@ func (m *Model) openDraft(d mailbox.Draft) {
 	m.composeContacts = m.buildRecipientChoices()
 	m.composeChoices = nil
 	m.composeChoice = 0
+	m.composeCopies = d.CC != "" || d.BCC != ""
 	m.focusCompose(0)
 	m.resizeCompose()
-	m.setStatus("Autosaves locally", false)
+	m.setStatus("", false)
 }
 
 // switchComposeSender moves the message being composed to another logged-in
@@ -189,6 +211,8 @@ func (m *Model) composeKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.openEditor()
 	case "alt+q":
 		return m.toggleQuote()
+	case "alt+c":
+		return m.showComposeCopies()
 	}
 	if m.isRecipientField() && len(m.composeChoices) > 0 && (!m.prefs.VimBindings || !m.vim.normal) {
 		switch key {
@@ -281,14 +305,18 @@ func (m *Model) clearComposeBuffers() {
 }
 
 func (m *Model) cycleComposeField(step int) {
+	order := composeTabOrder
+	if !m.composeCopiesShown() {
+		order = []int{0, 1, 2}
+	}
 	at := 0
-	for i, field := range composeTabOrder {
+	for i, field := range order {
 		if field == m.composeField {
 			at = i
 		}
 	}
-	count := len(composeTabOrder)
-	m.focusCompose(composeTabOrder[(at+step+count)%count])
+	count := len(order)
+	m.focusCompose(order[(at+step+count)%count])
 }
 
 // updateComposeField passes a message to the focused composer field.
@@ -342,6 +370,10 @@ func (m *Model) focusCompose(field int) {
 	} else {
 		m.compose[m.composeInputIndex()].Focus()
 	}
+	if (field == 3 || field == 4) && !m.composeCopiesShown() {
+		m.composeCopies = true
+		m.resizeCompose()
+	}
 }
 
 func (m Model) composeView() string {
@@ -353,55 +385,61 @@ func (m Model) composeView() string {
 func (m Model) composeScreen() (string, zones) {
 	styles := themeStyles()
 	w := min(88, m.width-12)
+	inner := w - 4
 	title := "New message"
 	if m.replyID != "" {
 		title = "Reply"
 	}
-	bottom := m.composeBottom(w - 4)
+	bottom, bottomZones := m.composeBottomZones(inner)
 	m.body.SetHeight(m.composeBodyHeight(bottom))
-	bodyGap := "\n\n"
-	if m.height < 22 {
-		bodyGap = "\n"
-	}
-	// Cursors are recorded in the card's text: header fields follow their
-	// 8-cell labels on rows 3 to 6, and the body starts below the rule.
+	// Cursors and zones are recorded in the card's text, row by row; header
+	// fields follow their 8-cell labels, and the body starts below the rule.
 	var cursors zones
-	field := func(row, index int, address bool) string {
-		view, cursor := m.composeInputView(index, address)
-		if address {
-			view = m.markAddresses(view, m.compose[index].Value(), m.composeInputIndex() == index && m.composeField != 2)
-		}
-		cursors.cursor(cursor, 8, row)
-		return view
-	}
+	rows := []string{wordmark() + styles.quiet.Render("  /  "+title), ""}
 	fromValue := styles.normal.Render(m.privateText(m.mailAddress()))
 	if len(m.identities) > 1 {
 		fromLabel := styles.normal.Render(m.privateText(m.accountAddressLabel())) + styles.accent.Render(" ▾")
 		switchHint := styles.quiet.Render("^A switch")
-		gap := strings.Repeat(" ", max(2, w-4-8-lipgloss.Width(fromLabel)-lipgloss.Width(switchHint)))
+		gap := strings.Repeat(" ", max(2, inner-8-lipgloss.Width(fromLabel)-lipgloss.Width(switchHint)))
 		fromValue = fromLabel + gap + switchHint
-		cursors.add("composeFrom", 0, 2, w-4, 1, zButton)
+		cursors.add("composeFrom", 0, len(rows), inner, 1, zButton)
 	}
+	rows = append(rows, styles.quiet.Render("From    ")+fromValue)
+	field := func(label string, field, index int, address bool) {
+		view, cursor := m.composeInputView(index, address)
+		if address {
+			view = m.markAddresses(view, m.compose[index].Value(), m.composeInputIndex() == index && m.composeField != 2)
+		}
+		style := styles.quiet
+		if m.composeField == field {
+			style = styles.accent
+		}
+		cursors.cursor(cursor, 8, len(rows))
+		rows = append(rows, style.Render(fmt.Sprintf("%-8s", label))+view)
+	}
+	field("To", 0, 0, true)
+	if m.composeCopiesShown() {
+		field("Cc", 3, 2, true)
+		field("Bcc", 4, 3, true)
+	} else {
+		// Cc and Bcc wait at the end of the To row until they are wanted.
+		key := styles.quiet.Render(composeCopiesKey)
+		x, to := inner-lipgloss.Width(key), len(rows)-1
+		rows[to] = ansi.Truncate(rows[to], x-2, "")
+		rows[to] += strings.Repeat(" ", max(2, x-lipgloss.Width(rows[to]))) + key
+		cursors.add("composeCopies", x, to, lipgloss.Width(key), 1, zButton)
+	}
+	field("Subject", 1, 1, false)
+	if m.height >= 22 {
+		rows = append(rows, "")
+	}
+	rows = append(rows, lipgloss.NewStyle().Foreground(styles.line).Render(strings.Repeat("─", inner)))
+	suggestions := m.composeSuggestionsView(inner, len(rows), &cursors)
 	bodyView, bodyCursor := m.bodyViewAndCursor()
-	suggestionStart := 6 + strings.Count(bodyGap, "\n") + 1
-	suggestions := m.composeSuggestionsView(w-4, suggestionStart, &cursors)
-	text := wordmark() + styles.quiet.Render("  /  "+title) + "\n\n" +
-		styles.quiet.Render("From    ") + fromValue + "\n" +
-		styles.quiet.Render("To      ") + field(3, 0, true) + "\n" +
-		styles.quiet.Render("Cc      ") + field(4, 2, true) + "\n" +
-		styles.quiet.Render("Bcc     ") + field(5, 3, true) + "\n" +
-		styles.quiet.Render("Subject ") + field(6, 1, false) + bodyGap +
-		styles.quiet.Render(strings.Repeat("─", w-4)) + "\n" +
-		suggestions +
-		bodyView + "\n"
-	// The Files row, first in bottom, opens the attachments list; the
-	// Quote row under it on a reply puts the original in or takes it out.
-	cursors.add("composeFiles", 0, strings.Count(text, "\n"), w-4, 1, zButton)
-	if m.replyQuote != "" {
-		cursors.add("composeQuote", 0, strings.Count(text, "\n")+1, w-4, 1, zButton)
-	}
+	cursors.cursor(bodyCursor, 0, len(rows)+m.composeSuggestionRows())
+	text := strings.Join(rows, "\n") + "\n" + suggestions + bodyView + "\n"
+	cursors.place(0, strings.Count(text, "\n"), bottomZones)
 	text += bottom
-	cursors.cursor(bodyCursor, 0, suggestionStart+m.composeSuggestionRows())
 	card := lipgloss.NewStyle().Width(w+2).Padding(m.composePadding(), 2).Border(lipgloss.RoundedBorder()).BorderForeground(styles.line).Render(text)
 	var all zones
 	all.place((m.width-lipgloss.Width(card))/2+3, (m.height-1-lipgloss.Height(card))/2+1+m.composePadding(), cursors)

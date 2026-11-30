@@ -113,7 +113,7 @@ func TestQuoteRowTogglesTheOriginalInTheBody(t *testing.T) {
 	m, _ = key(m, "r")
 	m.body.SetValue("Sounds good.")
 	screen := func() string { return ansi.Strip(m.frame()) }
-	if s := screen(); !strings.Contains(s, "Quote   ▸ ") || !strings.Contains(s, "Alt+Q add below") {
+	if s := screen(); !strings.Contains(s, "Quote   ▸ ") || !strings.Contains(s, "Alt+Q add") {
 		t.Fatalf("no folded Quote row:\n%s", s)
 	}
 	altQ := func() { n, _ := m.Update(tea.KeyPressMsg{Code: 'q', Mod: tea.ModAlt}); m = n.(Model) }
