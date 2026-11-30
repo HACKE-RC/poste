@@ -19,7 +19,7 @@ func TestMicrosoftSetupAndCancellation(t *testing.T) {
 	}
 	m.menu.cursor = 1
 	m.chooseMenu()
-	if !m.microsoftSetup || !strings.Contains(m.setupView(), "Sign in with Microsoft") {
+	if !m.microsoftSetup || !strings.Contains(m.setupView(), "Sign in with your browser") {
 		t.Fatal("Microsoft setup missing")
 	}
 	ctx, cancel := context.WithCancel(context.Background())

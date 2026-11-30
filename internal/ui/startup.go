@@ -55,7 +55,6 @@ func blankModel(demo bool, runtime *dictationRuntime) Model {
 	address.Placeholder = "you@gmail.com"
 	address.CharLimit = 254
 	address.Focus()
-	password.Placeholder = "16-letter Google app password"
 	password.EchoMode = textinput.EchoPassword
 	password.EchoCharacter = '•'
 	password.CharLimit = 256
@@ -142,6 +141,8 @@ func newModel(demo bool, accountOverride string, runtime *dictationRuntime) Mode
 		m.resumeAccount(key)
 	} else if !m.prefs.OnboardingDone {
 		m.startOnboarding(false)
+	} else {
+		m.showProviderChooser()
 	}
 	if !m.demo && m.email != "" {
 		m.history, _ = account.LoadHistory(m.email)

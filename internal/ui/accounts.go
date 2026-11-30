@@ -203,12 +203,8 @@ func (m *Model) startAccountSetup(provider string) tea.Cmd {
 	m.rememberView()
 	fresh := m.freshView(false)
 	fresh.returnAccount = m.email
-	fresh.microsoftSetup = provider == account.MicrosoftProvider
 	*m = fresh
-	if !m.microsoftSetup {
-		m.prepareSetup(provider)
-		m.setStatus("Add another "+m.setupMailProvider().Name+" account · Esc returns to mail", false)
-	}
+	m.openSetupForm(provider)
 	return m.Init()
 }
 
@@ -356,10 +352,7 @@ func providersMenu() menuSpec {
 			if m.mode == modeSetup {
 				// Chosen from the sign-in form: switch the form, keep the address.
 				m.menu = overlay{}
-				m.microsoftSetup = item.id == account.MicrosoftProvider
-				if !m.microsoftSetup {
-					m.prepareSetup(item.id)
-				}
+				m.openSetupForm(item.id)
 				m.setStatus("", false)
 				return nil
 			}

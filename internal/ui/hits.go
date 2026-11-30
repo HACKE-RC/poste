@@ -41,6 +41,9 @@ type drawnKey struct {
 	mode                appMode
 	setupProvider       string
 	microsoftSetup      bool
+	setupChoosing       bool
+	setupChoice         int
+	microsoftCode       bool
 	menuKind            menuKind
 	menuCursor          int
 	menuFilter          string
@@ -125,6 +128,9 @@ func (m Model) drawnKey() drawnKey {
 		mode:               m.mode,
 		setupProvider:      m.setupProvider,
 		microsoftSetup:     m.microsoftSetup,
+		setupChoosing:      m.setupChoosing,
+		setupChoice:        m.setupChoice,
+		microsoftCode:      m.microsoftLogin != nil,
 		menuKind:           m.menu.kind,
 		menuCursor:         m.menu.cursor,
 		menuFilter:         m.menu.filter.Value(),

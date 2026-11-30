@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"os/exec"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -56,7 +57,7 @@ func (m *Model) acceptMicrosoftCode(v microsoftCode) tea.Cmd {
 		return nil
 	}
 	m.microsoftLogin = v.login
-	m.setStatus("Enter this code in your browser, then approve Poste.", false)
+	m.setStatus("Waiting for you to approve Poste…", false)
 	remember, expected := m.remember, m.mailAddress()
 	return tea.Batch(openMicrosoftSignIn, func() tea.Msg {
 		result, err := account.ConnectMicrosoft(v.ctx, v.login, remember, expected)
@@ -76,35 +77,43 @@ func (m *Model) acceptMicrosoftConnected(v microsoftConnected) tea.Cmd {
 	return m.afterConnection(v.connected)
 }
 
-func (m Model) microsoftSetupView() string {
-	s := themeStyles()
-	w := max(24, min(66, m.width-8))
-	content := wordmark() + "\n\n" + s.strong.Render("Sign in with Microsoft") + "\n" + s.quiet.Render("Outlook · Hotmail · Microsoft 365") + "\n\n"
-	if m.microsoftLogin != nil {
-		content += s.quiet.Render("microsoft.com/devicelogin") + "\n\n" + s.accent.Bold(true).Render(m.microsoftLogin.Code.UserCode) + "\n\n"
-	} else {
-		content += s.normal.Render("Sign in in your browser. No app password needed.") + "\n\n"
-		check := "[ ]"
-		if m.remember {
-			check = "[✓]"
+// microsoftSetupScreen is the Microsoft sign-in, made in the browser with the
+// code Microsoft gives.
+func (m Model) microsoftSetupScreen() (string, zones) {
+	p := themeStyles()
+	w := m.setupCardWidth()
+	short := m.height < 24
+	var body []string
+	var zs zones
+	gap := func() {
+		if !short {
+			body = append(body, "")
 		}
-		content += s.accent.Render(check+" Remember in system keyring") + s.quiet.Render("  ctrl+r") + "\n\n"
 	}
-	if m.busy {
-		content += m.spin.View() + " "
-	}
-	style := s.quiet
-	if m.failure {
-		style = s.warning
-	}
-	content += style.Render(m.wrap(m.status, w-4)) + "\n\n"
-	if m.busy {
-		content += s.quiet.Render("ctrl+o open browser   esc cancel")
+	if m.microsoftLogin != nil {
+		lead := p.quiet.Render("Enter this code at ")
+		link := p.link.Render("microsoft.com/devicelogin")
+		zs.add("setupLink", lipgloss.Width(lead), len(body), lipgloss.Width(link), 1, zButton)
+		line, key := lead+link, p.quiet.Render("^O")
+		body = append(body, line+strings.Repeat(" ", max(1, w-lipgloss.Width(line)-lipgloss.Width(key)))+key)
+		gap()
+		code := lipgloss.NewStyle().Foreground(p.sage).Background(p.selectedBG).Bold(true).Padding(0, 1)
+		body = append(body, code.Render(m.microsoftLogin.Code.UserCode))
 	} else {
-		content += s.accent.Render("enter sign in") + s.quiet.Render("   ctrl+p other providers   esc back")
+		for _, line := range strings.Split(m.wrap("Sign in with your browser. No app password needed.", w), "\n") {
+			body = append(body, p.normal.Render(line))
+		}
+		gap()
+		body = append(body, m.rememberRow(w, len(body), &zs))
 	}
-	card := lipgloss.NewStyle().Padding(1, 2).Width(w + 2).Border(lipgloss.RoundedBorder()).BorderForeground(s.line).Render(content)
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
+	hints, action := "Enter sign in", "Sign in →"
+	if m.busy {
+		hints, action = "", ""
+	}
+	return m.setupFrame(setupCard{
+		title: "Microsoft Outlook", switcher: !m.busy, short: short, body: body, zones: zs,
+		back: m.setupBackLabel(), hints: hints, action: action,
+	})
 }
 func (m Model) isMicrosoft() bool {
 	return m.currentIdentity().Provider == account.MicrosoftProvider

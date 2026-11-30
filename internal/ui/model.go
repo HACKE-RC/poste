@@ -155,6 +155,8 @@ type Model struct {
 	remember                bool
 	microsoftSetup          bool
 	setupProvider           string // the password provider the setup form signs in to; "" is Gmail
+	setupChoosing           bool   // the provider list shows instead of a form
+	setupChoice             int    // the provider list's highlighted row
 	setupIMAPSecurity       string // "tls" or "starttls" for CustomProvider
 	setupSMTPSecurity       string // "tls" or "starttls" for CustomProvider
 	setupIMAPSecurityManual bool
@@ -447,6 +449,7 @@ func (m *Model) resize(v tea.WindowSizeMsg) tea.Cmd {
 	m.ensureVisible()
 	m.updateBody()
 	m.resizeCompose()
+	m.resizeSetup()
 	if m.attachments.open {
 		return m.loadAttachment()
 	}

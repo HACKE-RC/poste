@@ -184,8 +184,8 @@ func (m *Model) onboardingPersistPrefs() {
 }
 
 // skipOnboarding exits onboarding immediately from any step. For a brand-new
-// user it marks onboarding complete and drops straight into sign-in; when
-// re-run from an open mailbox it restores prior preferences and returns.
+// user it marks onboarding complete and shows the provider list; when re-run
+// from an open mailbox it restores prior preferences and returns.
 func (m *Model) skipOnboarding() tea.Cmd {
 	if m.onboarding.fromMail {
 		m.prefs = m.onboarding.savedPrefs
@@ -196,8 +196,7 @@ func (m *Model) skipOnboarding() tea.Cmd {
 		return nil
 	}
 	m.onboardingPersistPrefs()
-	m.mode = modeSetup
-	m.focusSetupField(setupFieldEmail)
+	m.showProviderChooser()
 	return nil
 }
 
@@ -225,11 +224,7 @@ func (m *Model) finishOnboardingToProvider(id string) tea.Cmd {
 	}
 	m.onboardingPersistPrefs()
 	m.onboarding.returnToFinish = true
-	m.mode = modeSetup
-	m.microsoftSetup = id == account.MicrosoftProvider
-	if !m.microsoftSetup {
-		m.prepareSetup(id)
-	}
+	m.openSetupForm(id)
 	return nil
 }
 

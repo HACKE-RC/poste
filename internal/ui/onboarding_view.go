@@ -747,12 +747,19 @@ func (m Model) renderOnboardingFinish(w int, short bool, cx, cy int, rows *[]str
 		*rows = append(*rows, "")
 	}
 
-	providers := onboardingProviders()
-	selected := max(0, min(m.onboarding.providerRow, len(providers)-1))
-	maxRows := len(providers)
+	maxRows := len(onboardingProviders())
 	if m.height < 22 {
 		maxRows = max(4, m.height-11)
 	}
+	m.providerRows("onboardProvider", m.onboarding.providerRow, maxRows, w, cx, cy, rows, zs)
+}
+
+// providerRows draws the provider list, at most maxRows of it scrolled to
+// keep the selected row in view, as rows of width w. Row i is the zone id:i.
+func (m Model) providerRows(id string, selected, maxRows, w, cx, cy int, rows *[]string, zs *zones) {
+	p := themeStyles()
+	providers := onboardingProviders()
+	selected = max(0, min(selected, len(providers)-1))
 	start := max(0, selected-maxRows+1)
 	end := min(len(providers), start+maxRows)
 	for i := start; i < end; i++ {
@@ -779,7 +786,7 @@ func (m Model) renderOnboardingFinish(w int, short bool, cx, cy int, rows *[]str
 		if isSel {
 			line = fillSurface(line, p.selectedBG, w)
 		}
-		zs.add("onboardProvider:"+strconv.Itoa(i), cx, cy+len(*rows), w, 1, zPopupRow)
+		zs.add(id+":"+strconv.Itoa(i), cx, cy+len(*rows), w, 1, zPopupRow)
 		*rows = append(*rows, line)
 	}
 }
@@ -838,13 +845,17 @@ func (m Model) renderOnboardingFooter(w, cx, cy int, rows *[]string, zs *zones) 
 		middle = p.quiet.Render("↑/↓ choose · Enter start · Esc skip")
 	}
 
-	leftW := lipgloss.Width(left)
-	midW := lipgloss.Width(middle)
+	*rows = append(*rows, spreadRow(w, left, middle, right))
+}
+
+// spreadRow puts left and right at the edges of a w-cell row and middle
+// centred between them, dropping middle when the three do not fit.
+func spreadRow(w int, left, middle, right string) string {
+	leftW, midW, rightW := lipgloss.Width(left), lipgloss.Width(middle), lipgloss.Width(right)
 	if leftW+midW+rightW+4 <= w {
 		lGap := (w - leftW - midW - rightW) / 2
 		rGap := w - leftW - lGap - midW - rightW
-		*rows = append(*rows, left+strings.Repeat(" ", max(1, lGap))+middle+strings.Repeat(" ", max(1, rGap))+right)
-		return
+		return left + strings.Repeat(" ", max(1, lGap)) + middle + strings.Repeat(" ", max(1, rGap)) + right
 	}
-	*rows = append(*rows, left+strings.Repeat(" ", max(1, w-leftW-rightW))+right)
+	return left + strings.Repeat(" ", max(1, w-leftW-rightW)) + right
 }

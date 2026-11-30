@@ -29,7 +29,7 @@ type MailProvider struct {
 	Password string
 	// PasswordURL is where that password is made; empty when there is none.
 	PasswordURL string
-	Steps       []string // how to get the password, one short line each
+	Help        string // where that password comes from, in one short line
 	// AppPasswordLength is the length a pasted password must have, with
 	// spaces removed; zero accepts any.
 	AppPasswordLength int
@@ -39,26 +39,26 @@ type MailProvider struct {
 var mailProviders = []MailProvider{
 	{
 		ID: GmailProvider, Name: "Gmail", Password: "app password", PasswordURL: "https://myaccount.google.com/apppasswords",
-		Steps:             []string{"Open myaccount.google.com/apppasswords", "Name it “poste”, then paste the generated code", "Requires 2-Step Verification. Managed accounts may restrict it."},
+		Help:              "Create one at myaccount.google.com/apppasswords",
 		AppPasswordLength: 16, Placeholder: "you@gmail.com",
 	},
 	{
 		ID: ICloudProvider, Name: "iCloud Mail", Password: "app-specific password", PasswordURL: "https://account.apple.com",
 		Server: mailbox.Server{Name: "iCloud", IMAPHost: "imap.mail.me.com", IMAPPort: 993, SMTPHost: "smtp.mail.me.com", SMTPPort: 587, PasswordHelp: "your app-specific password at account.apple.com", SavesSent: true},
-		Steps:  []string{"Open account.apple.com › Sign-In and Security", "Choose App-Specific Passwords and create one named “poste”", "Use your @icloud.com, @me.com or @mac.com address."},
+		Help:   "Create one at account.apple.com › Sign-In and Security",
 		// Apple shows it as xxxx-xxxx-xxxx-xxxx; the dashes are part of it.
 		Placeholder: "you@icloud.com",
 	},
 	{
 		ID: FastmailProvider, Name: "Fastmail", Password: "app password", PasswordURL: "https://app.fastmail.com/settings/security/apps",
 		Server:      mailbox.Server{Name: "Fastmail", IMAPHost: "imap.fastmail.com", IMAPPort: 993, SMTPHost: "smtp.fastmail.com", SMTPPort: 465, PasswordHelp: "your app password in Fastmail › Settings › Privacy & Security"},
-		Steps:       []string{"Open Settings › Privacy & Security › App passwords", "Create one with access to IMAP and SMTP", "Paste it below; it is shown only once."},
+		Help:        "Create one for IMAP and SMTP in Settings › Privacy & Security",
 		Placeholder: "you@fastmail.com",
 	},
 	{
 		ID: YahooProvider, Name: "Yahoo Mail", Password: "app password", PasswordURL: "https://login.yahoo.com/account/security",
 		Server:            mailbox.Server{Name: "Yahoo", IMAPHost: "imap.mail.yahoo.com", IMAPPort: 993, SMTPHost: "smtp.mail.yahoo.com", SMTPPort: 465, PasswordHelp: "your app password at login.yahoo.com/account/security", SavesSent: true},
-		Steps:             []string{"Open login.yahoo.com/account/security", "Choose Generate app password and name it “poste”", "Paste the 16-letter code. Spaces are okay."},
+		Help:              "Generate one at login.yahoo.com/account/security",
 		AppPasswordLength: 16, Placeholder: "you@yahoo.com",
 	},
 	{
@@ -66,12 +66,11 @@ var mailProviders = []MailProvider{
 		// Bridge serves IMAP and SMTP on this machine with a certificate of
 		// its own making, and speaks STARTTLS on both ports.
 		Server:      mailbox.Server{Name: "Proton Mail Bridge", IMAPHost: "127.0.0.1", IMAPPort: 1143, SMTPHost: "127.0.0.1", SMTPPort: 1025, Insecure: true, PasswordHelp: "the password in Proton Mail Bridge › Mailbox details, and that Bridge is running", SavesSent: true},
-		Steps:       []string{"Install and open Proton Mail Bridge (paid plans)", "Open your account › Mailbox details", "Use the password Bridge shows, not your Proton password."},
+		Help:        "Copy it from Proton Mail Bridge › Mailbox details",
 		Placeholder: "you@proton.me",
 	},
 	{
 		ID: CustomProvider, Name: "IMAP", Password: "password",
-		Steps:       []string{"Use the IMAP and SMTP servers your provider documents", "Ports 993 and 465 use TLS; other ports must offer STARTTLS", "Many providers want an app password rather than your login."},
 		Placeholder: "you@example.com",
 	},
 }

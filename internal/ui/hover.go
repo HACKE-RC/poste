@@ -28,6 +28,7 @@ var hoverable = map[string]bool{
 	"onboardHands": true, "onboardDelay": true, "onboardSandbox": true,
 	"onboardSandboxStar": true, "onboardSandboxRead": true, "onboardSandboxArchive": true, "onboardSandboxUndo": true, "onboardSandboxReset": true,
 	"onboardProvider": true, "onboardFinishMail": true,
+	"setupProvider": true, "setupBack": true, "setupAction": true, "setupLink": true, "setupSwitch": true, "setupRemember": true,
 	"selection": true, "divider": true,
 }
 
@@ -66,6 +67,8 @@ func (m Model) alreadyLit(t target) bool {
 		return t.index == m.onboarding.sandboxCursor
 	case "onboardProvider":
 		return t.index == m.onboarding.providerRow
+	case "setupProvider":
+		return t.index == m.setupChoice
 	}
 	return false
 }

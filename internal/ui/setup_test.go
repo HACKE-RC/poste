@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/mailbox"
 	"github.com/zalando/go-keyring"
+	"golang.org/x/oauth2"
 )
 
 func TestCustomSetupTwoColumnFormSecurityAndCursorAlignment(t *testing.T) {
@@ -83,7 +85,8 @@ func TestCustomSetupTwoColumnFormSecurityAndCursorAlignment(t *testing.T) {
 			if idx < 0 {
 				t.Fatalf("field %d cursor landed on wrong row %d: %q (want %q)", step.field, cur.Y, row, wantMarker)
 			}
-			startCol := ansi.StringWidth(row[:idx]) + customSetupLabelWidth
+			// Past the label column and the field's cell of surface.
+			startCol := ansi.StringWidth(row[:idx]) + customSetupLabelWidth + 1
 			wantX := startCol + len([]rune(m.inputs[step.field].Value()))
 			if cur.X != wantX {
 				t.Fatalf("field %d cursor X=%d, want %d on row %q", step.field, cur.X, wantX, row)
@@ -175,5 +178,101 @@ func TestCustomSetupTwoColumnFormSecurityAndCursorAlignment(t *testing.T) {
 		reopen.setupIMAPSecurity != mailbox.SecurityTLS ||
 		reopen.setupSMTPSecurity != mailbox.SecurityTLS {
 		t.Fatalf("prepareSignInAgain did not restore custom settings cleanly")
+	}
+}
+
+func TestSetupScreensFitEverySize(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	screens := []struct {
+		name string
+		open func(*Model)
+	}{
+		{"providers", (*Model).showProviderChooser},
+		{"gmail", func(m *Model) { m.openSetupForm(account.GmailProvider) }},
+		{"fastmail", func(m *Model) { m.openSetupForm(account.FastmailProvider) }},
+		{"proton", func(m *Model) { m.openSetupForm(account.ProtonProvider) }},
+		{"failure", func(m *Model) {
+			m.openSetupForm(account.GmailProvider)
+			m.setStatus("Gmail rejected the app password. Check your app password at myaccount.google.com/apppasswords, then try again.", true)
+		}},
+		{"microsoft", func(m *Model) { m.openSetupForm(account.MicrosoftProvider) }},
+		{"microsoft code", func(m *Model) {
+			m.openSetupForm(account.MicrosoftProvider)
+			m.microsoftLogin = &account.MicrosoftLogin{Code: &oauth2.DeviceAuthResponse{UserCode: "ABCD-EFGH"}}
+			m.cancelMicrosoft, m.busy = func() {}, true
+			m.setStatus("Waiting for you to approve Poste…", false)
+		}},
+		{"custom", func(m *Model) { m.openSetupForm(account.CustomProvider) }},
+	}
+	for _, screen := range screens {
+		for _, size := range [][2]int{{60, 18}, {80, 24}, {100, 32}, {140, 40}} {
+			// Eleven fields need 20 rows.
+			if screen.name == "custom" && size[1] < 20 {
+				continue
+			}
+			t.Run(fmt.Sprintf("%s/%dx%d", screen.name, size[0], size[1]), func(t *testing.T) {
+				m := blankModel(false, nil)
+				m.width, m.height = size[0], size[1]
+				screen.open(&m)
+				frame := ansi.Strip(m.frame())
+				if !strings.Contains(frame, "╰") {
+					t.Fatalf("card runs off the screen:\n%s", frame)
+				}
+				// Every row of the card ends at the same right border, so none
+				// wrapped or overflowed.
+				right := -1
+				for _, line := range strings.Split(frame, "\n") {
+					at := strings.LastIndex(line, "│")
+					if at < 0 {
+						continue
+					}
+					if x := ansi.StringWidth(line[:at]); right < 0 {
+						right = x
+					} else if x != right {
+						t.Fatalf("card row %q ends at column %d, not %d:\n%s", line, x, right, frame)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestPasswordFormTakesKeysAndClicks(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := blankModel(false, nil)
+	m.width, m.height = 100, 32
+	m.showProviderChooser()
+
+	// A click on a provider opens its form.
+	m, _, clicked := clickZone(t, m, "setupProvider:0")
+	if !clicked || m.setupChoosing || m.setupProvider != account.GmailProvider {
+		t.Fatalf("clicking Gmail did not open its form: clicked=%v provider=%q", clicked, m.setupProvider)
+	}
+	// The cursor sits after the typed address, inside the email field.
+	m.inputs[setupFieldEmail].SetValue("me@gmail.com")
+	frame, cur := m.frameAndCursor()
+	rows := strings.Split(ansi.Strip(frame), "\n")
+	if cur == nil || cur.Y >= len(rows) {
+		t.Fatalf("email field has no cursor on screen: %+v", cur)
+	}
+	if at := strings.Index(rows[cur.Y], "me@gmail.com"); at < 0 || cur.X != ansi.StringWidth(rows[cur.Y][:at])+len("me@gmail.com") {
+		t.Fatalf("cursor at %d,%d is not after the address on %q", cur.X, cur.Y, rows[cur.Y])
+	}
+	// Clicking the password label focuses its field, under that label.
+	m, _, _ = clickZone(t, m, "setupField:1")
+	frame, cur = m.frameAndCursor()
+	rows = strings.Split(ansi.Strip(frame), "\n")
+	if m.field != setupFieldPassword || cur == nil || !strings.Contains(rows[cur.Y-1], "App password") {
+		t.Fatalf("password click focused field %d with cursor %+v", m.field, cur)
+	}
+	// Connect without a password asks for one instead of signing in.
+	m, _, _ = clickZone(t, m, "setupAction")
+	if m.busy || !m.failure || !strings.Contains(m.status, "16-letter") {
+		t.Fatalf("Connect with no password: busy=%v status=%q", m.busy, m.status)
+	}
+	// Back returns to the list with the provider still highlighted.
+	m, _, _ = clickZone(t, m, "setupBack")
+	if !m.setupChoosing || m.quitting || m.setupChoice != 0 {
+		t.Fatalf("Back did not return to the provider list: choosing=%v quitting=%v", m.setupChoosing, m.quitting)
 	}
 }

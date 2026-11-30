@@ -33,14 +33,14 @@ func TestSavedAccountNeverFlashesLogin(t *testing.T) {
 		t.Fatal("saved account did not start restoring")
 	}
 	view := m.frame()
-	if strings.Contains(view, "APP PASSWORD") || strings.Contains(view, "EMAIL ADDRESS") || !strings.Contains(view, "Opening your inbox") {
+	if strings.Contains(view, "App password") || strings.Contains(view, "Remember in system keyring") || !strings.Contains(view, "Opening your inbox") {
 		t.Fatal("startup rendered login form")
 	}
 	service := mailbox.NewDemo()
 	folders, _ := service.Folders()
 	n, cmd := m.Update(connected{service: service, email: m.email, folders: folders})
 	m = n.(Model)
-	if m.mode != modeMail || cmd == nil || strings.Contains(m.frame(), "APP PASSWORD") {
+	if m.mode != modeMail || cmd == nil || strings.Contains(m.frame(), "App password") {
 		t.Fatal("restore did not go directly to mailbox")
 	}
 }
@@ -48,7 +48,7 @@ func TestConnectionFailureDoesNotRequestPassword(t *testing.T) {
 	m := savedStartup(t)
 	n, _ := m.Update(connected{email: m.email, err: fmt.Errorf("network unavailable")})
 	m = n.(Model)
-	if m.mode != modeConnecting || strings.Contains(m.frame(), "APP PASSWORD") {
+	if m.mode != modeConnecting || strings.Contains(m.frame(), "App password") {
 		t.Fatal("network error turned into login form")
 	}
 	m, cmd := key(m, "enter")
@@ -64,21 +64,35 @@ func TestInvalidSavedCredentialsShowSignIn(t *testing.T) {
 		t.Fatal("sign-in recovery not initialized")
 	}
 }
-func TestFirstRunStillShowsSetup(t *testing.T) {
+func TestFirstRunOpensProviderList(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := New(false)
 	if m.mode != modeOnboarding || !strings.Contains(m.frame(), "Welcome to poste.") {
 		t.Fatalf("first-run onboarding missing: mode=%q", m.mode)
 	}
-	// Skipping onboarding immediately opens the sign-in setup form and remembers completion.
+	// Skipping onboarding opens the provider list and remembers completion.
 	m, _ = key(m, "esc")
-	if m.mode != modeSetup || !strings.Contains(m.frame(), "APP PASSWORD") {
-		t.Fatalf("skipping first-run onboarding did not open setup: mode=%q", m.mode)
+	if m.mode != modeSetup || !m.setupChoosing || !strings.Contains(m.frame(), "Microsoft Outlook") {
+		t.Fatalf("skipping first-run onboarding did not open the provider list: mode=%q", m.mode)
 	}
-	// Once onboarding has been completed or skipped, subsequent launches go directly to setup.
+	// A provider opens its form; Esc goes back to the list, and Esc there quits.
+	m, _ = key(m, "j")
+	m, _ = key(m, "enter")
+	if m.setupChoosing || !m.microsoftSetup {
+		t.Fatal("choosing Microsoft Outlook did not open its sign-in")
+	}
+	m, _ = key(m, "esc")
+	if !m.setupChoosing || m.quitting || m.setupChoice != 1 {
+		t.Fatalf("Esc from a form did not return to the provider list: choosing=%v quitting=%v row=%d", m.setupChoosing, m.quitting, m.setupChoice)
+	}
+	m, _ = key(m, "esc")
+	if !m.quitting {
+		t.Fatal("Esc on the provider list did not quit")
+	}
+	// Once onboarding has been completed or skipped, later launches open the list.
 	again := New(false)
-	if again.mode != modeSetup || !strings.Contains(again.frame(), "APP PASSWORD") {
-		t.Fatalf("second launch did not remember skipped onboarding: mode=%q", again.mode)
+	if again.mode != modeSetup || !again.setupChoosing {
+		t.Fatalf("second launch did not open the provider list: mode=%q", again.mode)
 	}
 }
 

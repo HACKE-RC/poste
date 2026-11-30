@@ -94,7 +94,7 @@ References: [Microsoft app registration](https://learn.microsoft.com/en-us/graph
 
 1. Enable **2-Step Verification** on your Google account if needed.
 2. Open [Google App Passwords](https://myaccount.google.com/apppasswords), create one named **poste**, and copy the 16-letter code.
-3. Launch `poste`, enter your full email address and paste that code. Spaces are accepted. Press Enter.
+3. Launch `poste`, choose **Gmail** from the provider list, enter your full email address and paste that code. Spaces are accepted. Press Enter.
 
 Once an account is remembered, future launches show its cached inbox immediately and reconnect in the background. An animated progress bar shows connection and refresh activity while you keep reading. The first launch without a cache shows a brief loading view. Temporary connection failures keep cached mail visible; press R to retry or a to sign in again.
 

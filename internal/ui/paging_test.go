@@ -29,7 +29,7 @@ func TestCachedStartupShowsMailBeforeConnecting(t *testing.T) {
 		t.Fatal("cached mail not visible before network")
 	}
 	v := m.frame()
-	if !strings.Contains(v, "Mira Chen") || !strings.Contains(v, "Connecting to Gmail") || strings.Contains(v, "APP PASSWORD") {
+	if !strings.Contains(v, "Mira Chen") || !strings.Contains(v, "Connecting to Gmail") || strings.Contains(v, "App password") {
 		t.Fatal("cached startup view incorrect")
 	}
 	n, _ := m.Update(connected{err: fmt.Errorf("offline")})
