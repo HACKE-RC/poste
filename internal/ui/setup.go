@@ -645,6 +645,7 @@ func (m Model) setupScreen() (string, zones) {
 // the middle and the screen's action on the right.
 type setupCard struct {
 	title               string
+	width               int  // optional content width cap for short sign-in prompts
 	switcher            bool // the title opens the provider list, as Ctrl+P does
 	short               bool // no blank rows around the body, no padding inside the border
 	body                []string
@@ -660,6 +661,9 @@ func (m Model) setupCardWidth() int { return min(76, max(50, m.width-8)) }
 func (m Model) setupFrame(c setupCard) (string, zones) {
 	p := themeStyles()
 	w := m.setupCardWidth()
+	if c.width > 0 {
+		w = min(w, c.width)
+	}
 	rule := lipgloss.NewStyle().Foreground(p.line).Render(strings.Repeat("─", w))
 	var cz zones
 	header := wordmark() + p.quiet.Render("  /  ")
@@ -895,7 +899,7 @@ func (m Model) rememberRow(w, y int, zs *zones) string {
 	if m.remember {
 		box, style = "[✓]", p.accent
 	}
-	left := style.Render(box + " Remember in system keyring")
+	left := style.Render(box) + p.normal.Render(" Remember this account")
 	key := p.quiet.Render("^R")
 	zs.add("setupRemember", 0, y, lipgloss.Width(left), 1, zButton)
 	return left + strings.Repeat(" ", max(1, w-lipgloss.Width(left)-lipgloss.Width(key))) + key

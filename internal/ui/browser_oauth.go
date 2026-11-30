@@ -207,18 +207,18 @@ func supportsBrowserOAuth(provider string) bool {
 // browserOAuthAuthRow keeps the alternative next to the sign-in method it replaces.
 func browserOAuthAuthRow(w, y int, zs *zones, browser bool) string {
 	p := themeStyles()
-	label, key := "Use an app password", "Alt+P"
+	label, key, style := "Use an app password", "Alt+P", p.quiet
 	if browser {
-		label, key = "Use browser sign-in", "Alt+B"
+		label, key, style = "Use browser sign-in", "Alt+B", p.link
 	}
-	text := p.link.Render(label)
+	text := style.Render(label)
 	zs.add("setupAuth", 0, y, w, 1, zButton)
 	return text + strings.Repeat(" ", max(1, w-lipgloss.Width(text)-len(key))) + p.quiet.Render(key)
 }
 
 func (m Model) browserOAuthSetupScreen() (string, zones) {
 	p := themeStyles()
-	w, short := m.setupCardWidth(), m.height < 24
+	w, short := min(44, m.setupCardWidth()), m.height < 24
 	var body []string
 	var zs zones
 	gap := func() {
@@ -237,18 +237,17 @@ func (m Model) browserOAuthSetupScreen() (string, zones) {
 		zs.add("setupLink", 0, len(body), w, 1, zButton)
 		body = append(body, text+strings.Repeat(" ", max(1, w-lipgloss.Width(text)-lipgloss.Width(key)))+key)
 	} else {
-		body = append(body, p.normal.Render("Sign in with your browser."))
+		body = append(body, p.quiet.Render("Authorize Poste in your browser."))
 		gap()
 		body = append(body, m.rememberRow(w, len(body), &zs))
 	}
-	gap()
 	body = append(body, browserOAuthAuthRow(w, len(body), &zs, false))
-	hints, action := "Enter sign in", "Sign in →"
+	action := "Open browser →"
 	if m.busy {
-		hints, action = "", ""
+		action = ""
 	}
 	return m.setupFrame(setupCard{
-		title: m.setupMailProvider().Name, switcher: !m.busy, short: short, body: body, zones: zs,
-		back: m.setupBackLabel(), hints: hints, action: action,
+		title: m.setupMailProvider().Name, width: w, switcher: !m.busy, short: short, body: body, zones: zs,
+		back: m.setupBackLabel(), action: action,
 	})
 }

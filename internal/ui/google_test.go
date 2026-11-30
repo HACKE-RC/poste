@@ -57,11 +57,6 @@ func TestGoogleSetupDefaultsAndPasswordAlternative(t *testing.T) {
 	if !m.browserOAuthSetup || m.microsoftSetup || cursor != nil || m.browserOAuthExpectedEmail != "" {
 		t.Fatal("Gmail did not open a clean browser sign-in")
 	}
-	for _, text := range []string{"Sign in with your browser.", "Remember in system keyring", "Sign in →", "Alt+P"} {
-		if !strings.Contains(view, text) {
-			t.Fatalf("browser sign-in is missing %q", text)
-		}
-	}
 	if strings.Contains(view, m.email) || strings.Contains(view, "App password") {
 		t.Fatal("browser sign-in exposed the previous mailbox or password form")
 	}

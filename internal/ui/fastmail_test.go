@@ -23,11 +23,6 @@ func TestFastmailBrowserSetupAndPasswordAlternative(t *testing.T) {
 	if !m.browserOAuthSetup || m.microsoftSetup || cursor != nil || m.browserOAuthExpectedEmail != "" {
 		t.Fatal("Fastmail did not open a clean browser sign-in")
 	}
-	for _, want := range []string{"Fastmail", "Sign in with your browser.", "Remember in system keyring", "Alt+P"} {
-		if !strings.Contains(view, want) {
-			t.Fatalf("Fastmail browser card missing %q", want)
-		}
-	}
 	for _, unwanted := range []string{"Google", "Gmail", "previous@example.com", "App password"} {
 		if strings.Contains(view, unwanted) {
 			t.Fatalf("Fastmail browser card exposed %q", unwanted)

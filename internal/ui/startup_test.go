@@ -32,9 +32,15 @@ func TestSavedAccountNeverFlashesLogin(t *testing.T) {
 	if m.mode != modeConnecting || !m.busy || m.email != "you@gmail.com" {
 		t.Fatal("saved account did not start restoring")
 	}
-	view := m.frame()
-	if strings.Contains(view, "App password") || strings.Contains(view, "Remember in system keyring") || !strings.Contains(view, "Opening your inbox") {
-		t.Fatal("startup rendered login form")
+	_, cursor := m.frameAndCursor()
+	if cursor != nil {
+		t.Fatal("startup exposed a login input cursor")
+	}
+	_, zs := m.screen()
+	for _, z := range zs {
+		if strings.HasPrefix(z.id, "setup") {
+			t.Fatalf("startup exposed a sign-in control: %s", z.id)
+		}
 	}
 	service := mailbox.NewDemo()
 	folders, _ := service.Folders()
