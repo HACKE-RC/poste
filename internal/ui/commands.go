@@ -128,7 +128,7 @@ func (m Model) mailCommands() []command {
 		{"d", "WRITE", "Drafts", "Resume local and provider-synchronized drafts", "d", "d", (*Model).openDrafts},
 		{"settings", "PERSONALIZE", "Settings", "Accounts, appearance, reading, sync and composing", ",", ",", opens(menuSettings)},
 		{"T", "PERSONALIZE", "Choose theme", "Preview colors; Enter saves; Esc cancels", "T", "T", do((*Model).openThemes)},
-		{"onboarding", "PERSONALIZE", "Welcome & onboarding", "Re-run the quick guided setup for colors, keys and mail", "", "", do((*Model).OpenOnboarding)},
+		{"onboarding", "PERSONALIZE", "Setup walkthrough", "Pick your colors, composer keys and mail account", "", "", do((*Model).OpenOnboarding)},
 	}
 }
 

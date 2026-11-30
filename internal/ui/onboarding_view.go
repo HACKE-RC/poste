@@ -129,23 +129,27 @@ func (m Model) renderOnboardingWelcome(w int, short bool, cx, cy int, rows *[]st
 		lineStyle := lipgloss.NewStyle().Foreground(p.line)
 		postcard := []string{
 			lineStyle.Render("╭─────────────────────────────╮"),
-			lineStyle.Render("│") + " " + p.accent.Bold(true).Render("AIR MAIL") + "          " + brass.Render("┌───────┐") + " " + lineStyle.Render("│"),
-			lineStyle.Render("│") + "                   " + brass.Render("│ ✦  "+stampDay+" │") + " " + lineStyle.Render("│"),
+			lineStyle.Render("│") + " " + p.accent.Bold(true).Render("POSTE") + "             " + brass.Render("┌───────┐") + " " + lineStyle.Render("│"),
+			lineStyle.Render("│") + "                   " + brass.Render("│ ★  "+stampDay+" │") + " " + lineStyle.Render("│"),
 			lineStyle.Render("│") + " " + p.quiet.Render("To: ") + p.strong.Render("You") + "           " + brass.Render("│  "+stampMon+"  │") + " " + lineStyle.Render("│"),
-			lineStyle.Render("│") + " " + p.normal.Render("Make room for") + "     " + brass.Render("└───────┘") + " " + lineStyle.Render("│"),
-			lineStyle.Render("│") + " " + p.normal.Render("your mail.") + "                  " + lineStyle.Render("│"),
+			lineStyle.Render("│") + "                   " + brass.Render("└───────┘") + " " + lineStyle.Render("│"),
+			lineStyle.Render("│") + " " + p.normal.Render("No tabs. No banners.") + "        " + lineStyle.Render("│"),
+			lineStyle.Render("│") + " " + p.normal.Render("Just your mail.") + "             " + lineStyle.Render("│"),
 			lineStyle.Render("╰─────────────────────────────╯"),
 		}
 		leftW := w - 33
 		greeting := []string{
 			"",
-			p.strong.Render("Your inbox, a little quieter."),
+			p.strong.Render("Welcome to poste."),
 			"",
 		}
-		for _, ln := range strings.Split(m.wrap("Take 30 seconds to tune your colors, keys, and safety net — or skip straight ahead.", leftW), "\n") {
+		for _, ln := range strings.Split(m.wrap("Email in a terminal shouldn't feel like a chore.", leftW), "\n") {
+			greeting = append(greeting, p.normal.Render(ln))
+		}
+		greeting = append(greeting, "")
+		for _, ln := range strings.Split(m.wrap("Pick a palette and how you like to write, or skip straight past this.", leftW), "\n") {
 			greeting = append(greeting, p.quiet.Render(ln))
 		}
-		greeting = append(greeting, "", p.accent.Render("16 themes")+" "+p.quiet.Render("·")+" "+p.accent.Render("Vim or standard")+" "+p.quiet.Render("·")+" "+p.accent.Render("Undo send"))
 		for i := range max(len(postcard), len(greeting)) {
 			l, r := "", ""
 			if i < len(greeting) {
@@ -159,8 +163,8 @@ func (m Model) renderOnboardingWelcome(w int, short bool, cx, cy int, rows *[]st
 		}
 		*rows = append(*rows, "")
 	} else {
-		*rows = append(*rows, p.strong.Render("Your inbox, a little quieter."))
-		*rows = append(*rows, p.quiet.Render(m.clip("Tune your colors, keys, and safety net — or skip anytime.", w)))
+		*rows = append(*rows, p.strong.Render("Welcome to poste."))
+		*rows = append(*rows, p.quiet.Render(m.clip("Pick a palette and how you write, or skip past this.", w)))
 		*rows = append(*rows, "")
 	}
 
@@ -177,9 +181,9 @@ func (m Model) renderOnboardingWelcome(w int, short bool, cx, cy int, rows *[]st
 
 func (m Model) renderOnboardingLook(w int, short bool, cx, cy int, rows *[]string, zs *zones) {
 	p := themeStyles()
-	*rows = append(*rows, p.strong.Render("Set the mood"))
+	*rows = append(*rows, p.strong.Render("Pick your colors"))
 	if !short {
-		*rows = append(*rows, p.quiet.Render("Colors and spacing update live — try a few with ←/→ or click."), "")
+		*rows = append(*rows, p.quiet.Render("Everything updates live on the right. Flip through a few."), "")
 	}
 
 	theme := themeStyles().theme
@@ -248,9 +252,9 @@ func (m Model) renderOnboardingLook(w int, short bool, cx, cy int, rows *[]strin
 			"  "+p.quiet.Render(fmt.Sprintf("%d / %d  ", m.onboardingThemeIndex()+1, len(themes)))+swatches,
 			"",
 		)
-		addControl(1, "Spacing", radio(!m.prefs.Compact, "Spacious", m.onboarding.row == 1)+"  "+radio(m.prefs.Compact, "Compact", m.onboarding.row == 1), "How airy each inbox row feels")
+		addControl(1, "Rows", radio(!m.prefs.Compact, "Roomy", m.onboarding.row == 1)+"     "+radio(m.prefs.Compact, "Compact", m.onboarding.row == 1), "Blank line between rows, or tighter list.")
 		controls = append(controls, "")
-		addControl(2, "Unread", radio(m.prefs.ShowUnreadCounts, "Show", m.onboarding.row == 2)+"      "+radio(!m.prefs.ShowUnreadCounts, "Hide", m.onboarding.row == 2), "Quiet badges next to mailboxes")
+		addControl(2, "Unread", radio(m.prefs.ShowUnreadCounts, "Show", m.onboarding.row == 2)+"      "+radio(!m.prefs.ShowUnreadCounts, "Hide", m.onboarding.row == 2), "Unread counts next to folder names.")
 
 		for i := range max(len(controls), len(preview)) {
 			l, r := "", ""
@@ -273,7 +277,7 @@ func (m Model) renderOnboardingLook(w int, short bool, cx, cy int, rows *[]strin
 		val   string
 	}{
 		{"Palette", themeVal},
-		{"Spacing", radio(!m.prefs.Compact, "Spacious", m.onboarding.row == 1) + "   " + radio(m.prefs.Compact, "Compact", m.onboarding.row == 1)},
+		{"Rows", radio(!m.prefs.Compact, "Roomy", m.onboarding.row == 1) + "      " + radio(m.prefs.Compact, "Compact", m.onboarding.row == 1)},
 		{"Unread", radio(m.prefs.ShowUnreadCounts, "Show", m.onboarding.row == 2) + "       " + radio(!m.prefs.ShowUnreadCounts, "Hide", m.onboarding.row == 2)},
 	}
 	for i, it := range items {
@@ -311,9 +315,9 @@ func (m Model) onboardingMiniInbox(width int) []string {
 		sender, subject string
 		unread, starred bool
 	}{
-		{"Mira Chen", "Friday plans", true, true},
-		{"Studio Nine", "Autumn draft", true, false},
-		{"Arjun Patel", "Dinner tonight?", false, false},
+		{"Sam", "Found your jacket", true, true},
+		{"Receipt", "Coffee & a croissant", true, false},
+		{"Mom", "Call me when free", false, false},
 	}
 	for i, s := range sample {
 		dot := "  "
@@ -360,9 +364,9 @@ func (m Model) onboardingMiniInbox(width int) []string {
 
 func (m Model) renderOnboardingHands(w int, short bool, cx, cy int, rows *[]string, zs *zones) {
 	p := themeStyles()
-	*rows = append(*rows, p.strong.Render("How you like to write"))
+	*rows = append(*rows, p.strong.Render("How you write"))
 	if !short {
-		*rows = append(*rows, p.quiet.Render("Set your composer keys and a calm undo window before mail goes out."), "")
+		*rows = append(*rows, p.quiet.Render("Pick your composer keys and how long to wait before mail actually leaves."), "")
 	}
 
 	radio := func(active bool, label string, focused bool) string {
@@ -382,18 +386,18 @@ func (m Model) renderOnboardingHands(w int, short bool, cx, cy int, rows *[]stri
 	if row0Focused {
 		p0, l0 = p.accent.Render("› "), p.strong
 	}
-	line0 := p0 + l0.Render(fmt.Sprintf("%-11s", "Composer")) +
+	line0 := p0 + l0.Render(fmt.Sprintf("%-11s", "Keys")) +
 		radio(!m.prefs.VimBindings, "Standard", row0Focused) + "   " +
-		radio(m.prefs.VimBindings, "Vim bindings", row0Focused)
+		radio(m.prefs.VimBindings, "Vim", row0Focused)
 	if row0Focused {
 		line0 = fillSurface(line0, p.selectedBG, w)
 	}
 	zs.add("onboardHands:0", cx, cy+len(*rows), w, 1, zPopupRow)
 	*rows = append(*rows, line0)
 	if !short {
-		quip := "Familiar editing · Tab moves fields · Ctrl+X sends · Esc closes."
+		quip := "Normal typing. Tab jumps fields, Ctrl+X sends."
 		if m.prefs.VimBindings {
-			quip = "Modal editing in the composer — normal, visual, motions, undo."
+			quip = "Normal, insert, and visual modes inside the composer."
 		}
 		*rows = append(*rows, "  "+p.quiet.Render(m.clip(quip, w-2)), "")
 	}
@@ -432,13 +436,13 @@ func (m Model) renderOnboardingHands(w int, short bool, cx, cy int, rows *[]stri
 		var delayQuip string
 		switch m.prefs.SendDelay {
 		case 0:
-			delayQuip = "Living dangerously. Sends the moment you confirm."
+			delayQuip = "No delay. Sends the second you hit confirm."
 		case 5:
-			delayQuip = "Quick reflex window — just enough for a typo catch."
+			delayQuip = "Five seconds to regret hitting send."
 		case 30:
-			delayQuip = "Unhurried. Plenty of room for second thoughts."
+			delayQuip = "Half a minute. Good for emails you shouldn't send angry."
 		default:
-			delayQuip = "10 seconds to catch the 'attached' you forgot to attach."
+			delayQuip = "Ten seconds to notice you forgot the attachment."
 		}
 		*rows = append(*rows, "  "+p.quiet.Render(m.clip(delayQuip, w-2)), "")
 	}
@@ -449,7 +453,7 @@ func (m Model) renderOnboardingHands(w int, short bool, cx, cy int, rows *[]stri
 	if row2Focused {
 		p2, l2 = p.accent.Render("› "), p.strong
 	}
-	line2 := p2 + l2.Render(fmt.Sprintf("%-11s", "Spellcheck")) +
+	line2 := p2 + l2.Render(fmt.Sprintf("%-11s", "Spelling")) +
 		radio(m.prefs.SpellCheck, "On", row2Focused) + "         " +
 		radio(!m.prefs.SpellCheck, "Off", row2Focused)
 	if row2Focused {
@@ -458,14 +462,18 @@ func (m Model) renderOnboardingHands(w int, short bool, cx, cy int, rows *[]stri
 	zs.add("onboardHands:2", cx, cy+len(*rows), w, 1, zPopupRow)
 	*rows = append(*rows, line2)
 	if !short {
-		*rows = append(*rows, "  "+p.quiet.Render(m.clip("Quiet wavy underlines under typos after a pause.", w-2)))
+		spellQuip := "Underlines typos in the composer while you write."
+		if !m.prefs.SpellCheck {
+			spellQuip = "No spellcheck underlines in the composer."
+		}
+		*rows = append(*rows, "  "+p.quiet.Render(m.clip(spellQuip, w-2)))
 	}
 }
 
 func (m Model) renderOnboardingSandbox(w int, short bool, cx, cy int, rows *[]string, zs *zones) {
 	p := themeStyles()
 	brass := lipgloss.NewStyle().Foreground(p.brass)
-	*rows = append(*rows, p.strong.Render("Try three keys — or press Enter to skip ahead"))
+	*rows = append(*rows, p.strong.Render("Try three shortcuts (optional)"))
 
 	badge := func(done bool, idle, complete string, style lipgloss.Style) string {
 		if done {
@@ -484,8 +492,8 @@ func (m Model) renderOnboardingSandbox(w int, short bool, cx, cy int, rows *[]st
 	visible := m.onboardingVisibleSandbox()
 	if len(visible) == 0 {
 		*rows = append(*rows,
-			p.accent.Bold(true).Render("  Inbox zero."),
-			p.quiet.Render("  Press r to refill the postcards, or Enter to continue."),
+			p.accent.Bold(true).Render("  All clear."),
+			p.quiet.Render("  Hit r to bring them back, or Enter to move on."),
 		)
 	} else {
 		for vi, idx := range visible {
@@ -534,7 +542,7 @@ func (m Model) renderOnboardingSandbox(w int, short bool, cx, cy int, rows *[]st
 	zs.add("onboardSandboxReset", xBtn, yBtn, lipgloss.Width(btnReset), 1, zButton)
 	actionLine := btnStar + "   " + btnArch + "   " + btnReset
 	if m.onboardingSandboxDone() {
-		doneMsg := p.accent.Bold(true).Render("✦ You already speak Poste.")
+		doneMsg := p.accent.Bold(true).Render("✓ Got the hang of it.")
 		if lipgloss.Width(actionLine)+lipgloss.Width(doneMsg)+3 <= w {
 			actionLine += strings.Repeat(" ", w-lipgloss.Width(actionLine)-lipgloss.Width(doneMsg)) + doneMsg
 		} else {
@@ -548,7 +556,7 @@ func (m Model) renderOnboardingSandbox(w int, short bool, cx, cy int, rows *[]st
 func (m Model) renderOnboardingFinish(w int, short bool, cx, cy int, rows *[]string, zs *zones) {
 	p := themeStyles()
 	if m.onboarding.fromMail {
-		*rows = append(*rows, p.strong.Render("Your desk is ready"))
+		*rows = append(*rows, p.strong.Render("All set"))
 		*rows = append(*rows, p.accent.Render(m.clip(m.onboardingSummaryLine(), w)))
 		if !short {
 			*rows = append(*rows, "")
@@ -564,8 +572,8 @@ func (m Model) renderOnboardingFinish(w int, short bool, cx, cy int, rows *[]str
 		return
 	}
 
-	*rows = append(*rows, p.strong.Render("Where does your mail live?"))
-	*rows = append(*rows, p.quiet.Render("Your desk: ")+p.accent.Render(m.clip(m.onboardingSummaryLine(), max(10, w-11))))
+	*rows = append(*rows, p.strong.Render("Connect an account"))
+	*rows = append(*rows, p.quiet.Render("Selected: ")+p.accent.Render(m.clip(m.onboardingSummaryLine(), max(10, w-10))))
 	if !short {
 		*rows = append(*rows, "")
 	}

@@ -22,7 +22,7 @@ func TestOnboardingFullFlowPersistsPrefsAndRoutesToProvider(t *testing.T) {
 		t.Fatalf("expected onboarding welcome on first run, got mode=%q step=%d", m.mode, m.onboarding.step)
 	}
 	welcomePlain := ansi.Strip(m.frame())
-	for _, want := range []string{"AIR MAIL", "Your inbox, a little quieter.", "Start quick setup", "Try the sample inbox", "Skip straight to sign-in"} {
+	for _, want := range []string{"No tabs. No banners.", "Welcome to poste.", "Set things up", "Look around first", "Skip to sign-in"} {
 		if !strings.Contains(welcomePlain, want) {
 			t.Fatalf("welcome screen missing %q:\n%s", want, welcomePlain)
 		}
@@ -54,7 +54,7 @@ func TestOnboardingFullFlowPersistsPrefsAndRoutesToProvider(t *testing.T) {
 		t.Fatal("ShowUnreadCounts did not toggle on")
 	}
 	lookPlain := ansi.Strip(m.frame())
-	if !strings.Contains(lookPlain, "Tokyo Night") || !strings.Contains(lookPlain, "Mira Chen") || !strings.Contains(lookPlain, "(2)") {
+	if !strings.Contains(lookPlain, "Tokyo Night") || !strings.Contains(lookPlain, "Sam") || !strings.Contains(lookPlain, "(2)") {
 		t.Fatalf("look step missing live mini-inbox preview:\n%s", lookPlain)
 	}
 
@@ -89,7 +89,7 @@ func TestOnboardingFullFlowPersistsPrefsAndRoutesToProvider(t *testing.T) {
 		t.Fatalf("sandbox completion flags not set: move=%v star=%v archive=%v", m.onboarding.triedMove, m.onboarding.triedStar, m.onboarding.triedArchive)
 	}
 	sandboxPlain := ansi.Strip(m.frame())
-	if !strings.Contains(sandboxPlain, "You already speak Poste.") {
+	if !strings.Contains(sandboxPlain, "Got the hang of it.") {
 		t.Fatalf("sandbox missing celebration line:\n%s", sandboxPlain)
 	}
 

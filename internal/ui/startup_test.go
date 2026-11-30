@@ -67,7 +67,7 @@ func TestInvalidSavedCredentialsShowSignIn(t *testing.T) {
 func TestFirstRunStillShowsSetup(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := New(false)
-	if m.mode != modeOnboarding || !strings.Contains(m.frame(), "Your inbox, a little quieter.") {
+	if m.mode != modeOnboarding || !strings.Contains(m.frame(), "Welcome to poste.") {
 		t.Fatalf("first-run onboarding missing: mode=%q", m.mode)
 	}
 	// Skipping onboarding immediately opens the sign-in setup form and remembers completion.

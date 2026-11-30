@@ -58,15 +58,15 @@ func onboardingProviders() []onboardingProviderChoice {
 		{id: account.YahooProvider, title: "Yahoo Mail", detail: "Yahoo Mail with a generated app password"},
 		{id: account.ProtonProvider, title: "Proton Mail Bridge", detail: "Local IMAP & SMTP via Proton Bridge"},
 		{id: account.CustomProvider, title: "Custom IMAP / SMTP", detail: "Any provider or self-hosted mail server"},
-		{id: "demo", title: "Sample inbox (demo)", detail: "Try a playful demo mailbox before signing in"},
+		{id: "demo", title: "Sample inbox", detail: "Poke around fake mail first, no login needed"},
 	}
 }
 
 func defaultOnboardingSandbox() []onboardingMessage {
 	return []onboardingMessage{
-		{from: "Poste Desk", subject: "Welcome aboard — press s to star me", unread: true},
-		{from: "Coffee Club", subject: "Press j / k (or ↑ / ↓) to move here", unread: true},
-		{from: "Old Newsletter", subject: "Press e to archive me out of sight", unread: false},
+		{from: "Alex", subject: "Wi-Fi password is still wrong (s to star)", unread: true},
+		{from: "Parking", subject: "Your car is fine, just testing j/k", unread: true},
+		{from: "Weekly Digest", subject: "47 updates you don't need (e to archive)", unread: false},
 	}
 }
 
@@ -174,7 +174,7 @@ func (m *Model) finishOnboardingToMail() tea.Cmd {
 	m.onboardingPersistPrefs()
 	m.mode = modeMail
 	m.updateBody()
-	m.setStatus("Desk updated · "+themeStyles().theme.Name+" · T changes theme anytime", false)
+	m.setStatus("Settings saved · "+themeStyles().theme.Name, false)
 	if m.html.original {
 		return m.renderHTML()
 	}
@@ -204,22 +204,22 @@ func (m *Model) finishOnboardingToProvider(id string) tea.Cmd {
 func (m Model) onboardingWelcomeChoices() []confirmOption {
 	if m.onboarding.fromMail {
 		return []confirmOption{
-			{title: "Start quick setup", detail: "Tune your colors, editor keys, and send safety net (~30s)", key: "Enter"},
-			{title: "Skip & return to inbox", detail: "Keep everything as it is and go back to your mail", key: "Esc"},
+			{title: "Set things up", detail: "Change your colors, composer keys, and undo timer.", key: "Enter"},
+			{title: "Back to inbox", detail: "Leave everything alone and head back.", key: "Esc"},
 		}
 	}
 	return []confirmOption{
-		{title: "Start quick setup", detail: "Pick your colors, keys, and mail provider (~30s)", key: "Enter"},
-		{title: "Try the sample inbox", detail: "Explore a playful demo inbox before connecting an account", key: "d"},
-		{title: "Skip straight to sign-in", detail: "Keep the calm defaults and sign in right away", key: "Esc"},
+		{title: "Set things up", detail: "Pick your colors, keys, and mail server.", key: "Enter"},
+		{title: "Look around first", detail: "Open a sample inbox with fake mail, no account needed.", key: "d"},
+		{title: "Skip to sign-in", detail: "Leave the defaults as they are and connect an account.", key: "Esc"},
 	}
 }
 
 func (m Model) onboardingFinishMailChoices() []confirmOption {
 	return []confirmOption{
-		{title: "Save & return to inbox", detail: "Apply your choices and head back to your mail", key: "Enter"},
-		{title: "Add another account", detail: "Save your choices and connect another mailbox", key: "a"},
-		{title: "Discard changes & go back", detail: "Restore your previous look and settings", key: "Esc"},
+		{title: "Save and go back", detail: "Apply these settings and return to your inbox.", key: "Enter"},
+		{title: "Add another account", detail: "Save these settings and connect another mailbox.", key: "a"},
+		{title: "Cancel", detail: "Revert to your old theme and settings.", key: "Esc"},
 	}
 }
 
@@ -550,7 +550,7 @@ func (m *Model) onboardingMouse(v mouseMsg, t target) tea.Cmd {
 }
 
 func (m Model) onboardingSummaryLine() string {
-	density := "Spacious"
+	density := "Roomy"
 	if m.prefs.Compact {
 		density = "Compact"
 	}
