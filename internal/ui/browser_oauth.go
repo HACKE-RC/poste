@@ -200,8 +200,12 @@ func (m Model) browserOAuthLabel() string {
 	return "Google"
 }
 
+// supportsBrowserOAuth reports providers whose normal new-account setup offers
+// browser OAuth. Gmail is app-password-first in onboarding until Google
+// verification is complete; existing Google OAuth accounts still reconnect
+// through prepareSignInAgain and CLI sign-in remains available.
 func supportsBrowserOAuth(provider string) bool {
-	return provider == "" || provider == account.GmailProvider || provider == account.FastmailProvider
+	return provider == account.FastmailProvider
 }
 
 // browserOAuthAuthRow keeps the alternative next to the sign-in method it replaces.

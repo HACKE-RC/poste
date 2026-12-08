@@ -275,14 +275,8 @@ func TestPasswordFormTakesKeysAndClicks(t *testing.T) {
 	if !clicked || m.setupChoosing || m.setupProvider != account.GmailProvider {
 		t.Fatalf("clicking Gmail did not open its form: clicked=%v provider=%q", clicked, m.setupProvider)
 	}
-	// Gmail defaults to browser sign-in; its explicit alternative keeps the
-	// password form available for existing accounts.
-	if !m.browserOAuthSetup {
-		t.Fatal("Gmail did not default to browser sign-in")
-	}
-	m, _, clicked = clickZone(t, m, "setupAuth")
-	if !clicked || m.browserOAuthSetup {
-		t.Fatal("app-password alternative did not open")
+	if m.browserOAuthSetup {
+		t.Fatal("Gmail opened browser sign-in instead of the app-password form")
 	}
 	// The cursor sits after the typed address, inside the email field.
 	m.inputs[setupFieldEmail].SetValue("me@gmail.com")

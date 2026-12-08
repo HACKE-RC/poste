@@ -54,11 +54,30 @@ func TestGoogleSetupDefaultsAndPasswordAlternative(t *testing.T) {
 	m.openSetupForm(account.GmailProvider)
 	frame, cursor := m.frameAndCursor()
 	view := ansi.Strip(frame)
-	if !m.browserOAuthSetup || m.microsoftSetup || cursor != nil || m.browserOAuthExpectedEmail != "" {
-		t.Fatal("Gmail did not open a clean browser sign-in")
+	if m.browserOAuthSetup || m.microsoftSetup || cursor == nil || m.browserOAuthExpectedEmail != "" {
+		t.Fatal("Gmail did not open app-password setup by default")
 	}
-	if strings.Contains(view, m.email) || strings.Contains(view, "App password") {
-		t.Fatal("browser sign-in exposed the previous mailbox or password form")
+	if !strings.Contains(view, "App password") || !strings.Contains(view, "myaccount.google.com/apppasswords") {
+		t.Fatal("Gmail setup did not show the app-password form and link")
+	}
+	if strings.Contains(view, "Alt+B") || strings.Contains(view, "Use browser sign-in") {
+		t.Fatal("new Gmail setup exposed Google browser sign-in")
+	}
+	m.setupKey(tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt})
+	if m.browserOAuthSetup {
+		t.Fatal("Alt+B switched new Gmail setup to browser sign-in")
+	}
+
+	// Existing Google OAuth accounts still reconnect through browser sign-in
+	// and can switch to an app password.
+	m.prepareSignInAgain(account.Identity{Email: "reconnect@example.com", Auth: account.GoogleAuth})
+	frame, cursor = m.frameAndCursor()
+	view = ansi.Strip(frame)
+	if !m.browserOAuthSetup || m.microsoftSetup || cursor != nil || m.browserOAuthExpectedEmail != "reconnect@example.com" {
+		t.Fatal("Google OAuth reconnect did not open browser sign-in")
+	}
+	if strings.Contains(view, "App password") {
+		t.Fatal("browser sign-in exposed the password form")
 	}
 	if _, ok := m.activeDictationTarget(); ok {
 		t.Fatal("browser setup accepted dictation into a hidden input")
@@ -73,20 +92,13 @@ func TestGoogleSetupDefaultsAndPasswordAlternative(t *testing.T) {
 		t.Fatal("remember click did not toggle")
 	}
 	m.setupKey(tea.KeyPressMsg{Code: 'p', Mod: tea.ModAlt})
-	if m.browserOAuthSetup || !strings.Contains(m.setupView(), "App password") || !strings.Contains(m.setupView(), "Alt+B") {
-		t.Fatal("Alt+P did not offer Gmail app-password sign-in")
+	if m.browserOAuthSetup || !strings.Contains(m.setupView(), "App password") || strings.Contains(m.setupView(), "Alt+B") {
+		t.Fatal("Alt+P did not switch Google reconnect to app-password sign-in")
 	}
-	m.setupKey(tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt})
-	if !m.browserOAuthSetup {
-		t.Fatal("Alt+B did not return to browser sign-in")
-	}
+	m.prepareSignInAgain(account.Identity{Email: "reconnect@example.com", Auth: account.GoogleAuth})
 	m, _, _ = clickZone(t, m, "setupAuth")
 	if m.browserOAuthSetup {
-		t.Fatal("app-password target did not switch the form")
-	}
-	m, _, _ = clickZone(t, m, "setupAuth")
-	if !m.browserOAuthSetup {
-		t.Fatal("browser target did not switch the form")
+		t.Fatal("app-password target did not switch Google reconnect to the password form")
 	}
 	for _, provider := range []string{account.ICloudProvider, account.YahooProvider, account.ProtonProvider, account.CustomProvider} {
 		m.openSetupForm(provider)
@@ -98,6 +110,10 @@ func TestGoogleSetupDefaultsAndPasswordAlternative(t *testing.T) {
 	if !m.microsoftSetup || m.browserOAuthSetup {
 		t.Fatal("Outlook no longer uses Microsoft sign-in")
 	}
+	m.openSetupForm(account.FastmailProvider)
+	if !m.browserOAuthSetup || m.microsoftSetup {
+		t.Fatal("Fastmail no longer uses browser sign-in")
+	}
 }
 
 func TestGoogleCancellationClosesListenerAndRejectsReady(t *testing.T) {
@@ -105,8 +121,8 @@ func TestGoogleCancellationClosesListenerAndRejectsReady(t *testing.T) {
 	for _, readyFirst := range []bool{false, true} {
 		for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEscape}, {Code: 'c', Mod: tea.ModCtrl}, {Code: 'p', Mod: tea.ModAlt}} {
 			m := blankModel(false, nil)
-			m.openSetupForm(account.GmailProvider)
-			m.browserOAuthExpectedEmail = "reconnect@example.com"
+			m.mode = modeSetup
+			m.prepareSignInAgain(account.Identity{Email: "reconnect@example.com", Auth: account.GoogleAuth})
 			m.remember = false
 			cmd := m.setupKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if cmd == nil || !m.busy || m.cancelBrowserOAuth == nil {
@@ -183,7 +199,8 @@ func TestGoogleFailureKeepsBrowserFormAndAllowsRetry(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, readyError := range []bool{false, true} {
 		m := blankModel(false, nil)
-		m.openSetupForm(account.GmailProvider)
+		m.mode = modeSetup
+		m.prepareSignInAgain(account.Identity{Email: "reconnect@example.com", Auth: account.GoogleAuth})
 		ctx, cancel := context.WithCancel(context.Background())
 		m.cancelBrowserOAuth, m.browserOAuthAttempt, m.busy = cancel, 1, true
 		failure := errors.New("Google sign-in declined")
@@ -237,7 +254,8 @@ func TestGoogleConnectionPreservesSameMailboxState(t *testing.T) {
 	identity := account.Identity{Email: m.email, Auth: account.GoogleAuth, ClientID: "synthetic-client", RemoteID: "synthetic-user"}
 	messages, draftSubject := len(m.messages), "Unsent local draft"
 	m.compose[1].SetValue(draftSubject)
-	m.openSetupForm(account.GmailProvider)
+	m.mode = modeSetup
+	m.prepareSignInAgain(identity)
 	_, cancel := context.WithCancel(context.Background())
 	m.cancelBrowserOAuth, m.browserOAuthAttempt, m.busy = cancel, 1, true
 	service := mailbox.NewDemo()
@@ -275,7 +293,9 @@ func TestDiscardGoogleResourcesFromDepartedView(t *testing.T) {
 func TestGoogleSetupHitCacheTracksBrowserLayout(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := blankModel(false, nil)
-	m.openSetupForm(account.GmailProvider)
+	m.mode = modeSetup
+	m.prepareSignInAgain(account.Identity{Email: "reconnect@example.com", Auth: account.GoogleAuth})
+	m.browserOAuthExpectedEmail = ""
 	initial := m.drawnKey()
 	m.browserOAuthExpectedEmail = "reconnect@example.com"
 	reconnect := m.drawnKey()

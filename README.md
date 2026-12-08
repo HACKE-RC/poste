@@ -92,30 +92,32 @@ References: [Microsoft app registration](https://learn.microsoft.com/en-us/graph
 
 ## Gmail setup
 
-### Browser sign-in
+### App password
 
-Configure a Google OAuth **Desktop app** client once, then choose **Ctrl+A → Add account → Gmail** and press Enter. Your browser opens Google's account chooser and consent screen; Poste never asks for your Google password.
+New Gmail accounts sign in with an app password by default — no Google Cloud project or OAuth client configuration is required. Poste never asks for your ordinary Google account password.
+
+1. Enable **2-Step Verification** on your Google account if needed.
+2. Open [Google App Passwords](https://myaccount.google.com/apppasswords) (or press **Ctrl+O** on the Gmail form), create one named **poste**, and copy the 16-letter code.
+3. Choose **Ctrl+A → Add account → Gmail**, enter your full email address, paste that 16-letter code (spaces are accepted), and press Enter.
+
+App passwords require 2-Step Verification and may be unavailable for some managed Google Workspace accounts, Advanced Protection accounts, or security-key-only configurations. Google prefers OAuth; app passwords are a compatibility path until public OAuth verification is completed. See [Google's app password requirements](https://support.google.com/accounts/answer/185833?hl=en).
+
+### Browser sign-in (advanced)
+
+If you have your own Google OAuth **Desktop app** client, you can configure it and sign in from the command line:
 
 ```sh
 # Import the downloaded Desktop app client JSON; it stays outside Git.
 poste --google-client /path/to/client_secret.json
-# Optional command-line sign-in instead of the account picker:
+# Sign in to a Gmail mailbox in your browser:
 poste --add-google
 ```
 
-The client configuration is stored privately in `google.json` in Poste's config directory. Poste uses PKCE and a temporary loopback callback, and requests `openid`, `email`, and `https://mail.google.com/` for Gmail IMAP and SMTP. Access and refresh tokens stay in the system keyring and renew automatically across the TUI and background worker. Reconnecting an existing Gmail address preserves its cached mail, drafts, and account preferences.
+The client configuration is stored privately in `google.json` in Poste's config directory. Poste uses PKCE and a temporary loopback callback, and requests `openid`, `email`, and `https://mail.google.com/` for Gmail IMAP and SMTP. Access and refresh tokens stay in the system keyring and renew automatically across the TUI and background worker. Existing Google OAuth accounts continue to refresh and reconnect through browser sign-in, preserving their cached mail, drafts, and account preferences.
 
 For a Google project in **Testing**, add your addresses to its test users; Gmail refresh tokens expire after seven days in that mode. A public release using the full mail scope requires Google's restricted-scope verification unless an exception applies. See [desktop OAuth](https://developers.google.com/identity/protocols/oauth2/native-app), [Gmail permissions](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol), and [verification requirements](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification).
 
-### App-password alternative
-
-1. Enable **2-Step Verification** on your Google account if needed.
-2. Open [Google App Passwords](https://myaccount.google.com/apppasswords), create one named **poste**, and copy the 16-letter code.
-3. On Gmail's sign-in screen, choose **Alt+P app password**, enter your full email address and paste that code. Spaces are accepted. Press Enter. **Alt+B** returns to browser sign-in.
-
-This alternative needs no Google Cloud project or client configuration. Some managed accounts and Advanced Protection accounts cannot create app passwords. See [Google's requirements](https://support.google.com/accounts/answer/185833?hl=en).
-
-Passwords and OAuth tokens are remembered in your **system keyring**, never in the account JSON. On Linux this needs a working Secret Service keyring, such as GNOME Keyring or compatible KWallet. If the keyring cannot save credentials, the account remains usable for that session, and the UI reports that it was not remembered. Ctrl+R disables remembering. Ctrl+O reopens the browser during OAuth sign-in, or Google's app-password page on the password form.
+Passwords and OAuth tokens are remembered in your **system keyring**, never in the account JSON. On Linux this needs a working Secret Service keyring, such as GNOME Keyring or compatible KWallet. If the keyring cannot save credentials, the account remains usable for that session, and the UI reports that it was not remembered. Ctrl+R disables remembering. Ctrl+O opens Google's app-password page on the password form, or reopens the browser during OAuth reconnection.
 
 Once an account is remembered, future launches show its cached inbox immediately and reconnect in the background. Temporary connection failures keep cached mail visible; press R to retry or a to sign in again.
 

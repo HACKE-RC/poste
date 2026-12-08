@@ -179,7 +179,7 @@ func configureGoogle(path string) error {
 	if err != nil {
 		return fmt.Errorf("read Google client configuration: %w", err)
 	}
-	return announce(account.ConfigureGoogle(data), "Google sign-in configured. In Poste, choose Ctrl+A → Add account → Gmail.")
+	return announce(account.ConfigureGoogle(data), "Google sign-in configured. Run poste --add-google to sign in through your browser.")
 }
 
 func addGoogle() error {

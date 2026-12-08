@@ -57,7 +57,7 @@ type onboardingProviderChoice struct {
 
 func onboardingProviders() []onboardingProviderChoice {
 	return []onboardingProviderChoice{
-		{id: account.GmailProvider, title: "Gmail", detail: "Gmail or Google Workspace · Browser sign-in"},
+		{id: account.GmailProvider, title: "Gmail", detail: "Google Mail with an app password"},
 		{id: account.MicrosoftProvider, title: "Microsoft Outlook", detail: "Outlook, Hotmail or Microsoft 365"},
 		{id: account.ICloudProvider, title: "iCloud Mail", detail: "Apple Mail with an app-specific password"},
 		{id: account.FastmailProvider, title: "Fastmail", detail: "Fastmail and its domains · Browser sign-in"},

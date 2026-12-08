@@ -437,7 +437,7 @@ func (m *Model) setupMouse(v mouseMsg, t target) tea.Cmd {
 	case "setupLink":
 		return m.openSetupLink()
 	case "setupAuth":
-		if supportsBrowserOAuth(m.setupProvider) && (m.browserOAuthSetup || !m.busy) {
+		if m.browserOAuthSetup || (!m.busy && supportsBrowserOAuth(m.setupProvider)) {
 			return m.switchBrowserOAuthSetup(!m.browserOAuthSetup)
 		}
 		return nil
