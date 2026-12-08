@@ -24,6 +24,8 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME does not match buildinfo Version $version"
             exit 1
           fi
+      - name: Allow Chromium user-namespace sandbox on Ubuntu 24.04 runners
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: make test
       - run: scripts/dist.sh
       - name: Publish

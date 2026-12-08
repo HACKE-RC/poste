@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Allow Chromium user-namespace sandbox on Ubuntu 24.04 runners
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # gofmt, go test -race and go vet, as the pre-commit hook runs them.
       - run: make test
       - name: Lint shell scripts
