@@ -26,7 +26,6 @@ import (
 const MicrosoftProvider = "microsoft"
 const microsoftKeyring = "poste-microsoft"
 
-var microsoftLocks sync.Map
 var microsoftErrorCode = regexp.MustCompile(`AADSTS[0-9]+`)
 
 type MicrosoftLogin struct {
@@ -142,17 +141,23 @@ func microsoftConfig(id string, tenant string) *oauth2.Config {
 		},
 	}
 }
-func authContext(ctx context.Context) context.Context {
+
+var oauthHTTPClient = newOAuthHTTPClient()
+
+func newOAuthHTTPClient() *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-	client := &http.Client{
+	return &http.Client{
 		Timeout:   30 * time.Second,
 		Transport: transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	return context.WithValue(ctx, oauth2.HTTPClient, client)
+}
+
+func authContext(ctx context.Context) context.Context {
+	return context.WithValue(ctx, oauth2.HTTPClient, oauthHTTPClient)
 }
 func BeginMicrosoft(ctx context.Context) (*MicrosoftLogin, error) {
 	id, err := microsoftClientID()
@@ -260,15 +265,9 @@ func graphHTTP(source oauth2.TokenSource) *http.Client {
 
 var errMicrosoftBusy = errors.New("Microsoft credentials are busy; retry shortly")
 
-// withMicrosoftLock serializes credential changes for one mailbox. Goroutines
-// of this process queue on a mutex first, so only other processes are polled.
+// withMicrosoftLock serializes credential changes for one mailbox.
 func withMicrosoftLock(email string, fn func() error) error {
-	name := microsoftFile(email, "lock")
-	local, _ := microsoftLocks.LoadOrStore(name, &sync.Mutex{})
-	mu := local.(*sync.Mutex)
-	mu.Lock()
-	defer mu.Unlock()
-	return withFileLock(name, lockTimeout(40*time.Second, 50*time.Millisecond), errMicrosoftBusy, fn)
+	return withAccountLock(microsoftFile(email, "lock"), errMicrosoftBusy, fn)
 }
 
 func saveMicrosoftToken(email string, token *oauth2.Token) error {
@@ -355,22 +354,24 @@ func MicrosoftService(identity Identity, token *oauth2.Token, persist bool) (*ma
 
 func SaveMicrosoft(identity Identity, token *oauth2.Token) error {
 	return withMicrosoftLock(identity.Email, func() error {
-		registry, err := Accounts()
-		if err != nil {
-			return err
-		}
-		if err = saveMicrosoftToken(identity.Email, token); err != nil {
-			return errors.New("system keyring unavailable; connected for this session only")
-		}
-		if i := registry.indexOf(identity.Key()); i >= 0 {
-			old := registry.Accounts[i]
-			identity.Name, identity.Signature = old.Name, old.Signature
-			registry.Accounts[i] = identity
-		} else {
-			registry.Accounts = append(registry.Accounts, identity)
-		}
-		registry.Active = identity.Key()
-		return SaveAccounts(registry)
+		return withRegistryLock(func() error {
+			registry, err := Accounts()
+			if err != nil {
+				return err
+			}
+			if err = saveMicrosoftToken(identity.Email, token); err != nil {
+				return errKeyringSessionOnly
+			}
+			if i := registry.indexOf(identity.Key()); i >= 0 {
+				old := registry.Accounts[i]
+				identity.Name, identity.Signature = old.Name, old.Signature
+				registry.Accounts[i] = identity
+			} else {
+				registry.Accounts = append(registry.Accounts, identity)
+			}
+			registry.Active = identity.Key()
+			return SaveAccounts(registry)
+		})
 	})
 }
 
@@ -433,7 +434,10 @@ func OpenService(email string) (mailbox.Service, error) {
 	}
 	var smtpPassword string
 	if identity.Provider == CustomProvider {
-		smtpPassword, _ = SMTPPassword(identity.Email)
+		smtpPassword, err = SMTPPassword(identity.Email)
+		if err != nil {
+			return nil, fmt.Errorf("%w: could not read SMTP password: %w", mailbox.ErrAuthentication, err)
+		}
 	}
 	return &mailbox.Gmail{
 		Email:        identity.Email,
@@ -460,6 +464,14 @@ func ConnectMicrosoft(ctx context.Context, login *MicrosoftLogin, remember bool,
 	if expectedEmail != "" && !strings.EqualFold(identity.Email, expectedEmail) {
 		return MicrosoftConnection{}, fmt.Errorf("you signed in to a different Microsoft mailbox; choose %s or add it as another account", expectedEmail)
 	}
+	registry, err := Accounts()
+	if err != nil {
+		return MicrosoftConnection{}, err
+	}
+	if i := registry.indexOf(identity.Key()); i >= 0 {
+		old := registry.Accounts[i]
+		identity.Name, identity.Signature = old.Name, old.Signature
+	}
 	service, err := MicrosoftService(identity, token, false)
 	if err != nil {
 		return MicrosoftConnection{}, err
@@ -476,6 +488,10 @@ func ConnectMicrosoft(ctx context.Context, login *MicrosoftLogin, remember bool,
 	result := MicrosoftConnection{Identity: identity, Service: service, Folders: folders}
 	if remember {
 		if err = SaveMicrosoft(identity, token); err != nil {
+			if !errors.Is(err, errKeyringSessionOnly) {
+				_ = service.Close()
+				return MicrosoftConnection{}, err
+			}
 			result.Notice = err.Error()
 		} else {
 			persistent, err := MicrosoftService(identity, token, true)

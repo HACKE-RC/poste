@@ -190,7 +190,7 @@ func TestClickTargetsArePrivateSingleUseAndAccountIsolated(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := Target{AccountID: "microsoft:a@example.test", Folder: "immutable-inbox", Message: mailbox.Message{RemoteID: "immutable-message", UID: 9, Validity: 2, Subject: "must not persist", Address: "must not persist"}}
-	token, err := saveActivation(directory, target)
+	token, err := saveActivation(context.Background(), directory, target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestExpiredClickDoesNotQueue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := saveActivation(directory, Target{AccountID: "a@example.test", Folder: "INBOX", Message: imapMessage(1, true)})
+	token, err := saveActivation(context.Background(), directory, Target{AccountID: "a@example.test", Folder: "INBOX", Message: imapMessage(1, true)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,6 +245,19 @@ func TestExpiredClickDoesNotQueue(t *testing.T) {
 	}
 	if _, err := requestOpen(context.Background(), directory, token); err == nil {
 		t.Fatal("expired target accepted")
+	}
+}
+
+func TestSaveActivationRespectsCanceledContext(t *testing.T) {
+	directory, err := privateDirectory(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	target := Target{AccountID: "a@example.test", Folder: "INBOX", Message: imapMessage(1, true)}
+	if _, err := saveActivation(ctx, directory, target); !errors.Is(err, context.Canceled) {
+		t.Fatalf("saveActivation with canceled ctx = %v, want context.Canceled", err)
 	}
 }
 

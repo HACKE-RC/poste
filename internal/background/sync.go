@@ -32,10 +32,25 @@ type SyncStats struct {
 	Messages, Cached, Downloaded, Skipped, Failed int
 }
 
-// rememberedAccount includes authorization mode and registration so upgrading
-// a password account to browser sign-in replaces its worker too.
+// rememberedAccount includes all connection-relevant identity fields
+// (everything except display-only Name and Signature) so authorization or
+// server changes replace the account's worker.
 type rememberedAccount struct {
-	key, auth, clientID string
+	key          string
+	provider     string
+	auth         string
+	clientID     string
+	tenant       string
+	remoteID     string
+	imapHost     string
+	imapPort     int
+	imapSecurity string
+	imapUser     string
+	smtpHost     string
+	smtpPort     int
+	smtpSecurity string
+	smtpUser     string
+	email        string
 }
 
 // daemon is the background service's supervisor: one worker per remembered
@@ -73,10 +88,13 @@ func (d daemon) run(ctx context.Context, output io.Writer) error {
 		output = io.Discard
 	}
 	logger := log.New(output, "poste-sync: ", log.LstdFlags)
-	workers := map[string]struct {
+	type accountWorker struct {
 		account rememberedAccount
 		cancel  context.CancelFunc
-	}{}
+		done    chan struct{}
+	}
+	workers := map[string]accountWorker{}
+	stopping := map[string]chan struct{}{}
 	var wg sync.WaitGroup
 	wg.Go(func() { d.reminders(ctx, logger) })
 	reconcile := func() {
@@ -85,9 +103,17 @@ func (d daemon) run(ctx context.Context, output io.Writer) error {
 			logger.Printf("accounts: %v", err)
 			return
 		}
+		for key, done := range stopping {
+			select {
+			case <-done:
+				delete(stopping, key)
+			default:
+			}
+		}
 		for key, worker := range workers {
 			if wanted[key] != worker.account {
 				worker.cancel()
+				stopping[key] = worker.done
 				delete(workers, key)
 			}
 		}
@@ -96,11 +122,24 @@ func (d daemon) run(ctx context.Context, output io.Writer) error {
 				continue
 			}
 			workerCtx, cancel := context.WithCancel(ctx)
-			workers[key] = struct {
-				account rememberedAccount
-				cancel  context.CancelFunc
-			}{identity, cancel}
-			wg.Go(func() { d.runAccount(workerCtx, identity.key, logger) })
+			done := make(chan struct{})
+			prev := stopping[key]
+			delete(stopping, key)
+			workers[key] = accountWorker{account: identity, cancel: cancel, done: done}
+			wg.Go(func() {
+				defer close(done)
+				if prev != nil {
+					select {
+					case <-prev:
+					case <-ctx.Done():
+						return
+					}
+					if workerCtx.Err() != nil {
+						return
+					}
+				}
+				d.runAccount(workerCtx, identity.key, logger)
+			})
 		}
 	}
 	reconcile()
@@ -128,7 +167,27 @@ func (d daemon) run(ctx context.Context, output io.Writer) error {
 	}
 }
 
-// rememberedAccounts maps case-folded keys to the current authorization mode.
+func rememberedAccountFor(identity account.Identity) rememberedAccount {
+	return rememberedAccount{
+		key:          identity.Key(),
+		provider:     identity.Provider,
+		auth:         identity.Auth,
+		clientID:     identity.ClientID,
+		tenant:       identity.Tenant,
+		remoteID:     identity.RemoteID,
+		imapHost:     identity.IMAPHost,
+		imapPort:     identity.IMAPPort,
+		imapSecurity: identity.IMAPSecurity,
+		imapUser:     identity.IMAPUser,
+		smtpHost:     identity.SMTPHost,
+		smtpPort:     identity.SMTPPort,
+		smtpSecurity: identity.SMTPSecurity,
+		smtpUser:     identity.SMTPUser,
+		email:        identity.Email,
+	}
+}
+
+// rememberedAccounts maps case-folded keys to connection-relevant identity fields.
 func rememberedAccounts() (map[string]rememberedAccount, error) {
 	registry, err := account.Accounts()
 	if err != nil {
@@ -137,7 +196,7 @@ func rememberedAccounts() (map[string]rememberedAccount, error) {
 	accounts := make(map[string]rememberedAccount, len(registry.Accounts))
 	for _, identity := range registry.Accounts {
 		if key := identity.Key(); key != "" {
-			accounts[strings.ToLower(key)] = rememberedAccount{key, identity.Auth, identity.ClientID}
+			accounts[strings.ToLower(key)] = rememberedAccountFor(identity)
 		}
 	}
 	return accounts, nil

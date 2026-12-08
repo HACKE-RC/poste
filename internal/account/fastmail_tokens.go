@@ -19,18 +19,11 @@ import (
 
 const fastmailKeyring = "poste-fastmail"
 
-var fastmailLocks sync.Map
 var errFastmailBusy = errors.New("Fastmail credentials are busy; retry shortly")
-var errFastmailSessionOnly = errors.New("system keyring unavailable; connected for this session only")
 
 func withFastmailLock(email string, fn func() error) error {
 	sum := sha256.Sum256([]byte(strings.ToLower(email)))
-	name := fmt.Sprintf("fastmail-%x.lock", sum[:16])
-	local, _ := fastmailLocks.LoadOrStore(name, &sync.Mutex{})
-	mu := local.(*sync.Mutex)
-	mu.Lock()
-	defer mu.Unlock()
-	return withFileLock(name, lockTimeout(40*time.Second, 50*time.Millisecond), errFastmailBusy, fn)
+	return withAccountLock(fmt.Sprintf("fastmail-%x.lock", sum[:16]), errFastmailBusy, fn)
 }
 
 // Authentication, identity metadata, and the grant generation live together in
@@ -270,29 +263,32 @@ func SaveFastmail(identity Identity, token *oauth2.Token) error {
 	// the provider lock used by refresh and removal; always in that order.
 	return withGoogleLock(identity.Email, func() error {
 		return withFastmailLock(identity.Email, func() error {
-			registry, err := Accounts()
-			if err != nil {
-				return err
-			}
-			i := registry.indexOf(identity.Key())
-			if i >= 0 {
-				old := registry.Accounts[i]
-				if old.Provider != FastmailProvider {
-					return errors.New("this address belongs to a different saved provider; remove that account before adding Fastmail")
+			err := withRegistryLock(func() error {
+				registry, err := Accounts()
+				if err != nil {
+					return err
 				}
-				identity.Email, identity.Name, identity.Signature = old.Email, old.Name, old.Signature
-			}
-			credential.Generation = oauth2.GenerateVerifier()
-			if err := saveFastmailCredential(identity.Email, credential); err != nil {
-				return errFastmailSessionOnly
-			}
-			if i >= 0 {
-				registry.Accounts[i] = identity
-			} else {
-				registry.Accounts = append(registry.Accounts, identity)
-			}
-			registry.Active = identity.Key()
-			if err := SaveAccounts(registry); err != nil {
+				i := registry.indexOf(identity.Key())
+				if i >= 0 {
+					old := registry.Accounts[i]
+					if old.Provider != FastmailProvider {
+						return errors.New("this address belongs to a different saved provider; remove that account before adding Fastmail")
+					}
+					identity.Email, identity.Name, identity.Signature = old.Email, old.Name, old.Signature
+				}
+				credential.Generation = oauth2.GenerateVerifier()
+				if err := saveFastmailCredential(identity.Email, credential); err != nil {
+					return errKeyringSessionOnly
+				}
+				if i >= 0 {
+					registry.Accounts[i] = identity
+				} else {
+					registry.Accounts = append(registry.Accounts, identity)
+				}
+				registry.Active = identity.Key()
+				return SaveAccounts(registry)
+			})
+			if err != nil {
 				return err
 			}
 			*token = *credential.token()
@@ -409,7 +405,7 @@ func connectFastmail(ctx context.Context, login *FastmailLogin, remember bool, e
 			return FastmailConnection{}, err
 		}
 		if err := SaveFastmail(identity, token); err != nil {
-			if !errors.Is(err, errFastmailSessionOnly) {
+			if !errors.Is(err, errKeyringSessionOnly) {
 				service.Close()
 				return FastmailConnection{}, err
 			}

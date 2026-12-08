@@ -606,10 +606,15 @@ func (pass *replayPass) commit(claim replayClaim, receipt mailbox.Receipt, provi
 func UndoOperation(key, id string, service mailbox.Service) error {
 	// Unsent work can be canceled even while another operation contacts the provider.
 	canceled, err := cancelUnsentOperation(key, id)
-	if err != nil || canceled {
+	if err != nil {
 		return err
 	}
-	return withOperationLock(key, providerLock, func() error {
+	if canceled {
+		invalidateOperationCounts(key)
+		return nil
+	}
+	var stateChanged bool
+	err = withOperationLock(key, providerLock, func() error {
 		claimed, priorUpdated, err := claimUndo(key, id, service)
 		if err != nil {
 			return err
@@ -618,8 +623,13 @@ func UndoOperation(key, id string, service mailbox.Service) error {
 		if err := commitUndo(key, claimed, priorUpdated, providerErr); err != nil {
 			return err
 		}
+		stateChanged = true
 		return providerErr
 	})
+	if stateChanged {
+		invalidateOperationCounts(key)
+	}
+	return err
 }
 
 // cancelUnsentOperation reports false, without an error, for an applied
@@ -725,7 +735,7 @@ func operationIdentity(change mailbox.Mutation) string {
 // ResolveOperationReview acknowledges that the user inspected the provider. It
 // clears local pending intent only and never sends or retries the old operation.
 func ResolveOperationReview(key, id string) error {
-	return withOperationLock(key, providerLock, func() error {
+	err := withOperationLock(key, providerLock, func() error {
 		return withOperations(key, func(journal *operationJournal) error {
 			op := journal.find(id)
 			if op == nil {
@@ -738,6 +748,10 @@ func ResolveOperationReview(key, id string) error {
 			return saveOperationJournal(journal)
 		})
 	})
+	if err == nil {
+		invalidateOperationCounts(key)
+	}
+	return err
 }
 
 const retainedOperationHistory = 1000

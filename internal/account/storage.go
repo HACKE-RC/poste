@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -117,7 +118,10 @@ func removeDurable(name string) error {
 	if err != nil {
 		return err
 	}
-	if err = os.Remove(filepath.Join(d, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err = os.Remove(filepath.Join(d, name)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
 		return err
 	}
 	return localfs.Sync(d)
@@ -195,4 +199,17 @@ func withFileLock(name string, acquire lockAttempt, busy error, fn func() error)
 	}
 	defer lock.Unlock()
 	return fn()
+}
+
+var accountLocks sync.Map
+
+// withAccountLock serializes goroutines of this process on a per-lock-file
+// mutex before taking the cross-process file lock, so only other processes
+// are polled.
+func withAccountLock(name string, busy error, fn func() error) error {
+	local, _ := accountLocks.LoadOrStore(name, &sync.Mutex{})
+	mu := local.(*sync.Mutex)
+	mu.Lock()
+	defer mu.Unlock()
+	return withFileLock(name, lockTimeout(40*time.Second, 50*time.Millisecond), busy, fn)
 }

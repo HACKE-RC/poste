@@ -402,6 +402,7 @@ func KeepDraftAsCopy(email, id string) error {
 			r.Pending = nil
 			r.SyncState = DraftSyncPending
 			r.SyncError = ""
+			r.RemoteGeneration = 0
 			r.Generation++
 			return nil
 		})

@@ -30,6 +30,10 @@ func Install(executable string) error {
 	if _, err := exec.LookPath("systemctl"); err != nil {
 		return fmt.Errorf("systemctl is unavailable")
 	}
+	return installService(executable, systemctl)
+}
+
+func installService(executable string, run func(...string) error) error {
 	path, err := servicePath()
 	if err != nil {
 		return err
@@ -41,16 +45,28 @@ func Install(executable string) error {
 	if err = os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
+	previous, readErr := os.ReadFile(path)
+	hadPrevious := readErr == nil
+	if readErr != nil && !os.IsNotExist(readErr) {
+		return readErr
+	}
+	restore := func() {
+		if hadPrevious {
+			_ = localfs.AtomicWrite(path, ".poste-sync-", previous, localfs.PrivateMode)
+		} else {
+			_ = os.Remove(path)
+		}
+	}
 	if err = localfs.AtomicWrite(path, ".poste-sync-", []byte(unit), localfs.PrivateMode); err != nil {
 		return err
 	}
-	if err = systemctl("daemon-reload"); err != nil {
-		_ = os.Remove(path)
+	if err = run("daemon-reload"); err != nil {
+		restore()
 		return err
 	}
-	if err = systemctl("enable", "--now", ServiceName); err != nil {
-		_ = os.Remove(path)
-		_ = systemctl("daemon-reload")
+	if err = run("enable", "--now", ServiceName); err != nil {
+		restore()
+		_ = run("daemon-reload")
 		return err
 	}
 	return nil

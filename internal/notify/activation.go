@@ -86,7 +86,7 @@ func stateFiles(directory, kind string) ([]stateFile, error) {
 	return files, nil
 }
 
-func saveActivation(directory string, target Target) (string, error) {
+func saveActivation(ctx context.Context, directory string, target Target) (string, error) {
 	if strings.TrimSpace(target.AccountID) == "" || target.Folder == "" || target.Message.Source != nil {
 		return "", errors.New("notification target requires an account and provider message")
 	}
@@ -102,7 +102,7 @@ func saveActivation(directory string, target Target) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	err = withLock(context.Background(), directory, "activation", func() error {
+	err = withLock(ctx, directory, "activation", func() error {
 		active, err := pruneActivations(directory)
 		if err != nil {
 			return err

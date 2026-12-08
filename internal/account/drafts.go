@@ -143,6 +143,9 @@ func updateDraftRecord(r DraftRecord, baseline *uint64) error {
 // before the stored remote version arrived: the remote version is preserved as
 // its own draft and the save is marked conflicted.
 func carryStoredDraft(old DraftRecord, r *DraftRecord, stale bool) error {
+	if old.State == DraftStateDeleted {
+		return fmt.Errorf("draft has been discarded")
+	}
 	r.Remote, r.SyncState, r.SyncError = old.Remote, old.SyncState, old.SyncError
 	r.Pending, r.DeleteRemote, r.Generation = old.Pending, old.DeleteRemote, old.Generation
 	r.Warning = old.Warning
@@ -155,9 +158,6 @@ func carryStoredDraft(old DraftRecord, r *DraftRecord, stale bool) error {
 		}
 		r.SyncState = DraftSyncConflict
 		r.SyncError = "remote draft changed after this compose session opened"
-	}
-	if old.State == DraftStateDeleted {
-		return fmt.Errorf("draft has been discarded")
 	}
 	return nil
 }
@@ -239,6 +239,9 @@ func DraftRecords(email string) ([]DraftRecord, error) {
 	for _, name := range names {
 		var r DraftRecord
 		if err := readJSON(name, &r); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
 			return nil, err
 		}
 		if !strings.EqualFold(r.Email, email) {

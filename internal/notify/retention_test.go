@@ -175,7 +175,7 @@ func TestActivationPollingIgnoresDeliveryHistoryDirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(directory, "delivered-history.json"), []byte("invalid"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	token, err := saveActivation(directory, Target{AccountID: "a", Folder: "INBOX", Message: imapMessage(1, true)})
+	token, err := saveActivation(context.Background(), directory, Target{AccountID: "a", Folder: "INBOX", Message: imapMessage(1, true)})
 	if err != nil {
 		t.Fatal(err)
 	}

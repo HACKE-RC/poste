@@ -17,18 +17,11 @@ import (
 
 const googleKeyring = "poste-google"
 
-var googleLocks sync.Map
 var errGoogleBusy = errors.New("Google credentials are busy; retry shortly")
-var errGoogleSessionOnly = errors.New("system keyring unavailable; connected for this session only")
 
 func withGoogleLock(email string, fn func() error) error {
 	sum := sha256.Sum256([]byte(strings.ToLower(email)))
-	name := fmt.Sprintf("google-%x.lock", sum[:16])
-	local, _ := googleLocks.LoadOrStore(name, &sync.Mutex{})
-	mu := local.(*sync.Mutex)
-	mu.Lock()
-	defer mu.Unlock()
-	return withFileLock(name, lockTimeout(40*time.Second, 50*time.Millisecond), errGoogleBusy, fn)
+	return withAccountLock(fmt.Sprintf("google-%x.lock", sum[:16]), errGoogleBusy, fn)
 }
 
 func saveGoogleToken(email string, token *oauth2.Token) error {
@@ -142,39 +135,42 @@ func SaveGoogle(identity Identity, token *oauth2.Token) error {
 	}
 	identity.Provider = ""
 	return withGoogleLock(identity.Email, func() error {
-		registry, err := Accounts()
-		if err != nil {
-			return err
-		}
-		i := registry.indexOf(identity.Key())
-		copyToken := *token
-		if i >= 0 {
-			old := registry.Accounts[i]
-			if old.Provider != "" && old.Provider != GmailProvider {
-				return errors.New("this address belongs to a different saved provider; remove that account before adding Google")
+		err := withRegistryLock(func() error {
+			registry, err := Accounts()
+			if err != nil {
+				return err
 			}
-			identity.Email, identity.Name, identity.Signature = old.Email, old.Name, old.Signature
-			if copyToken.RefreshToken == "" && old.Auth == GoogleAuth && old.RemoteID == identity.RemoteID && old.ClientID == identity.ClientID {
-				previous, loadErr := loadGoogleToken(old.Email)
-				if loadErr != nil {
-					return loadErr
+			i := registry.indexOf(identity.Key())
+			copyToken := *token
+			if i >= 0 {
+				old := registry.Accounts[i]
+				if old.Provider != "" && old.Provider != GmailProvider {
+					return errors.New("this address belongs to a different saved provider; remove that account before adding Google")
 				}
-				copyToken.RefreshToken = previous.RefreshToken
+				identity.Email, identity.Name, identity.Signature = old.Email, old.Name, old.Signature
+				if copyToken.RefreshToken == "" && old.Auth == GoogleAuth && old.RemoteID == identity.RemoteID && old.ClientID == identity.ClientID {
+					previous, loadErr := loadGoogleToken(old.Email)
+					if loadErr != nil {
+						return loadErr
+					}
+					copyToken.RefreshToken = previous.RefreshToken
+				}
 			}
-		}
-		if copyToken.RefreshToken == "" {
-			return fmt.Errorf("%w: Google did not provide offline access; sign in again and allow access", mailbox.ErrAuthentication)
-		}
-		if err := saveGoogleToken(identity.Email, &copyToken); err != nil {
-			return errGoogleSessionOnly
-		}
-		if i >= 0 {
-			registry.Accounts[i] = identity
-		} else {
-			registry.Accounts = append(registry.Accounts, identity)
-		}
-		registry.Active = identity.Key()
-		if err := SaveAccounts(registry); err != nil {
+			if copyToken.RefreshToken == "" {
+				return fmt.Errorf("%w: Google did not provide offline access; sign in again and allow access", mailbox.ErrAuthentication)
+			}
+			if err := saveGoogleToken(identity.Email, &copyToken); err != nil {
+				return errKeyringSessionOnly
+			}
+			if i >= 0 {
+				registry.Accounts[i] = identity
+			} else {
+				registry.Accounts = append(registry.Accounts, identity)
+			}
+			registry.Active = identity.Key()
+			return SaveAccounts(registry)
+		})
+		if err != nil {
 			return err
 		}
 		// Password upgrades keep their exact storage key, caches and draft IDs.
@@ -282,7 +278,7 @@ func connectGoogle(ctx context.Context, login *GoogleLogin, remember bool, expec
 	}
 	if remember {
 		if err := SaveGoogle(identity, token); err != nil {
-			if !errors.Is(err, errGoogleSessionOnly) {
+			if !errors.Is(err, errKeyringSessionOnly) {
 				service.Close()
 				return GoogleConnection{}, err
 			}

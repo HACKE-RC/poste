@@ -62,7 +62,7 @@ func startListener(ctx context.Context, directory string, notification Notificat
 	job := listenerJob{Notification: notification, Expires: time.Now().Add(activationLifetime)}
 	if notification.Action != nil {
 		var err error
-		job.ActionToken, err = saveActivation(directory, *notification.Action)
+		job.ActionToken, err = saveActivation(ctx, directory, *notification.Action)
 		if err != nil {
 			return err
 		}

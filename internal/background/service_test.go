@@ -1,6 +1,9 @@
 package background
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -35,5 +38,61 @@ func TestSystemdQuoteEscapesDollarAndRejectsRelativePath(t *testing.T) {
 	}
 	if _, err := systemdQuote(`relative/poste`); err == nil {
 		t.Fatal("systemdQuote accepted relative path")
+	}
+}
+
+func TestInstallServiceRestoresPreviousUnitOnFailure(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path, err := servicePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	original := "[Unit]\nDescription=previous working unit\n"
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Failure on daemon-reload restores original unit.
+	err = installService("/usr/local/bin/poste", func(args ...string) error {
+		return errors.New("reload failed")
+	})
+	if err == nil {
+		t.Fatal("expected installService error on daemon-reload failure")
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != original {
+		t.Fatalf("unit after reload failure = %q, err=%v, want %q", string(got), err, original)
+	}
+
+	// Failure on enable --now restores original unit.
+	err = installService("/usr/local/bin/poste", func(args ...string) error {
+		if len(args) > 0 && args[0] == "enable" {
+			return errors.New("enable failed")
+		}
+		return nil
+	})
+	if err == nil {
+		t.Fatal("expected installService error on enable failure")
+	}
+	got, err = os.ReadFile(path)
+	if err != nil || string(got) != original {
+		t.Fatalf("unit after enable failure = %q, err=%v, want %q", string(got), err, original)
+	}
+
+	// Fresh install failure removes the newly written unit file.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	err = installService("/usr/local/bin/poste", func(args ...string) error {
+		return errors.New("reload failed")
+	})
+	if err == nil {
+		t.Fatal("expected fresh installService error")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("fresh install failure left unit file behind: %v", err)
 	}
 }

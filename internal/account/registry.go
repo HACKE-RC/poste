@@ -147,29 +147,41 @@ func SaveAccounts(r Registry) error {
 	return writeJSON(registryFile, r)
 }
 
+var errRegistryBusy = errors.New("account registry is busy; retry shortly")
+
+// withRegistryLock serializes read-modify-write updates to accounts.json.
+// Callers that also hold per-account credential locks must acquire those first.
+func withRegistryLock(fn func() error) error {
+	return withAccountLock("accounts.lock", errRegistryBusy, fn)
+}
+
 func Activate(email string) error {
-	r, err := Accounts()
-	if err != nil {
-		return err
-	}
-	i := r.indexOf(email)
-	if i < 0 {
-		return fmt.Errorf("account is not saved")
-	}
-	r.Active = r.Accounts[i].Key()
-	return SaveAccounts(r)
+	return withRegistryLock(func() error {
+		r, err := Accounts()
+		if err != nil {
+			return err
+		}
+		i := r.indexOf(email)
+		if i < 0 {
+			return fmt.Errorf("account is not saved")
+		}
+		r.Active = r.Accounts[i].Key()
+		return SaveAccounts(r)
+	})
 }
 
 func UpdateIdentity(identity Identity) error {
-	r, err := Accounts()
-	if err != nil {
-		return err
-	}
-	i := r.indexOf(identity.Key())
-	if i < 0 {
-		return fmt.Errorf("account is not saved")
-	}
-	identity.Email = r.Accounts[i].Email
-	r.Accounts[i] = identity
-	return SaveAccounts(r)
+	return withRegistryLock(func() error {
+		r, err := Accounts()
+		if err != nil {
+			return err
+		}
+		i := r.indexOf(identity.Key())
+		if i < 0 {
+			return fmt.Errorf("account is not saved")
+		}
+		identity.Email = r.Accounts[i].Email
+		r.Accounts[i] = identity
+		return SaveAccounts(r)
+	})
 }

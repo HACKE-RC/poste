@@ -19,6 +19,8 @@ const (
 	smtpPasswordKeyring = "poste-smtp"
 )
 
+var errKeyringSessionOnly = errors.New("system keyring unavailable; connected for this session only")
+
 type Config struct {
 	Email      string `json:"email"`
 	AccountKey string `json:"-"`
@@ -61,40 +63,47 @@ func SaveMailCredentials(identity Identity, password, smtpPassword string) error
 
 func saveMailCredentials(identity Identity, password, smtpPassword string) error {
 	identity.Auth, identity.ClientID, identity.RemoteID = "", "", ""
-	r, err := Accounts()
-	if err != nil {
-		return err
-	}
-	i := r.indexOf(identity.Email)
-	if i >= 0 {
-		old := r.Accounts[i]
-		if (old.Provider == FastmailProvider || identity.Provider == FastmailProvider) && old.Provider != identity.Provider {
-			return errors.New("this address belongs to a different saved provider; remove that account before changing providers")
-		}
-		identity.Email = r.Accounts[i].Email
-	}
-	if err := secrets.Set(passwordKeyring, identity.Email, password); err != nil {
-		return errors.New("system keyring unavailable; connected for this session only")
-	}
-	if smtpPassword != "" {
-		if err := secrets.Set(smtpPasswordKeyring, identity.Email, smtpPassword); err != nil {
-			return errors.New("system keyring unavailable; connected for this session only")
-		}
-	} else {
-		_ = secrets.Delete(smtpPasswordKeyring, identity.Email)
-	}
 	if identity.Provider == GmailProvider {
 		identity.Provider = "" // as Gmail accounts have always been saved
 	}
-	if i >= 0 {
-		old := r.Accounts[i]
-		identity.Name, identity.Signature = old.Name, old.Signature
-		r.Accounts[i] = identity
-	} else {
-		r.Accounts = append(r.Accounts, identity)
-	}
-	r.Active = identity.Key()
-	if err := SaveAccounts(r); err != nil {
+	err := withRegistryLock(func() error {
+		r, err := Accounts()
+		if err != nil {
+			return err
+		}
+		i := r.indexOf(identity.Email)
+		if i >= 0 {
+			old := r.Accounts[i]
+			oldProvider := old.Provider
+			if oldProvider == GmailProvider {
+				oldProvider = ""
+			}
+			if oldProvider != identity.Provider {
+				return errors.New("this address belongs to a different saved provider; remove that account before changing providers")
+			}
+			identity.Email = old.Email
+		}
+		if err := secrets.Set(passwordKeyring, identity.Email, password); err != nil {
+			return errKeyringSessionOnly
+		}
+		if smtpPassword != "" {
+			if err := secrets.Set(smtpPasswordKeyring, identity.Email, smtpPassword); err != nil {
+				return errKeyringSessionOnly
+			}
+		} else {
+			_ = secrets.Delete(smtpPasswordKeyring, identity.Email)
+		}
+		if i >= 0 {
+			old := r.Accounts[i]
+			identity.Name, identity.Signature = old.Name, old.Signature
+			r.Accounts[i] = identity
+		} else {
+			r.Accounts = append(r.Accounts, identity)
+		}
+		r.Active = identity.Key()
+		return SaveAccounts(r)
+	})
+	if err != nil {
 		return err
 	}
 	// Switching back to an app password retires the OAuth grant. Refreshers
@@ -146,19 +155,31 @@ func Remove(email string) error {
 	a := r.Accounts[i]
 	if a.Provider == MicrosoftProvider {
 		return withMicrosoftLock(a.Email, func() error {
-			return forgetAccount(r, i, microsoftKeyring, strings.ToLower(a.Email))
+			return withRegistryLock(func() error {
+				current, err := Accounts()
+				if err != nil {
+					return err
+				}
+				i := current.indexOf(a.Key())
+				if i < 0 {
+					return nil
+				}
+				return forgetAccount(current, i, microsoftKeyring, strings.ToLower(current.Accounts[i].Email))
+			})
 		})
 	}
 	return withGoogleLock(a.Email, func() error {
 		return withFastmailLock(a.Email, func() error {
-			current, err := Accounts()
-			if err != nil {
-				return err
-			}
-			if i := current.indexOf(a.Key()); i >= 0 && current.Accounts[i].Provider == FastmailProvider {
-				return removeFastmailAccount(a.Key())
-			}
-			return removeGoogleAccount(a.Key())
+			return withRegistryLock(func() error {
+				current, err := Accounts()
+				if err != nil {
+					return err
+				}
+				if i := current.indexOf(a.Key()); i >= 0 && current.Accounts[i].Provider == FastmailProvider {
+					return removeFastmailAccount(a.Key())
+				}
+				return removeGoogleAccount(a.Key())
+			})
 		})
 	})
 }

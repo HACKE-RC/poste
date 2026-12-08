@@ -89,7 +89,9 @@ func (k *keyringGate) exchange(run func(secretStore) (string, error)) (string, e
 		return a.value, a.err
 	case <-callTimer.C:
 		k.mu.Lock()
-		k.unanswered = !returned
+		if !returned {
+			k.unanswered = true
+		}
 		k.mu.Unlock()
 		return "", errKeyringUnanswered
 	}
