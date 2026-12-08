@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -59,12 +58,7 @@ func discardBrowserOAuthMessage(msg tea.Msg) bool {
 }
 
 func openBrowserSignIn(url string) tea.Cmd {
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = exec.CommandContext(ctx, "xdg-open", url).Run()
-		return nil
-	}
+	return openExternalURL(url)
 }
 
 func (m *Model) startBrowserOAuth() tea.Cmd {
@@ -201,11 +195,12 @@ func (m Model) browserOAuthLabel() string {
 }
 
 // supportsBrowserOAuth reports providers whose normal new-account setup offers
-// browser OAuth. Gmail is app-password-first in onboarding until Google
-// verification is complete; existing Google OAuth accounts still reconnect
-// through prepareSignInAgain and CLI sign-in remains available.
-func supportsBrowserOAuth(provider string) bool {
-	return provider == account.FastmailProvider
+// browser OAuth. Both Gmail and Fastmail are app-password-first in onboarding;
+// existing Google and Fastmail OAuth accounts still reconnect through
+// prepareSignInAgain and CLI sign-in (--add-google / --add-fastmail) remains
+// available.
+func supportsBrowserOAuth(string) bool {
+	return false
 }
 
 // browserOAuthAuthRow keeps the alternative next to the sign-in method it replaces.

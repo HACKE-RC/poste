@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/mail"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -394,6 +395,19 @@ func (m *Model) chooseSetupProvider(i int) tea.Cmd {
 	return textinput.Blink
 }
 
+func openExternalURL(url string) tea.Cmd {
+	return func() tea.Msg {
+		cmd := "xdg-open"
+		if runtime.GOOS == "darwin" {
+			cmd = "open"
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = exec.CommandContext(ctx, cmd, url).Run()
+		return nil
+	}
+}
+
 // openSetupLink opens the page the form links to: where the provider makes
 // its passwords, or Microsoft's sign-in page once it has given a code.
 func (m Model) openSetupLink() tea.Cmd {
@@ -413,12 +427,7 @@ func (m Model) openSetupLink() tea.Cmd {
 	if url == "" {
 		return nil
 	}
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = exec.CommandContext(ctx, "xdg-open", url).Run()
-		return nil
-	}
+	return openExternalURL(url)
 }
 
 // setupMouse handles a press on the provider list or a sign-in form.

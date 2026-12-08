@@ -40,6 +40,9 @@ aarch64 | arm64) arch=arm64 ;;
 *) fail "no release for $(uname -m); build from source: go install github.com/$repo@latest" ;;
 esac
 
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT INT TERM
+
 version=${POSTE_VERSION:-}
 version=${version#v}
 base=${POSTE_DOWNLOAD_BASE:-}
@@ -54,15 +57,11 @@ if [ -z "$base" ]; then
 	fi
 	base="https://github.com/$repo/releases/download/v$version"
 elif [ -z "$version" ]; then
-	tmp_version=$(mktemp)
-	fetch "$base/VERSION" "$tmp_version" || fail "no VERSION at $base"
-	version=$(tr -d ' \n' <"$tmp_version")
-	rm -f "$tmp_version"
+	fetch "$base/VERSION" "$work/VERSION" || fail "no VERSION at $base"
+	version=$(tr -d ' \n' <"$work/VERSION")
 fi
 
 name="poste-$version-$os-$arch"
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT INT TERM
 
 say "Downloading poste $version for $os/$arch"
 fetch "$base/$name.tar.gz" "$work/$name.tar.gz" || fail "could not download $base/$name.tar.gz"

@@ -295,7 +295,7 @@ func (m Model) accountItems() []menuItem {
 		}
 		items = append(items, menuItem{allAccountsKey, "ACCOUNTS", "All accounts", "Combined inboxes", marker})
 	}
-	return append(items, menuItem{"add", "ACCOUNTS", "Add account", "Gmail or Microsoft Outlook", "+"})
+	return append(items, menuItem{"add", "ACCOUNTS", "Add account", "Connect another mailbox", "+"})
 }
 
 // accountMenuKey handles the account list's management keys. Any other key
@@ -359,10 +359,10 @@ func providersMenu() menuSpec {
 		width:   60,
 		items: func(Model) []menuItem {
 			return []menuItem{
-				{account.GmailProvider, "PROVIDER", "Gmail", "Gmail or Google Workspace · Sign in in your browser", ""},
+				{account.GmailProvider, "PROVIDER", "Gmail", "Google Mail with an app password", ""},
 				{account.MicrosoftProvider, "PROVIDER", "Microsoft Outlook", "Outlook, Hotmail or Microsoft 365 · Sign in in your browser", ""},
 				{account.ICloudProvider, "PROVIDER", "iCloud Mail", "@icloud.com, @me.com, @mac.com · App-specific password", ""},
-				{account.FastmailProvider, "PROVIDER", "Fastmail", "Fastmail and its domains · Sign in in your browser", ""},
+				{account.FastmailProvider, "PROVIDER", "Fastmail", "Fastmail and its domains · App password", ""},
 				{account.YahooProvider, "PROVIDER", "Yahoo Mail", "Yahoo and Ymail addresses · App password", ""},
 				{account.ProtonProvider, "PROVIDER", "Proton Mail", "Through Proton Mail Bridge on this computer", ""},
 				{account.CustomProvider, "PROVIDER", "Other IMAP server", "Any provider with IMAP and SMTP · Enter its servers", ""},

@@ -41,7 +41,7 @@ The release workflow checks the tag against `Version`, runs the tests, builds th
 ## Start
 
 ```sh
-poste          # connect Gmail, or open your remembered account
+poste          # connect an account, or open your remembered account
 poste --demo   # explore sample mail and drafts, including image previews in Kitty or Ghostty
 poste --logout # remove the last active account and its saved credentials
 poste --clear-cache # remove disk cache for the last active account
@@ -125,17 +125,26 @@ IMAP and SMTP connect directly to Google's documented TLS endpoints. No proxy, a
 
 ## Fastmail setup
 
-Choose **Ctrl+A → Add account → Fastmail**, then press Enter to approve Poste in your browser. No developer console, client secret, or app password is needed. Command-line sign-in is also available:
+### App password
+
+New Fastmail accounts sign in with an app password by default. Poste never asks for your ordinary Fastmail account password.
+
+1. Open **Fastmail › Settings › Privacy & Security** (or press **Ctrl+O** on the Fastmail form), create a new app password with IMAP and SMTP access, and copy it.
+2. Choose **Ctrl+A → Add account → Fastmail**, enter your email address, paste the app password, and press Enter.
+
+**Ctrl+R** toggles remembering in the system keyring. Mail connects directly over TLS to Fastmail's IMAP and SMTP servers; login checks SMTP authentication without sending mail.
+
+### Browser sign-in (advanced)
+
+Command-line browser sign-in is also available:
 
 ```sh
 poste --add-fastmail
 ```
 
-Poste registers a native public client automatically with Fastmail, uses PKCE and a provider-specific loopback callback, and requests mail and offline access only. The authenticated mailbox comes from Fastmail's token response, including custom-domain addresses. Mail connects directly over TLS to Fastmail's IMAP and SMTP servers using OAuth; login checks SMTP authentication without sending mail.
+Poste registers a native public client automatically with Fastmail, uses PKCE and a provider-specific loopback callback, and requests mail and offline access only. The authenticated mailbox comes from Fastmail's token response, including custom-domain addresses.
 
-Access and rotating refresh tokens stay in the system keyring. The TUI and background worker serialize renewal so they never reuse a superseded refresh token. Reconnecting preserves an existing Fastmail account's mail cache, drafts, name, and signature. An address saved for a different provider is not silently replaced.
-
-**Alt+P** on Fastmail's setup screen selects the app-password alternative; **Alt+B** returns to browser sign-in. **Ctrl+R** toggles remembering and **Ctrl+O** reopens the browser while waiting. See [Fastmail's developer documentation](https://www.fastmail.com/dev/#oauth-at-fastmail).
+Access and rotating refresh tokens stay in the system keyring. The TUI and background worker serialize renewal so they never reuse a superseded refresh token. Existing Fastmail OAuth accounts continue to refresh and reconnect through browser sign-in, preserving their mail cache, drafts, name, and signature. An address saved for a different provider is not silently replaced. **Ctrl+O** reopens the browser while waiting. See [Fastmail's developer documentation](https://www.fastmail.com/dev/#oauth-at-fastmail).
 
 ## Background mail sync
 
@@ -267,14 +276,14 @@ If the Voxtype daemon is installed and running, **hold Space** in any Poste text
 | H | Toggle styled reader / original HTML design in Kitty or Ghostty |
 | Alt+1…9,0,a…z | Open the link with the matching marker in the email |
 | y | Copy the opened message to the clipboard |
-| d | Browse this account's local drafts |
+| d | Browse this account's drafts |
 | PgUp / PgDn | Change pages in the message list; scroll in the reader |
 | T | Preview and save a theme |
 | ? / q | Help / quit |
 
 **Ctrl+K** opens the executable command palette from mail, attachments, conversations, or the composer. It starts ready to type, ranks commands for the focused area first, and searches action names before descriptions and shortcuts. Use Up/Down to choose, Enter to run, and Esc to close. **Ctrl+P** goes to the previous mailbox page, not the palette. **?** opens the grouped shortcut reference; press **/** there to filter it.
 
-Compose: Tab switches To, subject, and body, plus CC and BCC once they show; Shift+Tab goes back. CC and BCC appear with **Alt+C**, a click on **Cc/Bcc** at the end of the To row, or when a draft already has them. **Hold Space** records into the focused field and release transcribes; a quick tap inserts a normal space. **Alt+D** starts or stops Voxtype dictation explicitly, and **Esc** cancels an active recording. Drafts autosave after a pause in typing, with separate files for each message. **Ctrl+O** attaches a local file, **Ctrl+D** removes an attachment, and **Ctrl+N** suggests recipients from this account's cached mail; **Ctrl+K** lists every composer action. Combined attachments are limited to 18 MiB; the encoded message must fit within 25 MiB. BCC recipients are included only in the SMTP envelope. Drafts are local, not synced to Gmail Drafts; **b → Drafts** reads Gmail's folder, while **d** opens poste drafts. In the draft picker, **x** deletes after confirmation.
+Compose: Tab switches To, subject, and body, plus CC and BCC once they show; Shift+Tab goes back. CC and BCC appear with **Alt+C**, a click on **Cc/Bcc** at the end of the To row, or when a draft already has them. **Alt+E** opens the draft in your external `$EDITOR` and loads it back when you quit. **Hold Space** records into the focused field and release transcribes; a quick tap inserts a normal space. **Alt+D** starts or stops Voxtype dictation explicitly, and **Esc** cancels an active recording. Drafts autosave after a pause in typing, with separate files for each message, and sync with Gmail and Outlook when **Composing → Sync drafts with mail provider** is enabled. **Ctrl+O** attaches a local file, **Ctrl+D** removes an attachment, and **Ctrl+N** suggests recipients from this account's cached mail; **Ctrl+K** lists every composer action. Combined attachments are limited to 18 MiB raw / 25 MiB encoded for Gmail and 25 MiB raw / 35 MiB encoded for Outlook. BCC recipients are included only in the SMTP envelope. **d** opens the drafts picker (and **b → Drafts** opens the provider's Drafts mailbox); **x** deletes a draft after confirmation.
 
 After confirming send, the footer shows a countdown. **z** cancels during that delay and keeps the message as a draft; it cannot recall a message after transmission starts. **O** opens the outbox. Switching accounts preserves the original sending identity and countdown. Quitting never schedules automatic sends on the next launch: persisted queued messages require review. A connection failure after SMTP submission can leave delivery uncertain; poste says to check Sent before sending again and never automatically retries it.
 
@@ -325,9 +334,9 @@ Press **H** in Kitty or Ghostty, outside tmux, to show the sender's HTML/CSS des
 
 The HTML preview uses the active Poste theme's background and text color throughout, including nested sender tables and cards. Sender background colors and gradients are overridden together with text colors to preserve contrast; embedded image pixels remain unchanged. Saving or cancelling a theme choice refreshes an open HTML preview; cached snapshots are separated by theme colors.
 
-Original-design mode uses a local Chromium/Chrome installation, available on this machine. Other terminals retain the styled reader. No browser window opens. The browser runs on a temporary profile, apart from your normal browsing session. It is started for the first preview and kept for those that follow, together with at most one unused, isolated blank page. It is stopped, and its profile removed, after two minutes without a preview or when Poste quits. Every preview consumes its own private browser context, discarded with its page; a page that has held mail is never reused. Scripts, frames, forms, external fonts/stylesheets, and the browser's own network requests are disabled; Poste fetches the remote images itself and hands them to the page. The image itself has no clickable links or selectable text: toggle back to use the text version. Very large HTML falls back to text, and exceptionally long/wide original previews are shortened with a notice.
+Original-design mode requires a local Chromium or Chrome installation. Other terminals retain the styled reader. No browser window opens. The browser runs on a temporary profile, apart from your normal browsing session. It is started for the first preview and kept for those that follow, together with at most one unused, isolated blank page. It is stopped, and its profile removed, after two minutes without a preview or when Poste quits. Every preview consumes its own private browser context, discarded with its page; a page that has held mail is never reused. Scripts, frames, forms, external fonts/stylesheets, and the browser's own network requests are disabled; Poste fetches the remote images itself and hands them to the page. The image itself has no clickable links or selectable text: toggle back to use the text version. Very large HTML falls back to text, and exceptionally long/wide original previews are shortened with a notice.
 
-Warm-browser proportional memory measured 359 MB here with the spare blank page;
+In testing, warm-browser proportional memory measured 359 MB with the spare blank page;
 this is a latency-for-memory tradeoff, not a fixed memory bound. The terminal
 smoke check also confirmed that all browser children exited when Poste quit.
 
@@ -349,7 +358,7 @@ Terminals that support the [Program Resume Protocol](https://www.superlogical.co
 
 ## Hindi in Kitty
 
-Direct Kitty 0.40+ uses its [text sizing protocol](https://sw.kovidgoyal.net/kitty/text-sizing-protocol/) to shape Devanagari groups with extra horizontal room. Use Noto Sans Devanagari in Kitty's configuration (already configured on this machine):
+Direct Kitty 0.40+ uses its [text sizing protocol](https://sw.kovidgoyal.net/kitty/text-sizing-protocol/) to shape Devanagari groups with extra horizontal room. Configure Noto Sans Devanagari in Kitty's configuration:
 
 ```conf
 symbol_map U+0900-U+097F Noto Sans Devanagari
@@ -361,7 +370,7 @@ The extra cells only affect display: selecting Hindi copies the original Unicode
 
 Press **A** to browse the opened message's files in the right pane. **j/k** or clicking a filename selects it and loads its preview. **Tab** switches between selecting files and scrolling the preview; **[ / ]** switches files from either focus. **D** saves only the selected file, and **Esc** returns to the message at the same scroll position. Opening previews does not mark mail read.
 
-Text files (including Markdown, JSON, source code, and logs in UTF-8) show as scrollable text, capped at 128 KiB per preview. PDFs open one page at a time: **n/p** changes pages. In Kitty and Ghostty they render as page images; **v** switches between image and text. Other terminals, including tmux, show extracted text. Scanned PDFs need Kitty or Ghostty for a visual preview. PDF support uses Poppler's `pdfinfo`, `pdftotext`, and `pdftoppm`, already installed on this machine. Temporary PDF files live in a private directory and are removed after conversion. Unsupported files remain selectable and downloadable.
+Text files (including Markdown, JSON, source code, and logs in UTF-8) show as scrollable text, capped at 128 KiB per preview. PDFs open one page at a time: **n/p** changes pages. In Kitty and Ghostty they render as page images; **v** switches between image and text. Other terminals, including tmux, show extracted text. Scanned PDFs need Kitty or Ghostty for a visual preview. PDF support requires Poppler's `pdfinfo`, `pdftotext`, and `pdftoppm` on `PATH`. Temporary PDF files live in a private directory and are removed after conversion. Unsupported files remain selectable and downloadable.
 
 The demo's first message includes an image, a two-page PDF, and a text file to try this out.
 
@@ -384,7 +393,7 @@ The attachment renderer previews up to three images per message. Animated GIF/AP
   openings went from 301 ms (three foreground reads) to 15 µs (none). This is
   a synthetic cache-hit measurement, not a live-provider latency claim.
 - Archive is available from Inbox. Trash is a reversible move, not permanent deletion. Mailbox names come from IMAP special-use flags, so translated Gmail folders work.
-- **Ctrl+A → All accounts** combines inboxes from signed-in Gmail and Outlook accounts, newest first. Cached inboxes appear immediately; accounts refresh concurrently, with 20 messages per page and the next two pages prefetched. The reader identifies the owning account. Mailbox actions and undo route to that account; replies and forwards open its composer. New messages use the default sender. Microsoft uses device OAuth; Gmail supports browser OAuth and app passwords. Offline mutation journals retain native account/message identities rather than merged row IDs.
+- **Ctrl+A → All accounts** combines inboxes from all connected accounts, newest first. Cached inboxes appear immediately; accounts refresh concurrently, with 20 messages per page and the next two pages prefetched. The reader identifies the owning account. Mailbox actions and undo route to that account; replies and forwards open its composer. New messages use the default sender. Offline mutation journals retain native account/message identities rather than merged row IDs.
 - Search remembers the last 20 submitted queries per account (and a separate history for All accounts). Open mailbox search to see recent queries above operator suggestions; type to filter. **Enter** runs a recent query only after explicit arrow selection; **Tab** or a click accepts it into the field. Otherwise Enter submits literal input, even when it is empty or prefixes a recent query. History is saved privately in the config directory and survives restarts; cancelled and empty searches are not recorded.
 - A tiny accent on the active pane's divider marks keyboard focus. In the reader it grows from the left as you scroll, filling the divider at the end. A small focus cue remains at the beginning; a message that fits on one screen is already complete. Background activity stays in the footer and does not change reading progress.
 - Messages over 25 MB are left for Gmail. Email control sequences are stripped before terminal rendering.
@@ -538,12 +547,12 @@ error, never a zero; the container Gmail marks `\NonExistent` in that reply is n
 a mailbox. The count runs on the session used for speculative pages, not on the one
 the reader waits for.
 
-An unfiltered Gmail page no longer asks for every UID in the mailbox; `UID SEARCH
-ALL` returned 19,000 to 25,000 numbers per page here. `internal/mailbox/gmail_list.go`
+An unfiltered Gmail page no longer asks for every UID in the mailbox; on large
+mailboxes, `UID SEARCH ALL` returned 19,000 to 25,000 numbers per page. `internal/mailbox/gmail_list.go`
 searches a window of UIDs just below the page's cursor, sized to hold four times the
 rows it needs at the mailbox's average density and widened when it holds too few,
 then fetches the rows. A mailbox with few messages is asked for all of them at once:
-an empty Trash here had handed out ten thousand UIDs. It
+even an empty Trash can have handed out ten thousand UIDs. It
 remembers the UID where the page and ten spare rows ended, so listing the same page
 again, on a refresh or in the background worker's next pass, is one `UID FETCH`
 from that floor up; new mail and up to ten removed rows still come back with it. A
@@ -688,16 +697,6 @@ process exits. Notification checking separates arrival history from batch delive
 and dictation separates recording acknowledgement, transcription, and cancellation.
 Updater preparation, installation, and rollback remain distinct stages.
 
-Every `poste` command, `--version` included, starts by asking its terminal for the
-background colour: Bubble Tea v1 does so in a package initializer, before `main`
-runs, and with the question sends a cursor position request that every terminal
-answers, which ends the wait at once (first frame after 0.04 s measured). A
-pseudo-terminal that nothing answers on, as under a script that drives Poste, makes
-the command wait out termenv's five seconds. Setting `TERM=tmux-256color` there
-skips the question. Poste does not shorten the wait: an answer that arrives after
-it is typed into whatever text field has the focus, the sign-in form's address
-included, which a slow link would then see.
-
 ## Verification
 
 ```sh
@@ -711,7 +710,7 @@ POSTE_TERMINAL_TEST=1 go test ./internal/ui -run TestFrameRepaintWithIndicText
 
 `make check-live-drafts` verifies, for every registered account, that each visible Drafts row is a provider draft Enter can open, that listing drafts stays fast, and that no draft upload or discard cleanup is stuck. It only reads mail. Provider fakes cannot catch provider behavior changes, such as Gmail's web client leaving drafts without the IMAP `\Draft` flag. The pre-commit hook therefore runs this check whenever draft or provider code is staged and local accounts exist.
 
-Tests cover MIME alternatives and embedded images, terminal escape sanitization, recipient/header validation, local TLS IMAP reads/search/flags/UID validity, SMTP delivery acknowledgement, stale UI response handling, trash/send confirmation, draft isolation, attachment path containment, split layouts, and Kitty rendering. The Kitty test skips when `kitten` is unavailable. Only the opt-in, read-only `make check-live-drafts` contacts a provider; no test sends external email. Live account authentication requires your own app password.
+Tests cover MIME alternatives and embedded images, terminal escape sanitization, recipient/header validation, local TLS IMAP reads/search/flags/UID validity, SMTP delivery acknowledgement, stale UI response handling, trash/send confirmation, draft isolation, attachment path containment, split layouts, and Kitty rendering. The Kitty test skips when `kitten` is unavailable. Only the opt-in, read-only `make check-live-drafts` contacts a provider; no test sends external email. Live account authentication uses your own configured credentials (app password or browser OAuth, depending on the provider).
 
 The demo postcard is generated once and its PNG bytes cloned for each mailbox,
 so tests retain independent attachments without repeatedly rendering the same
@@ -764,8 +763,6 @@ Version 0.10.2 keeps surrounding subject text enlarged while rendering emoji gra
 Version 0.10.3 aligns native-size emoji to the upper row of Kitty's two-row subject band, matching the visual top edge of the surrounding enlarged text without changing title wrapping or selection geometry.
 
 Version 0.11.4 fixes IMAP connections dropping after roughly 30 seconds. Long-lived IDLE watches use a separate timeout window; completed commands clear their socket deadlines; stopped readers reconnect before the next command. Ordinary commands and IDLE cancellation remain bounded.
-
-Version 0.11.0 adds privacy-gated remote images to the styled reader. Inline images load once with `i`; `Shift+I` manages exact-sender trust; Reading settings provide Ask, Trusted senders, and Never. Images use isolated HTTPS fetching, private-network and tracker blocking, account/message caching, framework-based normalization, and Kitty placeholders at their original position. Linked images retain their numbered browser shortcut.
 
 Version 0.7.2 pins the actual account address at the bottom-left and removes the global account bar and prominent mailbox total. Paging stays in the footer.
 
@@ -820,8 +817,6 @@ Copy OTP (**Shift+Y**, the **Copy OTP** command and the footer hint), the local 
 
 Leaving search results takes two presses of **Esc**: the first shows "Press Esc again to clear the search", and the second restores the unfiltered mailbox. Any other key in between cancels the pending clear, so a stray Esc no longer discards results.
 
-Enter now runs a highlighted recent search directly instead of requiring Tab first. Typing the start of a previous query and pressing Enter runs that query; operator suggestions still complete only with Tab or a click.
-
 Search results now highlight the searched text in message rows and in the opened email, and the highlights disappear when the search is cleared.
 
 Search results explain themselves: a line under each result shows where the term matched, including hidden image descriptions, link targets and attachment names that Gmail searches but Poste doesn't display.
@@ -831,3 +826,7 @@ Search excerpt loading now advances through account-scoped read completions inst
 The opened message now repeats its search-match explanation directly below the header, including hidden image descriptions, link targets, HTML titles and attachment names. The matched words use the same brass highlight as the results list. The note follows the opened message and disappears when the search is cleared; find-in-message temporarily uses that same spacer. It does not alter copied mail text, scrolling or link hit positions.
 
 Search-result navigation now uses **n/N** for next/previous visible text matches in the opened email, with wraparound and a match counter. **Ctrl+N/Ctrl+P** replace **n/p** for mailbox paging; **Ctrl+K** remains the command-palette shortcut. Search filters and quoted phrases are interpreted using the same terms as highlighting, and hidden-only hits retain their explanation note instead of changing pages.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

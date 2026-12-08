@@ -108,17 +108,18 @@ func (m *Model) switchComposeSender(targetKey string) tea.Cmd {
 		m.status, m.failure = errStatus, isErr
 		return nil
 	}
-	if !hadOriginal && oldDraftID != "" {
-		_ = m.draftStoreFor(oldEmail).delete(oldDraftID)
-	}
 	if oldSig != "" && strings.HasSuffix(draft.Body, oldSig) {
 		draft.Body = strings.TrimSuffix(draft.Body, oldSig) + m.signature()
 	} else if draft.Body == "" && m.signature() != "" {
 		draft.Body = m.signature()
 	}
 	m.openDraft(draft)
+	m.busy = false
 	m.replyQuote, m.replyQuoteFrom = replyQuote, replyQuoteFrom
 	m.focusCompose(prevField)
+	if err := m.persistDraft(account.DraftStateDraft); err == nil && !hadOriginal && oldDraftID != "" {
+		_ = m.draftStoreFor(oldEmail).delete(oldDraftID)
+	}
 	m.setStatus("Sending from "+m.accountAddressLabel(), false)
 	return tea.Batch(switchCmd, textarea.Blink, m.autosaveTimer())
 }

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -182,6 +183,16 @@ func configureGoogle(path string) error {
 	return announce(account.ConfigureGoogle(data), "Google sign-in configured. Run poste --add-google to sign in through your browser.")
 }
 
+func openBrowserURL(ctx context.Context, url string) {
+	cmd := "xdg-open"
+	if runtime.GOOS == "darwin" {
+		cmd = "open"
+	}
+	openCtx, closeOpen := context.WithTimeout(ctx, 10*time.Second)
+	defer closeOpen()
+	_ = exec.CommandContext(openCtx, cmd, url).Run()
+}
+
 func addGoogle() error {
 	parent, stop := interruptible()
 	defer stop()
@@ -193,9 +204,7 @@ func addGoogle() error {
 	}
 	defer login.Close()
 	fmt.Printf("Open %s\nWaiting for Google sign-in…\n", login.URL)
-	openCtx, closeOpen := context.WithTimeout(ctx, 10*time.Second)
-	_ = exec.CommandContext(openCtx, "xdg-open", login.URL).Run()
-	closeOpen()
+	openBrowserURL(ctx, login.URL)
 	result, err := account.ConnectGoogle(ctx, login, true, "")
 	if err != nil {
 		return err
@@ -219,9 +228,7 @@ func addFastmail() error {
 	}
 	defer login.Close()
 	fmt.Printf("Open %s\nWaiting for Fastmail sign-in…\n", login.URL)
-	openCtx, closeOpen := context.WithTimeout(ctx, 10*time.Second)
-	_ = exec.CommandContext(openCtx, "xdg-open", login.URL).Run()
-	closeOpen()
+	openBrowserURL(ctx, login.URL)
 	result, err := account.ConnectFastmail(ctx, login, true, "")
 	if err != nil {
 		return err

@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -23,10 +22,7 @@ type microsoftConnected struct {
 }
 
 func openMicrosoftSignIn() tea.Msg {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	_ = exec.CommandContext(ctx, "xdg-open", "https://microsoft.com/devicelogin").Run()
-	return nil
+	return openExternalURL("https://microsoft.com/devicelogin")()
 }
 func (m *Model) startMicrosoft() tea.Cmd {
 	if m.busy {

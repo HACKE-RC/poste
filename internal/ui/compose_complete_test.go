@@ -71,6 +71,82 @@ func TestComposerSwitchFromPreservesDraftAndSwapsSignature(t *testing.T) {
 	}
 }
 
+func TestComposerColdSenderSwitchDoesNotFreezeAndPersistsDraft(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	if err := account.SaveAccounts(account.Registry{
+		Active: "first@example.com",
+		Accounts: []account.Identity{
+			{Provider: account.GmailProvider, Email: "first@example.com"},
+			{Provider: account.GmailProvider, Email: "second@example.com"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	m := fixture(t)
+	m.demo = false
+	m.email = "first@example.com"
+	m.identities = []account.Identity{
+		{Provider: account.GmailProvider, Email: "first@example.com"},
+		{Provider: account.GmailProvider, Email: "second@example.com"},
+	}
+	m.accountViews = nil // Ensure second@example.com is a cold switch with no cached snapshot.
+	m.openDraft(mailbox.Draft{
+		To:      "recipient@example.com",
+		Subject: "Cold switch",
+		Body:    "Draft body",
+	})
+	if err := m.persistDraft(account.DraftStateDraft); err != nil {
+		t.Fatal(err)
+	}
+	oldID := m.draftID
+	m.focusCompose(1) // Subject
+
+	m.switchComposeSender("second@example.com")
+	if m.mode != modeCompose || m.email != "second@example.com" {
+		t.Fatalf("cold sender switch mode=%v email=%q", m.mode, m.email)
+	}
+	if m.busy {
+		t.Fatal("cold sender switch left composer busy/frozen")
+	}
+
+	// Moved draft must already be persisted on the target account and removed from the old account.
+	oldRecords, err := m.draftStoreFor("first@example.com").records()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range oldRecords {
+		if r.ID == oldID {
+			t.Fatalf("old draft %q was not removed after successful move", oldID)
+		}
+	}
+	newRecords, err := m.draftStoreFor("second@example.com").records()
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundMoved := false
+	for _, r := range newRecords {
+		if r.ID == m.draftID && r.Draft.Subject == "Cold switch" && r.Draft.Body == "Draft body" {
+			foundMoved = true
+			break
+		}
+	}
+	if !foundMoved {
+		t.Fatalf("moved draft was not persisted on target account: %+v", newRecords)
+	}
+
+	// Typing and confirming send must both work immediately without freezing.
+	m, _ = key(m, "!")
+	if !strings.HasSuffix(m.compose[1].Value(), "!") {
+		t.Fatalf("typing after cold sender switch was dropped: subject=%q", m.compose[1].Value())
+	}
+	m, _ = key(m, "ctrl+x")
+	if m.confirm != confirmSend {
+		t.Fatalf("ctrl+x after cold sender switch confirm=%v, want confirmSend (status=%q)", m.confirm, m.status)
+	}
+}
+
 func TestComposerRecipientAutocompleteForToCcBcc(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)

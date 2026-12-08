@@ -100,7 +100,7 @@ func TestGoogleSetupDefaultsAndPasswordAlternative(t *testing.T) {
 	if m.browserOAuthSetup {
 		t.Fatal("app-password target did not switch Google reconnect to the password form")
 	}
-	for _, provider := range []string{account.ICloudProvider, account.YahooProvider, account.ProtonProvider, account.CustomProvider} {
+	for _, provider := range []string{account.ICloudProvider, account.FastmailProvider, account.YahooProvider, account.ProtonProvider, account.CustomProvider} {
 		m.openSetupForm(provider)
 		if m.browserOAuthSetup || m.microsoftSetup {
 			t.Fatalf("browser sign-in leaked into %s", provider)
@@ -109,10 +109,6 @@ func TestGoogleSetupDefaultsAndPasswordAlternative(t *testing.T) {
 	m.openSetupForm(account.MicrosoftProvider)
 	if !m.microsoftSetup || m.browserOAuthSetup {
 		t.Fatal("Outlook no longer uses Microsoft sign-in")
-	}
-	m.openSetupForm(account.FastmailProvider)
-	if !m.browserOAuthSetup || m.microsoftSetup {
-		t.Fatal("Fastmail no longer uses browser sign-in")
 	}
 }
 

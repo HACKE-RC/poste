@@ -15,7 +15,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 cd "$root"
+go mod download charm.land/bubbletea/v2
 tea=$(go list -m -f '{{.Dir}}' charm.land/bubbletea/v2)
+[ -n "$tea" ] || { echo "wasm.sh: charm.land/bubbletea/v2 module directory not found" >&2; exit 1; }
 cp -R "$tea" "$work/bubbletea"
 chmod -R u+w "$work/bubbletea"
 for file in tty_other.go signals_other.go; do
@@ -37,7 +39,7 @@ replace go.etcd.io/bbolt => $root/cmd/poste-web/shim/bbolt
 EOF
 
 mkdir -p "$out"
-GOWORK=$work/go.work GOOS=js GOARCH=wasm CGO_ENABLED=0 \
+GOWORK="$work/go.work" GOOS=js GOARCH=wasm CGO_ENABLED=0 \
 	go build -trimpath -ldflags='-s -w' -o "$work/poste.wasm" ./cmd/poste-web
 zstd -19 -q -f -o "$out/poste.wasm.zst" "$work/poste.wasm"
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$out/wasm_exec.js"

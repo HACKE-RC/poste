@@ -69,27 +69,27 @@ func TestCustomAccountSavesAndRemovesSplitIMAPAndSMTPCredentials(t *testing.T) {
 	keyring.MockInit()
 	identity := Identity{
 		Provider:     CustomProvider,
-		Email:        "rc@rcx86.me",
+		Email:        "user@example.com",
 		IMAPHost:     "imap.gmail.com",
 		IMAPPort:     993,
 		IMAPSecurity: mailbox.SecurityTLS,
 		IMAPUser:     "me@gmail.com",
-		SMTPHost:     "smtp.mx.cloudflare.net",
+		SMTPHost:     "smtp.example.com",
 		SMTPPort:     2465,
 		SMTPSecurity: mailbox.SecurityTLS,
-		SMTPUser:     "cf-smtp-user",
+		SMTPUser:     "smtp-user",
 	}
-	if err := SaveMailCredentials(identity, "imap-app-pass", "cf-smtp-token-longer-than-64-chars-0123456789012345678901234567890123456789"); err != nil {
+	if err := SaveMailCredentials(identity, "imap-app-pass", "smtp-token-longer-than-64-chars-0123456789012345678901234567890123456789"); err != nil {
 		t.Fatal(err)
 	}
-	svc, err := OpenService("rc@rcx86.me")
+	svc, err := OpenService("user@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
 	g := svc.(*mailbox.Gmail)
-	if g.Email != "rc@rcx86.me" || g.IMAPUser != "me@gmail.com" || g.Password != "imap-app-pass" ||
-		g.SMTPUser != "cf-smtp-user" || g.SMTPPassword != "cf-smtp-token-longer-than-64-chars-0123456789012345678901234567890123456789" ||
-		g.Server.IMAPHost != "imap.gmail.com" || g.Server.SMTPHost != "smtp.mx.cloudflare.net" ||
+	if g.Email != "user@example.com" || g.IMAPUser != "me@gmail.com" || g.Password != "imap-app-pass" ||
+		g.SMTPUser != "smtp-user" || g.SMTPPassword != "smtp-token-longer-than-64-chars-0123456789012345678901234567890123456789" ||
+		g.Server.IMAPHost != "imap.gmail.com" || g.Server.SMTPHost != "smtp.example.com" ||
 		g.Server.IMAPSecurity != mailbox.SecurityTLS || g.Server.SMTPSecurity != mailbox.SecurityTLS {
 		t.Fatalf("opened split credentials mismatch: %+v", g)
 	}
@@ -98,20 +98,20 @@ func TestCustomAccountSavesAndRemovesSplitIMAPAndSMTPCredentials(t *testing.T) {
 	if err := SaveMailCredentials(identity, "imap-app-pass", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := SMTPPassword("rc@rcx86.me"); err != nil || got != "" {
+	if got, err := SMTPPassword("user@example.com"); err != nil || got != "" {
 		t.Fatalf("stale SMTP password remained: %q %v", got, err)
 	}
 	// Re-save with separate SMTP password, then Remove deletes both keyring secrets.
 	if err := SaveMailCredentials(identity, "imap-app-pass", "smtp-secret"); err != nil {
 		t.Fatal(err)
 	}
-	if err := Remove("rc@rcx86.me"); err != nil {
+	if err := Remove("user@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Password("rc@rcx86.me"); err == nil {
+	if _, err := Password("user@example.com"); err == nil {
 		t.Fatal("IMAP password survived Remove")
 	}
-	if got, err := SMTPPassword("rc@rcx86.me"); err != nil || got != "" {
+	if got, err := SMTPPassword("user@example.com"); err != nil || got != "" {
 		t.Fatalf("SMTP password survived Remove: %q %v", got, err)
 	}
 }

@@ -2,7 +2,7 @@
 build:
 	go build -buildvcs=true -trimpath -ldflags='-s -w' -o poste .
 test:
-	@test -z "$$(gofmt -l internal *.go)" || { gofmt -l internal *.go; echo "gofmt needed"; exit 1; }
+	@test -z "$$(gofmt -l cmd internal *.go)" || { gofmt -l cmd internal *.go; echo "gofmt needed"; exit 1; }
 	go test -race ./...
 	go vet ./...
 # Read-only draft invariants against every registered real account.

@@ -164,13 +164,13 @@ func TestUseImplicitTLSHonorsExplicitSecurityMode(t *testing.T) {
 func TestVerifySMTPAndSendWithSplitCredentialsAndAuthLogin(t *testing.T) {
 	for _, mech := range []string{"PLAIN", "LOGIN"} {
 		t.Run(mech, func(t *testing.T) {
-			srv := startFakeSMTP(t, mech, "cf-smtp-user", "cf-smtp-secret")
+			srv := startFakeSMTP(t, mech, "smtp-user", "smtp-secret")
 			g := &Gmail{
-				Email:        "rc@rcx86.me",
+				Email:        "user@example.com",
 				Password:     "imap-password",
 				IMAPUser:     "me@gmail.com",
-				SMTPUser:     "cf-smtp-user",
-				SMTPPassword: "cf-smtp-secret",
+				SMTPUser:     "smtp-user",
+				SMTPPassword: "smtp-secret",
 				Server: Server{
 					Name:     "imap.gmail.com",
 					IMAPHost: "imap.gmail.com",
@@ -201,10 +201,10 @@ func TestVerifySMTPAndSendWithSplitCredentialsAndAuthLogin(t *testing.T) {
 			}
 			srv.mu.Lock()
 			defer srv.mu.Unlock()
-			if srv.authMech != mech || srv.authUser != "cf-smtp-user" || srv.authPass != "cf-smtp-secret" {
+			if srv.authMech != mech || srv.authUser != "smtp-user" || srv.authPass != "smtp-secret" {
 				t.Fatalf("SMTP auth = %s %q/%q", srv.authMech, srv.authUser, srv.authPass)
 			}
-			if srv.mailFrom != "rc@rcx86.me" || !strings.Contains(srv.data, "From: <rc@rcx86.me>") {
+			if srv.mailFrom != "user@example.com" || !strings.Contains(srv.data, "From: <user@example.com>") {
 				t.Fatalf("MAIL FROM=%q data=%q", srv.mailFrom, srv.data)
 			}
 		})
@@ -236,7 +236,7 @@ func TestSplitRelaySendAppendsCopyToIMAPSent(t *testing.T) {
 
 	smtpSrv := startFakeSMTP(t, "PLAIN", "relay-user", "relay-pass")
 	g := &Gmail{
-		Email:        "rc@rcx86.me",
+		Email:        "user@example.com",
 		Password:     "password",
 		IMAPUser:     "username",
 		SMTPUser:     "relay-user",

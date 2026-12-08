@@ -157,24 +157,24 @@ func TestCustomSetupTwoColumnFormSecurityAndCursorAlignment(t *testing.T) {
 	// prepareSignInAgain restores host, port, security, and split usernames.
 	saved := account.Identity{
 		Provider:     account.CustomProvider,
-		Email:        "rc@rcx86.me",
+		Email:        "user@example.com",
 		IMAPHost:     "imap.gmail.com",
 		IMAPPort:     993,
 		IMAPSecurity: mailbox.SecurityTLS,
 		IMAPUser:     "me@gmail.com",
-		SMTPHost:     "smtp.mx.cloudflare.net",
+		SMTPHost:     "smtp.example.com",
 		SMTPPort:     2465,
 		SMTPSecurity: mailbox.SecurityTLS,
-		SMTPUser:     "cf-user",
+		SMTPUser:     "smtp-user",
 	}
 	reopen := blankModel(false, nil)
 	reopen.prepareSignInAgain(saved)
 	if reopen.inputs[setupFieldIMAPServer].Value() != "imap.gmail.com" ||
 		reopen.inputs[setupFieldIMAPPort].Value() != "993" ||
 		reopen.inputs[setupFieldIMAPUser].Value() != "me@gmail.com" ||
-		reopen.inputs[setupFieldSMTPServer].Value() != "smtp.mx.cloudflare.net" ||
+		reopen.inputs[setupFieldSMTPServer].Value() != "smtp.example.com" ||
 		reopen.inputs[setupFieldSMTPPort].Value() != "2465" ||
-		reopen.inputs[setupFieldSMTPUser].Value() != "cf-user" ||
+		reopen.inputs[setupFieldSMTPUser].Value() != "smtp-user" ||
 		reopen.setupIMAPSecurity != mailbox.SecurityTLS ||
 		reopen.setupSMTPSecurity != mailbox.SecurityTLS {
 		t.Fatalf("prepareSignInAgain did not restore custom settings cleanly")

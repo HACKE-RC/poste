@@ -20,10 +20,31 @@ func TestFastmailBrowserSetupAndPasswordAlternative(t *testing.T) {
 	m.openSetupForm(account.FastmailProvider)
 	frame, cursor := m.frameAndCursor()
 	view := ansi.Strip(frame)
-	if !m.browserOAuthSetup || m.microsoftSetup || cursor != nil || m.browserOAuthExpectedEmail != "" {
-		t.Fatal("Fastmail did not open a clean browser sign-in")
+	if m.browserOAuthSetup || m.microsoftSetup || cursor == nil || m.browserOAuthExpectedEmail != "" {
+		t.Fatal("Fastmail did not open app-password setup by default")
 	}
-	for _, unwanted := range []string{"Google", "Gmail", "previous@example.com", "App password"} {
+	if !strings.Contains(view, "App password") || strings.Contains(view, "Alt+B") || strings.Contains(view, "Use browser sign-in") {
+		t.Fatal("new Fastmail setup did not default cleanly to app-password sign-in")
+	}
+	m.setupKey(tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt})
+	if m.browserOAuthSetup {
+		t.Fatal("Alt+B switched new Fastmail setup to browser sign-in")
+	}
+	m.inputs[setupFieldEmail].SetValue("person@example.com")
+	m.inputs[setupFieldPassword].Reset()
+	if cmd := m.connectMail(); cmd != nil || !m.failure || m.setupProvider != account.FastmailProvider {
+		t.Fatal("empty Fastmail password did not remain in its own form")
+	}
+
+	// Existing Fastmail OAuth accounts still reconnect through browser sign-in
+	// and can switch to an app password.
+	m.prepareSignInAgain(account.Identity{Provider: account.FastmailProvider, Email: "reconnect@example.com", Auth: account.FastmailAuth, ClientID: "synthetic-client", RemoteID: "synthetic-user"})
+	frame, cursor = m.frameAndCursor()
+	view = ansi.Strip(frame)
+	if !m.browserOAuthSetup || m.microsoftSetup || cursor != nil || m.browserOAuthExpectedEmail != "reconnect@example.com" {
+		t.Fatal("Fastmail OAuth reconnect did not open browser sign-in")
+	}
+	for _, unwanted := range []string{"Google", "Gmail", "App password"} {
 		if strings.Contains(view, unwanted) {
 			t.Fatalf("Fastmail browser card exposed %q", unwanted)
 		}
@@ -44,25 +65,13 @@ func TestFastmailBrowserSetupAndPasswordAlternative(t *testing.T) {
 	if m.browserOAuthSetup || m.setupProvider != account.FastmailProvider || m.setupMailProvider().ID != account.FastmailProvider {
 		t.Fatal("Fastmail password alternative changed provider")
 	}
-	if !strings.Contains(m.setupView(), "App password") || !strings.Contains(m.setupView(), "Alt+B") {
-		t.Fatal("Fastmail alternative did not expose a password form and browser return")
+	if !strings.Contains(m.setupView(), "App password") || strings.Contains(m.setupView(), "Alt+B") {
+		t.Fatal("Fastmail alternative did not expose a password form without browser toggle")
 	}
-	m.inputs[setupFieldEmail].SetValue("person@example.com")
-	m.inputs[setupFieldPassword].Reset()
-	if cmd := m.connectMail(); cmd != nil || !m.failure || m.setupProvider != account.FastmailProvider {
-		t.Fatal("empty Fastmail password did not remain in its own form")
-	}
-	m.setupKey(tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt})
-	if !m.browserOAuthSetup || m.setupProvider != account.FastmailProvider {
-		t.Fatal("Alt+B did not return to Fastmail browser sign-in")
-	}
+	m.prepareSignInAgain(account.Identity{Provider: account.FastmailProvider, Email: "reconnect@example.com", Auth: account.FastmailAuth, ClientID: "synthetic-client", RemoteID: "synthetic-user"})
 	m, _, _ = clickZone(t, m, "setupAuth")
 	if m.browserOAuthSetup || m.setupProvider != account.FastmailProvider {
 		t.Fatal("app-password click changed provider")
-	}
-	m, _, _ = clickZone(t, m, "setupAuth")
-	if !m.browserOAuthSetup || m.setupProvider != account.FastmailProvider {
-		t.Fatal("browser click changed provider")
 	}
 }
 
@@ -101,8 +110,8 @@ func TestFastmailReconnectAndNewAccountIdentity(t *testing.T) {
 		t.Fatal("existing Fastmail password identity changed authentication method")
 	}
 	m.startAccountSetup(account.FastmailProvider)
-	if m.email != "" || m.inputs[setupFieldEmail].Value() != "" || m.browserOAuthExpectedEmail != "" || !m.browserOAuthSetup {
-		t.Fatal("adding another Fastmail account inherited the previous mailbox")
+	if m.email != "" || m.inputs[setupFieldEmail].Value() != "" || m.browserOAuthExpectedEmail != "" || m.browserOAuthSetup {
+		t.Fatal("adding another Fastmail account inherited the previous mailbox or opened browser sign-in")
 	}
 }
 
@@ -127,7 +136,8 @@ func TestFastmailCancellationRejectsLateResults(t *testing.T) {
 		for _, readyFirst := range []bool{false, true} {
 			t.Run(transition.name+map[bool]string{false: "/starting", true: "/waiting"}[readyFirst], func(t *testing.T) {
 				m := fixture(t)
-				m.openSetupForm(account.FastmailProvider)
+				m.mode = modeSetup
+				m.prepareSignInAgain(account.Identity{Provider: account.FastmailProvider, Email: "person@example.com", Auth: account.FastmailAuth})
 				ctx, cancel := context.WithCancel(context.Background())
 				m.cancelBrowserOAuth, m.browserOAuthAttempt, m.busy = cancel, 41, true
 				login := &account.FastmailLogin{URL: "https://api.fastmail.com/oauth/authorize"}
@@ -161,7 +171,8 @@ func TestFastmailFailureStaysRetryable(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, readyError := range []bool{false, true} {
 		m := blankModel(false, nil)
-		m.openSetupForm(account.FastmailProvider)
+		m.mode = modeSetup
+		m.prepareSignInAgain(account.Identity{Provider: account.FastmailProvider, Email: "person@example.com", Auth: account.FastmailAuth})
 		ctx, cancel := context.WithCancel(context.Background())
 		m.cancelBrowserOAuth, m.browserOAuthAttempt, m.busy = cancel, 1, true
 		failure := errors.New("Fastmail sign-in declined")
@@ -187,7 +198,8 @@ func TestFastmailReconnectPreservesMailboxAndStartupIdentity(t *testing.T) {
 	m.email, m.identities = identity.Key(), []account.Identity{identity}
 	messages, store, letter := len(m.messages), m.store, m.letter
 	m.compose[1].SetValue("Unsent local draft")
-	m.openSetupForm(account.FastmailProvider)
+	m.mode = modeSetup
+	m.prepareSignInAgain(identity)
 	_, cancel := context.WithCancel(context.Background())
 	m.cancelBrowserOAuth, m.browserOAuthAttempt, m.busy = cancel, 1, true
 	service := mailbox.NewDemo()
@@ -218,7 +230,8 @@ func TestFastmailReconnectPreservesMailboxAndStartupIdentity(t *testing.T) {
 func TestFastmailShutdownAndDepartedAppCleanup(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := blankModel(false, nil)
-	m.openSetupForm(account.FastmailProvider)
+	m.mode = modeSetup
+	m.prepareSignInAgain(account.Identity{Provider: account.FastmailProvider, Email: "person@example.com", Auth: account.FastmailAuth})
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancelBrowserOAuth = cancel
 	m.browserOAuthLogin = &account.FastmailLogin{URL: "https://api.fastmail.com/oauth/authorize"}
