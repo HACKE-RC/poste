@@ -43,6 +43,7 @@ The release workflow checks the tag against `Version`, runs the tests, builds th
 ```sh
 poste          # connect an account, or open your remembered account
 poste --demo   # explore sample mail and drafts, including image previews in Kitty or Ghostty
+poste --onboarding # open the interactive welcome & onboarding setup
 poste --logout # remove the last active account and its saved credentials
 poste --clear-cache # remove disk cache for the last active account
 poste --install-background # install and start background mail sync
@@ -144,7 +145,7 @@ poste --add-fastmail
 
 Poste registers a native public client automatically with Fastmail, uses PKCE and a provider-specific loopback callback, and requests mail and offline access only. The authenticated mailbox comes from Fastmail's token response, including custom-domain addresses.
 
-Access and rotating refresh tokens stay in the system keyring. The TUI and background worker serialize renewal so they never reuse a superseded refresh token. Existing Fastmail OAuth accounts continue to refresh and reconnect through browser sign-in, preserving their mail cache, drafts, name, and signature. An address saved for a different provider is not silently replaced. **Ctrl+O** reopens the browser while waiting. See [Fastmail's developer documentation](https://www.fastmail.com/dev/#oauth-at-fastmail).
+Access and rotating refresh tokens stay in the system keyring. The TUI and background worker serialize renewal so they never reuse a superseded refresh token. Existing Fastmail OAuth accounts continue to refresh and reconnect through browser sign-in, preserving their mail cache, drafts, name, and signature. An address saved for a different provider is not silently replaced. **Ctrl+O** reopens the browser while waiting. See [Fastmail's developer documentation](https://www.fastmail.com/dev/#o-auth-at-fastmail).
 
 ## Background mail sync
 
@@ -299,7 +300,7 @@ Drag across text in the reading pane to select it; releasing the mouse copies it
 
 Press **t** to open the selected email's Gmail conversation. It includes sent and received replies from All mail, with chronological sender/date headers. Click a reply header or use **{ / }** to open the previous/next reply; **g / G** jumps to the first/last loaded reply. Only the opened message's body is fetched. Longer conversations load 20 headers at a time; **o** loads older replies. **v** expands or folds repeated quoted history. **r** replies to the opened message and **D** saves its attachments. Return with **t** or **Esc** to star, mark read, archive, or trash messages in the list. Trash and Spam conversations stay scoped to their respective mailbox.
 
-Conversation headers and opened replies are cached locally for offline revisits. Quoted original messages also get distinct headers and quote rails in the regular reader, including nested and wrapped reply headers. Conversation identity uses Gmail's [thread ID extension](https://developers.google.com/workspace/gmail/imap/imap-extensions#access_to_the_gmail_thread_id_x-gm-thrid), rather than matching subjects.
+Conversation headers and opened replies are cached locally for offline revisits. Quoted original messages also get distinct headers and quote rails in the regular reader, including nested and wrapped reply headers. Conversation identity uses Gmail's [thread ID extension](https://developers.google.com/workspace/gmail/imap/imap-extensions#access_to_the_thread_id_x-gm-thrid), rather than matching subjects.
 
 At widths below 110 columns, the mailbox rail hides to preserve the left/right reading layout. Use `b` to pick a folder, or focus folders with Shift+Tab from the message list and use arrows; the list title shows the selected folder. The app needs at least 60 × 18 cells; 110 × 32 or larger is more comfortable.
 
