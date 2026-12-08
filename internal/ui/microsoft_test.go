@@ -116,3 +116,58 @@ func TestSameAddressProvidersKeepSeparateCachedViews(t *testing.T) {
 		}
 	}
 }
+
+func TestMicrosoftStopDiscardAndExpectedEmail(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := blankModel(false, nil)
+	m.mode = modeSetup
+
+	// prepareSignInAgain sets microsoftExpectedEmail for Microsoft accounts.
+	m.prepareSignInAgain(account.Identity{Email: "user@outlook.com", Provider: account.MicrosoftProvider})
+	if !m.microsoftSetup || m.microsoftExpectedEmail != "user@outlook.com" {
+		t.Fatalf("expected microsoftExpectedEmail=user@outlook.com, got %q (microsoftSetup=%v)", m.microsoftExpectedEmail, m.microsoftSetup)
+	}
+
+	// openSetupForm cancels in-flight Microsoft flow and clears microsoftExpectedEmail.
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancelMicrosoft = cancel
+	m.microsoftAttempt = 3
+	m.microsoftLogin = &account.MicrosoftLogin{}
+	m.busy = true
+	m.openSetupForm(account.MicrosoftProvider)
+	if ctx.Err() == nil || m.cancelMicrosoft != nil || m.microsoftLogin != nil || m.busy || m.microsoftAttempt != 4 || m.microsoftExpectedEmail != "" {
+		t.Fatalf("openSetupForm did not stop Microsoft flow or clear expected email: err=%v attempt=%d expected=%q", ctx.Err(), m.microsoftAttempt, m.microsoftExpectedEmail)
+	}
+
+	// showProviderChooser also stops Microsoft flow and clears microsoftExpectedEmail.
+	m.prepareSignInAgain(account.Identity{Email: "user@outlook.com", Provider: account.MicrosoftProvider})
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	m.cancelMicrosoft = cancel2
+	m.busy = true
+	m.showProviderChooser()
+	if ctx2.Err() == nil || m.microsoftExpectedEmail != "" || m.busy {
+		t.Fatal("showProviderChooser did not stop Microsoft flow or clear expected email")
+	}
+
+	// acceptMicrosoftCode and acceptMicrosoftConnected reject when cancelMicrosoft == nil or wrong mode, closing stale service.
+	m.openSetupForm(account.MicrosoftProvider)
+	m.microsoftAttempt = 5
+	m.cancelMicrosoft = nil
+	if cmd := m.acceptMicrosoftCode(microsoftCode{attempt: 5, err: errors.New("late")}); cmd != nil || m.failure {
+		t.Fatal("acceptMicrosoftCode accepted message with nil cancelMicrosoft")
+	}
+	staleSvc := &closedMailboxService{Service: mailbox.NewDemo()}
+	if cmd := m.acceptMicrosoftConnected(microsoftConnected{attempt: 5, connected: connected{service: staleSvc}}); cmd != nil || !staleSvc.closed {
+		t.Fatal("acceptMicrosoftConnected did not close stale service")
+	}
+
+	// discardScopedMessage closes services on departed microsoftConnected and connected messages.
+	msSvc := &closedMailboxService{Service: mailbox.NewDemo()}
+	if !discardScopedMessage(microsoftConnected{connected: connected{service: msSvc}}) || !msSvc.closed {
+		t.Fatal("discardScopedMessage did not close microsoftConnected service")
+	}
+	connSvc := &closedMailboxService{Service: mailbox.NewDemo()}
+	if !discardScopedMessage(connected{service: connSvc}) || !connSvc.closed {
+		t.Fatal("discardScopedMessage did not close connected service")
+	}
+}

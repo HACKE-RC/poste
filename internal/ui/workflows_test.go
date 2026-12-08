@@ -148,6 +148,7 @@ func TestTypingAutosavesWithoutClosingEditor(t *testing.T) {
 func TestSavedSearchAndUnreadCacheIsolation(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fixture(t)
+	m.demo = false
 	all := m.pageKey()
 	m.unreadFilter = true
 	if m.pageKey() == all || m.effectiveQuery() != "is:unread" {

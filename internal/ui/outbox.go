@@ -163,6 +163,10 @@ func (m *Model) sendPendingNow() tea.Cmd {
 	if !ok || r.State != account.DraftStateQueued {
 		return nil
 	}
+	return m.sendQueuedRecordNow(r)
+}
+
+func (m *Model) sendQueuedRecordNow(r account.DraftRecord) tea.Cmd {
 	saved, err := m.draftStoreFor(r.Email).sendNow(r)
 	if errors.Is(err, account.ErrDraftNotReady) {
 		delete(m.outbox, r.ID)
@@ -176,6 +180,40 @@ func (m *Model) sendPendingNow() tea.Cmd {
 	r = saved
 	m.outbox[r.ID] = r
 	return m.beginDelivery(sendDue{r.Email, r.ID})
+}
+
+func (m *Model) sendQueuedOutboxNow() tea.Cmd {
+	var queued []account.DraftRecord
+	for _, r := range m.outbox {
+		if r.State == account.DraftStateQueued {
+			queued = append(queued, r)
+		}
+	}
+	var cmds []tea.Cmd
+	for _, r := range queued {
+		if cmd := m.sendQueuedRecordNow(r); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// sendAllQueuedNow skips the undo delay for every queued send across the active
+// account and all background account views.
+func (m *Model) sendAllQueuedNow() tea.Cmd {
+	var cmds []tea.Cmd
+	if cmd := m.sendQueuedOutboxNow(); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
+	for key, view := range m.accountViews {
+		if view == nil || strings.EqualFold(key, m.email) {
+			continue
+		}
+		if cmd := view.sendQueuedOutboxNow(); cmd != nil {
+			cmds = append(cmds, scopeCommand(view.generation, cmd))
+		}
+	}
+	return tea.Batch(cmds...)
 }
 func (m Model) pendingNotice() string {
 	r, ok := m.pendingSend()

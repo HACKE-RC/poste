@@ -54,7 +54,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	} else if scoped, ok := msg.(scopedMessage); ok {
 		if scoped.generation != a.generation {
-			if discardBrowserOAuthMessage(scoped.value) {
+			if discardScopedMessage(scoped.value) {
 				return a, nil
 			}
 			for _, saved := range a.accountViews {
@@ -67,8 +67,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		msg = scoped.value
 	}
 	popup, heading, status := a.menu.kind != menuNone, a.headingPlace(), a.statusSeq
-	next, cmd := target.Update(msg)
-	*target = next.(Model)
+	next, cmd := target.updateWithUI(msg, target == &a.Model)
+	*target = next
 	cmd = scopeCommand(target.generation, cmd)
 	if popup != (a.menu.kind != menuNone) || heading != "" && heading != a.headingPlace() {
 		// Kitty keeps a scaled heading through the blank cells Bubble Tea
@@ -83,10 +83,32 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, cmd
 }
 
+// discardScopedMessage releases resources when App drops a departed view's result.
+func discardScopedMessage(msg tea.Msg) bool {
+	if discardBrowserOAuthMessage(msg) {
+		return true
+	}
+	switch v := msg.(type) {
+	case microsoftConnected:
+		if v.connected.service != nil {
+			closeMailboxService(v.connected.service)
+		}
+		return true
+	case connected:
+		if v.service != nil {
+			closeMailboxService(v.service)
+		}
+		return true
+	}
+	return false
+}
+
 // Hidden accounts accept only their in-flight work. Reader previews and
 // mark-read commands stay paused until the account becomes visible again.
 func (m *Model) acceptHiddenMessage(msg tea.Msg) tea.Cmd {
 	switch v := msg.(type) {
+	case toastFrame:
+		return m.acceptToastFrame()
 	case searchExcerptResult:
 		m.acceptSearchExcerpt(v)
 	case offlineMutationResult:

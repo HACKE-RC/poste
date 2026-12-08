@@ -21,7 +21,7 @@ func (m *Model) keyPressed(v tea.KeyPressMsg) tea.Cmd {
 	if key != "esc" {
 		m.searchClearArmed = false
 	}
-	if key == "ctrl+k" && (m.mode == modeMail || m.mode == modeCompose) {
+	if key == "ctrl+k" && (m.mode == modeMail || m.mode == modeCompose) && !m.themePicker && !m.folderPicker && m.confirm == confirmNone {
 		return m.toggleCommandPalette()
 	}
 	if m.menu.kind != menuNone {
@@ -31,7 +31,7 @@ func (m *Model) keyPressed(v tea.KeyPressMsg) tea.Cmd {
 	if m.themePicker {
 		return m.themeKey(v)
 	}
-	if key == "ctrl+a" && m.mode != modeCompose && len(m.identities) > 0 {
+	if key == "ctrl+a" && m.mode != modeCompose && m.mode != modeSetup && !m.searching && !m.readerFind.editing && !m.folderPicker && m.confirm == confirmNone && len(m.identities) > 0 {
 		m.openMenu(menuAccounts)
 		return nil
 	}
@@ -55,7 +55,8 @@ func (m *Model) keyPressed(v tea.KeyPressMsg) tea.Cmd {
 // being asked takes the key before shortcuts and pane navigation see it.
 func (m *Model) mailScreenKey(v tea.KeyPressMsg) tea.Cmd {
 	key := v.String()
-	if m.mode == modeMail && !m.readerFind.editing && !m.searching && m.confirm == confirmNone {
+	attachmentsModal := m.attachments.open && (m.attachmentSidebarWidth() == 0 || m.attachments.focused)
+	if m.mode == modeMail && !m.readerFind.editing && !m.searching && !m.folderPicker && m.confirm == confirmNone && !attachmentsModal {
 		if cmd, handled := m.readerContentKey(v); handled {
 			return cmd
 		}
@@ -77,7 +78,7 @@ func (m *Model) mailScreenKey(v tea.KeyPressMsg) tea.Cmd {
 			return m.toggleMailRange()
 		}
 	}
-	if m.attachments.open && (m.attachmentSidebarWidth() == 0 || m.attachments.focused) {
+	if attachmentsModal {
 		return m.attachmentKey(v)
 	}
 	if m.confirm != confirmNone {
@@ -300,7 +301,7 @@ func (m *Model) mailKey(v tea.KeyPressMsg) tea.Cmd {
 	case "u":
 		return m.toggleRead()
 	case "e":
-		if m.folder < len(m.folders) && m.folders[m.folder].Role != mailbox.FolderInbox {
+		if m.folder >= 0 && m.folder < len(m.folders) && m.folders[m.folder].Role != mailbox.FolderInbox {
 			m.setStatus("Archive is available in Inbox", false)
 			return nil
 		}

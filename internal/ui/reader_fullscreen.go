@@ -23,7 +23,8 @@ func (m *Model) toggleReaderFullscreen() tea.Cmd {
 	if m.attachments.open {
 		return m.loadAttachment()
 	}
-	cmd := m.renderImages()
-	m.updateBody()
-	return cmd
+	if m.html.original {
+		return m.renderHTML()
+	}
+	return m.renderImages()
 }

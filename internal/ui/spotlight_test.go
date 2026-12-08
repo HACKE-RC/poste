@@ -250,3 +250,44 @@ func TestSpotlightClickNonFirstMatch(t *testing.T) {
 		}
 	})
 }
+
+func TestSpotlightClicksRefreshLiveMatches(t *testing.T) {
+	m := fixture(t)
+	m.width, m.height = 120, 34
+	m.query = "from:a is:unread"
+	m, cmd := key(m, "/")
+	m = runCmds(m, cmd)
+	if m.spot.query != "from:a is:unread" || m.spot.scope != m.searchUI.homePath {
+		t.Fatalf("initial spotlight state: query=%q scope=%q", m.spot.query, m.spot.scope)
+	}
+
+	// Clicking a scope tab refreshes live matches for the new scope.
+	broad, ok := m.broadSearchFolder()
+	if !ok {
+		t.Fatal("fixture has no broad search folder")
+	}
+	x, y := spotlightAt(t, m, broad.Name)
+	m = spotlightClickAt(m, x, y)
+	if m.spot.scope != broad.Path || m.spot.pending {
+		t.Fatalf("scope tab click left spotlight stale: scope=%q (want %q), pending=%v", m.spot.scope, broad.Path, m.spot.pending)
+	}
+
+	// Clicking × on a filter chip refreshes live matches for the trimmed query.
+	x, y = spotlightAt(t, m, " is:unread ×")
+	m = spotlightClickAt(m, x+len(" is:unread "), y)
+	if m.search.Value() != "from:a" || m.spot.query != "from:a" || m.spot.pending {
+		t.Fatalf("filter remove click left spotlight stale: value=%q spot.query=%q pending=%v", m.search.Value(), m.spot.query, m.spot.pending)
+	}
+
+	// Clicking a completion suggestion refreshes live matches for the completed query.
+	m.searchUI.filterFocus = false
+	m.search.Focus()
+	m.search.SetValue("is:st")
+	m.search.CursorEnd()
+	m.refreshSearchCompletions()
+	x, y = spotlightAt(t, m, "is:starred")
+	m = spotlightClickAt(m, x, y)
+	if m.spot.query != "is:starred" || m.spot.pending {
+		t.Fatalf("completion click left spotlight stale: value=%q spot.query=%q pending=%v", m.search.Value(), m.spot.query, m.spot.pending)
+	}
+}

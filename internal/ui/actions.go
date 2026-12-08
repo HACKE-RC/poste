@@ -146,6 +146,11 @@ func (m *Model) setLocalFlag(uid uint32, flag mailbox.Flag, value bool) {
 	}
 	updateLetter(m.letter)
 	updateLetter(m.thread.letter)
+	for i := range m.thread.entries {
+		if m.thread.entries[i].UID == uid || (found && sameMessage(m.thread.entries[i].Message, updated)) {
+			mailbox.SetMessageFlag(&m.thread.entries[i].Message, flag, value)
+		}
+	}
 }
 
 func (m *Model) beginPendingFlag(uid uint32, flag mailbox.Flag, value bool) {

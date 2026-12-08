@@ -304,7 +304,7 @@ func (m *Model) vimCommand(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	pending := m.vim.pending
 	m.vim.pending = ""
 	m.vim.count = 0
-	start, end := vimLine(r, pos)
+	_, end := vimLine(r, pos)
 	switch pending {
 	case "g":
 		if key == "g" {
@@ -320,14 +320,7 @@ func (m *Model) vimCommand(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	target := pos
 	linewise := key == pending
 	if linewise {
-		pos = start
-		target = end
-		for n := 1; n < count && target < len(r); n++ {
-			_, target = vimLine(r, target+1)
-		}
-		if target < len(r) {
-			target++
-		}
+		pos, target = vimLineRange(r, pos, count)
 	} else if key == "$" {
 		target = end
 	} else {
@@ -339,10 +332,20 @@ func (m *Model) vimCommand(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 	}
 	begin, finish := min(pos, target), max(pos, target)
-	if finish > begin {
+	if finish > begin || (linewise && finish < len(r)) {
 		m.vimYank(r[begin:finish], linewise)
 		if pending != "y" {
+			if linewise {
+				if pending == "d" {
+					begin, finish = vimLineDeleteRange(r, begin, finish)
+				} else if finish < len(r) {
+					finish++
+				}
+			}
 			apply(begin, finish, "")
+			if linewise && pending == "d" {
+				m.vimSnapToLineStart(begin)
+			}
 		}
 	}
 	if pending == "c" {
@@ -428,8 +431,42 @@ func (m *Model) vimNormalKey(key, text string, r []rune, pos, count int, apply f
 }
 
 func (m *Model) vimYank(r []rune, linewise bool) {
-	m.vim.register = string(r)
+	s := string(r)
+	if linewise && !strings.HasSuffix(s, "\n") {
+		s += "\n"
+	}
+	m.vim.register = s
 	m.vim.linewise = linewise
+}
+
+// vimLineRange returns the rune range [begin, finish) covering count lines
+// starting at pos, excluding any trailing newline.
+func vimLineRange(r []rune, pos, count int) (int, int) {
+	begin, finish := vimLine(r, pos)
+	for n := 1; n < count && finish < len(r); n++ {
+		_, finish = vimLine(r, finish+1)
+	}
+	return begin, finish
+}
+
+// vimLineDeleteRange expands a linewise [begin, finish) content range
+// (excluding any trailing newline) to also remove its line separator: the
+// following newline when present, otherwise the preceding newline.
+func vimLineDeleteRange(r []rune, begin, finish int) (int, int) {
+	if finish < len(r) {
+		return begin, finish + 1
+	}
+	if begin > 0 {
+		return begin - 1, finish
+	}
+	return begin, finish
+}
+
+func (m *Model) vimSnapToLineStart(at int) {
+	afterText, _ := m.vimText()
+	after := []rune(afterText)
+	lineStart, _ := vimLine(after, min(at, len(after)))
+	m.vimSet(afterText, lineStart)
 }
 
 // vimSelection returns the selected rune range. Charwise includes the cursor
@@ -489,12 +526,6 @@ func (m *Model) vimVisualKey(k tea.KeyPressMsg, text string, r []rune, pos, coun
 		_, finish = vimLine(r, max(begin, finish-1))
 		linewise = true
 	}
-	yank := func() {
-		m.vimYank(r[begin:finish], linewise)
-		if linewise {
-			m.vim.register += "\n"
-		}
-	}
 	switch key {
 	case "v", "V":
 		if m.vim.visual == key {
@@ -508,30 +539,23 @@ func (m *Model) vimVisualKey(k tea.KeyPressMsg, text string, r []rune, pos, coun
 	case "g", "r":
 		m.vim.pending = key
 	case "y", "Y":
-		yank()
+		m.vimYank(r[begin:finish], linewise)
 		m.vimSet(text, begin)
 		done()
 	case "d", "x", "D", "X":
-		yank()
+		m.vimYank(r[begin:finish], linewise)
 		if linewise {
 			// Remove the lines themselves, not only their text.
-			if finish < len(r) {
-				finish++
-			} else if begin > 0 {
-				begin--
-			}
+			begin, finish = vimLineDeleteRange(r, begin, finish)
 		}
 		apply(begin, finish, "")
 		if linewise {
 			// Like Vim, land on the first column of the line now at the cut.
-			afterText, _ := m.vimText()
-			after := []rune(afterText)
-			lineStart, _ := vimLine(after, min(begin, len(after)))
-			m.vimSet(afterText, lineStart)
+			m.vimSnapToLineStart(begin)
 		}
 		done()
 	case "c", "s", "C", "S":
-		yank()
+		m.vimYank(r[begin:finish], linewise)
 		apply(begin, finish, "") // linewise change keeps an empty line to type on
 		done()
 		m.vimBeginInsert()
@@ -554,7 +578,7 @@ func (m *Model) vimVisualKey(k tea.KeyPressMsg, text string, r []rune, pos, coun
 		if linewise || wasLinewise {
 			replacement = strings.TrimSuffix(replacement, "\n")
 		}
-		yank() // Vim puts the replaced text in the unnamed register
+		m.vimYank(r[begin:finish], linewise) // Vim puts the replaced text in the unnamed register
 		apply(begin, finish, strings.Repeat(replacement, count))
 		done()
 	default:

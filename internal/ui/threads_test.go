@@ -88,6 +88,48 @@ func TestConversationActionKeys(t *testing.T) {
 		}
 	})
 
+	t.Run("star and unread target navigated conversation message", func(t *testing.T) {
+		m := openConv(t)
+		m, cmd := key(m, "{")
+		if cmd == nil {
+			t.Fatal("failed to navigate to earlier conversation message")
+		}
+		n, _ := m.Update(cmd())
+		m = n.(Model)
+		if sameMessage(m.thread.entries[m.thread.active].Message, m.messages[m.cursor]) {
+			t.Fatal("active conversation message still matches selected list message")
+		}
+
+		selectedStarred := m.messages[m.cursor].Starred
+		selectedUnread := m.messages[m.cursor].Unread
+		activeStarred := m.thread.entries[m.thread.active].Starred
+		activeUnread := m.thread.entries[m.thread.active].Unread
+
+		m, cmd = key(m, "s")
+		if cmd == nil || !m.thread.open {
+			t.Fatal("s did not star navigated conversation message")
+		}
+		m = runCmds(m, cmd)
+		if m.messages[m.cursor].Starred != selectedStarred {
+			t.Fatal("s mutated selected inbox message instead of navigated conversation message")
+		}
+		if m.thread.entries[m.thread.active].Starred == activeStarred || m.visibleLetter().Starred == activeStarred {
+			t.Fatalf("s did not toggle navigated message star: entry=%v letter=%v", m.thread.entries[m.thread.active].Starred, m.visibleLetter().Starred)
+		}
+
+		m, cmd = key(m, "u")
+		if cmd == nil || !m.thread.open {
+			t.Fatal("u did not toggle read state on navigated conversation message")
+		}
+		m = runCmds(m, cmd)
+		if m.messages[m.cursor].Unread != selectedUnread {
+			t.Fatal("u mutated selected inbox message instead of navigated conversation message")
+		}
+		if m.thread.entries[m.thread.active].Unread == activeUnread || m.visibleLetter().Unread == activeUnread {
+			t.Fatalf("u did not toggle navigated message unread: entry=%v letter=%v", m.thread.entries[m.thread.active].Unread, m.visibleLetter().Unread)
+		}
+	})
+
 	t.Run("archive", func(t *testing.T) {
 		m := openConv(t)
 		archivedUID := m.messages[m.cursor].UID
@@ -215,5 +257,35 @@ func TestFormattedQuotesKeepOriginalText(t *testing.T) {
 	folded := renderReply(body, 30, true)
 	if !strings.Contains(folded, "New reply") || strings.Contains(folded, "Original words") || !strings.Contains(folded, "v expand") {
 		t.Fatal("quoted history fold failed")
+	}
+}
+
+func TestAcceptThreadReadAppliesPendingFlags(t *testing.T) {
+	t.Setenv("POSTE_NO_IMAGES", "1")
+	m := fixture(t)
+	cmd := m.openThread()
+	n, _ := m.Update(cmd())
+	m = n.(Model)
+
+	m, cmd = key(m, "{")
+	if cmd == nil {
+		t.Fatal("failed to start reading earlier conversation message")
+	}
+	target := m.thread.entries[m.thread.active]
+	m.pendingFlagValues = map[pendingFlag]bool{
+		{uid: target.UID, flag: mailbox.FlagStarred}: true,
+		{uid: target.UID, flag: mailbox.FlagSeen}:    false,
+	}
+	res := cmd().(threadReadResult)
+	res.letter.Starred = false
+	res.letter.Unread = false
+
+	n, _ = m.Update(res)
+	m = n.(Model)
+	if m.thread.letter == nil {
+		t.Fatal("thread letter not loaded")
+	}
+	if !m.thread.letter.Starred || !m.thread.letter.Unread {
+		t.Fatalf("pending flags not applied to thread letter: starred=%v unread=%v", m.thread.letter.Starred, m.thread.letter.Unread)
 	}
 }

@@ -244,7 +244,7 @@ func (m Model) attachmentReader(w, h int) string {
 	for i := start; i < end; i++ {
 		m.zone(fmt.Sprintf("attachment:%d", i), 0, top+i-start, w, 1, zRow)
 		part := a.parts[i]
-		label := fmt.Sprintf("  %s  ·  %d KB", oneLine(part.Name), max(1, len(part.Data)/1024))
+		label := fmt.Sprintf("  %s  ·  %d KB", m.privateText(oneLine(part.Name)), max(1, len(part.Data)/1024))
 		style := themeStyles().quiet
 		if i == a.selected {
 			label = "›" + label[1:]

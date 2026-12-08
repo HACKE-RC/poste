@@ -67,6 +67,11 @@ func (m *Model) saveSearch() tea.Cmd {
 		m.setStatus("Give this search a name", true)
 		return nil
 	}
+	if m.demo {
+		m.openMenu(menuSearches)
+		m.setStatus("Search saved", false)
+		return nil
+	}
 	values := account.Searches(m.email)
 	found := false
 	for i, v := range values {
@@ -87,6 +92,9 @@ func (m *Model) saveSearch() tea.Cmd {
 	return nil
 }
 func (m Model) searchItems() []menuItem {
+	if m.demo {
+		return nil
+	}
 	var items []menuItem
 	for i, s := range account.Searches(m.email) {
 		items = append(items, menuItem{strconv.Itoa(i), "SEARCH", s.Name, s.Query, ""})
@@ -94,6 +102,9 @@ func (m Model) searchItems() []menuItem {
 	return items
 }
 func (m *Model) chooseSearch(id string) tea.Cmd {
+	if m.demo {
+		return nil
+	}
 	index, err := strconv.Atoi(id)
 	values := account.Searches(m.email)
 	if err != nil || index < 0 || index >= len(values) {

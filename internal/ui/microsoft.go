@@ -39,37 +39,58 @@ func (m *Model) startMicrosoft() tea.Cmd {
 		return microsoftCode{attempt: attempt, login: login, ctx: ctx, err: err}
 	}
 }
+
+// stopMicrosoft invalidates in-flight results and cancels the device-code flow.
+func (m *Model) stopMicrosoft() {
+	if m.cancelMicrosoft == nil && m.microsoftLogin == nil {
+		return
+	}
+	cancel := m.cancelMicrosoft
+	m.cancelMicrosoft, m.microsoftLogin = nil, nil
+	m.microsoftAttempt++
+	m.busy = false
+	if cancel != nil {
+		cancel()
+	}
+}
+
 func (m *Model) acceptMicrosoftCode(v microsoftCode) tea.Cmd {
-	if v.attempt != m.microsoftAttempt {
+	if v.attempt != m.microsoftAttempt || m.cancelMicrosoft == nil || m.mode != modeSetup || !m.microsoftSetup {
 		return nil
 	}
 	if v.err != nil {
-		if m.cancelMicrosoft != nil {
-			m.cancelMicrosoft()
-			m.cancelMicrosoft = nil
-		}
-		m.busy = false
+		m.stopMicrosoft()
 		m.setStatus(v.err.Error(), true)
 		return nil
 	}
 	m.microsoftLogin = v.login
 	m.setStatus("Waiting for you to approve Poste…", false)
-	remember, expected := m.remember, m.mailAddress()
+	remember, expected := m.remember, m.microsoftExpectedEmail
 	return tea.Batch(openMicrosoftSignIn, func() tea.Msg {
 		result, err := account.ConnectMicrosoft(v.ctx, v.login, remember, expected)
-		return microsoftConnected{attempt: v.attempt, connected: connected{identity: result.Identity, email: result.Identity.Key(), service: result.Service, folders: result.Folders, notice: result.Notice, err: err}}
+		connection := connected{identity: result.Identity, email: result.Identity.Key(), folders: result.Folders, notice: result.Notice, err: err}
+		if result.Service != nil {
+			connection.service = result.Service
+		}
+		return microsoftConnected{attempt: v.attempt, connected: connection}
 	})
 }
 
 func (m *Model) acceptMicrosoftConnected(v microsoftConnected) tea.Cmd {
-	if v.attempt != m.microsoftAttempt {
+	if v.attempt != m.microsoftAttempt || m.cancelMicrosoft == nil || m.mode != modeSetup || !m.microsoftSetup {
+		if v.connected.service != nil {
+			closeMailboxService(v.connected.service)
+		}
 		return nil
 	}
-	if m.cancelMicrosoft != nil {
-		m.cancelMicrosoft()
-		m.cancelMicrosoft = nil
+	m.stopMicrosoft()
+	if v.connected.err != nil {
+		if v.connected.service != nil {
+			closeMailboxService(v.connected.service)
+		}
+		m.setStatus(v.connected.err.Error(), true)
+		return nil
 	}
-	m.microsoftLogin = nil
 	return m.afterConnection(v.connected)
 }
 

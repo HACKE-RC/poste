@@ -41,6 +41,7 @@ func (m *Model) replyAll() tea.Cmd {
 		}
 	}
 	m.compose[2].SetValue(strings.Join(extra, ", "))
+	m.resizeCompose()
 	return cmd
 }
 func (m Model) recipientCandidates() []string {

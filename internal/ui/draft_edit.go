@@ -11,6 +11,7 @@ import (
 
 type editDraftResult struct {
 	email  string
+	token  int
 	record account.DraftRecord
 	delete bool // resolved for deletion rather than editing
 	err    error
@@ -39,7 +40,7 @@ func (m *Model) resolveSelectedDraft(deleting bool) tea.Cmd {
 	message, _ := m.selected()
 	if m.demo {
 		record, err := m.draftStoreFor(m.email).forMessage(m.folderPath(), message, m.service)
-		return m.acceptEditDraft(editDraftResult{email: m.email, record: record, delete: deleting, err: err})
+		return m.acceptEditDraft(editDraftResult{email: m.email, token: m.loadToken, record: record, delete: deleting, err: err})
 	}
 	if message.Source != nil {
 		// Merged inboxes normally exclude drafts, but native identity still wins.
@@ -60,16 +61,16 @@ func (m *Model) loadSelectedDraft(folder string, message mailbox.Message, deleti
 	} else {
 		m.setStatus("Opening draft for editing…", false)
 	}
-	email, service := m.email, m.service
+	email, service, token := m.email, m.service, m.loadToken
 	store := m.draftStoreFor(email)
 	return func() tea.Msg {
 		record, err := store.forMessage(folder, message, service)
-		return editDraftResult{email: email, record: record, delete: deleting, err: err}
+		return editDraftResult{email: email, token: token, record: record, delete: deleting, err: err}
 	}
 }
 
 func (m *Model) acceptEditDraft(v editDraftResult) tea.Cmd {
-	if !strings.EqualFold(v.email, m.email) {
+	if !strings.EqualFold(v.email, m.email) || v.token != m.loadToken || m.mode != modeMail {
 		return nil
 	}
 	m.busy = false

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/mailbox"
@@ -208,7 +209,13 @@ func TestFooterShowsHowToDeleteMailAndDrafts(t *testing.T) {
 		if sync == nil {
 			t.Fatal("provider deletion was not started")
 		}
-		sync()
+		if batch, ok := sync().(tea.BatchMsg); ok {
+			for _, c := range batch {
+				if c != nil {
+					c()
+				}
+			}
+		}
 		if len(deleted) != 1 || deleted[0].ID != "701" {
 			t.Fatalf("provider draft not deleted: %+v", deleted)
 		}
@@ -307,5 +314,127 @@ func TestDraftRefreshPreservesSelectedDraftAndFilter(t *testing.T) {
 	_ = cmd
 	if m.mode != modeCompose || m.draft().Body != "First" {
 		t.Fatal("Enter edited a different draft after refresh")
+	}
+}
+
+func TestAcceptEditDraftRejectsStaleTokenAndNonMailMode(t *testing.T) {
+	m := privacyFixture(t)
+	m.demo = false
+	ref := mailbox.DraftRef{Provider: "gmail", ID: "701", Key: "local-draft", Folder: "Drafts", UID: 7, Validity: 1, Revision: "701"}
+	record := account.DraftRecord{
+		ID:     account.NewDraftID(),
+		Email:  m.email,
+		State:  account.DraftStateDraft,
+		Remote: ref,
+		Draft:  mailbox.Draft{Subject: "Stale candidate", Body: "Should not open"},
+	}
+	if err := account.SaveDraftRecord(record); err != nil {
+		t.Fatal(err)
+	}
+	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: mailbox.FolderDrafts}}
+	m.folder = 0
+	m.messages = []mailbox.Message{{UID: 7, Validity: 1, GmailID: "701", IsDraft: true, Subject: "Stale candidate"}}
+	m.cursor = 0
+	m.service = editableDraftProvider{remote: mailbox.RemoteDraft{Ref: ref, Draft: record.Draft}}
+	m.loadToken = 5
+
+	// Stale token after navigating to another folder/page must be ignored.
+	m, cmd := key(m, "enter")
+	if cmd == nil {
+		t.Fatal("Enter did not start loading draft")
+	}
+	msg := cmd()
+	m.loadToken++
+	next, follow := m.Update(msg)
+	m = next.(Model)
+	if follow != nil || m.mode != modeMail || m.draftID != "" || m.menu.kind != menuNone {
+		t.Fatalf("stale editDraftResult was applied: mode=%s draftID=%q menu=%q", m.mode, m.draftID, m.menu.kind)
+	}
+
+	// Delete response with stale token must not open the delete menu.
+	m.busy = false
+	m, cmd = key(m, "x")
+	if cmd == nil {
+		t.Fatal("x did not start loading draft for delete")
+	}
+	delMsg := cmd()
+	m.loadToken++
+	next, follow = m.Update(delMsg)
+	m = next.(Model)
+	if follow != nil || m.menu.kind != menuNone {
+		t.Fatalf("stale delete editDraftResult opened menu: menu=%q", m.menu.kind)
+	}
+
+	// Non-mail mode must reject even a matching token.
+	m.busy = false
+	m, cmd = key(m, "enter")
+	if cmd == nil {
+		t.Fatal("Enter did not start loading draft")
+	}
+	modeMsg := cmd()
+	m.mode = modeSetup
+	next, follow = m.Update(modeMsg)
+	m = next.(Model)
+	if follow != nil || m.mode != modeSetup || m.draftID != "" {
+		t.Fatalf("editDraftResult applied outside modeMail: mode=%s draftID=%q", m.mode, m.draftID)
+	}
+}
+
+func TestDeleteSavedDraftFromMailboxOfflineUpdatesReader(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("POSTE_NO_IMAGES", "1")
+	m := privacyFixture(t)
+	m.demo = false
+	m.online = false
+	store, err := mailbox.OpenStore(m.email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.store = store
+
+	firstRecord := account.DraftRecord{
+		ID:    account.NewDraftID(),
+		Email: m.email,
+		State: account.DraftStateDraft,
+		Draft: mailbox.Draft{Subject: "First draft", Body: "First body"},
+	}
+	secondRecord := account.DraftRecord{
+		ID:    account.NewDraftID(),
+		Email: m.email,
+		State: account.DraftStateDraft,
+		Draft: mailbox.Draft{Subject: "Second draft", Body: "Second body"},
+	}
+	for _, r := range []account.DraftRecord{firstRecord, secondRecord} {
+		if err := account.SaveDraftRecord(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	m.folders = []mailbox.Folder{{Path: "Drafts", Name: "Drafts", Role: mailbox.FolderDrafts}}
+	m.folder = 0
+	firstMsg := mailbox.Message{UID: 1, Validity: 1, IsDraft: true, Subject: "First draft"}
+	secondMsg := mailbox.Message{UID: 2, Validity: 1, IsDraft: true, Subject: "Second draft"}
+	m.messages = []mailbox.Message{firstMsg, secondMsg}
+	m.total = 2
+	m.cursor = 0
+	m.letter = &mailbox.Letter{Message: firstMsg, Body: "First body", HTMLKnown: true}
+	store.SaveLetter(m.folderPath(), mailbox.Letter{Message: secondMsg, Body: "Second cached body", HTMLKnown: true})
+
+	prevToken := m.loadToken
+	m.deleteSavedDraft(firstRecord.ID, true)
+	if m.loadToken == prevToken {
+		t.Fatal("deleteSavedDraft did not invalidate visible page token")
+	}
+	if len(m.messages) != 1 || m.messages[0].UID != secondMsg.UID {
+		t.Fatalf("unexpected remaining messages: %+v", m.messages)
+	}
+	if m.letter == nil || m.letter.UID != secondMsg.UID || m.letter.Body != "Second cached body" {
+		t.Fatalf("offline draft deletion left blank or stale reader: %#v", m.letter)
+	}
+
+	// Deleting the last draft clears the reader cleanly.
+	m.deleteSavedDraft(secondRecord.ID, true)
+	if len(m.messages) != 0 || m.letter != nil || m.reading {
+		t.Fatalf("deleting last draft did not clear reader cleanly: rows=%d letter=%#v reading=%v", len(m.messages), m.letter, m.reading)
 	}
 }

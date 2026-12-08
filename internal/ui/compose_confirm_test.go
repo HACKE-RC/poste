@@ -229,6 +229,122 @@ func TestConfirmQuitWithPendingSendsPopup(t *testing.T) {
 	}
 }
 
+func TestConfirmSendConflictResetsBaseGeneration(t *testing.T) {
+	m := privacyFixture(t)
+	m.demo = false
+	m.prefs.SendDelay = 20
+	d := mailbox.Draft{To: "test@example.com", Subject: "Stale base", Body: "Local body"}
+	m.openDraft(d)
+	r := account.DraftRecord{
+		ID:               m.draftID,
+		Email:            m.email,
+		Draft:            d,
+		State:            account.DraftStateDraft,
+		SyncState:        account.DraftSyncConflict,
+		RemoteGeneration: 2,
+		Remote:           mailbox.DraftRef{Key: m.draftID, ID: "remote"},
+	}
+	if err := account.SaveDraftRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	m.draftBaseGeneration = 1
+
+	// First send attempt detects conflict and opens confirmSendConflict.
+	m, _ = key(m, "ctrl+x")
+	m, _ = key(m, "y")
+	if m.confirm != confirmSendConflict {
+		t.Fatalf("expected confirmSendConflict, got confirm=%q status=%q", m.confirm, m.status)
+	}
+
+	// Confirming "Send my version" must reset draftBaseGeneration and queue the send.
+	m, cmd := key(m, "y")
+	if m.confirm != confirmNone || m.mode != modeMail || cmd == nil {
+		t.Fatalf("Send my version failed: confirm=%q mode=%v cmd=%v status=%q", m.confirm, m.mode, cmd, m.status)
+	}
+	if m.draftBaseGeneration != 0 {
+		t.Fatalf("draftBaseGeneration=%d, want 0", m.draftBaseGeneration)
+	}
+	saved, err := account.LoadDraftRecord(m.email, m.draftID)
+	if err != nil || saved.State != account.DraftStateQueued || saved.Remote.ID != "" {
+		t.Fatalf("local version not queued independently: %#v %v", saved, err)
+	}
+}
+
+func TestConfirmQuitSendNowFlushesBackgroundAccountViews(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t)
+	m.width, m.height = 100, 32
+	origin := m.service
+	originEmail := m.email
+
+	// Queue a send on the first account with a long undo delay, then switch accounts.
+	m.openDraft(mailbox.Draft{To: "alice@example.com", Subject: "Background queued", Body: "From first account"})
+	m.prefs.SendDelay = 30
+	if _, err := m.queueSend(); err != nil {
+		t.Fatal(err)
+	}
+	bgID := m.draftID
+	m.switchAccount("work@gmail.com")
+	activeService := m.service
+
+	// Also queue a send on the active account to verify both active and background flush.
+	m.openDraft(mailbox.Draft{To: "bob@example.com", Subject: "Active queued", Body: "From work account"})
+	m.prefs.SendDelay = 30
+	if _, err := m.queueSend(); err != nil {
+		t.Fatal(err)
+	}
+
+	a := App{m}
+	next, cmd := a.Update(textKey("q"))
+	a = next.(App)
+	if a.quitting || cmd != nil || a.confirm != confirmQuit {
+		t.Fatalf("q with queued sends did not open confirmQuit: quitting=%v confirm=%q", a.quitting, a.confirm)
+	}
+	if plain := ansi.Strip(a.frame()); !strings.Contains(plain, "Send now & stay") {
+		t.Fatalf("quit popup missing Send now & stay:\n%s", plain)
+	}
+
+	// Pressing 's' flushes queued sends across both active and background accounts.
+	next, cmd = a.Update(textKey("s"))
+	a = next.(App)
+	if a.quitting || a.confirm != confirmNone || cmd == nil {
+		t.Fatalf("Send now & stay did not dispatch sends: quitting=%v confirm=%q cmd=%v", a.quitting, a.confirm, cmd)
+	}
+	bgView := a.accountViews[strings.ToLower(originEmail)]
+	if bgView == nil || bgView.outbox[bgID].State != account.DraftStateSending {
+		t.Fatalf("background account send did not enter sending state: %#v", bgView.outbox[bgID])
+	}
+
+	var deliver func(tea.Cmd)
+	deliver = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		msg := c()
+		if batch, ok := msg.(tea.BatchMsg); ok {
+			for _, sub := range batch {
+				deliver(sub)
+			}
+			return
+		}
+		next, _ = a.Update(msg)
+		a = next.(App)
+	}
+	deliver(cmd)
+
+	if a.email != "work@gmail.com" {
+		t.Fatalf("delivery changed active account to %q", a.email)
+	}
+	bgSent, err := origin.List("Sent", "", 20)
+	if err != nil || bgSent.Total != 1 || bgSent.Messages[0].Subject != "Background queued" {
+		t.Fatalf("background queued send not delivered through origin service: %#v %v", bgSent, err)
+	}
+	activeSent, err := activeService.List("Sent", "", 20)
+	if err != nil || activeSent.Total != 1 || activeSent.Messages[0].Subject != "Active queued" {
+		t.Fatalf("active queued send not delivered through active service: %#v %v", activeSent, err)
+	}
+}
+
 func TestRemoveBackgroundSyncRequiresConfirmation(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	oldInstalled, oldRemove := backgroundInstalled, backgroundRemove

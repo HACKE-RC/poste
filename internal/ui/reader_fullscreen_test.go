@@ -83,3 +83,27 @@ func TestFullscreenConversationSurvivesEscapeAndResize(t *testing.T) {
 		t.Fatal("Esc closed conversation instead of restoring split view")
 	}
 }
+
+func TestFullscreenToggleRerendersOriginalHTML(t *testing.T) {
+	t.Setenv("TERM", "xterm-kitty")
+	t.Setenv("TMUX", "")
+	t.Setenv("POSTE_NO_IMAGES", "")
+
+	m := fixture(t)
+	m.letter.Attachments = nil
+	m.letter.HTML = "<p>Rich newsletter</p>"
+	m.html.original = true
+	m.html.content = "stale-split-render"
+	m.html.token = 1
+
+	m, cmd := key(m, "F")
+	if m.html.cancel != nil {
+		defer m.html.cancel()
+	}
+	if !m.readerFullscreen {
+		t.Fatal("reader did not enter fullscreen")
+	}
+	if !m.html.original || !m.html.loading || m.html.token <= 1 || m.html.content != "" || cmd == nil {
+		t.Fatalf("fullscreen toggle did not re-render original HTML: original=%v loading=%v token=%d content=%q cmd=%v", m.html.original, m.html.loading, m.html.token, m.html.content, cmd != nil)
+	}
+}

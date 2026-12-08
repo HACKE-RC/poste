@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -16,17 +17,20 @@ type confirmOption struct {
 	title       string
 	detail      string
 	key         string
+	keys        []string
 	destructive bool
+	run         func(*Model) tea.Cmd
 }
 
 // confirmDialogSpec is a question in a popup. Each option shows its own key,
 // so the popup needs no key line, and the highlighted option's detail says
 // what choosing it does.
 type confirmDialogSpec struct {
-	title   string
-	meta    []string
-	warning string
-	options []confirmOption
+	title      string
+	meta       []string
+	warning    string
+	cancelKeys []string
+	options    []confirmOption
 }
 
 // renderConfirmPopup floats a centered modal confirmation dialog over a dimmed
@@ -120,12 +124,16 @@ func (m Model) confirmMetaRow(label, value string, width int) string {
 // --- Composer: Close / Discard draft ---
 
 func (m Model) composeCloseSpec() confirmDialogSpec {
+	save := func(m *Model) tea.Cmd {
+		m.confirmChoice = 0
+		return m.saveDraft()
+	}
 	if m.draftOriginal != nil {
 		return confirmDialogSpec{
 			title: "Keep your changes?",
 			options: []confirmOption{
-				{title: "Save changes", detail: "Update the saved draft", key: "s"},
-				{title: "Discard changes", detail: "Keep the draft as it was saved", key: "d", destructive: true},
+				{title: "Save changes", detail: "Update the saved draft", key: "s", keys: []string{"s", "S"}, run: save},
+				{title: "Discard changes", detail: "Keep the draft as it was saved", key: "d", keys: []string{"d", "D", "ctrl+d"}, destructive: true, run: (*Model).confirmDiscardDraft},
 				{title: "Keep writing", detail: "Back to your message", key: "Esc"},
 			},
 		}
@@ -133,63 +141,29 @@ func (m Model) composeCloseSpec() confirmDialogSpec {
 	return confirmDialogSpec{
 		title: "Keep this draft?",
 		options: []confirmOption{
-			{title: "Save draft", detail: "Resume it later with d", key: "s"},
-			{title: "Discard & close", detail: "Close without saving", key: "d", destructive: true},
+			{title: "Save draft", detail: "Resume it later with d", key: "s", keys: []string{"s", "S"}, run: save},
+			{title: "Discard & close", detail: "Close without saving", key: "d", keys: []string{"d", "D", "ctrl+d"}, destructive: true, run: (*Model).confirmDiscardDraft},
 			{title: "Keep writing", detail: "Back to your message", key: "Esc"},
 		},
 	}
 }
 
-func (m *Model) confirmCloseKey(key string) tea.Cmd {
-	count := len(m.composeCloseSpec().options)
-	switch key {
-	case "esc":
-		m.confirm = confirmNone
-		m.confirmChoice = 0
+func (m *Model) confirmDiscardDraft() tea.Cmd {
+	if err := m.discardDraft(); err != nil {
+		m.setStatus(err.Error(), true)
 		return nil
-	case "up", "k", "shift+tab":
-		m.confirmChoice = (m.confirmChoice - 1 + count) % count
-		return nil
-	case "down", "j", "tab":
-		m.confirmChoice = (m.confirmChoice + 1) % count
-		return nil
-	case "s", "S":
-		return m.runComposeCloseOption(0)
-	case "d", "D", "ctrl+d":
-		return m.runComposeCloseOption(1)
-	case "enter", " ":
-		return m.runComposeCloseOption(m.confirmChoice)
 	}
-	return nil
-}
-
-func (m *Model) runComposeCloseOption(choice int) tea.Cmd {
-	switch choice {
-	case 0:
-		m.confirmChoice = 0
-		return m.saveDraft()
-	case 1:
-		if err := m.discardDraft(); err != nil {
-			m.setStatus(err.Error(), true)
-			return nil
-		}
-		m.confirm = confirmNone
-		m.confirmChoice = 0
-		m.mode = modeMail
-		hadOriginal := m.draftOriginal != nil
-		draftID := m.draftID
-		m.clearComposeBuffers()
-		if hadOriginal {
-			m.setStatus("Changes discarded · draft kept as it was", false)
-		} else {
-			m.setStatus("Unsaved changes discarded", false)
-		}
-		return m.syncDraftCmd(draftID)
-	case 2:
-		m.confirm = confirmNone
-		m.confirmChoice = 0
+	m.dismissConfirm()
+	m.mode = modeMail
+	hadOriginal := m.draftOriginal != nil
+	draftID := m.draftID
+	m.clearComposeBuffers()
+	if hadOriginal {
+		m.setStatus("Changes discarded · draft kept as it was", false)
+	} else {
+		m.setStatus("Unsaved changes discarded", false)
 	}
-	return nil
+	return m.syncDraftCmd(draftID)
 }
 
 // --- Composer: Send & Send Conflict ---
@@ -244,11 +218,13 @@ func (m Model) confirmSendSpec() confirmDialogSpec {
 		meta = append(meta, m.confirmMetaRow("Files", fmt.Sprintf("%d %s attached", len(d.Attachments), noun), w))
 	}
 	return confirmDialogSpec{
-		title:   title,
-		meta:    meta,
-		warning: warning,
+		title:      title,
+		meta:       meta,
+		warning:    warning,
+		cancelKeys: []string{"n", "N"},
 		options: []confirmOption{
-			{title: sendTitle, detail: sendDetail, key: "Y"},
+			// Ctrl+Y covers Ctrl+X, Ctrl+Y typed without releasing Ctrl.
+			{title: sendTitle, detail: sendDetail, key: "Y", keys: []string{"y", "Y", "ctrl+y"}, run: (*Model).confirmSendAction},
 			{title: "Keep editing", detail: "Back to your message", key: "Esc"},
 		},
 	}
@@ -265,35 +241,9 @@ func countAddresses(raw string) int {
 	return 1
 }
 
-// confirmSendKey answers "Send?" and, when the provider's copy of the draft
-// changed underneath, "Send your version as a new message?".
-func (m *Model) confirmSendKey(key string) tea.Cmd {
-	switch key {
-	case "esc", "n", "N":
-		m.confirm = confirmNone
-		m.confirmChoice = 0
-		return nil
-	case "up", "k", "shift+tab", "down", "j", "tab":
-		m.confirmChoice = (m.confirmChoice + 1) % 2
-		return nil
-	// Ctrl+Y covers Ctrl+X, Ctrl+Y typed without releasing Ctrl.
-	case "y", "Y", "ctrl+y":
-		return m.runConfirmSendOption(0)
-	case "enter", " ":
-		return m.runConfirmSendOption(m.confirmChoice)
-	}
-	return nil
-}
-
-func (m *Model) runConfirmSendOption(choice int) tea.Cmd {
-	if choice != 0 {
-		m.confirm = confirmNone
-		m.confirmChoice = 0
-		return nil
-	}
+func (m *Model) confirmSendAction() tea.Cmd {
 	resolving := m.confirm == confirmSendConflict
-	m.confirm = confirmNone
-	m.confirmChoice = 0
+	m.dismissConfirm()
 	if resolving {
 		// The local version becomes a new draft; the provider's copy
 		// is left exactly as it is.
@@ -301,6 +251,7 @@ func (m *Model) runConfirmSendOption(choice int) tea.Cmd {
 			m.setStatus("Cannot send: "+err.Error(), true)
 			return nil
 		}
+		m.draftBaseGeneration = 0
 	}
 	cmd, err := m.queueSend()
 	if errors.Is(err, mailbox.ErrDraftConflict) && !resolving {
@@ -319,11 +270,16 @@ func (m *Model) runConfirmSendOption(choice int) tea.Cmd {
 
 func (m Model) confirmTrashSpec() confirmDialogSpec {
 	w := min(56, max(36, m.width-10))
+	trash := func(m *Model) tea.Cmd {
+		m.dismissConfirm()
+		return m.move(mailbox.FolderTrash)
+	}
 	if n := len(m.batchSelection); n > 0 {
 		return confirmDialogSpec{
-			title: fmt.Sprintf("Move %d messages to Trash?", n),
+			title:      fmt.Sprintf("Move %d messages to Trash?", n),
+			cancelKeys: []string{"n", "N"},
 			options: []confirmOption{
-				{title: fmt.Sprintf("Move %d to Trash", n), detail: "z undoes it", key: "y", destructive: true},
+				{title: fmt.Sprintf("Move %d to Trash", n), detail: "z undoes it", key: "y", keys: []string{"y", "Y"}, destructive: true, run: trash},
 				{title: "Cancel", detail: "Nothing changes", key: "Esc"},
 			},
 		}
@@ -344,37 +300,14 @@ func (m Model) confirmTrashSpec() confirmDialogSpec {
 		}
 	}
 	return confirmDialogSpec{
-		title: "Move to Trash?",
-		meta:  meta,
+		title:      "Move to Trash?",
+		meta:       meta,
+		cancelKeys: []string{"n", "N"},
 		options: []confirmOption{
-			{title: "Move to Trash", detail: "z undoes it", key: "y", destructive: true},
+			{title: "Move to Trash", detail: "z undoes it", key: "y", keys: []string{"y", "Y"}, destructive: true, run: trash},
 			{title: "Cancel", detail: "Nothing changes", key: "Esc"},
 		},
 	}
-}
-
-func (m *Model) confirmTrashKey(key string) tea.Cmd {
-	switch key {
-	case "esc", "n", "N":
-		m.confirm = confirmNone
-		m.confirmChoice = 0
-	case "up", "k", "shift+tab", "down", "j", "tab":
-		m.confirmChoice = (m.confirmChoice + 1) % 2
-	case "y", "Y":
-		return m.runConfirmTrashOption(0)
-	case "enter", " ":
-		return m.runConfirmTrashOption(m.confirmChoice)
-	}
-	return nil
-}
-
-func (m *Model) runConfirmTrashOption(choice int) tea.Cmd {
-	m.confirm = confirmNone
-	m.confirmChoice = 0
-	if choice == 0 {
-		return m.move(mailbox.FolderTrash)
-	}
-	return nil
 }
 
 // --- Mail: Quit with pending sends ---
@@ -428,63 +361,33 @@ func (m Model) confirmQuitSpec() confirmDialogSpec {
 			title:  "Send now & stay",
 			detail: "Skip the undo timer and send queued mail immediately",
 			key:    "s",
+			keys:   []string{"s", "S"},
+			run: func(m *Model) tea.Cmd {
+				m.dismissConfirm()
+				return m.sendAllQueuedNow()
+			},
 		})
 	}
 	options = append(options, confirmOption{
 		title:       "Quit anyway",
 		detail:      "Close Poste now · queued sends pause for review on next launch",
 		key:         "q",
+		keys:        []string{"q", "Q", "ctrl+c"},
 		destructive: true,
+		run: func(m *Model) tea.Cmd {
+			m.dismissConfirm()
+			return m.quit()
+		},
 	})
 	return confirmDialogSpec{
-		title:   "Pending sends in outbox",
-		warning: warning,
-		options: options,
+		title:      "Pending sends in outbox",
+		warning:    warning,
+		cancelKeys: []string{"n", "N"},
+		options:    options,
 	}
 }
 
-func (m *Model) confirmQuitKey(key string) tea.Cmd {
-	options := m.confirmQuitSpec().options
-	count := len(options)
-	switch key {
-	case "esc", "n", "N":
-		m.confirm = confirmNone
-		m.confirmChoice = 0
-		return nil
-	case "up", "k", "shift+tab":
-		m.confirmChoice = (m.confirmChoice - 1 + count) % count
-		return nil
-	case "down", "j", "tab":
-		m.confirmChoice = (m.confirmChoice + 1) % count
-		return nil
-	case "s", "S":
-		if queued, _ := m.pendingOutboxCount(); queued > 0 {
-			return m.runConfirmQuitOption(1)
-		}
-		return nil
-	case "q", "Q", "ctrl+c":
-		return m.runConfirmQuitOption(count - 1)
-	case "enter", " ":
-		return m.runConfirmQuitOption(m.confirmChoice)
-	}
-	return nil
-}
-
-func (m *Model) runConfirmQuitOption(choice int) tea.Cmd {
-	queued, _ := m.pendingOutboxCount()
-	hasSendNow := queued > 0
-	m.confirm = confirmNone
-	m.confirmChoice = 0
-	if choice == 0 {
-		return nil
-	}
-	if hasSendNow && choice == 1 {
-		return m.sendPendingNow()
-	}
-	return m.quit()
-}
-
-// --- Shared mouse & rendering dispatch for modal confirmations ---
+// --- Shared key, mouse & rendering dispatch for modal confirmations ---
 
 func (m Model) hasConfirmPopup() bool {
 	switch m.confirm {
@@ -496,34 +399,85 @@ func (m Model) hasConfirmPopup() bool {
 	return false
 }
 
-func (m Model) confirmPopup(base string) (string, zones) {
+func (m Model) confirmSpec() (confirmDialogSpec, bool) {
 	switch m.confirm {
 	case confirmDraft:
-		return m.renderConfirmPopup(base, m.composeCloseSpec())
+		return m.composeCloseSpec(), true
 	case confirmSend, confirmSendConflict:
-		return m.renderConfirmPopup(base, m.confirmSendSpec())
+		return m.confirmSendSpec(), true
 	case confirmTrash:
-		return m.renderConfirmPopup(base, m.confirmTrashSpec())
+		return m.confirmTrashSpec(), true
 	case confirmQuit:
-		return m.renderConfirmPopup(base, m.confirmQuitSpec())
+		return m.confirmQuitSpec(), true
+	}
+	return confirmDialogSpec{}, false
+}
+
+func (m *Model) dismissConfirm() {
+	m.confirm = confirmNone
+	m.confirmChoice = 0
+}
+
+func (m *Model) runConfirmOption(spec confirmDialogSpec, choice int) tea.Cmd {
+	if choice < 0 || choice >= len(spec.options) {
+		return nil
+	}
+	if fn := spec.options[choice].run; fn != nil {
+		return fn(m)
+	}
+	m.dismissConfirm()
+	return nil
+}
+
+func (m *Model) confirmDialogKey(key string) tea.Cmd {
+	spec, ok := m.confirmSpec()
+	if !ok || len(spec.options) == 0 {
+		return nil
+	}
+	count := len(spec.options)
+	switch key {
+	case "esc":
+		m.dismissConfirm()
+		return nil
+	case "up", "k", "shift+tab":
+		m.confirmChoice = (m.confirmChoice - 1 + count) % count
+		return nil
+	case "down", "j", "tab":
+		m.confirmChoice = (m.confirmChoice + 1) % count
+		return nil
+	case "enter", " ":
+		return m.runConfirmOption(spec, m.confirmChoice)
+	}
+	if slices.Contains(spec.cancelKeys, key) {
+		m.dismissConfirm()
+		return nil
+	}
+	for i, opt := range spec.options {
+		if slices.Contains(opt.keys, key) {
+			return m.runConfirmOption(spec, i)
+		}
+	}
+	return nil
+}
+
+func (m *Model) confirmCloseKey(key string) tea.Cmd { return m.confirmDialogKey(key) }
+func (m *Model) confirmSendKey(key string) tea.Cmd  { return m.confirmDialogKey(key) }
+func (m *Model) confirmTrashKey(key string) tea.Cmd { return m.confirmDialogKey(key) }
+func (m *Model) confirmQuitKey(key string) tea.Cmd  { return m.confirmDialogKey(key) }
+
+func (m Model) confirmPopup(base string) (string, zones) {
+	if spec, ok := m.confirmSpec(); ok {
+		return m.renderConfirmPopup(base, spec)
 	}
 	return base, nil
 }
 
 func (m *Model) confirmMouse(v mouseMsg, t target) tea.Cmd {
-	var count int
-	switch m.confirm {
-	case confirmDraft:
-		count = len(m.composeCloseSpec().options)
-	case confirmSend, confirmSendConflict:
-		count = 2
-	case confirmTrash:
-		count = 2
-	case confirmQuit:
-		count = len(m.confirmQuitSpec().options)
-	default:
+	spec, ok := m.confirmSpec()
+	if !ok || len(spec.options) == 0 {
 		return nil
 	}
+	count := len(spec.options)
 	switch {
 	case v.Button == tea.MouseWheelDown:
 		m.confirmChoice = (m.confirmChoice + 1) % count
@@ -532,20 +486,10 @@ func (m *Model) confirmMouse(v mouseMsg, t target) tea.Cmd {
 	case v.Button == tea.MouseLeft && t.kind == "confirmOption":
 		if t.index >= 0 && t.index < count {
 			m.confirmChoice = t.index
-			switch m.confirm {
-			case confirmDraft:
-				return m.runComposeCloseOption(t.index)
-			case confirmSend, confirmSendConflict:
-				return m.runConfirmSendOption(t.index)
-			case confirmTrash:
-				return m.runConfirmTrashOption(t.index)
-			case confirmQuit:
-				return m.runConfirmQuitOption(t.index)
-			}
+			return m.runConfirmOption(spec, t.index)
 		}
 	case v.Button == tea.MouseLeft && t.kind != "confirmBox":
-		m.confirm = confirmNone
-		m.confirmChoice = 0
+		m.dismissConfirm()
 	}
 	return nil
 }

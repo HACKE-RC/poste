@@ -131,7 +131,7 @@ func (m Model) windowTitle() string {
 		return "poste"
 	}
 	folder, path := "Inbox", "inbox"
-	if m.folder < len(m.folders) {
+	if m.folder >= 0 && m.folder < len(m.folders) {
 		folder, path = oneLine(m.folders[m.folder].Name), m.folders[m.folder].Path
 	}
 	if m.query != "" {
@@ -317,7 +317,7 @@ func (m Model) sidebar(w, h int) string {
 }
 func (m Model) messageList(w, h int) string {
 	title := "Inbox"
-	if m.folder < len(m.folders) {
+	if m.folder >= 0 && m.folder < len(m.folders) {
 		title = m.folders[m.folder].Name
 	}
 	if m.mailboxRailVisible() {

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/hacke-rc/poste/internal/mailbox"
@@ -103,5 +104,51 @@ func TestDictationLocksEditingUntilCompletion(t *testing.T) {
 	m, _ = key(m, "!")
 	if m.body.Value() != "Original!" {
 		t.Fatalf("editor did not unlock after empty transcription: %q", m.body.Value())
+	}
+}
+
+func TestDictationSessionClosesEventsAndReaderDoesNotBlock(t *testing.T) {
+	m := privacyFixture(t)
+	m.openDraft(mailbox.Draft{Body: "Original"})
+	m.focusCompose(2)
+
+	cmd := m.startDictation()
+	if cmd == nil || m.dictation == nil {
+		t.Fatal("startDictation did not start a session")
+	}
+	s := m.dictation
+	m.cancelDictation()
+
+	// Drain until the worker exits and closes s.events.
+	select {
+	case <-s.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("dictation worker did not exit after cancel")
+	}
+	for {
+		msg := s.next()
+		if msg == nil {
+			break
+		}
+	}
+
+	// Any subsequent reader must return nil immediately instead of blocking forever.
+	returned := make(chan tea.Msg, 1)
+	go func() { returned <- s.next() }()
+	select {
+	case msg := <-returned:
+		if msg != nil {
+			t.Fatalf("extra s.next() after close = %#v, want nil", msg)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("s.next() blocked after dictation worker exited")
+	}
+
+	// Zero-value dictationEvent must be ignored when no session is active.
+	m.dictation = nil
+	m.setStatus("Keep status", false)
+	m.acceptDictation(dictationEvent{})
+	if m.status != "Keep status" {
+		t.Fatalf("zero dictationEvent changed status to %q", m.status)
 	}
 }

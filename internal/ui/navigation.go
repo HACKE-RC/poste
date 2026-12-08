@@ -91,7 +91,9 @@ func (m *Model) folderKey(k tea.KeyPressMsg) tea.Cmd {
 	case "esc", "b":
 		m.folderPicker = false
 	case "j", "down":
-		m.folderChoice = min(len(m.folders)-1, m.folderChoice+1)
+		if len(m.folders) > 0 {
+			m.folderChoice = min(len(m.folders)-1, m.folderChoice+1)
+		}
 	case "k", "up":
 		m.folderChoice = max(0, m.folderChoice-1)
 	case "ctrl+c":
@@ -102,7 +104,7 @@ func (m *Model) folderKey(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		m.folderPicker = false
-		if m.folderChoice != m.folder {
+		if len(m.folders) > 0 && m.folderChoice >= 0 && m.folderChoice < len(m.folders) && m.folderChoice != m.folder {
 			m.focus = paneList
 			return m.openFolder(m.folderChoice)
 		}

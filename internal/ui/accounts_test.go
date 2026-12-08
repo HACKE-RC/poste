@@ -152,3 +152,37 @@ func TestSettingsAndFilteredHelpFitSmallTerminal(t *testing.T) {
 		t.Fatal("help filter does not narrow commands")
 	}
 }
+
+func TestRemoveAccountPreservesSharedState(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	id := account.Identity{Email: "only@example.com"}
+	if err := account.SaveAccounts(account.Registry{Accounts: []account.Identity{id}, Active: id.Key()}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(false)
+	m.width, m.height = 144, 42
+	m.email = id.Key()
+	m.identities = []account.Identity{id}
+	m.unreadRegistry()
+	rt := m.dictationRuntime
+	gfx := m.graphics
+	unread := m.unread
+	m.openMenu(menuRemoveAccount)
+	m.menu.target = id.Key()
+	m.busy = false
+
+	m.removeAccount(menuItem{id: "remove"})
+	if m.dictationRuntime != rt {
+		t.Fatal("removeAccount replaced shared dictationRuntime")
+	}
+	if m.graphics != gfx {
+		t.Fatal("removeAccount replaced shared graphics state")
+	}
+	if m.unread != unread {
+		t.Fatal("removeAccount replaced shared unread registry")
+	}
+	if m.width != 144 || m.height != 42 {
+		t.Fatalf("removeAccount lost window size: %dx%d", m.width, m.height)
+	}
+}

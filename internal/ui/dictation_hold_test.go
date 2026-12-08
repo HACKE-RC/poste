@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -280,4 +281,42 @@ func TestHoldSpaceFastTypingDoesNotDropNextKey(t *testing.T) {
 	if got := m.body.Value(); got != "hello w" {
 		t.Fatalf("key pressed during active held dictation leaked into body: %q", got)
 	}
+}
+
+func TestHoldSpaceDoesNotReturnDuplicateDictationReader(t *testing.T) {
+	t.Run("release", func(t *testing.T) {
+		m := privacyFixture(t)
+		m.openDraft(mailbox.Draft{Body: "x"})
+		m.focusCompose(2)
+		s := dictationFixture(t, &m)
+		m.dictationPhase = dictationRecording
+		hold := &spaceHoldState{session: s}
+		m.spaceHold = hold
+		if cmd := m.acceptSpaceHold(spaceHoldPoll{hold: hold, pressed: false}); cmd != nil {
+			t.Fatal("releasing held Space returned a duplicate reader command")
+		}
+	})
+	t.Run("poll error", func(t *testing.T) {
+		m := privacyFixture(t)
+		m.openDraft(mailbox.Draft{Body: "x"})
+		m.focusCompose(2)
+		s := dictationFixture(t, &m)
+		m.dictationPhase = dictationRecording
+		hold := &spaceHoldState{session: s}
+		m.spaceHold = hold
+		if cmd := m.acceptSpaceHold(spaceHoldPoll{hold: hold, err: errors.New("device lost")}); cmd != nil {
+			t.Fatal("poll error during active hold returned a duplicate reader command")
+		}
+	})
+	t.Run("cancel", func(t *testing.T) {
+		m := privacyFixture(t)
+		m.openDraft(mailbox.Draft{Body: "x"})
+		m.focusCompose(2)
+		s := dictationFixture(t, &m)
+		m.dictationPhase = dictationRecording
+		m.spaceHold = &spaceHoldState{session: s}
+		if cmd := m.cancelSpaceHold(); cmd != nil {
+			t.Fatal("cancelling active hold returned a duplicate reader command")
+		}
+	})
 }

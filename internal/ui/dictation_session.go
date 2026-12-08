@@ -36,7 +36,13 @@ type dictationEvent struct {
 	err     error
 }
 
-func (s *dictationSession) next() tea.Msg { return <-s.events }
+func (s *dictationSession) next() tea.Msg {
+	ev, ok := <-s.events
+	if !ok {
+		return nil
+	}
+	return ev
+}
 
 func (m *Model) startDictation() tea.Cmd {
 	if m.prefs.DictationMode == account.DictationOff {
@@ -68,6 +74,7 @@ func (m *Model) startDictation() tea.Cmd {
 	// cancel it even if Bubble Tea has not yet started waiting for its events.
 	go func() {
 		defer close(s.done)
+		defer close(s.events)
 		defer cancel()
 		text, err := dictation.Record(ctx, s.stop, func() { s.events <- dictationEvent{session: s, ready: true} }, options)
 		s.events <- dictationEvent{session: s, text: text, err: err}
@@ -153,7 +160,7 @@ func (m *Model) cancelDictation() {
 }
 
 func (m *Model) acceptDictation(v dictationEvent) tea.Cmd {
-	if v.session != m.dictation {
+	if v.session == nil || v.session != m.dictation {
 		return nil
 	}
 	if v.ready {
@@ -240,6 +247,7 @@ func (m Model) dictationIndicator() string {
 // browser sign-in listeners when the terminal exits, including on errors.
 func (a App) CloseDictation() {
 	a.stopBrowserOAuth()
+	a.stopMicrosoft()
 	closeSession := func(m Model) {
 		if s := m.dictation; s != nil {
 			s.cancel()
@@ -249,6 +257,7 @@ func (a App) CloseDictation() {
 	closeSession(a.Model)
 	for _, m := range a.accountViews {
 		m.stopBrowserOAuth()
+		m.stopMicrosoft()
 		closeSession(*m)
 	}
 	if a.dictationRuntime != nil && a.dictationRuntime.spaceKey != nil {

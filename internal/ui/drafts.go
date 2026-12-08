@@ -236,6 +236,7 @@ func (m *Model) deleteSavedDraft(id string, fromMailbox bool) tea.Cmd {
 		return nil
 	}
 	delete(m.outbox, id)
+	var previewCmd tea.Cmd
 	if fromMailbox {
 		m.menu = overlay{}
 		if m.cursor >= 0 && m.cursor < len(m.messages) {
@@ -243,12 +244,14 @@ func (m *Model) deleteSavedDraft(id string, fromMailbox bool) tea.Cmd {
 			m.total = max(0, m.total-1)
 			m.cursor = min(m.cursor, max(0, len(m.messages)-1))
 			m.letter = nil
+			m.saveVisiblePage()
+			previewCmd = m.preview()
 		}
 	} else {
 		m.openDraftList(false)
 	}
 	m.setStatus("Draft deleted", false)
-	return m.deleteDraftCmd(id)
+	return tea.Batch(previewCmd, m.deleteDraftCmd(id))
 }
 
 // deleteDraftCmd removes a deleted draft's provider copy. Unlike background

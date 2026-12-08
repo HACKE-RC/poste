@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"sort"
+	"time"
+
 	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/mailbox"
-	"time"
 )
 
 // draftStore binds persistence to one account without retaining a Model pointer.
@@ -42,6 +44,12 @@ func (s draftStore) records() ([]account.DraftRecord, error) {
 		for _, r := range s.demo {
 			records = append(records, r)
 		}
+		sort.Slice(records, func(i, j int) bool {
+			if !records[i].Updated.Equal(records[j].Updated) {
+				return records[i].Updated.After(records[j].Updated)
+			}
+			return records[i].ID < records[j].ID
+		})
 		return records, nil
 	}
 	records, err := account.DraftRecords(s.email)

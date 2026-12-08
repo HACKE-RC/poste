@@ -58,7 +58,7 @@ func (m *Model) acceptSpaceHold(v spaceHoldPoll) tea.Cmd {
 		if v.hold.session != nil && m.dictation == v.hold.session {
 			m.cancelDictation()
 			m.setStatus("Dictation cancelled: "+v.err.Error(), true)
-			return m.dictation.next
+			return nil
 		}
 		m.spaceHold = nil
 		m.setStatus("Hold Space unavailable · use Alt+D", false)
@@ -79,7 +79,7 @@ func (m *Model) acceptSpaceHold(v spaceHoldPoll) tea.Cmd {
 	if v.hold.session != nil && m.dictation == v.hold.session {
 		m.stopDictation()
 		m.spaceHold = nil
-		return m.dictation.next
+		return nil
 	}
 	m.spaceHold = nil
 	if !v.hold.cancelled {
@@ -94,7 +94,7 @@ func (m *Model) cancelSpaceHold() tea.Cmd {
 	}
 	if m.spaceHold.session != nil && m.dictation == m.spaceHold.session {
 		m.cancelDictation()
-		return m.dictation.next
+		return nil
 	}
 	m.spaceHold.cancelled = true
 	m.setStatus("Space dictation cancelled", false)

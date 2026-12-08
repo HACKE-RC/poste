@@ -168,6 +168,7 @@ type Model struct {
 	microsoftLogin            *account.MicrosoftLogin
 	cancelMicrosoft           context.CancelFunc
 	microsoftAttempt          uint64
+	microsoftExpectedEmail    string // set only when reconnecting a Microsoft identity
 	browserOAuthLogin         browserLogin
 	cancelBrowserOAuth        context.CancelFunc
 	browserOAuthAttempt       uint64
@@ -217,14 +218,20 @@ func (m Model) Init() tea.Cmd { return tea.Batch(m.initialCommands(), m.refreshT
 // obsolete is abandoned here, and search result rows that became visible get
 // their excerpt read started.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	return m.updateWithUI(msg, true)
+}
+
+func (m Model) updateWithUI(msg tea.Msg, visible bool) (Model, tea.Cmd) {
 	priorGeneration, priorEmail := m.generation, m.email
 	priorExcerpts, priorLocalSearch := m.excerptRead, m.searchPreview.work
 	cmd := m.update(msg)
-	if toasts := m.startToasts(); toasts != nil {
-		cmd = tea.Batch(cmd, toasts)
-	}
-	if spot := m.requestSpotlight(); spot != nil {
-		cmd = tea.Batch(cmd, spot)
+	if visible {
+		if toasts := m.startToasts(); toasts != nil {
+			cmd = tea.Batch(cmd, toasts)
+		}
+		if spot := m.requestSpotlight(); spot != nil {
+			cmd = tea.Batch(cmd, spot)
+		}
 	}
 	if priorGeneration != m.generation || priorEmail != m.email {
 		priorExcerpts.stop()
@@ -232,15 +239,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	m.abandonSuperseded()
 	m.abandonSearchPreview()
-	if excerpts := m.requestSearchExcerpts(); excerpts != nil {
-		cmd = tea.Batch(cmd, excerpts)
-	}
-	if m.spinIdle && m.spinnerShown() {
-		m.spinIdle = false
-		cmd = tea.Batch(cmd, m.spin.Tick)
-	}
-	if gfx := m.syncGraphics(); gfx != nil {
-		cmd = tea.Batch(cmd, gfx)
+	if visible {
+		if excerpts := m.requestSearchExcerpts(); excerpts != nil {
+			cmd = tea.Batch(cmd, excerpts)
+		}
+		if m.spinIdle && m.spinnerShown() {
+			m.spinIdle = false
+			cmd = tea.Batch(cmd, m.spin.Tick)
+		}
+		if gfx := m.syncGraphics(); gfx != nil {
+			cmd = tea.Batch(cmd, gfx)
+		}
 	}
 	return m, cmd
 }
@@ -437,6 +446,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 func (m *Model) forwardToInput(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	if m.menu.kind != menuNone {
+		if m.menu.editingNumber {
+			m.menu.numberInput, cmd = m.menu.numberInput.Update(msg)
+			return cmd
+		}
 		m.menu.filter, cmd = m.menu.filter.Update(msg)
 		return cmd
 	}
@@ -495,7 +508,7 @@ func (m Model) statusShown() bool {
 }
 
 func (m Model) folderPath() string {
-	if m.folder >= len(m.folders) {
+	if m.folder < 0 || m.folder >= len(m.folders) {
 		return ""
 	}
 	return m.folders[m.folder].Path

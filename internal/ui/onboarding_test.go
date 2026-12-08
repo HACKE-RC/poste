@@ -232,3 +232,17 @@ func TestOnboardingMousePipsAndFooterNavigation(t *testing.T) {
 		t.Fatalf("Esc from onboarding sign-in did not return to provider list: mode=%q step=%d quitting=%v", m.mode, m.onboarding.step, m.quitting)
 	}
 }
+
+func TestOnboardingFinishToDemoBumpsRefreshEpoch(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := blankModel(false, nil)
+	m.startOnboarding(false)
+	oldEpoch := m.refreshEpoch
+	m.finishOnboardingToDemo()
+	if m.refreshEpoch <= oldEpoch {
+		t.Fatalf("finishOnboardingToDemo did not bump refreshEpoch: old=%d new=%d", oldEpoch, m.refreshEpoch)
+	}
+	if cmd := m.acceptRefreshDue(refreshDue(oldEpoch)); cmd != nil {
+		t.Fatal("stale refreshDue from prior epoch was not ignored")
+	}
+}

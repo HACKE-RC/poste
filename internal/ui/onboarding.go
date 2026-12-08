@@ -2,7 +2,7 @@ package ui
 
 import (
 	"slices"
-	"strings"
+	"strconv"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/hacke-rc/poste/internal/account"
@@ -103,6 +103,7 @@ func defaultOnboardingSandbox() []onboardingMessage {
 
 func (m *Model) startOnboarding(fromMail bool) {
 	m.stopBrowserOAuth()
+	m.stopMicrosoft()
 	m.mode = modeOnboarding
 	m.menu = overlay{}
 	m.themePicker = false
@@ -216,6 +217,7 @@ func (m *Model) finishOnboardingToDemo() tea.Cmd {
 	m.onboardingPersistPrefs()
 	m.demo = true
 	m.startDemo("")
+	m.refreshEpoch++
 	return m.Init()
 }
 
@@ -634,34 +636,7 @@ func (m Model) onboardingSummaryLine() string {
 	}
 	delay := "Instant send"
 	if m.prefs.SendDelay > 0 {
-		delay = strings.TrimSpace(strings.ReplaceAll(strings.Join([]string{
-			strconvItoa(m.prefs.SendDelay), "s undo",
-		}, ""), "  ", " "))
+		delay = strconv.Itoa(m.prefs.SendDelay) + "s undo"
 	}
 	return themeStyles().theme.Name + " · " + density + " · " + keys + " · " + delay
-}
-
-func strconvItoa(n int) string {
-	switch n {
-	case 0:
-		return "0"
-	case 5:
-		return "5"
-	case 10:
-		return "10"
-	case 30:
-		return "30"
-	default:
-		if n < 0 {
-			return "0"
-		}
-		var buf [12]byte
-		i := len(buf)
-		for n > 0 {
-			i--
-			buf[i] = byte('0' + n%10)
-			n /= 10
-		}
-		return string(buf[i:])
-	}
 }

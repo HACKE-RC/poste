@@ -222,6 +222,7 @@ func (m *Model) acceptThreadRead(v threadReadResult) tea.Cmd {
 		return nil
 	}
 	m.thread.letter = &v.letter
+	m.applyPendingFlags(m.thread.letter)
 	m.updateBody()
 	m.viewport.SetYOffset(max(0, m.thread.activeRow-4))
 	return m.renderImages()
@@ -269,6 +270,15 @@ func (m *Model) threadKey(k tea.KeyPressMsg) tea.Cmd {
 	case "r":
 		return m.startCompose(true)
 	case "c", "s", "u", "e", "#", "delete":
+		if (k.String() == "s" || k.String() == "u") && m.thread.active >= 0 && m.thread.active < len(m.thread.entries) {
+			active := m.thread.entries[m.thread.active]
+			if selected, ok := m.selected(); !ok || !sameMessage(active.Message, selected) {
+				if k.String() == "s" {
+					return m.threadFlag(mailbox.FlagStarred, !active.Starred)
+				}
+				return m.threadFlag(mailbox.FlagSeen, active.Unread)
+			}
+		}
 		cmd := m.mailKey(k)
 		if (k.String() == "s" || k.String() == "u") && m.thread.open {
 			m.syncThreadSelectedFlags()
@@ -286,6 +296,55 @@ func (m *Model) threadKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.mailKey(k)
 	}
 	return nil
+}
+
+func (m *Model) threadFlag(flag mailbox.Flag, value bool) tea.Cmd {
+	if m.busy || m.thread.active < 0 || m.thread.active >= len(m.thread.entries) {
+		return nil
+	}
+	entry := m.thread.entries[m.thread.active]
+	folder := entry.Folder
+	if folder == "" {
+		folder = m.thread.folder
+	}
+	if folder == "" {
+		folder = m.folderPath()
+	}
+	change := mailbox.Mutation{
+		Kind:   mailbox.MutationFlag,
+		Folder: folder,
+		Flag:   flag,
+		Value:  value,
+	}
+	m.mailRange = mailRange{}
+	if m.pendingFlagValues == nil {
+		m.pendingFlagValues = make(map[pendingFlag]bool)
+	}
+	m.pendingFlagValues[pendingFlag{uid: entry.UID, flag: flag}] = value
+	for i := range m.thread.entries {
+		if i == m.thread.active || sameMessage(m.thread.entries[i].Message, entry.Message) {
+			mailbox.SetMessageFlag(&m.thread.entries[i].Message, flag, value)
+		}
+	}
+	if m.thread.letter != nil && (sameMessage(m.thread.letter.Message, entry.Message) || m.thread.letter.UID == entry.UID) {
+		mailbox.SetMessageFlag(&m.thread.letter.Message, flag, value)
+	}
+	for i := range m.messages {
+		if sameMessage(m.messages[i], entry.Message) {
+			mailbox.SetMessageFlag(&m.messages[i], flag, value)
+		}
+	}
+	if m.letter != nil && sameMessage(m.letter.Message, entry.Message) {
+		mailbox.SetMessageFlag(&m.letter.Message, flag, value)
+	}
+	m.updateBody()
+	selected := []mailbox.Message{entry.Message}
+	if !m.demo {
+		m.setStatus("Saving local operation…", false)
+		return m.offlineMutationCmd(change, selected)
+	}
+	m.setStatus("", false)
+	return m.batchMutationCmd(m.service, change, selected)
 }
 
 func (m *Model) syncThreadSelectedFlags() {

@@ -77,3 +77,47 @@ func TestVimHeaderAndCountsPreserveRealDraft(t *testing.T) {
 		t.Fatal("Unicode undo failed")
 	}
 }
+
+func TestVimNormalLinewiseLastLine(t *testing.T) {
+	// dd on the last line removes the preceding newline and snaps to the new last line start.
+	m := vimComposer(t, "first\nsecond\nthird")
+	m = pressAll(m, "G", "d", "d")
+	if got := m.body.Value(); got != "first\nsecond" {
+		t.Fatalf("G dd on last line = %q, want %q", got, "first\nsecond")
+	}
+	if m.vim.register != "third\n" || !m.vim.linewise {
+		t.Fatalf("G dd register = %q (linewise=%v), want %q (true)", m.vim.register, m.vim.linewise, "third\n")
+	}
+	if cursor := m.bodyCursor(); cursor != len("first\n") {
+		t.Fatalf("G dd cursor = %d, want %d", cursor, len("first\n"))
+	}
+	m = pressAll(m, "u")
+	if got := m.body.Value(); got != "first\nsecond\nthird" {
+		t.Fatalf("undo after G dd = %q", got)
+	}
+
+	// yy on the last line stores a trailing newline so P inserts a line above rather than concatenating.
+	m = vimComposer(t, "first\nsecond")
+	m = pressAll(m, "G", "y", "y")
+	if m.vim.register != "second\n" || !m.vim.linewise {
+		t.Fatalf("G yy register = %q (linewise=%v), want %q (true)", m.vim.register, m.vim.linewise, "second\n")
+	}
+	m = pressAll(m, "P")
+	if got := m.body.Value(); got != "first\nsecond\nsecond" {
+		t.Fatalf("G yy P = %q, want %q", got, "first\nsecond\nsecond")
+	}
+
+	// p after G yy also inserts a proper new line below.
+	m = vimComposer(t, "first\nsecond")
+	m = pressAll(m, "G", "y", "y", "p")
+	if got := m.body.Value(); got != "first\nsecond\nsecond" {
+		t.Fatalf("G yy p = %q, want %q", got, "first\nsecond\nsecond")
+	}
+
+	// dd on an empty middle line removes that blank line.
+	m = vimComposer(t, "first\n\nthird")
+	m = pressAll(m, "j", "d", "d")
+	if got := m.body.Value(); got != "first\nthird" || m.vim.register != "\n" || !m.vim.linewise {
+		t.Fatalf("dd on empty middle line = %q register=%q linewise=%v", got, m.vim.register, m.vim.linewise)
+	}
+}

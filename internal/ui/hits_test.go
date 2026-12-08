@@ -59,3 +59,44 @@ func TestClickingFooterHintPressesItsKey(t *testing.T) {
 	}
 	t.Fatal("no trash hint drawn")
 }
+
+func TestHitDrawnKeyTracksSetupAndPrivacyFields(t *testing.T) {
+	m := blankModel(false, nil)
+	base := m.drawnKey()
+
+	m2 := m
+	m2.setupReturnToMail = true
+	if m2.drawnKey() == base {
+		t.Fatal("setupReturnToMail did not change drawnKey")
+	}
+
+	m2 = m
+	m2.returnAccount = "other@example.com"
+	if m2.drawnKey() == base {
+		t.Fatal("returnAccount did not change drawnKey")
+	}
+
+	m2 = m
+	m2.onboarding.returnToFinish = true
+	if m2.drawnKey() == base {
+		t.Fatal("onboarding.returnToFinish did not change drawnKey")
+	}
+
+	m2 = m
+	m2.prefs.HideEmailAddresses = true
+	if m2.drawnKey() == base {
+		t.Fatal("prefs.HideEmailAddresses did not change drawnKey")
+	}
+
+	m2 = m
+	m2.setupIMAPSecurity = "starttls"
+	if m2.drawnKey() == base {
+		t.Fatal("setupIMAPSecurity did not change drawnKey")
+	}
+
+	m2 = m
+	m2.setupSMTPSecurity = "starttls"
+	if m2.drawnKey() == base {
+		t.Fatal("setupSMTPSecurity did not change drawnKey")
+	}
+}

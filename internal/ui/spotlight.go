@@ -356,7 +356,7 @@ func (m *Model) spotlightClick(t target) tea.Cmd {
 	switch t.kind {
 	case "searchScope":
 		m.searchUI.scopePath = t.value
-		return nil
+		return m.requestSpotlight()
 	case "filter":
 		part, index, _ := strings.Cut(t.value, ":")
 		filters := searchFilterTerms(m.search.Value())
@@ -368,13 +368,13 @@ func (m *Model) spotlightClick(t target) tea.Cmd {
 		m.focusSearchFilter()
 		if part == "remove" {
 			m.removeSearchFilter()
-			return nil
+			return m.requestSpotlight()
 		}
 		return m.editSearchFilter()
 	case "completion":
 		m.searchChoice = t.index
 		m.completeSearch()
-		return nil
+		return m.requestSpotlight()
 	case "spotMatch":
 		if t.index < 0 || t.index >= len(m.spot.page.Messages) {
 			return nil

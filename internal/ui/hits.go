@@ -40,13 +40,19 @@ type drawnKey struct {
 	width, height             int
 	mode                      appMode
 	setupProvider             string
+	setupReturnToMail         bool
+	returnAccount             string
+	setupIMAPSecurity         string
+	setupSMTPSecurity         string
 	microsoftSetup            bool
 	browserOAuthSetup         bool
 	setupChoosing             bool
 	setupChoice               int
 	microsoftCode             bool
+	microsoftExpectedEmail    string
 	browserOAuthReady         bool
 	browserOAuthExpectedEmail string
+	hideEmailAddresses        bool
 	menuKind                  menuKind
 	menuCursor                int
 	menuFilter                string
@@ -120,6 +126,7 @@ type drawnKey struct {
 	onboardRow                int
 	onboardWelcome            int
 	onboardProvider           int
+	onboardReturnToFinish     bool
 	onboardSandboxLen         int
 	onboardSandboxCur         int
 	onboardSandboxFlags       int
@@ -132,13 +139,19 @@ func (m Model) drawnKey() drawnKey {
 		height:                    m.height,
 		mode:                      m.mode,
 		setupProvider:             m.setupProvider,
+		setupReturnToMail:         m.setupReturnToMail,
+		returnAccount:             m.returnAccount,
+		setupIMAPSecurity:         m.setupIMAPSecurity,
+		setupSMTPSecurity:         m.setupSMTPSecurity,
 		microsoftSetup:            m.microsoftSetup,
 		browserOAuthSetup:         m.browserOAuthSetup,
 		setupChoosing:             m.setupChoosing,
 		setupChoice:               m.setupChoice,
 		microsoftCode:             m.microsoftLogin != nil,
+		microsoftExpectedEmail:    m.privateText(m.microsoftExpectedEmail),
 		browserOAuthReady:         m.browserOAuthLogin != nil,
 		browserOAuthExpectedEmail: m.privateText(m.browserOAuthExpectedEmail),
+		hideEmailAddresses:        m.prefs.HideEmailAddresses,
 		menuKind:                  m.menu.kind,
 		menuCursor:                m.menu.cursor,
 		menuFilter:                m.menu.filter.Value(),
@@ -207,6 +220,7 @@ func (m Model) drawnKey() drawnKey {
 		onboardRow:                m.onboarding.row,
 		onboardWelcome:            m.onboarding.welcomeChoice,
 		onboardProvider:           m.onboarding.providerRow,
+		onboardReturnToFinish:     m.onboarding.returnToFinish,
 		onboardSandboxLen:         len(m.onboardingVisibleSandbox()),
 		onboardSandboxCur:         m.onboarding.sandboxCursor,
 		onboardTheme:              themeStyles().theme.ID,

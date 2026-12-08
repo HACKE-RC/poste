@@ -94,6 +94,7 @@ func (m *Model) rememberView() {
 }
 func (m *Model) switchAccount(email string) tea.Cmd {
 	m.stopBrowserOAuth()
+	m.stopMicrosoft()
 	email = strings.TrimSpace(email)
 	if email == allAccountsKey {
 		return m.openAllAccounts()
@@ -123,6 +124,7 @@ func (m *Model) switchAccount(email string) tea.Cmd {
 		m.generation = generation.Add(1)
 		m.notificationOpening = false
 		m.busy, m.reading, m.syncing, m.listingFolders = false, false, false, false
+		m.toastTicking = false
 		m.attachments.reading = false
 		m.html.loading = false
 		m.thread.loading, m.thread.reading = false, false
@@ -215,6 +217,7 @@ func (m *Model) addAccount() tea.Cmd {
 
 func (m *Model) startAccountSetup(provider string) tea.Cmd {
 	m.stopBrowserOAuth()
+	m.stopMicrosoft()
 	if m.busy && !m.restoring {
 		m.setStatus("Wait for the current operation to finish", true)
 		return nil
@@ -433,9 +436,13 @@ func (m *Model) removeAccount(item menuItem) tea.Cmd {
 	if len(r.Accounts) > 0 {
 		return m.switchAccount(r.Active)
 	}
-	w, h := m.width, m.height
-	*m = New(false)
-	m.width, m.height = w, h
+	fresh := m.freshView(false)
+	if !fresh.prefs.OnboardingDone {
+		fresh.startOnboarding(false)
+	} else {
+		fresh.showProviderChooser()
+	}
+	*m = fresh
 	return m.Init()
 }
 

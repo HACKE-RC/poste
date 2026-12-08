@@ -116,9 +116,11 @@ func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
 	// that mutation either succeeds or rolls back.
 	m.applyPendingFlags(m.letter)
 	m.updateBody()
-	render := m.renderImages()
-	if m.prefs.OriginalHTML && m.letter.HTML != "" && kittyEnabled() {
+	var render tea.Cmd
+	if m.prefs.OriginalHTML && !m.prefs.HideEmailAddresses && m.letter.HTML != "" && kittyEnabled() {
 		render = m.toggleHTML()
+	} else {
+		render = m.renderImages()
 	}
 	if m.prefs.MarkRead && !m.mailRange.active && len(m.batchSelection) == 0 && m.letter.Unread && m.online {
 		return tea.Batch(render, m.flag(mailbox.FlagSeen, true))

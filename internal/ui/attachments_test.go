@@ -192,3 +192,19 @@ func TestPDFKittyPageRendering(t *testing.T) {
 		}
 	}
 }
+
+func TestAttachmentReaderMasksEmailsInFilenames(t *testing.T) {
+	t.Setenv("POSTE_NO_IMAGES", "1")
+	m := fixture(t)
+	m.prefs.HideEmailAddresses = true
+	m.letter.Attachments = []mailbox.Attachment{
+		{Name: "invoice-alice@example.com.txt", Data: []byte("hello")},
+	}
+	m, _ = key(m, "A")
+	defer m.resetAttachments()
+
+	rendered := ansi.Strip(m.attachmentReader(60, 20))
+	if strings.Contains(rendered, "alice@example.com") {
+		t.Fatalf("attachment reader leaked email address in filename: %q", rendered)
+	}
+}
