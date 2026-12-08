@@ -84,10 +84,10 @@ func (m Model) activeImageProtocol() string {
 		return ""
 	}
 	if m.prefs.HideEmailAddresses ||
-		m.menu.kind != menuNone ||
+		m.hasModal() ||
 		m.width < 60 || m.height < 18 ||
 		m.mode != modeMail ||
-		m.searching || m.themePicker || m.folderPicker {
+		m.searching {
 		return ClearImages()
 	}
 	return m.imageProtocol

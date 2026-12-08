@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 type searchCompletion struct{ value, description string }
@@ -26,40 +27,22 @@ var searchOperators = []searchCompletion{
 	{"deliveredto:", "Delivery address"},
 }
 
-// Only separators are shared with highlighting; completion also tracks escaped
-// quotes and rune offsets so it can replace the token under the cursor.
-func searchTokenSeparator(r rune) bool {
-	return unicode.IsSpace(r) || strings.ContainsRune("(){}", r)
-}
-
 // Work in rune offsets, matching textinput's cursor. Quoted label names and
 // surrounding boolean groups remain intact when replacing a single token.
 func searchToken(value string, cursor int) (start, end int, prefix string) {
-	runes := []rune(value)
-	cursor = max(0, min(cursor, len(runes)))
-	start = 0
-	quoted, escaped := false, false
-	for i, r := range runes {
-		boundary := !quoted && searchTokenSeparator(r)
-		if boundary {
-			if i >= cursor {
-				return start, i, string(runes[start:cursor])
-			}
-			start = i + 1
-		}
-		if escaped {
-			escaped = false
+	cursor = max(0, min(cursor, utf8.RuneCountInString(value)))
+	for _, tok := range scanSearchTokens(value) {
+		if tok.kind != searchTokenWord {
 			continue
 		}
-		if r == '\\' && quoted {
-			escaped = true
-			continue
+		if cursor < tok.runeStart {
+			break
 		}
-		if r == '"' {
-			quoted = !quoted
+		if cursor <= tok.runeEnd {
+			return tok.runeStart, tok.runeEnd, string([]rune(tok.raw)[:cursor-tok.runeStart])
 		}
 	}
-	return start, len(runes), string(runes[start:cursor])
+	return cursor, cursor, ""
 }
 
 func (m *Model) refreshSearchCompletions() {

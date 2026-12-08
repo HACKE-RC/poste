@@ -70,57 +70,9 @@ func (m Model) footerState() footer {
 // here, such as labels on Outlook, is left out.
 func c(id string) string { return "cmd:" + id }
 
-// staticMailCommandKeys maps each static mail-screen command ID to its footer
-// key label. Kept in sync with mailCommands() (verified by unit tests).
-var staticMailCommandKeys = map[string]string{
-	"accounts":       "^A",
-	"sidebar":        "^B",
-	"b":              "b",
-	"focus":          "Tab",
-	"U":              "U",
-	"S":              "S",
-	"B":              "B",
-	"help":           "?",
-	"O":              "O",
-	"alt+R":          "Alt+Shift+R",
-	"f":              "f",
-	"z":              "z",
-	"Z":              "Z",
-	"m":              "m",
-	"l":              "l",
-	"*":              "*",
-	"V":              "V",
-	"search-mail":    "/",
-	"next-page":      "^N",
-	"previous-page":  "^P",
-	"refresh":        "R",
-	"e":              "e",
-	"#":              "#",
-	"s":              "s",
-	"u":              "u",
-	"enter":          "Enter",
-	"fullscreen":     "F",
-	"find-message":   "/",
-	"next-match":     "n",
-	"previous-match": "N",
-	"conversation":   "t",
-	"P":              "P",
-	"v":              "v",
-	"H":              "H",
-	"scroll-left":    "<",
-	"scroll-right":   ">",
-	"y":              "y",
-	"attachments":    "a",
-	"D":              "D",
-	"c":              "c",
-	"r":              "r",
-	"d":              "d",
-	"settings":       ",",
-	"T":              "T",
-}
-
 // commandKey returns the footer key label for command id in the current mail
 // context without constructing the full palette or probing background services.
+// staticMailCommandKeys is derived from staticMailCommands in commands.go.
 func (m Model) commandKey(id string) (string, bool) {
 	if id == "l" && !m.hasLabels() {
 		return "", false

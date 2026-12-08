@@ -39,7 +39,7 @@ func searchHighlightsFor(query string) *searchHighlights {
 		if !hasField {
 			field, value = "", field
 		}
-		value = strings.Trim(value, `"`)
+		value = unquoteSearchValue(value)
 		if strings.TrimSpace(value) == "" {
 			continue
 		}
@@ -65,30 +65,14 @@ func searchHighlightsFor(query string) *searchHighlights {
 }
 
 // Split like the provider syntax: whitespace and grouping separate tokens,
-// while quoted phrases (including field:"two words") stay whole.
-// Unlike completion, this parser treats backslashes as ordinary text.
+// while quoted phrases (including field:"two words" and escaped quotes) stay whole.
 func searchHighlightTokens(query string) []string {
 	var tokens []string
-	var word strings.Builder
-	quoted := false
-	flush := func() {
-		if word.Len() > 0 {
-			tokens = append(tokens, word.String())
-			word.Reset()
+	for _, tok := range scanSearchTokens(query) {
+		if tok.kind == searchTokenWord {
+			tokens = append(tokens, tok.raw)
 		}
 	}
-	for _, r := range query {
-		switch {
-		case r == '"':
-			quoted = !quoted
-			word.WriteRune(r)
-		case !quoted && searchTokenSeparator(r):
-			flush()
-		default:
-			word.WriteRune(r)
-		}
-	}
-	flush()
 	return tokens
 }
 func searchHighlightPattern(shared, specific []string) *regexp.Regexp {

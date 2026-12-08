@@ -3,20 +3,15 @@ package account
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"mime"
-	"net"
 	"net/http"
 	"net/mail"
 	"net/url"
 	"strings"
-	"sync"
-	"sync/atomic"
-	"time"
 
 	"github.com/hacke-rc/poste/internal/buildinfo"
 	"github.com/hacke-rc/poste/internal/mailbox"
@@ -186,19 +181,10 @@ func fastmailFailure(message string) error {
 }
 
 type FastmailLogin struct {
-	URL             string
-	config          *oauth2.Config
-	client          *http.Client
-	state, verifier string
-	ctx             context.Context
-	cancel          context.CancelFunc
-	server          *http.Server
-	listener        net.Listener
-	result          chan googleCallback
-	mu              sync.Mutex
-	accepted        bool
-	completed       atomic.Bool
-	closeOnce       sync.Once
+	URL    string
+	config *oauth2.Config
+	client *http.Client
+	*oauthLoopback
 }
 
 func BeginFastmail(ctx context.Context) (*FastmailLogin, error) {
@@ -220,14 +206,18 @@ func beginFastmail(ctx context.Context, client *http.Client) (*FastmailLogin, er
 	if err != nil {
 		return nil, err
 	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	loopback, redirectURL, err := newOAuthLoopback(ctx, oauthLoopbackConfig{
+		provider:  "Fastmail",
+		path:      fastmailCallbackPath,
+		issuer:    fastmailIssuer,
+		validCode: func(code string) bool { return validFastmailValue(code, 4096) },
+	})
 	if err != nil {
-		return nil, errors.New("could not open the local Fastmail sign-in callback")
+		return nil, err
 	}
-	loginCtx, cancel := context.WithTimeout(ctx, 15*time.Minute)
-	config := &oauth2.Config{ClientID: registered.ClientID, RedirectURL: "http://" + listener.Addr().String() + fastmailCallbackPath,
+	config := &oauth2.Config{ClientID: registered.ClientID, RedirectURL: redirectURL,
 		Scopes: []string{fastmailMailScope, "offline_access"}, Endpoint: oauth2.Endpoint{AuthURL: fastmailIssuer + "/oauth/authorize", TokenURL: fastmailTokenURL, AuthStyle: oauth2.AuthStyleInParams}}
-	l := &FastmailLogin{config: config, client: client, state: oauth2.GenerateVerifier(), verifier: oauth2.GenerateVerifier(), ctx: loginCtx, cancel: cancel, listener: listener, result: make(chan googleCallback, 1)}
+	l := &FastmailLogin{config: config, client: client, oauthLoopback: loopback}
 	l.URL = config.AuthCodeURL(l.state, oauth2.SetAuthURLParam("prompt", "consent"), oauth2.S256ChallengeOption(l.verifier))
 	authorize, _ := url.Parse(l.URL)
 	query := authorize.Query()
@@ -235,67 +225,13 @@ func beginFastmail(ctx context.Context, client *http.Client) (*FastmailLogin, er
 	query.Add("resource", "smtp.fastmail.com")
 	authorize.RawQuery = query.Encode()
 	l.URL = authorize.String()
-	l.server = &http.Server{Handler: http.HandlerFunc(l.callback), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 8192}
-	go func() { _ = l.server.Serve(listener) }()
-	go func() { <-loginCtx.Done(); l.Close() }()
 	return l, nil
 }
 
-func (l *FastmailLogin) callback(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Connection", "close")
-	if r.Method != http.MethodGet || r.URL.Path != fastmailCallbackPath || r.URL.RawPath != "" || r.Host != l.listener.Addr().String() || len(r.URL.RawQuery) > 8192 {
-		http.Error(w, "Invalid sign-in callback.", http.StatusBadRequest)
-		return
-	}
-	q, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(q["state"]) != 1 || subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(l.state)) != 1 || len(q["iss"]) != 1 || q.Get("iss") != fastmailIssuer {
-		http.Error(w, "Invalid sign-in state or issuer. Return to Poste to try again.", http.StatusBadRequest)
-		return
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.accepted || l.ctx.Err() != nil {
-		http.Error(w, "This sign-in callback is no longer available.", http.StatusConflict)
-		return
-	}
-	l.accepted = true
-	result := googleCallback{}
-	switch {
-	case len(q["error"]) == 1 && q.Get("error") == "access_denied" && len(q["code"]) == 0:
-		result.err = fastmailFailure("Fastmail sign-in was cancelled or permission was declined")
-	case len(q["error"]) != 0 || len(q["code"]) != 1 || !validFastmailValue(q.Get("code"), 4096):
-		result.err = fastmailFailure("Fastmail returned an invalid sign-in callback; try again")
-	default:
-		result.code = q.Get("code")
-	}
-	const message = "Fastmail sign-in received. You can close this tab and return to Poste.\n"
-	w.Header().Set("Content-Length", fmt.Sprint(len(message)))
-	_, _ = io.WriteString(w, message)
-	if flush, ok := w.(http.Flusher); ok {
-		flush.Flush()
-	}
-	l.result <- result
-	_ = l.listener.Close()
-}
-
 func (l *FastmailLogin) Close() {
-	if l == nil {
-		return
+	if l != nil {
+		l.oauthLoopback.Close()
 	}
-	l.closeOnce.Do(func() {
-		if l.cancel != nil {
-			l.cancel()
-		}
-		if l.server != nil {
-			_ = l.server.Close()
-		}
-		if l.listener != nil {
-			_ = l.listener.Close()
-		}
-	})
 }
 
 func validFastmailUsername(value string) bool {
@@ -304,24 +240,15 @@ func validFastmailUsername(value string) bool {
 }
 
 func (l *FastmailLogin) Complete(ctx context.Context) (Identity, *oauth2.Token, error) {
-	if l == nil || !l.completed.CompareAndSwap(false, true) {
+	if l == nil {
 		return Identity{}, nil, errors.New("Fastmail sign-in is already complete; start a new sign-in")
 	}
-	defer l.Close()
-	var result googleCallback
-	select {
-	case <-ctx.Done():
-		return Identity{}, nil, ctx.Err()
-	case <-l.ctx.Done():
-		return Identity{}, nil, l.ctx.Err()
-	case result = <-l.result:
+	code, closeLogin, err := l.wait(ctx)
+	if err != nil {
+		return Identity{}, nil, err
 	}
-	if result.err != nil {
-		return Identity{}, nil, result.err
-	}
-	exchangeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	stop := context.AfterFunc(l.ctx, cancel)
-	defer stop()
+	defer closeLogin()
+	exchangeCtx, cancel := l.exchangeContext(ctx)
 	defer cancel()
 	if err := ctx.Err(); err != nil {
 		return Identity{}, nil, err
@@ -329,7 +256,7 @@ func (l *FastmailLogin) Complete(ctx context.Context) (Identity, *oauth2.Token, 
 	if err := l.ctx.Err(); err != nil {
 		return Identity{}, nil, err
 	}
-	raw, err := fastmailRequestToken(exchangeCtx, l.client, url.Values{"client_id": {l.config.ClientID}, "grant_type": {"authorization_code"}, "redirect_uri": {l.config.RedirectURL}, "code": {result.code}, "code_verifier": {l.verifier}})
+	raw, err := fastmailRequestToken(exchangeCtx, l.client, url.Values{"client_id": {l.config.ClientID}, "grant_type": {"authorization_code"}, "redirect_uri": {l.config.RedirectURL}, "code": {code}, "code_verifier": {l.verifier}})
 	if err != nil {
 		return Identity{}, nil, err
 	}

@@ -5,6 +5,38 @@ import (
 	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
+// modalKind identifies the active modal layer that owns input and sits above
+// the underlying screen. Precedence matches input and render dispatch:
+// overlay menu > theme picker > folder picker > confirmation popup.
+type modalKind uint8
+
+const (
+	modalNone modalKind = iota
+	modalOverlay
+	modalThemePicker
+	modalFolderPicker
+	modalConfirm
+)
+
+func (m Model) activeModal() modalKind {
+	switch {
+	case m.menu.kind != menuNone:
+		return modalOverlay
+	case m.themePicker:
+		return modalThemePicker
+	case m.folderPicker:
+		return modalFolderPicker
+	case m.confirm != confirmNone:
+		return modalConfirm
+	default:
+		return modalNone
+	}
+}
+
+func (m Model) hasModal() bool {
+	return m.activeModal() != modalNone
+}
+
 // keyPressed routes a key to the innermost surface that owns the keyboard:
 // an active dictation, then an open popup, then the current screen.
 func (m *Model) keyPressed(v tea.KeyPressMsg) tea.Cmd {
@@ -21,17 +53,18 @@ func (m *Model) keyPressed(v tea.KeyPressMsg) tea.Cmd {
 	if key != "esc" {
 		m.searchClearArmed = false
 	}
-	if key == "ctrl+k" && (m.mode == modeMail || m.mode == modeCompose) && !m.themePicker && !m.folderPicker && m.confirm == confirmNone {
+	modal := m.activeModal()
+	if key == "ctrl+k" && (m.mode == modeMail || m.mode == modeCompose) && (modal == modalNone || modal == modalOverlay) {
 		return m.toggleCommandPalette()
 	}
-	if m.menu.kind != menuNone {
+	if modal == modalOverlay {
 		return m.menuKey(v)
 	}
 	m.selection = readerSelection{}
-	if m.themePicker {
+	if modal == modalThemePicker {
 		return m.themeKey(v)
 	}
-	if key == "ctrl+a" && m.mode != modeCompose && m.mode != modeSetup && !m.searching && !m.readerFind.editing && !m.folderPicker && m.confirm == confirmNone && len(m.identities) > 0 {
+	if key == "ctrl+a" && m.mode != modeCompose && m.mode != modeSetup && !m.searching && !m.readerFind.editing && !m.hasModal() && len(m.identities) > 0 {
 		m.openMenu(menuAccounts)
 		return nil
 	}
@@ -56,7 +89,7 @@ func (m *Model) keyPressed(v tea.KeyPressMsg) tea.Cmd {
 func (m *Model) mailScreenKey(v tea.KeyPressMsg) tea.Cmd {
 	key := v.String()
 	attachmentsModal := m.attachments.open && (m.attachmentSidebarWidth() == 0 || m.attachments.focused)
-	if m.mode == modeMail && !m.readerFind.editing && !m.searching && !m.folderPicker && m.confirm == confirmNone && !attachmentsModal {
+	if m.mode == modeMail && !m.readerFind.editing && !m.searching && !m.hasModal() && !attachmentsModal {
 		if cmd, handled := m.readerContentKey(v); handled {
 			return cmd
 		}
@@ -70,7 +103,7 @@ func (m *Model) mailScreenKey(v tea.KeyPressMsg) tea.Cmd {
 		m.setStatus("Find cleared", false)
 		return nil
 	}
-	if m.mode == modeMail && !m.searching && !m.folderPicker && m.confirm == confirmNone {
+	if m.mode == modeMail && !m.searching && !m.hasModal() {
 		switch key {
 		case "F":
 			return m.toggleReaderFullscreen()
@@ -81,11 +114,11 @@ func (m *Model) mailScreenKey(v tea.KeyPressMsg) tea.Cmd {
 	if attachmentsModal {
 		return m.attachmentKey(v)
 	}
-	if m.confirm != confirmNone {
-		return m.confirmKey(key)
-	}
-	if m.folderPicker {
+	switch m.activeModal() {
+	case modalFolderPicker:
 		return m.folderKey(v)
+	case modalConfirm:
+		return m.confirmKey(key)
 	}
 	if m.searching {
 		return m.searchKey(v)
@@ -196,24 +229,17 @@ func (m *Model) mailShortcut(key string) (tea.Cmd, bool) {
 	if key == "alt+R" || key == "alt+shift+R" {
 		key = "alt+shift+r"
 	}
-	if isMailBoundKey(key) {
-		for _, c := range m.mailCommands() {
-			if c.bind != "" && c.bind == key {
-				return c.run(m), true
-			}
-		}
+	if run, ok := mailBoundCommands[key]; ok {
+		return run(m), true
 	}
 	return nil, false
 }
 
 // isMailBoundKey reports whether key matches any non-empty .bind in
-// mailCommands(), avoiding closure allocations on everyday navigation keys.
+// staticMailCommands, using the init()-populated lookup table.
 func isMailBoundKey(key string) bool {
-	switch key {
-	case "ctrl+a", "U", "S", "B", "?", "O", "alt+shift+r", "alt+R", "f", "z", "Z", "m", "l", "*", "H", "y", "d", ",", "T":
-		return true
-	}
-	return false
+	_, ok := mailBoundCommands[key]
+	return ok
 }
 
 // mailKey handles pane navigation and the actions on the message under the

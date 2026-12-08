@@ -174,7 +174,7 @@ func (m Model) viewContent() string {
 // frame draws them.
 func (m Model) screen() (string, zones) {
 	m.hits = nil
-	if m.menu.kind != menuNone && m.width >= 60 && m.height >= 18 {
+	if m.activeModal() == modalOverlay && m.width >= 60 && m.height >= 18 {
 		return m.menuFrame()
 	}
 	if m.width < 60 || m.height < 18 {
@@ -247,14 +247,15 @@ func (m Model) screen() (string, zones) {
 		)).Render()
 	}
 	base := m.drawToasts(m.peekLayer(screen), &all)
-	if m.themePicker {
+	switch m.activeModal() {
+	case modalThemePicker:
 		return m.themePopup(base)
-	}
-	if m.folderPicker {
+	case modalFolderPicker:
 		return m.folderPopup(base)
-	}
-	if m.hasConfirmPopup() {
-		return m.confirmPopup(base)
+	case modalConfirm:
+		if m.hasConfirmPopup() {
+			return m.confirmPopup(base)
+		}
 	}
 	return base, all
 }
@@ -706,7 +707,7 @@ func (m Model) subjectHeading() string {
 // headingPlace describes where the reader draws a large subject: its column,
 // width and height, or "" when no large subject is on screen.
 func (m Model) headingPlace() string {
-	if m.menu.kind != menuNone || m.searching || m.width < 60 || m.height < 18 || m.mode != modeMail || m.themePicker || m.folderPicker ||
+	if m.hasModal() || m.searching || m.width < 60 || m.height < 18 || m.mode != modeMail ||
 		m.attachments.open && m.attachmentSidebarWidth() == 0 || m.reading || m.thread.open && m.thread.reading || !m.largeSubject() {
 		return ""
 	}

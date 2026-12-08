@@ -2,10 +2,10 @@ package mailbox
 
 import (
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"net"
 	"net/smtp"
+	"slices"
 	"strings"
 
 	"github.com/emersion/go-imap"
@@ -15,21 +15,53 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// Authentication errors deliberately exclude the token source's error and the
-// server's response: either can contain credentials or private response bodies.
-func googleAuthError() error {
-	return fmt.Errorf("%w; reconnect this account with Google", ErrAuthentication)
+type oauthSpec struct {
+	provider, capName, mechanism, imapHost, smtpHost string
+	challengeAck                                     []byte
+	payload                                          func(oauth2.TokenSource, string, string, int) ([]byte, error)
 }
 
-func googleAuthPayload(source oauth2.TokenSource, user string) ([]byte, error) {
-	if user == "" || strings.ContainsFunc(user, func(r rune) bool { return r <= ' ' || r == 127 }) {
-		return nil, googleAuthError()
+// Authentication errors deliberately exclude the token source's error and the
+// server's response: either can contain credentials or private response bodies.
+func oauthAuthError(provider string) error {
+	return fmt.Errorf("%w; reconnect this account with %s", ErrAuthentication, provider)
+}
+
+func (s *oauthSpec) authError() error { return oauthAuthError(s.provider) }
+
+var (
+	googleOAuthSpec = oauthSpec{
+		provider: "Google", capName: "Gmail", mechanism: "XOAUTH2",
+		imapHost: "imap.gmail.com", smtpHost: "smtp.gmail.com", challengeAck: []byte{},
+		payload: func(source oauth2.TokenSource, user, _ string, _ int) ([]byte, error) {
+			return googleAuthPayload(source, user)
+		},
 	}
-	token, err := oauthBearerToken(source)
-	if err != nil {
-		return nil, googleAuthError()
+	fastmailOAuthSpec = oauthSpec{
+		provider: "Fastmail", capName: "Fastmail", mechanism: "OAUTHBEARER",
+		imapHost: "imap.fastmail.com", smtpHost: "smtp.fastmail.com", challengeAck: []byte{1},
+		payload: func(source oauth2.TokenSource, _, host string, port int) ([]byte, error) {
+			return fastmailAuthPayload(source, host, port)
+		},
 	}
-	return []byte("user=" + user + "\x01auth=Bearer " + token + "\x01\x01"), nil
+)
+
+func (g *Gmail) oauthSpec() *oauthSpec {
+	switch g.OAuthProvider {
+	case "", "google":
+		return &googleOAuthSpec
+	case "fastmail":
+		return &fastmailOAuthSpec
+	default:
+		return nil
+	}
+}
+
+func (g *Gmail) oauthAuthError() error {
+	if spec := g.oauthSpec(); spec != nil {
+		return spec.authError()
+	}
+	return oauthAuthError("its mail provider")
 }
 
 func oauthBearerToken(source oauth2.TokenSource) (string, error) {
@@ -49,6 +81,30 @@ func oauthBearerToken(source oauth2.TokenSource) (string, error) {
 	return token.AccessToken, nil
 }
 
+func googleAuthPayload(source oauth2.TokenSource, user string) ([]byte, error) {
+	if user == "" || strings.ContainsFunc(user, func(r rune) bool { return r <= ' ' || r == 127 }) {
+		return nil, oauthAuthError("Google")
+	}
+	token, err := oauthBearerToken(source)
+	if err != nil {
+		return nil, oauthAuthError("Google")
+	}
+	return []byte("user=" + user + "\x01auth=Bearer " + token + "\x01\x01"), nil
+}
+
+func fastmailAuthPayload(source oauth2.TokenSource, host string, port int) ([]byte, error) {
+	if (host != "imap.fastmail.com" && host != "smtp.fastmail.com") || port <= 0 || port > 65535 {
+		return nil, oauthAuthError("Fastmail")
+	}
+	token, err := oauthBearerToken(source)
+	if err != nil {
+		return nil, oauthAuthError("Fastmail")
+	}
+	// RFC 7628 with no authorization identity: Fastmail derives the mailbox
+	// from the bearer token. Include the actual resource host and port.
+	return fmt.Appendf(nil, "n,,\x01host=%s\x01port=%d\x01auth=Bearer %s\x01\x01", host, port, token), nil
+}
+
 // oauthIMAPAuth retains the untagged capabilities received during AUTHENTICATE
 // just as signIn does for LOGIN, without a pre-auth CAPABILITY round trip.
 // Replies and the SASL continuation exchange come from responses.Authenticate.
@@ -64,93 +120,119 @@ func (a *oauthIMAPAuth) Handle(resp imap.Resp) error {
 	return a.Authenticate.Handle(resp)
 }
 
-type googleSASL struct {
+type oauthSASL struct {
+	spec       *oauthSpec
 	challenged bool
 }
 
-func (a *googleSASL) Start() (string, []byte, error) {
-	return "XOAUTH2", nil, nil
+func (a *oauthSASL) Start() (string, []byte, error) { return a.spec.mechanism, nil, nil }
+
+func (a *oauthSASL) Next(_ []byte) ([]byte, error) {
+	if a.challenged {
+		return nil, a.spec.authError()
+	}
+	// Finish an error challenge with the mechanism's ack (empty for XOAUTH2,
+	// control-A for RFC 7628 OAUTHBEARER), never a credential-bearing response.
+	a.challenged = true
+	return append([]byte{}, a.spec.challengeAck...), nil
 }
 
-func (a *googleSASL) Next(_ []byte) ([]byte, error) {
-	if a.challenged {
-		return nil, errors.New("unexpected Google authentication challenge")
+func (g *Gmail) signInOAuth(c *client.Client, conn net.Conn) error {
+	spec := g.oauthSpec()
+	if spec == nil {
+		return g.oauthAuthError()
 	}
-	// Google sends a JSON error challenge. Finish that exchange with an empty
-	// response, not a cancellation or another credential-bearing response.
-	a.challenged = true
-	return []byte{}, nil
+	return g.signInOAuthSpec(spec, c, conn)
 }
 
 func (g *Gmail) signInGoogle(c *client.Client, conn net.Conn) error {
-	if g.server().IMAPHost != "imap.gmail.com" {
-		return googleAuthError()
-	}
+	return g.signInOAuthSpec(&googleOAuthSpec, c, conn)
+}
+
+func (g *Gmail) signInOAuthSpec(spec *oauthSpec, c *client.Client, conn net.Conn) error {
+	server := g.server()
 	secure := c.IsTLS() // STARTTLS is tracked by the IMAP client.
 	if tlsConn, ok := conn.(*tls.Conn); ok {
 		secure = secure || tlsConn.ConnectionState().HandshakeComplete
 	}
-	if !secure {
-		return googleAuthError()
+	if server.IMAPHost != spec.imapHost || !secure {
+		return spec.authError()
 	}
-	payload, err := googleAuthPayload(g.TokenSource, g.imapUsername())
+	payload, err := spec.payload(g.TokenSource, g.imapUsername(), server.IMAPHost, server.IMAPPort)
 	if err != nil {
 		return err
 	}
-	sasl := &googleSASL{}
+	sasl := &oauthSASL{spec: spec}
 	handler := &oauthIMAPAuth{Authenticate: &responses.Authenticate{
 		Mechanism: sasl, InitialResponse: payload, RepliesCh: make(chan []byte, 10),
 	}}
 	// Do not query SASL-IR first: the ordinary continuation form works with
-	// Google's XOAUTH2 endpoint and preserves the password path's saved RTT.
-	status, err := c.Execute(&commands.Authenticate{Mechanism: "XOAUTH2"}, handler)
+	// XOAUTH2/OAUTHBEARER endpoints and preserves the password path's saved RTT.
+	status, err := c.Execute(&commands.Authenticate{Mechanism: spec.mechanism}, handler)
 	if err != nil || status == nil || status.Err() != nil || sasl.challenged {
-		return googleAuthError()
+		return spec.authError()
 	}
 	c.SetState(imap.AuthenticatedState, nil)
 	if !handler.announced {
 		if _, err := c.Capability(); err != nil {
-			return errors.New("could not read Gmail capabilities; try again")
+			return fmt.Errorf("could not read %s capabilities; try again", spec.capName)
 		}
 	}
 	return nil
 }
 
-type googleSMTPAuth struct {
-	source     oauth2.TokenSource
-	user       string
-	challenged bool
+func (g *Gmail) oauthSMTPAuth(server Server) (smtp.Auth, error) {
+	spec := g.oauthSpec()
+	if spec == nil || server.SMTPHost != spec.smtpHost {
+		return nil, g.oauthAuthError()
+	}
+	return &oauthSMTPAuth{oauthSASL: oauthSASL{spec: spec}, source: g.TokenSource, user: g.smtpUsername(), port: server.SMTPPort}, nil
 }
 
-func (a *googleSMTPAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
+type oauthSMTPAuth struct {
+	oauthSASL
+	source oauth2.TokenSource
+	user   string
+	port   int
+}
+
+func (a *oauthSMTPAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
 	// Unlike password auth's loopback exception, OAuth always requires TLS.
-	if !server.TLS || server.Name != "smtp.gmail.com" {
-		return "", nil, googleAuthError()
+	if !server.TLS || server.Name != a.spec.smtpHost || !slices.ContainsFunc(server.Auth, func(m string) bool { return strings.EqualFold(m, a.spec.mechanism) }) {
+		return "", nil, a.spec.authError()
 	}
-	found := false
-	for _, mechanism := range server.Auth {
-		if strings.EqualFold(mechanism, "XOAUTH2") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		return "", nil, googleAuthError()
-	}
-	payload, err := googleAuthPayload(a.source, a.user)
+	payload, err := a.spec.payload(a.source, a.user, server.Name, a.port)
 	if err != nil {
 		return "", nil, err
 	}
-	return "XOAUTH2", payload, nil
+	return a.spec.mechanism, payload, nil
 }
 
-func (a *googleSMTPAuth) Next(_ []byte, more bool) ([]byte, error) {
+func (a *oauthSMTPAuth) Next(fromServer []byte, more bool) ([]byte, error) {
 	if !more && !a.challenged {
 		return nil, nil
 	}
-	if a.challenged {
-		return nil, googleAuthError()
-	}
-	a.challenged = true
-	return []byte{}, nil
+	return a.oauthSASL.Next(fromServer)
+}
+
+type googleSMTPAuth struct {
+	source oauth2.TokenSource
+	user   string
+	oauthSMTPAuth
+}
+
+func (a *googleSMTPAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
+	a.oauthSMTPAuth = oauthSMTPAuth{oauthSASL: oauthSASL{spec: &googleOAuthSpec}, source: a.source, user: a.user}
+	return a.oauthSMTPAuth.Start(server)
+}
+
+type fastmailSMTPAuth struct {
+	source oauth2.TokenSource
+	port   int
+	oauthSMTPAuth
+}
+
+func (a *fastmailSMTPAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
+	a.oauthSMTPAuth = oauthSMTPAuth{oauthSASL: oauthSASL{spec: &fastmailOAuthSpec}, source: a.source, port: a.port}
+	return a.oauthSMTPAuth.Start(server)
 }

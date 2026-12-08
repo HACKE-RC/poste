@@ -48,44 +48,29 @@ func runes(s string) tea.KeyPressMsg {
 	return textKey(s)
 }
 
-// mailCommands is every action of the mail screen, in palette order.
-func (m Model) mailCommands() []command {
-	sidebarTitle := "Hide mailbox panel"
-	if m.mailboxRailHidden {
-		sidebarTitle = "Show mailbox panel"
-	}
-	unreadTitle := "Show unread only"
-	if m.unreadFilter {
-		unreadTitle = "Show all mail"
-	}
-	starTitle, readTitle := "Star mail", "Mark mail read"
-	if item, ok := m.selected(); ok && len(m.batchSelection) == 0 {
-		if item.Starred {
-			starTitle = "Remove star"
-		}
-		if !item.Unread {
-			readTitle = "Mark mail unread"
-		}
-	}
-	fullscreenTitle := "Open fullscreen reader"
-	if m.readerFullscreen {
-		fullscreenTitle = "Return to split view"
-	}
-	conversationTitle := "Open conversation"
-	if m.thread.open {
-		conversationTitle = "Close conversation"
-	}
-	attachmentsTitle := "Browse attachments"
-	if m.attachments.open {
-		attachmentsTitle = "Close attachment viewer"
-	}
-	return []command{
+var (
+	// staticMailCommands is the canonical table of mail-screen palette actions,
+	// populated in init() to avoid package-var initialization cycles with
+	// command handlers that reference mailCommands().
+	staticMailCommands []command
+
+	// mailBoundCommands maps each non-empty .bind in staticMailCommands to its
+	// runner for zero-alloc key dispatch on the mail screen.
+	mailBoundCommands map[string]func(*Model) tea.Cmd
+
+	// staticMailCommandKeys maps each static mail-screen command ID to its
+	// footer key label, derived from staticMailCommands.
+	staticMailCommandKeys map[string]string
+)
+
+func init() {
+	staticMailCommands = []command{
 		{"all-accounts", "NAVIGATE", "All accounts", "Combined inboxes, newest first", "", "", (*Model).openAllAccounts},
 		{"accounts", "NAVIGATE", "Switch account", "Independent mailbox and reading position", "Ctrl+A", "ctrl+a", opens(menuAccounts)},
-		{"sidebar", "NAVIGATE", sidebarTitle, "Hide or show the left mailbox list", "Ctrl+B", "", (*Model).toggleMailboxRail},
+		{"sidebar", "NAVIGATE", "Hide mailbox panel", "Hide or show the left mailbox list", "Ctrl+B", "", (*Model).toggleMailboxRail},
 		{"b", "NAVIGATE", "Choose mailbox", "Inbox, sent, drafts and Gmail labels", "b", "", do((*Model).openFolderPicker)},
 		{"focus", "NAVIGATE", "Switch pane", "Folders, list, reading pane", "Tab", "", press(tea.KeyPressMsg{Code: tea.KeyTab})},
-		{"U", "NAVIGATE", unreadTitle, "Toggle the unread filter in the current mailbox", "U", "U", (*Model).toggleUnreadFilter},
+		{"U", "NAVIGATE", "Show unread only", "Toggle the unread filter in the current mailbox", "U", "U", (*Model).toggleUnreadFilter},
 		{"S", "NAVIGATE", "Save current search", "Keep a reusable search for this account", "S", "S", do((*Model).saveSearchPrompt)},
 		{"B", "NAVIGATE", "Saved searches", "Open a saved Gmail query", "B", "B", opens(menuSearches)},
 		{"help", "NAVIGATE", "Shortcut reference", "Browse every key without running an action", "?", "?", opens(menuHelp)},
@@ -104,21 +89,21 @@ func (m Model) mailCommands() []command {
 		{"refresh", "MAIL", "Refresh", "Keep cached messages visible while loading", "R", "", (*Model).load},
 		{"e", "MAIL", "Archive", "Remove from Inbox", "e", "", func(m *Model) tea.Cmd { return m.move(mailbox.FolderAll) }},
 		{"#", "MAIL", "Move to Trash", "Confirmation before moving", "#", "", (*Model).trashSelected},
-		{"s", "MAIL", starTitle, "Stars a selection; toggles the current message", "s", "", (*Model).starSelection},
-		{"u", "MAIL", readTitle, "Marks a selection read; toggles the current message", "u", "", (*Model).readSelection},
+		{"s", "MAIL", "Star mail", "Stars a selection; toggles the current message", "s", "", (*Model).starSelection},
+		{"u", "MAIL", "Mark mail read", "Marks a selection read; toggles the current message", "u", "", (*Model).readSelection},
 		{"enter", "READ", "Open message", "Focus reader and mark read", "Enter", "", func(m *Model) tea.Cmd { return m.mailKey(tea.KeyPressMsg{Code: tea.KeyEnter}) }},
-		{"fullscreen", "READ", fullscreenTitle, "Expand the email; F or Esc returns to the split view", "Shift+F", "", (*Model).toggleReaderFullscreen},
+		{"fullscreen", "READ", "Open fullscreen reader", "Expand the email; F or Esc returns to the split view", "Shift+F", "", (*Model).toggleReaderFullscreen},
 		{"find-message", "READ", "Find in open email", "Search the selected message; n and N move through matches", "/", "", (*Model).startReaderFind},
 		{"next-match", "READ", "Next search match", "Jump within the open email using mailbox search or find-in-message", "n", "", func(m *Model) tea.Cmd { return m.navigateReaderMatch(1) }},
 		{"previous-match", "READ", "Previous search match", "Jump backward through matches in the open email", "N", "", func(m *Model) tea.Cmd { return m.navigateReaderMatch(-1) }},
-		{"conversation", "READ", conversationTitle, "Full Gmail conversation with reply relationships", "t", "", (*Model).toggleThread},
+		{"conversation", "READ", "Open conversation", "Full Gmail conversation with reply relationships", "t", "", (*Model).toggleThread},
 		{"P", "READ", "Go to parent reply", "Open the email that this reply answers", "P", "", inConversation("P")},
 		{"v", "READ", "Toggle quoted history", "Expand or fold older quoted text", "v", "", inConversation("v")},
 		{"H", "READ", "Toggle original HTML", "Kitty original design or selectable styled text", "H", "H", (*Model).toggleHTML},
 		{"scroll-left", "READ", "Scroll left", "Wide code and tables; Shift+wheel also scrolls sideways", "<", "", func(m *Model) tea.Cmd { m.scrollSideways(-1); return nil }},
 		{"scroll-right", "READ", "Scroll right", "Show the rest of lines too wide for the reader", ">", "", func(m *Model) tea.Cmd { m.scrollSideways(1); return nil }},
 		{"y", "READ", "Copy entire email", "Drag to copy a selection; click to open links", "y", "y", (*Model).copyMessage},
-		{"attachments", "FILES", attachmentsTitle, "Text, PDF and image previews; fullscreen keeps files on the right", "a", "", (*Model).toggleAttachments},
+		{"attachments", "FILES", "Browse attachments", "Text, PDF and image previews; fullscreen keeps files on the right", "a", "", (*Model).toggleAttachments},
 		{"D", "FILES", "Save attachments", "Save to Downloads/poste", "D", "", (*Model).saveLetterAttachments},
 		{"c", "WRITE", "New message", "Use your default sender, or the current account if unset", "c", "", func(m *Model) tea.Cmd { return m.startCompose(false) }},
 		{"r", "WRITE", "Reply", "Reply to the opened message", "r", "", func(m *Model) tea.Cmd { return m.startCompose(true) }},
@@ -130,6 +115,56 @@ func (m Model) mailCommands() []command {
 		{"T", "PERSONALIZE", "Choose theme", "Preview colors; Enter saves; Esc cancels", "T", "T", do((*Model).openThemes)},
 		{"onboarding", "PERSONALIZE", "Setup walkthrough", "Pick your colors, composer keys and mail account", "", "", do((*Model).OpenOnboarding)},
 	}
+	mailBoundCommands = make(map[string]func(*Model) tea.Cmd, len(staticMailCommands))
+	staticMailCommandKeys = make(map[string]string, len(staticMailCommands))
+	for _, cmd := range staticMailCommands {
+		if cmd.bind != "" {
+			mailBoundCommands[cmd.bind] = cmd.run
+		}
+		if cmd.key != "" {
+			staticMailCommandKeys[cmd.id] = footerKey(cmd.key)
+		}
+	}
+}
+
+// mailCommands is every action of the mail screen, in palette order.
+func (m Model) mailCommands() []command {
+	list := slices.Clone(staticMailCommands)
+	item, hasSelected := m.selected()
+	single := hasSelected && len(m.batchSelection) == 0
+	for i := range list {
+		switch list[i].id {
+		case "sidebar":
+			if m.mailboxRailHidden {
+				list[i].title = "Show mailbox panel"
+			}
+		case "U":
+			if m.unreadFilter {
+				list[i].title = "Show all mail"
+			}
+		case "s":
+			if single && item.Starred {
+				list[i].title = "Remove star"
+			}
+		case "u":
+			if single && !item.Unread {
+				list[i].title = "Mark mail unread"
+			}
+		case "fullscreen":
+			if m.readerFullscreen {
+				list[i].title = "Return to split view"
+			}
+		case "conversation":
+			if m.thread.open {
+				list[i].title = "Close conversation"
+			}
+		case "attachments":
+			if m.attachments.open {
+				list[i].title = "Close attachment viewer"
+			}
+		}
+	}
+	return list
 }
 
 // inConversation runs a conversation key for the palette, which can be opened

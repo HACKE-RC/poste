@@ -77,49 +77,22 @@ func (m *Model) toggleSearchScope() {
 type searchTerm struct{ start, end int }
 
 func searchTerms(query string) []searchTerm {
-	runes := []rune(query)
+	tokens := scanSearchTokens(query)
+	if len(tokens) == 0 {
+		return nil
+	}
 	var terms []searchTerm
-	start, depth := -1, 0
-	quoted, escaped := false, false
-	for i, r := range runes {
-		if start < 0 {
-			if unicode.IsSpace(r) {
-				continue
-			}
-			start = i
-		}
-		if escaped {
-			escaped = false
-			continue
-		}
-		if quoted && r == '\\' {
-			escaped = true
-			continue
-		}
-		if r == '"' {
-			quoted = !quoted
-			continue
-		}
-		if quoted {
-			continue
-		}
-		switch r {
-		case '(', '{':
-			depth++
-		case ')', '}':
-			if depth > 0 {
-				depth--
-			}
-		}
-		if unicode.IsSpace(r) && depth == 0 {
-			terms = append(terms, searchTerm{start, i})
-			start = -1
+	cur := searchTerm{start: tokens[0].runeStart, end: tokens[0].runeEnd}
+	for i := 1; i < len(tokens); i++ {
+		prev, tok := tokens[i-1], tokens[i]
+		if tok.start > prev.end && prev.depth == 0 {
+			terms = append(terms, cur)
+			cur = searchTerm{start: tok.runeStart, end: tok.runeEnd}
+		} else {
+			cur.end = tok.runeEnd
 		}
 	}
-	if start >= 0 {
-		terms = append(terms, searchTerm{start, len(runes)})
-	}
-	return terms
+	return append(terms, cur)
 }
 
 func searchFilterTerms(query string) []searchTerm {

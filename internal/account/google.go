@@ -2,19 +2,13 @@ package account
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/mail"
-	"net/url"
 	"strings"
-	"sync"
-	"sync/atomic"
-	"time"
 
 	"github.com/hacke-rc/poste/internal/mailbox"
 	"golang.org/x/oauth2"
@@ -86,26 +80,12 @@ func googleConfig() (*oauth2.Config, error) {
 	}, nil
 }
 
-type googleCallback struct {
-	code string
-	err  error
-}
-
 type GoogleLogin struct {
-	URL             string
-	config          *oauth2.Config
-	userinfo        string
-	client          *http.Client
-	state, verifier string
-	ctx             context.Context
-	cancel          context.CancelFunc
-	server          *http.Server
-	listener        net.Listener
-	result          chan googleCallback
-	mu              sync.Mutex
-	accepted        bool
-	completed       atomic.Bool
-	closeOnce       sync.Once
+	URL      string
+	config   *oauth2.Config
+	userinfo string
+	client   *http.Client
+	*oauthLoopback
 }
 
 func BeginGoogle(ctx context.Context) (*GoogleLogin, error) {
@@ -118,79 +98,21 @@ func BeginGoogle(ctx context.Context) (*GoogleLogin, error) {
 
 // beginGoogle is the test seam; production always supplies the fixed endpoints.
 func beginGoogle(ctx context.Context, config *oauth2.Config, userinfo string, client *http.Client) (*GoogleLogin, error) {
-	if err := ctx.Err(); err != nil {
+	loopback, redirectURL, err := newOAuthLoopback(ctx, oauthLoopbackConfig{provider: "Google", path: "/oauth2/callback"})
+	if err != nil {
 		return nil, err
 	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		return nil, errors.New("could not open the local Google sign-in callback")
-	}
-	loginCtx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	copyConfig := *config
-	copyConfig.RedirectURL = "http://" + listener.Addr().String() + "/oauth2/callback"
-	l := &GoogleLogin{config: &copyConfig, userinfo: userinfo, client: client, state: oauth2.GenerateVerifier(), verifier: oauth2.GenerateVerifier(), ctx: loginCtx, cancel: cancel, listener: listener, result: make(chan googleCallback, 1)}
+	copyConfig.RedirectURL = redirectURL
+	l := &GoogleLogin{config: &copyConfig, userinfo: userinfo, client: client, oauthLoopback: loopback}
 	l.URL = l.config.AuthCodeURL(l.state, oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent select_account"), oauth2.S256ChallengeOption(l.verifier))
-	l.server = &http.Server{Handler: http.HandlerFunc(l.callback), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 8192}
-	go func() { _ = l.server.Serve(listener) }()
-	go func() { <-loginCtx.Done(); l.Close() }()
 	return l, nil
 }
 
-func (l *GoogleLogin) callback(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Connection", "close")
-	if r.Method != http.MethodGet || r.URL.Path != "/oauth2/callback" || r.URL.RawPath != "" || r.Host != l.listener.Addr().String() || len(r.URL.RawQuery) > 8192 {
-		http.Error(w, "Invalid sign-in callback.", http.StatusBadRequest)
-		return
-	}
-	q, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(q["state"]) != 1 || subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(l.state)) != 1 {
-		http.Error(w, "Invalid sign-in state. Return to Poste to try again.", http.StatusBadRequest)
-		return
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.accepted {
-		http.Error(w, "This sign-in callback was already received.", http.StatusConflict)
-		return
-	}
-	l.accepted = true
-	result := googleCallback{}
-	switch {
-	case len(q["error"]) == 1 && q.Get("error") == "access_denied" && len(q["code"]) == 0:
-		result.err = fmt.Errorf("%w: Google sign-in was cancelled or permission was declined", mailbox.ErrAuthentication)
-	case len(q["error"]) != 0 || len(q["code"]) != 1 || q.Get("code") == "":
-		result.err = fmt.Errorf("%w: Google returned an invalid sign-in callback; try again", mailbox.ErrAuthentication)
-	default:
-		result.code = q.Get("code")
-	}
-	const message = "Google sign-in received. You can close this tab and return to Poste.\n"
-	w.Header().Set("Content-Length", fmt.Sprint(len(message)))
-	_, _ = io.WriteString(w, message)
-	if flush, ok := w.(http.Flusher); ok {
-		flush.Flush()
-	}
-	l.result <- result
-	_ = l.listener.Close()
-}
-
 func (l *GoogleLogin) Close() {
-	if l == nil {
-		return
+	if l != nil {
+		l.oauthLoopback.Close()
 	}
-	l.closeOnce.Do(func() {
-		if l.cancel != nil {
-			l.cancel()
-		}
-		if l.server != nil {
-			_ = l.server.Close()
-		}
-		if l.listener != nil {
-			_ = l.listener.Close()
-		}
-	})
 }
 
 func googleAuthError(err error) error {
@@ -214,27 +136,18 @@ func hasGoogleMailScope(token *oauth2.Token) bool {
 }
 
 func (l *GoogleLogin) Complete(ctx context.Context) (Identity, *oauth2.Token, error) {
-	if l == nil || !l.completed.CompareAndSwap(false, true) {
+	if l == nil {
 		return Identity{}, nil, errors.New("Google sign-in is already complete; start a new sign-in")
 	}
-	defer l.Close()
-	var result googleCallback
-	select {
-	case <-ctx.Done():
-		return Identity{}, nil, ctx.Err()
-	case <-l.ctx.Done():
-		return Identity{}, nil, l.ctx.Err()
-	case result = <-l.result:
+	code, closeLogin, err := l.wait(ctx)
+	if err != nil {
+		return Identity{}, nil, err
 	}
-	if result.err != nil {
-		return Identity{}, nil, result.err
-	}
-	exchangeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	stop := context.AfterFunc(l.ctx, cancel)
-	defer stop()
+	defer closeLogin()
+	exchangeCtx, cancel := l.exchangeContext(ctx)
 	defer cancel()
 	exchangeCtx = context.WithValue(exchangeCtx, oauth2.HTTPClient, l.client)
-	token, err := l.config.Exchange(exchangeCtx, result.code, oauth2.VerifierOption(l.verifier))
+	token, err := l.config.Exchange(exchangeCtx, code, oauth2.VerifierOption(l.verifier))
 	if err != nil {
 		return Identity{}, nil, googleAuthError(err)
 	}

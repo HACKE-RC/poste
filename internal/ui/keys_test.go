@@ -127,3 +127,30 @@ func TestForwardPasteToMenuNumberInput(t *testing.T) {
 		t.Fatalf("paste did not reach numberInput: got %q, want %q", got, "42")
 	}
 }
+
+func TestActiveModalPrecedence(t *testing.T) {
+	m := blankModel(false, nil)
+	if m.activeModal() != modalNone || m.hasModal() {
+		t.Fatalf("empty model modal = %v (hasModal=%v), want modalNone", m.activeModal(), m.hasModal())
+	}
+
+	m.confirm = confirmTrash
+	if m.activeModal() != modalConfirm || !m.hasModal() {
+		t.Fatalf("confirm modal = %v, want modalConfirm", m.activeModal())
+	}
+
+	m.folderPicker = true
+	if m.activeModal() != modalFolderPicker {
+		t.Fatalf("folderPicker over confirm = %v, want modalFolderPicker", m.activeModal())
+	}
+
+	m.themePicker = true
+	if m.activeModal() != modalThemePicker {
+		t.Fatalf("themePicker over folderPicker = %v, want modalThemePicker", m.activeModal())
+	}
+
+	m.menu.kind = menuCommands
+	if m.activeModal() != modalOverlay {
+		t.Fatalf("menu over themePicker = %v, want modalOverlay", m.activeModal())
+	}
+}

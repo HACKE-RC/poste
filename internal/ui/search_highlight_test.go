@@ -56,11 +56,16 @@ func TestSearchHighlightMarksResultsWithoutChangingText(t *testing.T) {
 	}
 }
 
-func TestSearchHighlightsKeepLiteralBackslashGrammar(t *testing.T) {
+func TestSearchHighlightsHandleEscapedQuotes(t *testing.T) {
 	h := searchHighlightsFor(`subject:"one \"two" budget`)
-	text := `one \"two" budget`
-	if h.subject == nil || h.subject.FindString(text) != text || h.body != nil || h.sender != nil {
-		t.Fatalf("highlighting changed its literal-backslash query grammar: %#v", h)
+	if h.subject == nil || h.subject.FindString(`one "two`) != `one "two` {
+		t.Fatalf("subject highlight missed unescaped phrase: %#v", h)
+	}
+	if h.body == nil || h.body.FindString("budget") != "budget" || h.sender == nil || h.sender.FindString("budget") != "budget" {
+		t.Fatalf("free-text term after escaped quote was swallowed: %#v", h)
+	}
+	if h.body.FindString(`one "two`) != "" {
+		t.Fatalf("subject-scoped term leaked into body highlights: %#v", h)
 	}
 }
 

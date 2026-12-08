@@ -81,26 +81,27 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 	}
 	// Anything but a rest of the pointer puts the preview away.
 	m.hidePeek()
+	modal := m.activeModal()
 	if v.Action != mousePress {
 		// Motion and release only drag a text selection, cell by cell.
 		if m.selection.active {
 			cmd, _ := m.readerMouse(v)
 			return cmd, true
 		}
-		return nil, m.menu.kind != menuNone || m.mode == modeOnboarding || m.themePicker || m.folderPicker || m.hasConfirmPopup() || m.mode == modeMail && m.searching || m.mailScreen() || m.attachments.open
+		return nil, modal != modalNone && (modal != modalConfirm || m.hasConfirmPopup()) || m.mode == modeOnboarding || m.mode == modeMail && m.searching || m.mailScreen() || m.attachments.open
 	}
 	t := m.targetAt(v.X, v.Y)
 	left := v.Button == tea.MouseLeft
 	switch {
-	case m.menu.kind != menuNone:
+	case modal == modalOverlay:
 		return m.menuMouse(v, t), true
 	case m.mode == modeOnboarding:
 		return m.onboardingMouse(v, t), true
-	case m.themePicker:
+	case modal == modalThemePicker:
 		return m.themeMouse(v, t), true
-	case m.folderPicker:
+	case modal == modalFolderPicker:
 		return m.folderMouse(v, t), true
-	case m.hasConfirmPopup():
+	case modal == modalConfirm && m.hasConfirmPopup():
 		return m.confirmMouse(v, t), true
 	case m.mode == modeMail && left && t.kind == "key":
 		return m.click(t)
@@ -129,14 +130,14 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 		return nil, true
 	case m.mailScreen():
 		return m.mouse(v, t), true
-	case m.mode == modeCompose && left && t.kind == "composeFrom" && m.confirm == confirmNone:
+	case m.mode == modeCompose && left && t.kind == "composeFrom" && !m.hasModal():
 		if err := m.persistDraft(account.DraftStateDraft); err != nil {
 			m.setStatus(err.Error(), true)
 			return nil, true
 		}
 		m.openMenu(menuAccounts)
 		return nil, true
-	case m.mode == modeCompose && left && t.kind == "composeChoice" && m.confirm == confirmNone:
+	case m.mode == modeCompose && left && t.kind == "composeChoice" && !m.hasModal():
 		if t.index >= 0 && t.index < len(m.composeChoices) {
 			m.composeChoice = t.index
 			if m.acceptComposeCompletion() {
@@ -144,16 +145,16 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 			}
 		}
 		return nil, true
-	case m.mode == modeCompose && left && t.kind == "composeFiles" && m.confirm == confirmNone:
+	case m.mode == modeCompose && left && t.kind == "composeFiles" && !m.hasModal():
 		m.openMenu(menuComposeFiles)
 		return nil, true
-	case m.mode == modeCompose && left && t.kind == "composeQuote" && m.confirm == confirmNone:
+	case m.mode == modeCompose && left && t.kind == "composeQuote" && !m.hasModal():
 		return m.toggleQuote(), true
-	case m.mode == modeCompose && left && t.kind == "composeCopies" && m.confirm == confirmNone:
+	case m.mode == modeCompose && left && t.kind == "composeCopies" && !m.hasModal():
 		return m.showComposeCopies(), true
-	case m.mode == modeCompose && left && t.kind == "composeClose" && m.confirm == confirmNone:
+	case m.mode == modeCompose && left && t.kind == "composeClose" && !m.hasModal():
 		return m.composeKey(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}), true
-	case m.mode == modeCompose && left && t.kind == "composeSend" && m.confirm == confirmNone:
+	case m.mode == modeCompose && left && t.kind == "composeSend" && !m.hasModal():
 		return m.composeKey(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl}), true
 	case m.mode == modeSetup:
 		return m.setupMouse(v, t), true
@@ -164,7 +165,7 @@ func (m *Model) mouseEvent(v mouseMsg) (tea.Cmd, bool) {
 // mailScreen reports whether the panes take the mouse: no picker, search or
 // question covers them.
 func (m Model) mailScreen() bool {
-	return m.mode == modeMail && !m.folderPicker && !m.searching && m.confirm == confirmNone
+	return m.mode == modeMail && !m.hasModal() && !m.searching
 }
 
 // listLeft is the first column of the message list.
