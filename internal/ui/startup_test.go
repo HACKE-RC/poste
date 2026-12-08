@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/background"
 	"github.com/hacke-rc/poste/internal/mailbox"
 )
@@ -624,5 +625,63 @@ func TestBrokerFoldersRefreshAfterPageWithoutResumer(t *testing.T) {
 	m = next.(Model)
 	if m.foldersRemembered || !slices.Equal(m.folders, current) {
 		t.Fatal("successful live refresh did not replace remembered folders")
+	}
+}
+
+func TestExpiredLoginOpensFullscreenPromptEvenWithCachedMail(t *testing.T) {
+	m := cachedStartup(t)
+	identity := account.Identity{Email: m.email, Auth: account.GoogleAuth}
+	m.identities = []account.Identity{identity}
+	expiredErr := fmt.Errorf("%w: Google sign-in expired", mailbox.ErrAuthentication)
+
+	next, _ := m.Update(connected{email: m.email, signInRequired: true, err: expiredErr})
+	m = next.(Model)
+	if m.mode != modeSetup || !m.browserOAuthSetup || !m.setupReturnToMail {
+		t.Fatalf("expected fullscreen OAuth recovery prompt, got mode=%q browser=%v returnToMail=%v", m.mode, m.browserOAuthSetup, m.setupReturnToMail)
+	}
+	view := m.setupView()
+	if !strings.Contains(view, "Reconnect "+m.email) || !strings.Contains(view, "Esc cached mail") || !strings.Contains(view, "Google sign-in") || !strings.Contains(view, "expired") {
+		t.Fatalf("fullscreen recovery prompt missing reconnect/escape/reason:\n%s", view)
+	}
+
+	// Esc dismisses back to cached mail and suppresses repeat background popups.
+	m, _ = key(m, "esc")
+	if m.mode != modeMail || m.setupReturnToMail || !m.authPromptDismissed {
+		t.Fatalf("Esc did not return to cached mail cleanly: mode=%q returnToMail=%v dismissed=%v", m.mode, m.setupReturnToMail, m.authPromptDismissed)
+	}
+	if !strings.Contains(m.status, "Cached mail") || !strings.Contains(m.status, "i sign in") {
+		t.Fatalf("cached mail status missing after dismiss: %q", m.status)
+	}
+	next, _ = m.Update(connected{email: m.email, signInRequired: true, err: expiredErr})
+	m = next.(Model)
+	if m.mode != modeMail {
+		t.Fatalf("background retry reopened dismissed auth prompt: mode=%q", m.mode)
+	}
+
+	// Pressing i explicitly reopens the fullscreen recovery prompt.
+	m.signInAgain()
+	if m.mode != modeSetup || !m.browserOAuthSetup || !m.setupReturnToMail || m.authPromptDismissed {
+		t.Fatalf("explicit signInAgain did not reopen fullscreen prompt: mode=%q returnToMail=%v dismissed=%v", m.mode, m.setupReturnToMail, m.authPromptDismissed)
+	}
+}
+
+func TestMidSessionAuthExpiryOpensFullscreenPromptAndProtectsCompose(t *testing.T) {
+	m := cachedStartup(t)
+	m.online = true
+	expiredErr := fmt.Errorf("%w: token revoked", mailbox.ErrAuthentication)
+
+	// Active composer must not be hijacked by a background auth failure.
+	m.mode = modeCompose
+	m.acceptVisiblePage(loaded{token: m.loadToken, err: expiredErr})
+	if m.mode != modeCompose {
+		t.Fatalf("auth expiry hijacked active composer: mode=%q", m.mode)
+	}
+
+	// In mail view, a live refresh auth failure opens the fullscreen prompt immediately.
+	m.mode = modeMail
+	m.online = true
+	cmd := m.acceptVisiblePage(loaded{token: m.loadToken, err: expiredErr})
+	if m.mode != modeSetup || !m.setupReturnToMail || m.online || cmd == nil {
+		t.Fatalf("mid-session auth expiry did not open fullscreen prompt: mode=%q returnToMail=%v online=%v", m.mode, m.setupReturnToMail, m.online)
 	}
 }

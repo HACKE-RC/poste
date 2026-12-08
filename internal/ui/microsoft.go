@@ -86,6 +86,12 @@ func (m Model) microsoftSetupScreen() (string, zones) {
 			body = append(body, "")
 		}
 	}
+	if m.setupReturnToMail && m.mailAddress() != "" {
+		for _, line := range strings.Split(m.wrap("Reconnect "+m.privateText(m.mailAddress()), w), "\n") {
+			body = append(body, p.normal.Render(line))
+		}
+		gap()
+	}
 	if m.microsoftLogin != nil {
 		lead := p.quiet.Render("Enter this code at ")
 		link := p.link.Render("microsoft.com/devicelogin")

@@ -22,23 +22,26 @@ import (
 // each account the user has switched away from.
 type Model struct {
 	// Account session.
-	generation       uint64 // scopes async results to this view; see App
-	demo             bool
-	email            string // account key; mailAddress supplies the sender address
-	identities       []account.Identity
-	accountViews     map[string]*Model
-	returnAccount    string // account to return to when setup is cancelled
-	service          mailbox.Service
-	store            *mailbox.Store
-	prefs            account.Preferences
-	online           bool
-	restoring        bool
-	syncing          bool
-	hasSnapshot      bool
-	connectionNotice string
-	history          []account.ActionRecord
-	unread           *unreadState
-	reminders        reminderState
+	generation          uint64 // scopes async results to this view; see App
+	demo                bool
+	email               string // account key; mailAddress supplies the sender address
+	identities          []account.Identity
+	accountViews        map[string]*Model
+	returnAccount       string // account to return to when setup is cancelled
+	service             mailbox.Service
+	store               *mailbox.Store
+	prefs               account.Preferences
+	online              bool
+	restoring           bool
+	syncing             bool
+	hasSnapshot         bool
+	setupReturnToMail   bool
+	authPromptDismissed bool
+	authExpiredReason   string
+	connectionNotice    string
+	history             []account.ActionRecord
+	unread              *unreadState
+	reminders           reminderState
 
 	// Screen.
 	width, height int

@@ -288,6 +288,9 @@ func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
 	}
 	m.syncing = false
 	if v.err != nil {
+		if !m.demo && errors.Is(v.err, mailbox.ErrAuthentication) {
+			return m.promptExpiredSignIn(m.email, v.err)
+		}
 		if errors.Is(v.err, mailbox.ErrMailboxChanged) && m.pageIndex > 0 {
 			m.preloaded = nil
 			m.resetPages()

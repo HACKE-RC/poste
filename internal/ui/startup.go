@@ -293,9 +293,49 @@ func (m *Model) signInAgain() tea.Cmd {
 		return nil
 	}
 	identity := m.currentIdentity()
+	m.authPromptDismissed = false
+	m.setupReturnToMail = m.hasSnapshot
 	m.mode = modeSetup
 	m.busy = false
 	m.prepareSignInAgain(identity)
+	return textinput.Blink
+}
+
+// promptExpiredSignIn opens the fullscreen sign-in recovery screen when an
+// account's saved credentials or OAuth tokens expire, while allowing the user
+// to Esc back to cached mail if a snapshot is available.
+func (m *Model) promptExpiredSignIn(email string, err error) tea.Cmd {
+	m.online = false
+	reason := ""
+	if err != nil {
+		reason = err.Error()
+	}
+	if m.mode == modeCompose || m.mode == modeOnboarding || m.mode == modeSetup || m.authPromptDismissed {
+		if m.hasSnapshot {
+			m.setStatus("Cached mail · "+reason+" · R retry · i sign in", true)
+		} else if reason != "" {
+			m.setStatus(reason, true)
+		}
+		return nil
+	}
+	identity := account.IdentityFor(email)
+	if strings.EqualFold(email, m.email) {
+		identity = m.currentIdentity()
+	}
+	if identity.Provider == "" && m.setupProvider != "" {
+		identity.Provider = m.setupProvider // a new account, not yet saved
+	}
+	m.setupReturnToMail = m.hasSnapshot
+	m.authExpiredReason = reason
+	m.mode = modeSetup
+	m.busy = false
+	m.prepareSignInAgain(identity)
+	if reason != "" {
+		m.setStatus(reason, true)
+	}
+	if m.browserOAuthSetup || m.microsoftSetup {
+		return nil
+	}
 	return textinput.Blink
 }
 
@@ -320,6 +360,9 @@ func (m *Model) acceptConnection(v connected) tea.Cmd {
 	}
 	if v.err == nil && len(v.folders) > 0 {
 		m.stopBrowserOAuth()
+		m.setupReturnToMail = false
+		m.authPromptDismissed = false
+		m.authExpiredReason = ""
 	}
 	if v.err == nil && len(v.folders) > 0 && !strings.EqualFold(m.email, v.email) {
 		// A different login gets fresh mail, draft, thread, and outbox state.
@@ -507,15 +550,18 @@ func (m *Model) acceptFolders(v foldersListed) tea.Cmd {
 	return tea.Batch(next, m.syncDraftsAfterConnecting())
 }
 
-// connectionFailed keeps cached mail on screen when there is some; without
-// it, the account goes back to the sign-in form.
+// connectionFailed opens the fullscreen sign-in recovery prompt when saved
+// credentials have expired, and otherwise keeps cached mail on screen.
 func (m *Model) connectionFailed(v connected) tea.Cmd {
 	m.online = false
+	if v.signInRequired {
+		return m.promptExpiredSignIn(v.email, v.err)
+	}
 	if m.hasSnapshot {
 		m.setStatus("Cached mail · "+v.err.Error()+" · R retry · i sign in", true)
 		return nil
 	}
-	if m.mode != modeConnecting || v.signInRequired {
+	if m.mode != modeConnecting {
 		identity := account.IdentityFor(v.email)
 		if strings.EqualFold(v.email, m.email) {
 			identity = m.currentIdentity()

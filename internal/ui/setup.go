@@ -316,6 +316,19 @@ func (m *Model) leaveSetup(key string) tea.Cmd {
 			return nil
 		}
 	}
+	if key == "esc" && m.setupReturnToMail {
+		if !m.busy {
+			m.setupReturnToMail = false
+			m.authPromptDismissed = true
+			m.mode = modeMail
+			if m.authExpiredReason != "" {
+				m.setStatus("Cached mail · "+m.authExpiredReason+" · R retry · i sign in", true)
+			} else {
+				m.setStatus("", false)
+			}
+		}
+		return nil
+	}
 	if key == "esc" && m.returnAccount != "" {
 		m.busy = false
 		return m.switchAccount(m.returnAccount)
@@ -344,6 +357,7 @@ func (m *Model) showProviderChooser() {
 	m.stopBrowserOAuth()
 	m.mode = modeSetup
 	m.setupChoosing = true
+	m.setupReturnToMail = false
 	m.microsoftSetup = false
 	m.browserOAuthSetup = false
 	m.browserOAuthExpectedEmail = ""
@@ -355,6 +369,7 @@ func (m *Model) openSetupForm(provider string) {
 	m.stopBrowserOAuth()
 	m.mode = modeSetup
 	m.setupChoosing = false
+	m.setupReturnToMail = false
 	m.microsoftSetup = provider == account.MicrosoftProvider
 	m.browserOAuthSetup = supportsBrowserOAuth(provider)
 	m.browserOAuthExpectedEmail = ""
@@ -950,6 +965,8 @@ func (m Model) setupBackLabel() string {
 		return "Esc cancel"
 	case m.busy && m.returnAccount == "" && !m.onboarding.returnToFinish:
 		return ""
+	case m.setupReturnToMail:
+		return "Esc cached mail"
 	}
 	return "Esc back"
 }
