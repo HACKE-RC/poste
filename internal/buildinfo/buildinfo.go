@@ -10,7 +10,7 @@ import (
 
 // Version is the semantic version of this release. A release tag vX.Y.Z
 // must match it; the release workflow checks.
-const Version = "0.15.4"
+const Version = "0.15.5"
 
 // Module is poste's Go module path; checkouts and binaries from before it
 // moved to GitHub name the module plain "poste".
