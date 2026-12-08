@@ -380,3 +380,68 @@ func TestSendUpgradesSubmissionPortWithStartTLS(t *testing.T) {
 		t.Fatalf("session %q", session)
 	}
 }
+
+type plainGreetingListener struct{ net.Listener }
+
+func (l plainGreetingListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &plainGreetingConn{Conn: conn}, nil
+}
+
+type plainGreetingConn struct {
+	net.Conn
+	greeted bool
+}
+
+func (c *plainGreetingConn) Write(p []byte) (int, error) {
+	if !c.greeted {
+		c.greeted = true
+		if _, err := c.Conn.Write([]byte("* OK ready\r\n")); err != nil {
+			return 0, err
+		}
+		return len(p), nil
+	}
+	return c.Conn.Write(p)
+}
+
+func TestSTARTTLSWithPlainGreeting(t *testing.T) {
+	httpServer := httptest.NewTLSServer(nil)
+	cfg := httpServer.TLS.Clone()
+	httpServer.Close()
+	be := memory.New()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := server.New(movingBackend{Backend: be, mu: new(sync.Mutex)})
+	srv.TLSConfig = cfg
+	srv.ErrorLog = log.New(io.Discard, "", 0)
+	go func() { _ = srv.Serve(plainGreetingListener{listener}) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	g := &Gmail{
+		Email:    "username",
+		Password: "password",
+		dialTLS: func(string) (net.Conn, error) {
+			return net.Dial("tcp", listener.Addr().String())
+		},
+		Server: Server{Name: "Test", IMAPHost: "127.0.0.1", IMAPPort: 143, SMTPHost: "127.0.0.1", SMTPPort: 587, Insecure: true},
+	}
+	t.Cleanup(func() {
+		g.Close()
+		for _, s := range []*gmailSession{&g.listing, &g.reader, &g.background} {
+			s.mu.Lock()
+			g.dropLocked(s)
+			s.mu.Unlock()
+		}
+	})
+	folders, err := g.Folders()
+	if err != nil {
+		t.Fatalf("STARTTLS with plain * OK greeting failed: %v", err)
+	}
+	if len(folders) == 0 {
+		t.Fatal("expected at least INBOX")
+	}
+}

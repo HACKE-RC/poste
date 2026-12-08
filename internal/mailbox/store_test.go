@@ -328,3 +328,34 @@ func TestCachePruningProtectsOutlookInboxPage(t *testing.T) {
 		t.Fatalf("Outlook first Inbox page was evicted: %v", err)
 	}
 }
+
+func TestSetBudgetResetsToDefault(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	store, err := OpenStore("reset@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folders := []Folder{{Name: "Inbox", Path: "INBOX", Role: FolderInbox}}
+	store.SetBudget(256)
+	store.SaveFolders(folders)
+	// 150 MiB of sparse files: fits in 256 MiB, exceeds the 128 MiB default.
+	for n := range 5 {
+		path := filepath.Join(store.dir, fmt.Sprintf("letter-reset-%d.json", n))
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Truncate(path, 30<<20); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store.SaveFolders(folders)
+	if _, bytes := cacheUsage(t, store); bytes < 150<<20 {
+		t.Fatalf("expected 150 MiB under 256 MiB budget, got %d MiB", bytes>>20)
+	}
+	// Resetting to default (0) must lower the budget back to 128 MiB and prune on next write.
+	store.SetBudget(0)
+	store.SaveFolders(folders)
+	if _, bytes := cacheUsage(t, store); bytes > diskBudget {
+		t.Fatalf("cache holds %d MiB after SetBudget(0) reset to default %d MiB", bytes>>20, diskBudget>>20)
+	}
+}

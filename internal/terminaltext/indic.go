@@ -3,7 +3,6 @@
 package terminaltext
 
 import (
-	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -18,8 +17,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rivo/uniseg"
 )
-
-var markerEndBytes = []byte(markerEnd)
 
 // Poste's private markers are APC sequences: Bubble Tea's cell renderer drops
 // unknown OSC sequences but carries terminated APC sequences to the terminal
@@ -286,7 +283,7 @@ func (w *Writer) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.pending == "" {
-		if plain := scanPlainBytes(p); plain == len(p) {
+		if plain := scanPlain(p); plain == len(p) {
 			if _, err := w.dst.Write(p); err != nil {
 				return 0, err
 			}
@@ -301,7 +298,7 @@ func (w *Writer) Write(p []byte) (int, error) {
 	var out strings.Builder
 	out.Grow(len(w.pending))
 	for len(w.pending) > 0 {
-		if plain := scanPlainString(w.pending); plain > 0 {
+		if plain := scanPlain(w.pending); plain > 0 {
 			out.WriteString(w.pending[:plain])
 			w.pending = w.pending[plain:]
 			continue
@@ -348,13 +345,13 @@ func stripRedrawTags(s string) string {
 	return b.String()
 }
 
-// scanPlainBytes returns the length of the leading prefix of p that contains
-// no poste markers, no Devanagari/ZWNJ/ZWJ runs, no incomplete escape sequences
+// scanPlain returns the length of the leading prefix of s that contains no
+// poste markers, no Devanagari/ZWNJ/ZWJ runs, no incomplete escape sequences
 // of interest, and no trailing incomplete UTF-8 rune.
-func scanPlainBytes(p []byte) int {
-	n := len(p)
+func scanPlain[T ~[]byte | ~string](s T) int {
+	n := len(s)
 	for i := 0; i < n; {
-		c := p[i]
+		c := s[i]
 		if c < 0x80 {
 			if c != 0x1b {
 				i++
@@ -363,11 +360,11 @@ func scanPlainBytes(p []byte) int {
 			if i+1 >= n {
 				return i
 			}
-			switch p[i+1] {
+			switch s[i+1] {
 			case '[':
 				// CSI sequence: skip until final byte 0x40..0x7E.
 				j := i + 2
-				for j < n && p[j] >= 0x20 && p[j] < 0x40 {
+				for j < n && s[j] >= 0x20 && s[j] < 0x40 {
 					j++
 				}
 				if j >= n {
@@ -379,36 +376,45 @@ func scanPlainBytes(p []byte) int {
 				if i+2 >= n {
 					return i
 				}
-				if p[i+2] == 'p' {
+				if s[i+2] == 'p' {
 					// Potential \x1b_poste-... marker.
 					return i
 				}
 				// Non-poste APC (e.g. Kitty graphics \x1b_G...): jump to ST (\x1b\\).
-				end := bytes.Index(p[i+2:], markerEndBytes)
-				if end < 0 {
+				j := i + 2
+				found := false
+				for j+1 < n {
+					if s[j] == 0x1b && s[j+1] == '\\' {
+						i = j + 2
+						found = true
+						break
+					}
+					j++
+				}
+				if !found {
 					return i
 				}
-				i = i + 2 + end + len(markerEndBytes)
 				continue
 			case ']':
 				// OSC sequence (may contain Devanagari URLs): jump to BEL or ST.
 				j := i + 2
 				found := false
 				for j < n {
-					if p[j] == '\a' {
+					if s[j] == '\a' {
 						i = j + 1
 						found = true
 						break
 					}
-					if p[j] == 0x1b {
+					if s[j] == 0x1b {
 						if j+1 >= n {
 							return i
 						}
-						if p[j+1] == '\\' {
+						if s[j+1] == '\\' {
 							i = j + 2
 							found = true
 							break
 						}
+						return i
 					}
 					j++
 				}
@@ -423,15 +429,15 @@ func scanPlainBytes(p []byte) int {
 		}
 		// Non-ASCII UTF-8 byte.
 		if c == 0xE0 {
-			if i+1 >= n || p[i+1] == 0xA4 || p[i+1] == 0xA5 {
+			if i+1 >= n || s[i+1] == 0xA4 || s[i+1] == 0xA5 {
 				return i
 			}
 		} else if c == 0xE2 {
-			if i+2 >= n || (p[i+1] == 0x80 && (p[i+2] == 0x8C || p[i+2] == 0x8D)) {
+			if i+2 >= n || (s[i+1] == 0x80 && (s[i+2] == 0x8C || s[i+2] == 0x8D)) {
 				return i
 			}
 		}
-		if n-i < 4 && !utf8.FullRune(p[i:]) {
+		if n-i < 4 && !fullRune(s[i:]) {
 			return i
 		}
 		// Advance past this UTF-8 rune.
@@ -452,92 +458,14 @@ func scanPlainBytes(p []byte) int {
 	return n
 }
 
-func scanPlainString(s string) int {
-	n := len(s)
-	for i := 0; i < n; {
-		c := s[i]
-		if c < 0x80 {
-			if c != 0x1b {
-				i++
-				continue
-			}
-			if i+1 >= n {
-				return i
-			}
-			switch s[i+1] {
-			case '[':
-				j := i + 2
-				for j < n && s[j] >= 0x20 && s[j] < 0x40 {
-					j++
-				}
-				if j >= n {
-					return i
-				}
-				i = j + 1
-				continue
-			case '_':
-				if i+2 >= n {
-					return i
-				}
-				if s[i+2] == 'p' {
-					return i
-				}
-				end := strings.Index(s[i+2:], markerEnd)
-				if end < 0 {
-					return i
-				}
-				i = i + 2 + end + len(markerEnd)
-				continue
-			case ']':
-				end := strings.IndexAny(s[i+2:], "\a\x1b")
-				if end < 0 {
-					return i
-				}
-				j := i + 2 + end
-				if s[j] == '\a' {
-					i = j + 1
-					continue
-				}
-				if j+1 >= n {
-					return i
-				}
-				if s[j+1] == '\\' {
-					i = j + 2
-					continue
-				}
-				return i
-			default:
-				i += 2
-				continue
-			}
-		}
-		if c == 0xE0 {
-			if i+1 >= n || s[i+1] == 0xA4 || s[i+1] == 0xA5 {
-				return i
-			}
-		} else if c == 0xE2 {
-			if i+2 >= n || (s[i+1] == 0x80 && (s[i+2] == 0x8C || s[i+2] == 0x8D)) {
-				return i
-			}
-		}
-		if n-i < 4 && !utf8.FullRuneInString(s[i:]) {
-			return i
-		}
-		switch {
-		case c < 0xC0:
-			i++
-		case c < 0xE0:
-			i += 2
-		case c < 0xF0:
-			i += 3
-		default:
-			i += 4
-		}
-		if i > n {
-			return n
-		}
+func fullRune[T ~[]byte | ~string](s T) bool {
+	switch v := any(s).(type) {
+	case []byte:
+		return utf8.FullRune(v)
+	case string:
+		return utf8.FullRuneInString(v)
 	}
-	return n
+	return true
 }
 
 func (w *Writer) Flush() error {

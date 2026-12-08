@@ -224,6 +224,9 @@ func (c *Cached) rememberLocked(key messageKey, letter Letter) {
 	if size > cacheBytes {
 		return
 	}
+	if existing, ok := c.entries[key]; ok {
+		c.evictLocked(existing)
+	}
 	c.entries[key] = c.lru.PushFront(cachedLetter{key, letter, size})
 	c.bytes += size
 	for c.lru.Len() > cacheEntries || c.bytes > cacheBytes {

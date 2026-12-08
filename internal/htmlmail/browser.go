@@ -297,7 +297,21 @@ func startBrowser() (context.Context, func(), error) {
 		}
 		removeSingleton(filepath.Dir(socket))
 	}
-	if err := chromedp.Run(browser); err != nil {
+	// Bound startup without wrapping browser in a timeout context (which would
+	// terminate the allocated Chromium process as soon as startBrowser returns).
+	timer := time.AfterFunc(15*time.Second, func() {
+		cancelBrowser()
+		cancelAllocator()
+	})
+	err = chromedp.Run(browser)
+	if !timer.Stop() {
+		stop()
+		if err == nil {
+			err = context.DeadlineExceeded
+		}
+		return nil, nil, fmt.Errorf("start Chromium: %w", err)
+	}
+	if err != nil {
 		stop()
 		return nil, nil, err
 	}

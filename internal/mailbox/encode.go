@@ -112,12 +112,12 @@ func writeMailHeaders(w io.Writer, from string, headers addressHeaders, d Draft)
 	if _, err := rand.Read(id[:]); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@poste.local>\r\n",
-		from, headers.to, mime.QEncoding.Encode("utf-8", d.Subject), time.Now().Format(time.RFC1123Z), hex.EncodeToString(id[:]))
+	_, err := fmt.Fprintf(w, "From: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@poste.local>\r\n",
+		from, mime.QEncoding.Encode("utf-8", d.Subject), time.Now().Format(time.RFC1123Z), hex.EncodeToString(id[:]))
 	if err != nil {
 		return err
 	}
-	for _, h := range []struct{ name, value string }{{"Cc", headers.cc}, {"Reply-To", headers.replyTo}, {"Bcc", headers.bcc}} {
+	for _, h := range []struct{ name, value string }{{"To", headers.to}, {"Cc", headers.cc}, {"Reply-To", headers.replyTo}, {"Bcc", headers.bcc}} {
 		if h.value != "" {
 			if _, err = fmt.Fprintf(w, "%s: %s\r\n", h.name, h.value); err != nil {
 				return err

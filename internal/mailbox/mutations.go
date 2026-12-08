@@ -96,6 +96,17 @@ func (d *Demo) Apply(change Mutation) (Receipt, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	l, ok := d.letters[change.Message.UID]
+	if !ok && change.Kind == MutationFlag && change.Message.ThreadID != "" {
+		entries := d.threads[change.Message.ThreadID]
+		for i := range entries {
+			if entries[i].UID == change.Message.UID || (change.Message.GmailID != "" && entries[i].GmailID == change.Message.GmailID) {
+				before := MailState{Folder: change.Folder, Message: entries[i].Message}
+				SetMessageFlag(&entries[i].Message, change.Flag, change.Value)
+				after := MailState{Folder: change.Folder, Message: entries[i].Message}
+				return Receipt{Mutation: change, Before: before, After: after, Undoable: true}, nil
+			}
+		}
+	}
 	if !ok {
 		return Receipt{}, fmt.Errorf("message no longer exists")
 	}

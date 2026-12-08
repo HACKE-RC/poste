@@ -2,6 +2,17 @@ package mailbox
 
 const PageSize = 20
 
+// opaqueCursorService is implemented by providers whose Page.NextBefore cursor
+// is an opaque token rather than a message UID.
+type opaqueCursorService interface {
+	opaqueCursors() bool
+}
+
+func hasOpaqueCursors(s Service) bool {
+	p, ok := As[opaqueCursorService](s)
+	return ok && p.opaqueCursors()
+}
+
 // SplitPages preserves UID cursors while dividing one fetch into display pages.
 func SplitPages(result Page) []Page {
 	if len(result.Messages) == 0 {

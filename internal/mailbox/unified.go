@@ -421,10 +421,14 @@ func (u *Unified) Apply(change Mutation) (Receipt, error) {
 		return Receipt{}, err
 	}
 	u.updateSnapshots(change)
+	afterFolder := change.Folder
+	if change.Kind == MutationMove {
+		afterFolder = change.Destination
+	}
 	return Receipt{
 		Mutation:      change,
 		Before:        MailState{Folder: change.Folder, Message: change.Message},
-		After:         MailState{Folder: change.Destination, Message: u.Wrap(origin.Account, receipt.After.Folder, receipt.After.Message)},
+		After:         MailState{Folder: afterFolder, Message: u.Wrap(origin.Account, receipt.After.Folder, receipt.After.Message)},
 		Undoable:      receipt.Undoable,
 		SourceAccount: origin.Account,
 		SourceReceipt: &receipt,

@@ -112,14 +112,14 @@ func layout(ctx context.Context) ([]Link, []TextRun, error) {
 				fontFamily[n] = fam
 			}
 		}
-		if href[n] == "" || nodes.NodeType[n] != 1 || li >= len(tree.Bounds) {
+		if href[n] == "" || n >= len(nodes.NodeType) || nodes.NodeType[n] != 1 || li >= len(tree.Bounds) {
 			continue
 		}
 		display := ""
 		if li < len(tree.Styles) && len(tree.Styles[li]) > 0 {
 			display = str(tree.Styles[li][0])
 		}
-		if display == "inline" && str(int64(nodes.NodeName[n])) != "IMG" {
+		if display == "inline" && (n >= len(nodes.NodeName) || str(int64(nodes.NodeName[n])) != "IMG") {
 			continue
 		}
 		if b, ok := box(tree.Bounds[li]); ok {

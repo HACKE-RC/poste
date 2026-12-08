@@ -16,6 +16,7 @@ package main
 
 import (
 	"io"
+	"sync"
 	"syscall/js"
 
 	tea "charm.land/bubbletea/v2"
@@ -39,40 +40,62 @@ func main() {
 	// headings stay normal size. Output skips terminaltext.NewWriter: xterm.js
 	// has no OSC 66, and it ignores the markers that come with each group.
 	terminaltext.EnableUnscaled()
-	var input *io.PipeWriter
+	var mu sync.Mutex
+	var input chan string
 	var program *tea.Program
 	js.Global().Set("posteInput", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		if input != nil && len(args) == 1 {
-			text := args[0].String()
-			// A pipe write waits for the reader, which the page's event
-			// loop must not do.
-			go func() { _, _ = io.WriteString(input, text) }()
+		if len(args) != 1 {
+			return nil
 		}
+		text := args[0].String()
+		mu.Lock()
+		if input != nil {
+			// Preserve key/mouse ordering without blocking the page's event loop.
+			select {
+			case input <- text:
+			default:
+			}
+		}
+		mu.Unlock()
 		return nil
 	}))
 	js.Global().Set("posteResize", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		if program != nil && len(args) == 2 {
-			program.Send(tea.WindowSizeMsg{Width: args[0].Int(), Height: args[1].Int()})
+		if len(args) != 2 {
+			return nil
+		}
+		mu.Lock()
+		p := program
+		mu.Unlock()
+		if p != nil {
+			p.Send(tea.WindowSizeMsg{Width: args[0].Int(), Height: args[1].Int()})
 		}
 		return nil
 	}))
 	js.Global().Set("posteStop", js.FuncOf(func(js.Value, []js.Value) any {
-		if program != nil {
-			program.Kill()
+		mu.Lock()
+		p := program
+		mu.Unlock()
+		if p != nil {
+			p.Kill()
 		}
 		return nil
 	}))
 	js.Global().Set("posteStart", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		if program != nil || len(args) < 2 {
+		if len(args) < 2 {
+			return nil
+		}
+		mu.Lock()
+		if program != nil {
+			mu.Unlock()
 			return nil
 		}
 		if len(args) > 2 {
 			// An unknown ID leaves the theme as it was.
 			_ = ui.SetTheme(args[2].String())
 		}
-		var reader *io.PipeReader
-		reader, input = io.Pipe()
-		program = tea.NewProgram(ui.NewApp(true),
+		reader, pipeWriter := io.Pipe()
+		ch := make(chan string, 256)
+		p := tea.NewProgram(ui.NewApp(true),
 			tea.WithInput(reader),
 			tea.WithOutput(output{}),
 			tea.WithWindowSize(args[0].Int(), args[1].Int()),
@@ -80,10 +103,27 @@ func main() {
 			tea.WithColorProfile(colorprofile.TrueColor),
 			tea.WithFilter(ui.FilterMotion),
 		)
+		input = ch
+		program = p
+		mu.Unlock()
 		go func() {
-			_, _ = program.Run()
+			defer pipeWriter.Close()
+			for text := range ch {
+				if _, err := io.WriteString(pipeWriter, text); err != nil {
+					return
+				}
+			}
+		}()
+		go func() {
+			_, _ = p.Run()
+			mu.Lock()
+			if program == p {
+				program = nil
+				input = nil
+			}
+			mu.Unlock()
+			close(ch)
 			_ = reader.Close()
-			program, input = nil, nil
 			js.Global().Call("posteExit")
 		}()
 		return nil

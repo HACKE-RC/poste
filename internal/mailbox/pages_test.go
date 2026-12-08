@@ -60,3 +60,48 @@ func TestPersistentBatchStoresThreeSeparatePages(t *testing.T) {
 		t.Fatal("lost batch boundary")
 	}
 }
+
+type opaqueCursorStub struct {
+	Service
+	page Page
+}
+
+func (*opaqueCursorStub) opaqueCursors() bool { return true }
+func (s *opaqueCursorStub) ListPage(context.Context, string, string, uint32, uint32, int) (Page, error) {
+	return s.page, nil
+}
+
+func TestPersistentPreservesOpaqueCursors(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	store, err := OpenStore("microsoft:test@outlook.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := Page{Total: 50, Validity: 9, NextBefore: 777}
+	for i := 0; i < 25; i++ {
+		batch.Messages = append(batch.Messages, Message{UID: uint32(100 + i), Validity: 9})
+	}
+	stub := &opaqueCursorStub{Service: NewDemo(), page: batch}
+	// Wrap in NewCache to also verify Unwrap() detection.
+	service := WithStore(NewCache(stub), store)
+	got, err := service.ListPage(context.Background(), "INBOX", "", 0, 0, 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Messages) != 25 || got.NextBefore != 777 {
+		t.Fatalf("unexpected live page: len=%d next=%d", len(got.Messages), got.NextBefore)
+	}
+	cached, _, err := store.Page("INBOX", "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cached.Messages) != 25 || cached.NextBefore != 777 {
+		t.Fatalf("cached page was split or cursor corrupted: len=%d next=%d", len(cached.Messages), cached.NextBefore)
+	}
+	if _, _, err := store.Page("INBOX", "", batch.Messages[PageSize-1].UID); err == nil {
+		t.Fatal("synthesized a UID-keyed page for an opaque-cursor provider")
+	}
+	if !hasOpaqueCursors(&Microsoft{}) {
+		t.Fatal("Microsoft must be recognized as an opaque-cursor provider")
+	}
+}

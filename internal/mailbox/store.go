@@ -278,8 +278,12 @@ func (s *Store) Clear() error {
 func (s *Store) SetBudget(megabytes int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if megabytes >= 32 && megabytes <= 1024 && s.budget != int64(megabytes)<<20 {
-		s.budget = int64(megabytes) << 20
+	want := int64(0)
+	if megabytes >= 32 && megabytes <= 1024 {
+		want = int64(megabytes) << 20
+	}
+	if s.budget != want {
+		s.budget = want
 		s.measured = false // the next write applies the new budget
 	}
 	if !s.budgeted {

@@ -110,7 +110,11 @@ func (g *Gmail) openIMAP() (*client.Client, net.Conn, error) {
 		return nil, nil, fmt.Errorf("connect to %s: %w", s.Name, err)
 	}
 	_ = conn.SetDeadline(time.Now().Add(45 * time.Second))
-	c, err := client.New(&greeted{Conn: conn})
+	imapConn := conn
+	if useTLS {
+		imapConn = &greeted{Conn: conn}
+	}
+	c, err := client.New(imapConn)
 	if err != nil {
 		conn.Close()
 		return nil, nil, err

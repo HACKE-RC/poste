@@ -193,52 +193,56 @@ func openBrowserURL(ctx context.Context, url string) {
 	_ = exec.CommandContext(openCtx, cmd, url).Run()
 }
 
-func addGoogle() error {
+func addOAuth(provider string, connect func(ctx context.Context) (string, error)) error {
 	parent, stop := interruptible()
 	defer stop()
 	ctx, cancel := context.WithTimeout(parent, 15*time.Minute)
 	defer cancel()
-	login, err := account.BeginGoogle(ctx)
+	notice, err := connect(ctx)
 	if err != nil {
 		return err
 	}
-	defer login.Close()
-	fmt.Printf("Open %s\nWaiting for Google sign-in…\n", login.URL)
-	openBrowserURL(ctx, login.URL)
-	result, err := account.ConnectGoogle(ctx, login, true, "")
-	if err != nil {
-		return err
-	}
-	defer result.Service.Close()
-	fmt.Println("Google account connected.")
-	if result.Notice != "" {
-		fmt.Println(result.Notice)
+	fmt.Printf("%s account connected.\n", provider)
+	if notice != "" {
+		fmt.Println(notice)
 	}
 	return nil
 }
 
+func addGoogle() error {
+	return addOAuth("Google", func(ctx context.Context) (string, error) {
+		login, err := account.BeginGoogle(ctx)
+		if err != nil {
+			return "", err
+		}
+		defer login.Close()
+		fmt.Printf("Open %s\nWaiting for Google sign-in…\n", login.URL)
+		openBrowserURL(ctx, login.URL)
+		result, err := account.ConnectGoogle(ctx, login, true, "")
+		if err != nil {
+			return "", err
+		}
+		defer result.Service.Close()
+		return result.Notice, nil
+	})
+}
+
 func addFastmail() error {
-	parent, stop := interruptible()
-	defer stop()
-	ctx, cancel := context.WithTimeout(parent, 15*time.Minute)
-	defer cancel()
-	login, err := account.BeginFastmail(ctx)
-	if err != nil {
-		return err
-	}
-	defer login.Close()
-	fmt.Printf("Open %s\nWaiting for Fastmail sign-in…\n", login.URL)
-	openBrowserURL(ctx, login.URL)
-	result, err := account.ConnectFastmail(ctx, login, true, "")
-	if err != nil {
-		return err
-	}
-	defer result.Service.Close()
-	fmt.Println("Fastmail account connected.")
-	if result.Notice != "" {
-		fmt.Println(result.Notice)
-	}
-	return nil
+	return addOAuth("Fastmail", func(ctx context.Context) (string, error) {
+		login, err := account.BeginFastmail(ctx)
+		if err != nil {
+			return "", err
+		}
+		defer login.Close()
+		fmt.Printf("Open %s\nWaiting for Fastmail sign-in…\n", login.URL)
+		openBrowserURL(ctx, login.URL)
+		result, err := account.ConnectFastmail(ctx, login, true, "")
+		if err != nil {
+			return "", err
+		}
+		defer result.Service.Close()
+		return result.Notice, nil
+	})
 }
 
 func configureMicrosoft(clientID string) error {
@@ -247,22 +251,19 @@ func configureMicrosoft(clientID string) error {
 }
 
 func addMicrosoft() error {
-	ctx, stop := interruptible()
-	defer stop()
-	login, err := account.BeginMicrosoft(ctx)
-	if err != nil {
-		return err
-	}
-	fmt.Printf("Open https://microsoft.com/devicelogin and enter: %s\nWaiting for sign-in…\n", login.Code.UserCode)
-	result, err := account.ConnectMicrosoft(ctx, login, true, "")
-	if err != nil {
-		return err
-	}
-	fmt.Println("Microsoft account connected.")
-	if result.Notice != "" {
-		fmt.Println(result.Notice)
-	}
-	return nil
+	return addOAuth("Microsoft", func(ctx context.Context) (string, error) {
+		login, err := account.BeginMicrosoft(ctx)
+		if err != nil {
+			return "", err
+		}
+		fmt.Printf("Open https://microsoft.com/devicelogin and enter: %s\nWaiting for sign-in…\n", login.Code.UserCode)
+		result, err := account.ConnectMicrosoft(ctx, login, true, "")
+		if err != nil {
+			return "", err
+		}
+		defer result.Service.Close()
+		return result.Notice, nil
+	})
 }
 
 func printBackgroundStatus() error {

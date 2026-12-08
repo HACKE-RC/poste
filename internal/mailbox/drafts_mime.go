@@ -197,6 +197,9 @@ func decodeDraft(data []byte) (Draft, string, string, string, error) {
 			}
 		case *messagemail.AttachmentHeader:
 			name, _ := h.Filename()
+			if name == "" {
+				name = "attachment"
+			}
 			kind, params, _ := h.ContentType()
 			d.Attachments = append(d.Attachments, Attachment{Name: Clean(name), Data: b, ContentType: draftAttachmentType(kind, params), ContentID: strings.Trim(h.Get("Content-ID"), "<> ")})
 		}

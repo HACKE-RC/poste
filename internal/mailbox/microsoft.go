@@ -452,11 +452,15 @@ func (g *Microsoft) json(method, path string, body, out any) error {
 	return nil
 }
 
-func (g *Microsoft) Close() error { return nil }
+func (g *Microsoft) Close() error        { return nil }
+func (g *Microsoft) opaqueCursors() bool { return true }
 
 // Graph subscriptions require a publicly reachable webhook; a local terminal
 // instead polls in its background worker without opening a listening server.
 func (g *Microsoft) WaitForMailboxUpdate(ctx context.Context, _ string, maxWait time.Duration) error {
+	if maxWait <= 0 {
+		maxWait = time.Minute
+	}
 	timer := time.NewTimer(min(maxWait, time.Minute))
 	defer timer.Stop()
 	select {

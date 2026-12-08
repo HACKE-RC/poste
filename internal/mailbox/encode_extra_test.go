@@ -54,3 +54,30 @@ func TestEncodeCCBCCAndAttachments(t *testing.T) {
 		}
 	}
 }
+
+func TestEncodeOmitsEmptyToHeader(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		draft Draft
+	}{
+		{"cc-only", Draft{CC: "cc@example.com", Subject: "hi", Body: "body"}},
+		{"bcc-only", Draft{BCC: "bcc@example.com", Subject: "hi", Body: "body"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, recipients, err := Encode("sender@example.com", tc.draft)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(recipients) != 1 {
+				t.Fatalf("expected 1 recipient, got %v", recipients)
+			}
+			m, err := mail.ReadMessage(bytes.NewReader(b))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, hasTo := m.Header["To"]; hasTo {
+				t.Fatalf("unexpected empty To header in %s message: %q", tc.name, m.Header.Get("To"))
+			}
+		})
+	}
+}

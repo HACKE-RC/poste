@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"time"
 
@@ -13,24 +14,38 @@ import (
 	messagemail "github.com/emersion/go-message/mail"
 )
 
-// draftFolder returns the Drafts mailbox. Its path is remembered from the
-// last folder listing of this account, so a draft operation does not spend a
-// LIST command, a third of a second on Gmail, to find it again.
-func (g *Gmail) draftFolder() (string, error) {
+// folderByRole returns the mailbox path for role, using the path remembered
+// from the last folder listing so operations do not spend a LIST command, a
+// third of a second on Gmail, to find it again.
+func (g *Gmail) folderByRole(role FolderRole) (string, error) {
 	g.folderMu.Lock()
-	drafts := g.drafts
+	var cached string
+	switch role {
+	case FolderDrafts:
+		cached = g.drafts
+	case FolderSent:
+		cached = g.sent
+	}
 	g.folderMu.Unlock()
-	if drafts != "" {
-		return drafts, nil
+	if cached != "" {
+		return cached, nil
 	}
 	folders, err := g.Folders()
 	if err != nil {
 		return "", err
 	}
 	for _, f := range folders {
-		if f.Role == FolderDrafts {
+		if f.Role == role {
 			return f.Path, nil
 		}
+	}
+	return "", nil
+}
+
+func (g *Gmail) draftFolder() (string, error) {
+	drafts, err := g.folderByRole(FolderDrafts)
+	if err != nil || drafts != "" {
+		return drafts, err
 	}
 	if g.Server.IMAPHost != "" {
 		return "", fmt.Errorf("%s has no Drafts folder over IMAP", g.server().Name)
@@ -201,6 +216,7 @@ func (g *Gmail) ListDrafts() ([]RemoteDraft, error) {
 		if len(uids) == 0 {
 			return nil
 		}
+		slices.Sort(uids)
 		if len(uids) > maxListedDrafts {
 			uids = uids[len(uids)-maxListedDrafts:]
 		}

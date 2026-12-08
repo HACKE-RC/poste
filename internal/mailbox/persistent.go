@@ -109,7 +109,11 @@ func (p *Persistent) pageResult(ctx context.Context, folder, query string, befor
 }
 
 func (p *Persistent) savePages(folder, query string, before uint32, result Page, started time.Time) {
-	for _, page := range SplitPages(result) {
+	pages := []Page{result}
+	if !hasOpaqueCursors(p.Service) {
+		pages = SplitPages(result)
+	}
+	for _, page := range pages {
 		p.Store.write(pageFile(folder, query, before), searchablePage{pageSnapshot{page, started}, folder, query})
 		before = page.NextBefore
 	}

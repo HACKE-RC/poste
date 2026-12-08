@@ -164,22 +164,8 @@ func (a *smtpLoginAuth) Next(fromServer []byte, more bool) ([]byte, error) {
 }
 
 func (g *Gmail) sentFolder() string {
-	g.folderMu.Lock()
-	sent := g.sent
-	g.folderMu.Unlock()
-	if sent != "" {
-		return sent
-	}
-	folders, err := g.Folders()
-	if err != nil {
-		return ""
-	}
-	for _, f := range folders {
-		if f.Role == FolderSent {
-			return f.Path
-		}
-	}
-	return ""
+	sent, _ := g.folderByRole(FolderSent)
+	return sent
 }
 
 // appendSent files the sent message in Sent, unless a copy with its
