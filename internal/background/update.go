@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -27,8 +28,11 @@ func (s DaemonState) running() bool {
 
 type systemctlRunner func(context.Context, ...string) ([]byte, error)
 
-// InspectDaemon reads systemd's runtime state rather than the configured ExecStart.
+// InspectDaemon reads the service manager's runtime state rather than the configured ExecStart.
 func InspectDaemon(ctx context.Context) (DaemonState, error) {
+	if runtime.GOOS == "darwin" {
+		return inspectLaunchdDaemon(ctx, runLaunchctl, resolveDarwinExecutable)
+	}
 	return inspectDaemon(ctx, runSystemctl)
 }
 
@@ -86,9 +90,12 @@ func inspectDaemon(ctx context.Context, run systemctlRunner) (DaemonState, error
 	return state, nil
 }
 
-// RestartDaemon waits for systemd's restart job and verifies the running process.
+// RestartDaemon waits for the service manager's restart job and verifies the running process.
 // The caller owns the deadline, which must allow for the unit's 45-second stop grace.
 func RestartDaemon(ctx context.Context) error {
+	if runtime.GOOS == "darwin" {
+		return restartLaunchdDaemon(ctx, runLaunchctl, resolveDarwinExecutable)
+	}
 	return restartDaemon(ctx, runSystemctl)
 }
 
@@ -134,6 +141,15 @@ func restartDaemon(ctx context.Context, run systemctlRunner) error {
 	}
 }
 
+// ProcessExecutablePath returns the path used to inspect a running daemon's
+// executable binary: /proc/<pid>/exe on Linux and state.Executable on macOS.
+func ProcessExecutablePath(state DaemonState) string {
+	if runtime.GOOS == "linux" && state.PID > 0 {
+		return fmt.Sprintf("/proc/%d/exe", state.PID)
+	}
+	return state.Executable
+}
+
 // DetailedStatus reports the live executable's identity, even after its file was replaced.
 func DetailedStatus(ctx context.Context) (string, error) {
 	state, err := InspectDaemon(ctx)
@@ -148,7 +164,7 @@ func DetailedStatus(ctx context.Context) (string, error) {
 		return status, nil
 	}
 	status += fmt.Sprintf("\nPID: %d\nExecutable: %s", state.PID, state.Executable)
-	processPath := fmt.Sprintf("/proc/%d/exe", state.PID)
+	processPath := ProcessExecutablePath(state)
 	info, err := buildinfo.ReadBinary(processPath)
 	if err != nil {
 		return status, fmt.Errorf("read background process %d build identity: %w", state.PID, err)

@@ -24,13 +24,20 @@ func Installed() bool {
 }
 
 func Install(executable string) error {
-	if runtime.GOOS != "linux" {
-		return fmt.Errorf("background installation currently requires systemd on Linux")
+	switch runtime.GOOS {
+	case "linux":
+		if _, err := exec.LookPath("systemctl"); err != nil {
+			return fmt.Errorf("systemctl is unavailable")
+		}
+		return installService(executable, systemctl)
+	case "darwin":
+		if _, err := exec.LookPath("launchctl"); err != nil {
+			return fmt.Errorf("launchctl is unavailable")
+		}
+		return installLaunchAgent(executable, launchctl)
+	default:
+		return fmt.Errorf("background installation currently requires systemd on Linux or launchd on macOS")
 	}
-	if _, err := exec.LookPath("systemctl"); err != nil {
-		return fmt.Errorf("systemctl is unavailable")
-	}
-	return installService(executable, systemctl)
 }
 
 func installService(executable string, run func(...string) error) error {
@@ -85,28 +92,42 @@ func InstallCurrent() error {
 }
 
 func Remove() error {
-	if runtime.GOOS != "linux" {
-		return fmt.Errorf("background installation currently requires systemd on Linux")
-	}
-	path, err := servicePath()
-	if err != nil {
-		return err
-	}
-	if Installed() {
-		if err = systemctl("disable", "--now", ServiceName); err != nil {
+	switch runtime.GOOS {
+	case "linux":
+		path, err := servicePath()
+		if err != nil {
 			return err
 		}
+		if Installed() {
+			if err = systemctl("disable", "--now", ServiceName); err != nil {
+				return err
+			}
+		}
+		if err = os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return systemctl("daemon-reload")
+	case "darwin":
+		if _, err := exec.LookPath("launchctl"); err != nil {
+			return fmt.Errorf("launchctl is unavailable")
+		}
+		return removeLaunchAgent(launchctl)
+	default:
+		return fmt.Errorf("background installation currently requires systemd on Linux or launchd on macOS")
 	}
-	if err = os.Remove(path); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return systemctl("daemon-reload")
 }
 
 func servicePath() (string, error) {
-	config, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
+	if runtime.GOOS == "darwin" {
+		return launchAgentPath()
+	}
+	config := os.Getenv("XDG_CONFIG_HOME")
+	if config == "" {
+		var err error
+		config, err = os.UserConfigDir()
+		if err != nil {
+			return "", err
+		}
 	}
 	return filepath.Join(config, "systemd", "user", ServiceName), nil
 }

@@ -195,3 +195,23 @@ func TestRenameOntoDirectoryKeepsItsContents(t *testing.T) {
 	}
 	requireOnly(t, directory, "existing")
 }
+
+func TestXDGOverridesConfigAndCacheDirs(t *testing.T) {
+	cfgHome := t.TempDir()
+	cacheHome := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfgHome)
+	t.Setenv("XDG_CACHE_HOME", cacheHome)
+
+	root, err := ConfigRoot()
+	if err != nil || root != cfgHome {
+		t.Fatalf("ConfigRoot() = %q, %v; want %q", root, err, cfgHome)
+	}
+	cfgDir, err := ConfigDir()
+	if err != nil || cfgDir != filepath.Join(cfgHome, "poste") {
+		t.Fatalf("ConfigDir() = %q, %v; want %q", cfgDir, err, filepath.Join(cfgHome, "poste"))
+	}
+	cacheDir, err := CacheDir()
+	if err != nil || cacheDir != filepath.Join(cacheHome, "poste") {
+		t.Fatalf("CacheDir() = %q, %v; want %q", cacheDir, err, filepath.Join(cacheHome, "poste"))
+	}
+}

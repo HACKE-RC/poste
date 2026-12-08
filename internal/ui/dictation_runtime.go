@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"runtime"
 	"sync/atomic"
 
 	"github.com/hacke-rc/poste/internal/keyhold"
@@ -28,7 +29,7 @@ func (m Model) physicalSpaceKey() *keyhold.SpaceKey {
 }
 
 func (m Model) spaceHoldAvailable() bool {
-	return m.dictationRuntime != nil && (keyReleases.Load() || !m.dictationRuntime.spaceHoldUnavailable)
+	return m.dictationRuntime != nil && (keyReleases.Load() || (runtime.GOOS == "linux" && !m.dictationRuntime.spaceHoldUnavailable))
 }
 
 func (m *Model) disableSpaceHold() {

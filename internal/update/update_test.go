@@ -108,6 +108,9 @@ func TestFailedFirstInstallLeavesNoExecutable(t *testing.T) {
 func TestCheckoutDiscoveryUsesRecordedWorktree(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
+	}
 	os.WriteFile(filepath.Join(root, "go.mod"), []byte("module poste\n"), 0600)
 	os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: /elsewhere"), 0600)
 	if err := saveReceipt(Receipt{Source: root}); err != nil {

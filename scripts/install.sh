@@ -89,6 +89,11 @@ say "Installed $("$install_dir/poste" --version 2>/dev/null | head -n 1) to $ins
 # A running background sync keeps the old binary loaded until it restarts.
 if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet poste-sync.service 2>/dev/null; then
 	systemctl --user restart poste-sync.service && say "Restarted background sync"
+elif [ "$os" = "darwin" ] && command -v launchctl >/dev/null 2>&1; then
+	uid=$(id -u)
+	if launchctl print "gui/$uid/com.hacke-rc.poste.sync" >/dev/null 2>&1; then
+		launchctl kickstart -k "gui/$uid/com.hacke-rc.poste.sync" && say "Restarted background sync"
+	fi
 fi
 
 case ":$PATH:" in

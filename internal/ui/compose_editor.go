@@ -27,6 +27,9 @@ type editorDone struct {
 // $VISUAL, else $EDITOR, else vi. It may carry arguments, as in "code -w".
 func (m Model) editorCommand() []string {
 	for _, value := range []string{m.prefs.Editor, os.Getenv("VISUAL"), os.Getenv("EDITOR")} {
+		if words, ok := shellWords(value); ok && len(words) > 0 {
+			return words
+		}
 		if fields := strings.Fields(value); len(fields) > 0 {
 			return fields
 		}

@@ -2,10 +2,20 @@ package account
 
 import (
 	"errors"
+	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/zalando/go-keyring"
+)
+
+const (
+	// keyringChunkSize stays well below macOS Keychain's 4096-byte attribute limit
+	// (go-keyring rejects raw secrets larger than ~2980 bytes with ErrSetDataTooBig).
+	keyringChunkSize   = 2000
+	keyringChunkPrefix = "poste-chunks:"
 )
 
 // keyringPatience is how long one keyring exchange may take. It leaves time to
@@ -30,6 +40,98 @@ func (systemKeyring) Set(service, user, secret string) error {
 }
 func (systemKeyring) Delete(service, user string) error { return keyring.Delete(service, user) }
 
+// chunkedKeyring transparently splits secrets larger than keyringChunkSize into
+// numbered entries so large OAuth tokens fit under macOS Keychain's size limit.
+type chunkedKeyring struct {
+	store secretStore
+}
+
+func chunkKey(user string, index int) string {
+	return fmt.Sprintf("%s#%d", user, index)
+}
+
+func parseChunkCount(value string) (int, bool) {
+	rest, ok := strings.CutPrefix(value, keyringChunkPrefix)
+	if !ok {
+		return 0, false
+	}
+	n, err := strconv.Atoi(rest)
+	if err != nil || n <= 0 {
+		return 0, false
+	}
+	return n, true
+}
+
+func (c chunkedKeyring) Get(service, user string) (string, error) {
+	value, err := c.store.Get(service, user)
+	if err != nil {
+		return "", err
+	}
+	count, ok := parseChunkCount(value)
+	if !ok {
+		return value, nil
+	}
+	var b strings.Builder
+	for i := 0; i < count; i++ {
+		chunk, err := c.store.Get(service, chunkKey(user, i))
+		if err != nil {
+			if errors.Is(err, keyring.ErrNotFound) {
+				return "", keyring.ErrNotFound
+			}
+			return "", err
+		}
+		b.WriteString(chunk)
+	}
+	return b.String(), nil
+}
+
+func (c chunkedKeyring) Set(service, user, secret string) error {
+	prevChunks := 0
+	if prev, err := c.store.Get(service, user); err == nil {
+		if n, ok := parseChunkCount(prev); ok {
+			prevChunks = n
+		}
+	}
+	if len(secret) <= keyringChunkSize {
+		if err := c.store.Set(service, user, secret); err != nil {
+			return err
+		}
+		for i := 0; i < prevChunks; i++ {
+			_ = c.store.Delete(service, chunkKey(user, i))
+		}
+		return nil
+	}
+	count := (len(secret) + keyringChunkSize - 1) / keyringChunkSize
+	for i := 0; i < count; i++ {
+		start := i * keyringChunkSize
+		end := min(start+keyringChunkSize, len(secret))
+		if err := c.store.Set(service, chunkKey(user, i), secret[start:end]); err != nil {
+			return err
+		}
+	}
+	header := fmt.Sprintf("%s%d", keyringChunkPrefix, count)
+	if err := c.store.Set(service, user, header); err != nil {
+		return err
+	}
+	for i := count; i < prevChunks; i++ {
+		_ = c.store.Delete(service, chunkKey(user, i))
+	}
+	return nil
+}
+
+func (c chunkedKeyring) Delete(service, user string) error {
+	if prev, err := c.store.Get(service, user); err == nil {
+		if count, ok := parseChunkCount(prev); ok {
+			for i := 0; i < count; i++ {
+				if delErr := c.store.Delete(service, chunkKey(user, i)); delErr != nil && !errors.Is(delErr, keyring.ErrNotFound) {
+					return delErr
+				}
+			}
+		}
+	}
+	return c.store.Delete(service, user)
+}
+
 // keyringGate keeps a keyring that does not answer from blocking its caller.
 // go-keyring answers a locked Secret Service collection by raising an unlock
 // prompt and waiting for it without limit, and offers no way to give up. The
@@ -49,7 +151,7 @@ type keyringGate struct {
 }
 
 func boundedKeyring(store secretStore, patience time.Duration) *keyringGate {
-	return &keyringGate{store: store, patience: patience, turn: make(chan struct{}, 1)}
+	return &keyringGate{store: chunkedKeyring{store: store}, patience: patience, turn: make(chan struct{}, 1)}
 }
 
 var secrets = boundedKeyring(systemKeyring{}, keyringPatience)

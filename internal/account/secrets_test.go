@@ -3,6 +3,7 @@ package account
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -142,5 +143,109 @@ func TestUnansweredKeyringPromptDoesNotHoldCredentialLock(t *testing.T) {
 	}
 	if service, err := OpenService("other@example.com"); err != nil || service.(*mailbox.Gmail).Password != "app-password" {
 		t.Fatalf("Gmail account did not open after the keyring was unlocked: %v", err)
+	}
+}
+
+// limitedKeyring simulates macOS Keychain's per-entry size limit.
+type limitedKeyring struct {
+	mu      sync.Mutex
+	maxSize int
+	values  map[string]string
+}
+
+func (k *limitedKeyring) key(service, user string) string { return service + "\x00" + user }
+
+func (k *limitedKeyring) Get(service, user string) (string, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	v, ok := k.values[k.key(service, user)]
+	if !ok {
+		return "", keyring.ErrNotFound
+	}
+	return v, nil
+}
+
+func (k *limitedKeyring) Set(service, user, secret string) error {
+	if len(secret) > k.maxSize {
+		return keyring.ErrSetDataTooBig
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.values[k.key(service, user)] = secret
+	return nil
+}
+
+func (k *limitedKeyring) Delete(service, user string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if _, ok := k.values[k.key(service, user)]; !ok {
+		return keyring.ErrNotFound
+	}
+	delete(k.values, k.key(service, user))
+	return nil
+}
+
+func TestChunkedKeyringRoundtripOverwriteAndDelete(t *testing.T) {
+	raw := &limitedKeyring{maxSize: 2980, values: map[string]string{}}
+	store := boundedKeyring(raw, time.Second)
+	const service, user = "poste-test", "person@example.com"
+
+	// Large (>4KB) secret spans 3 chunks and round-trips cleanly.
+	large := strings.Repeat("a", 2000) + strings.Repeat("b", 2000) + strings.Repeat("c", 1500)
+	if err := store.Set(service, user, large); err != nil {
+		t.Fatalf("Set(large): %v", err)
+	}
+	if header := raw.values[raw.key(service, user)]; header != "poste-chunks:3" {
+		t.Fatalf("header = %q, want %q", header, "poste-chunks:3")
+	}
+	if got, err := store.Get(service, user); err != nil || got != large {
+		t.Fatalf("Get(large) = len %d, %v; want len %d", len(got), err, len(large))
+	}
+
+	// Overwriting with a smaller chunked secret removes leftover trailing chunks.
+	medium := strings.Repeat("x", 2500)
+	if err := store.Set(service, user, medium); err != nil {
+		t.Fatalf("Set(medium): %v", err)
+	}
+	if got, err := store.Get(service, user); err != nil || got != medium {
+		t.Fatalf("Get(medium) = len %d, %v; want len %d", len(got), err, len(medium))
+	}
+	if _, ok := raw.values[raw.key(service, user+"#2")]; ok {
+		t.Fatal("stale chunk #2 remained after shrinking secret")
+	}
+
+	// Overwriting with a small secret stores it directly and cleans up all chunks.
+	small := "short-secret"
+	if err := store.Set(service, user, small); err != nil {
+		t.Fatalf("Set(small): %v", err)
+	}
+	if got, err := store.Get(service, user); err != nil || got != small {
+		t.Fatalf("Get(small) = %q, %v; want %q", got, err, small)
+	}
+	if len(raw.values) != 1 {
+		t.Fatalf("expected only 1 raw entry after small overwrite, got %d", len(raw.values))
+	}
+
+	// Missing chunk returns ErrNotFound.
+	if err := store.Set(service, user, large); err != nil {
+		t.Fatalf("Set(large) again: %v", err)
+	}
+	delete(raw.values, raw.key(service, user+"#1"))
+	if _, err := store.Get(service, user); !errors.Is(err, keyring.ErrNotFound) {
+		t.Fatalf("Get with missing chunk = %v, want ErrNotFound", err)
+	}
+
+	// Delete removes the header and all remaining chunks cleanly.
+	if err := store.Set(service, user, large); err != nil {
+		t.Fatalf("Set(large) before delete: %v", err)
+	}
+	if err := store.Delete(service, user); err != nil {
+		t.Fatalf("Delete(large): %v", err)
+	}
+	if len(raw.values) != 0 {
+		t.Fatalf("Delete left %d raw entries behind", len(raw.values))
+	}
+	if _, err := store.Get(service, user); !errors.Is(err, keyring.ErrNotFound) {
+		t.Fatalf("Get after Delete = %v, want ErrNotFound", err)
 	}
 }

@@ -8,14 +8,30 @@ import (
 	"path/filepath"
 )
 
+func ConfigRoot() (string, error) {
+	if root := os.Getenv("XDG_CONFIG_HOME"); root != "" {
+		return root, nil
+	}
+	return os.UserConfigDir()
+}
+
 func ConfigDir() (string, error) {
-	root, err := os.UserConfigDir()
-	return filepath.Join(root, "poste"), err
+	root, err := ConfigRoot()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, "poste"), nil
 }
 
 func CacheDir() (string, error) {
+	if root := os.Getenv("XDG_CACHE_HOME"); root != "" {
+		return filepath.Join(root, "poste"), nil
+	}
 	root, err := os.UserCacheDir()
-	return filepath.Join(root, "poste"), err
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, "poste"), nil
 }
 
 // WriteFlags express the different guarantees of cache, journal, service, and

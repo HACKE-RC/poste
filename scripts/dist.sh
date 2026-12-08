@@ -21,7 +21,7 @@ for target in $targets; do
 	cp README.md "$stage/"
 	cp -R docs "$stage/docs"
 	[ ! -f LICENSE ] || cp LICENSE "$stage/"
-	tar -C dist -czf "dist/$name.tar.gz" "$name"
+	COPYFILE_DISABLE=1 tar -C dist -czf "dist/$name.tar.gz" "$name"
 	rm -rf "$stage"
 	echo "built dist/$name.tar.gz"
 done

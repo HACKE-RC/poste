@@ -294,7 +294,7 @@ func restartDaemon(ctx context.Context, target, expectedHash string) error {
 	if err != nil {
 		return err
 	}
-	loaded, err := fileHash(fmt.Sprintf("/proc/%d/exe", state.PID))
+	loaded, err := fileHash(background.ProcessExecutablePath(state))
 	if err != nil {
 		return err
 	}

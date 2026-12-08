@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -56,6 +57,9 @@ func Record(ctx context.Context, stop <-chan struct{}, ready func(), options Rec
 	}
 	binary, err := exec.LookPath(voxtypeCommand)
 	if err != nil {
+		if runtime.GOOS == "darwin" {
+			return "", errors.New("voice dictation requires Voxtype, which is not available on macOS")
+		}
 		return "", fmt.Errorf("voxtype is not installed or not on PATH; install Voxtype and start its daemon: %w", err)
 	}
 	return recordWithDeps(ctx, stop, ready, options, recordDeps{binary: binary})

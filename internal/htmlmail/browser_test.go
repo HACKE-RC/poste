@@ -12,6 +12,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -791,5 +792,41 @@ func TestPictureSelectsCenteredTallHeadingWithoutMarginBars(t *testing.T) {
 	wordSel := snap.SelectWord(Cell{Row: startRow, Col: startCol + 1})
 	if wordSel.Text != "See" {
 		t.Fatalf("SelectWord on first word = %q", wordSel.Text)
+	}
+}
+
+func TestRemoveSingletonHandlesSymlinkedTempDir(t *testing.T) {
+	realTmp := t.TempDir()
+	linkParent := t.TempDir()
+	linkTmp := filepath.Join(linkParent, "var-folders-link")
+	if err := os.Symlink(realTmp, linkTmp); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", linkTmp)
+
+	singletonDir := filepath.Join(realTmp, "org.chromium.Chromium.abc")
+	if err := os.Mkdir(singletonDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(singletonDir, "SingletonSocket"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	removeSingleton(singletonDir)
+	if _, err := os.Stat(singletonDir); !os.IsNotExist(err) {
+		t.Fatalf("expected symlinked temp dir singleton %q to be removed, stat err = %v", singletonDir, err)
+	}
+
+	// A directory containing non-Singleton files must not be removed.
+	otherDir := filepath.Join(realTmp, "keep-me")
+	if err := os.Mkdir(otherDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(otherDir, "notes.txt"), []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	removeSingleton(otherDir)
+	if _, err := os.Stat(otherDir); err != nil {
+		t.Fatalf("expected non-singleton directory to remain, stat err = %v", err)
 	}
 }

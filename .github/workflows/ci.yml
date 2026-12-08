@@ -25,7 +25,7 @@ jobs:
         run: shellcheck scripts/*.sh scripts/hooks/*
 
   macos:
-    name: Build (macOS)
+    name: Test (macOS)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -34,9 +34,7 @@ jobs:
           go-version-file: go.mod
       - run: go build ./...
       - run: go vet ./...
-      # Compiles every test binary without running it: the suite is only
-      # known to pass on Linux so far.
-      - run: go test -run '^$' ./...
+      - run: go test -race ./...
 
   wasm:
     name: Browser demo

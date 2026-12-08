@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -21,13 +22,18 @@ func TestServiceUnitUsesExactExecutableAndDefaultTarget(t *testing.T) {
 }
 
 func TestInstalledUsesUserSystemdDirectory(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if Installed() {
 		t.Fatal("fresh config unexpectedly has a service")
 	}
 	path, err := servicePath()
-	if err != nil || !strings.HasSuffix(path, "/systemd/user/"+ServiceName) {
-		t.Fatalf("path=%q err=%v", path, err)
+	wantSuffix := "/systemd/user/" + ServiceName
+	if runtime.GOOS == "darwin" {
+		wantSuffix = "/Library/LaunchAgents/" + LaunchAgentLabel + ".plist"
+	}
+	if err != nil || !strings.HasSuffix(filepath.ToSlash(path), wantSuffix) {
+		t.Fatalf("path=%q err=%v wantSuffix=%q", path, err, wantSuffix)
 	}
 }
 
@@ -42,6 +48,7 @@ func TestSystemdQuoteEscapesDollarAndRejectsRelativePath(t *testing.T) {
 }
 
 func TestInstallServiceRestoresPreviousUnitOnFailure(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path, err := servicePath()
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -249,6 +250,7 @@ func TestWindowFocusDoesNotInterruptActiveRefresh(t *testing.T) {
 func TestBackgroundSyncSettingShowsInstallState(t *testing.T) {
 	config := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv("HOME", config)
 	m := fixture(t)
 	m.openMenu(menuSync)
 	find := func() menuItem {
@@ -272,11 +274,14 @@ func TestBackgroundSyncSettingShowsInstallState(t *testing.T) {
 	if m.busy || !strings.Contains(m.status, "installed and running") {
 		t.Fatal("successful installation was not reported")
 	}
-	unitDir := filepath.Join(config, "systemd", "user")
-	if err := os.MkdirAll(unitDir, 0755); err != nil {
+	unitPath := filepath.Join(config, "systemd", "user", "poste-sync.service")
+	if runtime.GOOS == "darwin" {
+		unitPath = filepath.Join(config, "Library", "LaunchAgents", "com.hacke-rc.poste.sync.plist")
+	}
+	if err := os.MkdirAll(filepath.Dir(unitPath), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(unitDir, "poste-sync.service"), []byte("test"), 0600); err != nil {
+	if err := os.WriteFile(unitPath, []byte("test"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if item := find(); item.key != "Remove…" || !strings.Contains(item.detail, "Installed") {

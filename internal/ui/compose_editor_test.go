@@ -61,6 +61,33 @@ func TestEditorCommandPrefersSettingThenEnvironment(t *testing.T) {
 	}
 }
 
+func TestEditorCommandParsesQuotedPathsWithSpaces(t *testing.T) {
+	m := fixture(t)
+	m.prefs.Editor = ""
+	t.Setenv("VISUAL", "")
+	t.Setenv("EDITOR", `"/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" -w`)
+	got := m.editorCommand()
+	want := []string{"/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code", "-w"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("quoted path: got %q, want %q", got, want)
+	}
+
+	t.Setenv("VISUAL", `open -W -a "Sublime Text"`)
+	got = m.editorCommand()
+	want = []string{"open", "-W", "-a", "Sublime Text"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] || got[3] != want[3] {
+		t.Fatalf("open -W -a: got %q, want %q", got, want)
+	}
+
+	// Unclosed quotes fall back to whitespace splitting.
+	t.Setenv("VISUAL", `"code -w`)
+	got = m.editorCommand()
+	want = []string{`"code`, "-w"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("unclosed quote fallback: got %q, want %q", got, want)
+	}
+}
+
 // Alt+E on a reply opens the original quoted below the body, once: after
 // the editor returns it, the quote is part of the body and is not added
 // again. A new message has nothing to quote.

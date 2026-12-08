@@ -14,7 +14,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -153,6 +155,25 @@ func kittyEnabled() bool {
 // protocol.
 func KittyGraphics() bool { return kittyEnabled() }
 
+func lookPathKitty(name string) (string, error) {
+	if path, err := exec.LookPath(name); err == nil {
+		return path, nil
+	}
+	if runtime.GOOS == "darwin" {
+		bases := []string{"/Applications"}
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			bases = append(bases, filepath.Join(home, "Applications"))
+		}
+		for _, base := range bases {
+			candidate := filepath.Join(base, "kitty.app", "Contents", "MacOS", name)
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+				return candidate, nil
+			}
+		}
+	}
+	return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
+}
+
 func KittyTextSizingAvailable() bool {
 	if !kittyEnabled() || os.Getenv("POSTE_NO_TEXT_SIZING") != "" {
 		return false
@@ -165,9 +186,13 @@ func KittyTextSizingAvailable() bool {
 	if program := os.Getenv("TERM_PROGRAM"); program != "" && program != "kitty" || os.Getenv("TERM") == "xterm-ghostty" {
 		return false
 	}
+	kittyPath, err := lookPathKitty("kitty")
+	if err != nil {
+		return false
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	b, err := exec.CommandContext(ctx, "kitty", "--version").Output()
+	b, err := exec.CommandContext(ctx, kittyPath, "--version").Output()
 	var major, minor int
 	_, parseErr := fmt.Sscanf(string(b), "kitty %d.%d", &major, &minor)
 	return err == nil && parseErr == nil && (major > 0 || minor >= 40)
@@ -497,7 +522,12 @@ func (b *limitedOutputBuffer) Write(p []byte) (int, error) {
 // Keep this entry point separate so protocol comparisons still exercise icat.
 func renderImagePartKitten(ctx context.Context, a mailbox.Attachment, id uint32, width, height, cw, ch int) imageResult {
 	result := imageResult{}
-	cmd := exec.CommandContext(ctx, "kitten", "icat", "--engine=builtin", "--unicode-placeholder", "--transfer-mode=stream", "--passthrough=none", "--stdin=yes", "--align=left", "--fit=both", "--loop=0", fmt.Sprintf("--image-id=%d", id), fmt.Sprintf("--use-window-size=%d,%d,%d,%d", width, height, width*cw, height*ch))
+	kittenPath, err := lookPathKitty("kitten")
+	if err != nil {
+		result.err = fmt.Errorf("Kitty preview unavailable; install kitten or use D to download")
+		return result
+	}
+	cmd := exec.CommandContext(ctx, kittenPath, "icat", "--engine=builtin", "--unicode-placeholder", "--transfer-mode=stream", "--passthrough=none", "--stdin=yes", "--align=left", "--fit=both", "--loop=0", fmt.Sprintf("--image-id=%d", id), fmt.Sprintf("--use-window-size=%d,%d,%d,%d", width, height, width*cw, height*ch))
 	cmd.Stdin = bytes.NewReader(a.Data)
 	stdout := &limitedOutputBuffer{limit: 32 << 20}
 	cmd.Stdout = stdout

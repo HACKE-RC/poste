@@ -8,7 +8,9 @@ import (
 	"io"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -177,7 +179,7 @@ func (r *Renderer) Render(ctx context.Context, l mailbox.Letter, cells Cells, fo
 	}
 	snap, err := r.screenshot(ctx, doc, cells)
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("Original HTML preview unavailable; use the styled reader (Chromium is required): %w", err)
+		return Snapshot{}, fmt.Errorf("Original HTML preview unavailable; use the styled reader (Chrome or Chromium is required): %w", err)
 	}
 	r.remember(key, snap)
 	return snap, nil
@@ -276,6 +278,9 @@ func startBrowser() (context.Context, func(), error) {
 		chromedp.Flag("host-resolver-rules", "MAP * ~NOTFOUND"),
 		chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 	}
+	if execPath := chromeExecPath(); execPath != "" {
+		opts = append(opts, chromedp.ExecPath(execPath))
+	}
 	allocator, cancelAllocator := chromedp.NewExecAllocator(context.Background(), opts...)
 	// Browser diagnostics must never write into Bubble Tea's terminal canvas.
 	silent := func(string, ...any) {}
@@ -318,10 +323,61 @@ func startBrowser() (context.Context, func(), error) {
 	return browser, stop, nil
 }
 
+// chromeExecPath finds an explicit Chrome or Chromium binary when configured
+// via environment variables or installed in standard macOS application bundles.
+func chromeExecPath() string {
+	for _, env := range []string{"POSTE_CHROME", "CHROME_BIN"} {
+		if v := strings.TrimSpace(os.Getenv(env)); v != "" {
+			return v
+		}
+	}
+	if runtime.GOOS != "darwin" {
+		return ""
+	}
+	bases := []string{"/Applications"}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		bases = append(bases, filepath.Join(home, "Applications"))
+	}
+	bundles := []struct {
+		app, bin string
+	}{
+		{"Google Chrome.app", "Google Chrome"},
+		{"Chromium.app", "Chromium"},
+		{"Google Chrome Canary.app", "Google Chrome Canary"},
+		{"Brave Browser.app", "Brave Browser"},
+		{"Microsoft Edge.app", "Microsoft Edge"},
+		{"Vivaldi.app", "Vivaldi"},
+	}
+	for _, base := range bases {
+		for _, b := range bundles {
+			candidate := filepath.Join(base, b.app, "Contents", "MacOS", b.bin)
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+				return candidate
+			}
+		}
+	}
+	for _, name := range []string{"chromium", "google-chrome"} {
+		if path, err := exec.LookPath(name); err == nil {
+			return path
+		}
+	}
+	return ""
+}
+
+func canonicalDir(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return filepath.Clean(resolved)
+	}
+	return filepath.Clean(path)
+}
+
 // removeSingleton removes dir if it is what a killed Chromium leaves of its
 // singleton: a directory of the temporary directory holding nothing else.
 func removeSingleton(dir string) {
-	if filepath.Dir(dir) != filepath.Clean(os.TempDir()) {
+	if dir == "" || dir == "." {
+		return
+	}
+	if canonicalDir(filepath.Dir(dir)) != canonicalDir(os.TempDir()) {
 		return
 	}
 	entries, err := os.ReadDir(dir)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 func installDaemonFixture(t *testing.T) {
 	t.Helper()
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path, err := servicePath()
 	if err != nil {
@@ -40,6 +42,7 @@ func fakeDaemonRunner(properties string) systemctlRunner {
 }
 
 func TestInspectDaemonNotInstalled(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	state, err := inspectDaemon(context.Background(), nil)
 	if err != nil || state != (DaemonState{State: "not installed"}) {
@@ -210,6 +213,9 @@ func TestDaemonOperationsRespectCancellation(t *testing.T) {
 
 func TestRestartWaitsForChildExecutable(t *testing.T) {
 	installDaemonFixture(t)
+	if _, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", os.Getpid())); err != nil {
+		t.Skipf("runtime executable unavailable: %v", err)
+	}
 	reads := 0
 	run := func(ctx context.Context, args ...string) ([]byte, error) {
 		if len(args) >= 2 && args[1] == "restart" {
@@ -229,5 +235,17 @@ func TestRestartWaitsForChildExecutable(t *testing.T) {
 	}
 	if reads != 2 {
 		t.Fatalf("executable readiness reads=%d", reads)
+	}
+}
+
+func TestProcessExecutablePath(t *testing.T) {
+	state := DaemonState{PID: 4242, Executable: "/usr/local/bin/poste"}
+	got := ProcessExecutablePath(state)
+	if runtime.GOOS == "linux" {
+		if got != "/proc/4242/exe" {
+			t.Fatalf("ProcessExecutablePath=%q, want /proc/4242/exe", got)
+		}
+	} else if got != "/usr/local/bin/poste" {
+		t.Fatalf("ProcessExecutablePath=%q, want /usr/local/bin/poste", got)
 	}
 }
