@@ -137,6 +137,7 @@ type Model struct {
 	misspelled                  map[string]bool // body words the spell checker did not know
 	fullKeys                    bool            // the terminal tells Shift+Enter from Enter and Ctrl+I from Tab
 	readerWide                  bool            // the reader has lines wider than itself, so < and > scroll
+	readerAtEndHint             bool            // user tried scrolling past the end of the opened message
 	readerFind                  readerFind
 	readerLinks                 []string
 	showQuotes                  bool

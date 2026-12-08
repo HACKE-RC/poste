@@ -262,9 +262,9 @@ func (m *Model) wheel(column string, delta int) tea.Cmd {
 	case "reader":
 		m.focus = paneReader
 		if delta > 0 {
-			m.viewport.ScrollDown(3)
+			m.scrollReaderDown(3)
 		} else {
-			m.viewport.ScrollUp(3)
+			m.scrollReaderUp(3)
 		}
 	case "list":
 		next := max(0, min(len(m.messages)-1, m.cursor+delta))

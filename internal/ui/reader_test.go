@@ -110,3 +110,31 @@ func TestEnterOnUncachedOfflineMessageReconnectsAndShowsHint(t *testing.T) {
 		t.Fatalf("Enter on uncached offline message did not trigger reconnect: cmd=%v restoring=%v", cmd != nil, m.restoring)
 	}
 }
+
+func TestScrollPastEndOfEmailShowsEndOfMessageHint(t *testing.T) {
+	m := fixture(t)
+	m.width, m.height = 120, 32
+	m.focus = paneReader
+	m.showLetter(mailbox.Letter{
+		Message: mailbox.Message{UID: 77, Validity: 1, From: "Mira", Subject: "Short note"},
+		Body:    "Just one short paragraph.",
+	})
+	if m.readerAtEndHint || strings.Contains(m.reader(80, 24), "End of message") {
+		t.Fatal("end-of-message hint appeared before scrolling past the end")
+	}
+
+	// Scrolling down past the end shows the quiet end-of-message cue.
+	m, _ = key(m, "j")
+	if !m.readerAtEndHint || m.status != "End of message" || m.failure {
+		t.Fatalf("scrolling past end did not set quiet hint: hint=%v status=%q failure=%v", m.readerAtEndHint, m.status, m.failure)
+	}
+	if !strings.Contains(m.reader(80, 24), "End of message") {
+		t.Fatal("reader did not render End of message hint below short email")
+	}
+
+	// Scrolling back up clears the cue.
+	m, _ = key(m, "k")
+	if m.readerAtEndHint || m.status != "" {
+		t.Fatalf("scrolling up did not clear end-of-message cue: hint=%v status=%q", m.readerAtEndHint, m.status)
+	}
+}

@@ -271,10 +271,10 @@ func (m *Model) mailKey(v tea.KeyPressMsg) tea.Cmd {
 		if m.focus == paneList {
 			return m.turnPage(1)
 		}
-		m.viewport.HalfPageDown()
+		m.scrollReaderDown(0)
 		return nil
 	case "ctrl+f":
-		m.viewport.HalfPageDown()
+		m.scrollReaderDown(0)
 		return nil
 	case "<":
 		m.scrollSideways(-1)
@@ -286,7 +286,7 @@ func (m *Model) mailKey(v tea.KeyPressMsg) tea.Cmd {
 		if m.focus == paneList {
 			return m.turnPage(-1)
 		}
-		m.viewport.HalfPageUp()
+		m.scrollReaderUp(0)
 		return nil
 	}
 	if m.busy {
@@ -390,9 +390,9 @@ func (m *Model) moveInPane(delta int) tea.Cmd {
 		return m.selectMessage(m.cursor + delta)
 	case paneReader:
 		if delta > 0 {
-			m.viewport.ScrollDown(1)
+			m.scrollReaderDown(1)
 		} else {
-			m.viewport.ScrollUp(1)
+			m.scrollReaderUp(1)
 		}
 	}
 	return nil

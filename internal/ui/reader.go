@@ -42,6 +42,7 @@ func (m *Model) preview() tea.Cmd {
 	}
 	m.previewToken++
 	m.letter = nil
+	m.readerAtEndHint = false
 	m.readerFind.source = ""
 	m.setReaderContent("")
 	m.resetImages()
@@ -85,6 +86,42 @@ func (m *Model) openSelectedNow() tea.Cmd {
 	m.reading = true
 	m.previewToken++
 	return tea.Batch(readLetter(m.previewContext(selected), m.service, m.folderPath(), selected, m.previewToken), m.prefetchMessages())
+}
+
+// scrollReaderDown scrolls the reader viewport down by lines (or a half page
+// when lines <= 0) and shows a quiet end-of-message cue if already at the end.
+func (m *Model) scrollReaderDown(lines int) {
+	before := m.viewport.YOffset()
+	wasAtBottom := m.viewport.AtBottom()
+	if lines <= 0 {
+		m.viewport.HalfPageDown()
+	} else {
+		m.viewport.ScrollDown(lines)
+	}
+	if m.visibleLetter() != nil && (wasAtBottom || (m.viewport.AtBottom() && m.viewport.YOffset() == before)) {
+		m.readerAtEndHint = true
+		m.setStatus("End of message", false)
+		return
+	}
+	m.clearReaderEndHint()
+}
+
+// scrollReaderUp scrolls the reader viewport up by lines (or a half page when
+// lines <= 0) and clears any end-of-message cue.
+func (m *Model) scrollReaderUp(lines int) {
+	if lines <= 0 {
+		m.viewport.HalfPageUp()
+	} else {
+		m.viewport.ScrollUp(lines)
+	}
+	m.clearReaderEndHint()
+}
+
+func (m *Model) clearReaderEndHint() {
+	m.readerAtEndHint = false
+	if !m.failure && m.status == "End of message" {
+		m.setStatus("", false)
+	}
 }
 
 // cachedLetter returns a complete copy of the message that needs no network.
@@ -141,6 +178,7 @@ func (m *Model) acceptRead(v readResult) tea.Cmd {
 
 func (m *Model) showLetter(letter mailbox.Letter) tea.Cmd {
 	m.letter = &letter
+	m.readerAtEndHint = false
 	// A flag mutation may still be syncing while navigation reads the same
 	// message. Keep the already-visible optimistic state authoritative until
 	// that mutation either succeeds or rolls back.

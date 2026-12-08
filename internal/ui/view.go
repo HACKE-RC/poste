@@ -641,6 +641,14 @@ func (m Model) reader(w, h int) string {
 		allLines = append(allLines, bl)
 		allWidths = append(allWidths, bodyWidths[i])
 	}
+	if m.readerAtEndHint && m.viewport.AtBottom() && len(allLines) < h {
+		if len(allLines)+2 <= h {
+			allLines = append(allLines, "")
+			allWidths = append(allWidths, 0)
+		}
+		allLines = append(allLines, themeStyles().quiet.Render("End of message"))
+		allWidths = append(allWidths, -1)
+	}
 	return padBlock(allLines, allWidths, 3, w, h)
 }
 
