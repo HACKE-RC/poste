@@ -92,7 +92,18 @@ func (m *Model) dictationKeyPressed(v tea.KeyPressMsg) (tea.Cmd, bool) {
 		if key == "esc" || key == "ctrl+c" {
 			return m.cancelSpaceHold(), true
 		}
-		return nil, true
+		if key == "space" || m.spaceHold.session != nil {
+			return nil, true
+		}
+		// Another key arrived before the hold threshold: treat the Space as
+		// ordinary typing so fast typists do not lose the letter after Space.
+		cancelled := m.spaceHold.cancelled
+		m.spaceHold = nil
+		if !cancelled {
+			spaceCmd := m.insertTextInput(" ")
+			return tea.Batch(spaceCmd, m.keyPressed(v)), true
+		}
+		return nil, false
 	}
 	if m.dictation != nil && !m.dictationClosing {
 		return m.dictationKey(v), true

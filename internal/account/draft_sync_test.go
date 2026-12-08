@@ -3,6 +3,7 @@ package account
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"testing"
 	"time"
@@ -417,5 +418,87 @@ func TestUnexplainedKeyedCopyKeepsUncertainWriteBlocked(t *testing.T) {
 	}
 	if len(*writes) != 1 || current.Pending == nil || !current.Pending.Retry || current.Pending.Operation != "lost" {
 		t.Fatalf("possible duplicate write was replayed: %+v writes=%+v", current, *writes)
+	}
+}
+
+func TestWaitingSendRetriesAfterTransientFailureAndFailsOnPermanentError(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const email = "one@example.com"
+
+	// Transient network/offline errors keep waiting drafts retryable until online.
+	waiting := DraftRecord{
+		ID:    NewDraftID(),
+		Email: email,
+		State: DraftStateWaiting,
+		Draft: mailbox.Draft{To: "friend@example.com", Body: "retry me"},
+	}
+	if err := SaveDraftRecord(waiting); err != nil {
+		t.Fatal(err)
+	}
+	attempts := 0
+	netDown := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("network is unreachable")}
+	service := guardedSendFixture{send: func(mailbox.Draft) error {
+		attempts++
+		if attempts == 1 {
+			return netDown
+		}
+		if attempts == 2 {
+			return mailbox.ErrOffline
+		}
+		return nil
+	}}
+	report, err := FlushWaitingSends(email, service)
+	if !errors.Is(err, netDown) || report.Sent != 0 || report.Failed != 0 {
+		t.Fatalf("first transient flush = %+v err=%v", report, err)
+	}
+	if got, err := LoadDraftRecord(email, waiting.ID); err != nil || got.State != DraftStateWaiting {
+		t.Fatalf("after network error: state=%s err=%v", got.State, err)
+	}
+	report, err = FlushWaitingSends(email, service)
+	if !errors.Is(err, mailbox.ErrOffline) || report.Sent != 0 || report.Failed != 0 {
+		t.Fatalf("second transient flush = %+v err=%v", report, err)
+	}
+	if got, err := LoadDraftRecord(email, waiting.ID); err != nil || got.State != DraftStateWaiting {
+		t.Fatalf("after offline error: state=%s err=%v", got.State, err)
+	}
+	report, err = FlushWaitingSends(email, service)
+	if err != nil || report.Sent != 1 || report.Failed != 0 {
+		t.Fatalf("recovery flush = %+v err=%v", report, err)
+	}
+	if got, err := LoadDraftRecord(email, waiting.ID); err != nil || got.State != DraftStateSent {
+		t.Fatalf("after recovery: state=%s err=%v", got.State, err)
+	}
+
+	// Permanent rejections mark waiting drafts failed.
+	rejected := DraftRecord{
+		ID:    NewDraftID(),
+		Email: email,
+		State: DraftStateWaiting,
+		Draft: mailbox.Draft{To: "bad@example.com", Body: "permanent failure"},
+	}
+	if err := SaveDraftRecord(rejected); err != nil {
+		t.Fatal(err)
+	}
+	permErr := errors.New("smtp auth rejected")
+	report, err = FlushWaitingSends(email, guardedSendFixture{send: func(mailbox.Draft) error { return permErr }})
+	if !errors.Is(err, permErr) || report.Sent != 0 || report.Failed != 1 {
+		t.Fatalf("permanent flush = %+v err=%v", report, err)
+	}
+	if got, err := LoadDraftRecord(email, rejected.ID); err != nil || got.State != DraftStateFailed {
+		t.Fatalf("permanent rejection state=%s err=%v", got.State, err)
+	}
+
+	// Undo-send (DraftStateQueued) never becomes an automatic retry even on offline error.
+	queued := DraftRecord{
+		ID:    NewDraftID(),
+		Email: email,
+		State: DraftStateQueued,
+		Draft: mailbox.Draft{To: "friend@example.com", Body: "undo send"},
+	}
+	if err := SaveDraftRecord(queued); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := SendQueuedDraft(email, queued.ID, DraftStateQueued, guardedSendFixture{send: func(mailbox.Draft) error { return mailbox.ErrOffline }}); !errors.Is(err, mailbox.ErrOffline) || got.State != DraftStateFailed {
+		t.Fatalf("queued send became retryable: state=%s err=%v", got.State, err)
 	}
 }

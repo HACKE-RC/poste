@@ -163,8 +163,6 @@ func (broker *startupBroker) runAccount(ctx context.Context, email string, logge
 }
 
 func (broker *startupBroker) runAccountSession(ctx context.Context, email string, logger *log.Logger) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	syncer, err := account.OpenService(email)
 	if err != nil {
 		return err
@@ -174,29 +172,40 @@ func (broker *startupBroker) runAccountSession(ctx context.Context, email string
 	if err != nil {
 		return err
 	}
+	return broker.runAccountWithService(ctx, email, syncer, store, logger)
+}
+
+func (broker *startupBroker) runAccountWithService(ctx context.Context, email string, syncer mailbox.Service, store *mailbox.Store, logger *log.Logger) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	// The load error is ignored on purpose: whatever preferences came back,
 	// saved or zero, only tune the budgets below.
 	prefs, _ := account.LoadPreferences()
 	store.SetBudget(prefs.CacheMB)
 	persistent := mailbox.WithStore(syncer, store)
 	account.AttachOperationJournal(persistent, email)
-	runAccountWork(ctx, email, persistent, logger)
-	inbox, err := inboxPath(persistent)
+	// Confirm the provider is reachable before flushing queued sends or
+	// replaying actions; persistent.Folders would silently fall back to cache.
+	inbox, err := liveInboxPath(syncer, store)
 	if err != nil {
 		return err
 	}
+	runAccountWork(ctx, email, persistent, logger)
 
 	bodyBudget := int64(defaultBodyBudget)
 	if prefs.CacheMB > 0 {
 		bodyBudget = min(bodyBudget, int64(prefs.CacheMB)<<19)
 	}
-	refresh := func() (SyncStats, error) {
-		return syncInbox(ctx, persistent, store, inbox, bodyBudget, func(initial *mailbox.Page) {
+	refresh := func() (SyncStats, bool, error) {
+		live := false
+		stats, err := syncInbox(ctx, persistent, store, inbox, bodyBudget, func(initial *mailbox.Page) {
+			live = true
 			checkArrivals(ctx, email, inbox, persistent, initial, logger)
 		})
+		return stats, live, err
 	}
 	logger.Printf("%s: syncing recent Inbox mail", email)
-	stats, err := refresh()
+	stats, _, err := refresh()
 	if err != nil {
 		return err
 	}
@@ -214,11 +223,14 @@ func (broker *startupBroker) runAccountSession(ctx context.Context, email string
 		sharedWatcher = ms
 	}
 	return watchInbox(ctx, email, inbox, sharedWatcher, logger, func() error {
-		runAccountWork(ctx, email, persistent, logger)
-		stats, err := refresh()
+		stats, live, err := refresh()
 		if err != nil {
 			return err
 		}
+		if !live {
+			return mailbox.ErrOffline
+		}
+		runAccountWork(ctx, email, persistent, logger)
 		if stats.Downloaded > 0 || stats.Failed > 0 {
 			logger.Printf("%s: %s", email, stats.String())
 		}
@@ -226,10 +238,13 @@ func (broker *startupBroker) runAccountSession(ctx context.Context, email string
 	})
 }
 
-func inboxPath(service mailbox.Service) (string, error) {
+func liveInboxPath(service mailbox.Service, store *mailbox.Store) (string, error) {
 	folders, err := service.Folders()
 	if err != nil {
 		return "", err
+	}
+	if store != nil {
+		store.SaveFolders(folders)
 	}
 	for _, folder := range folders {
 		if folder.Role != mailbox.FolderInbox {

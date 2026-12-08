@@ -25,8 +25,10 @@ func actionFixture(t *testing.T) (Model, string) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "xdg-open"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$POSTE_TEST_ACTION_DIR/opened\"\n"), 0700); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"xdg-open", "open"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$POSTE_TEST_ACTION_DIR/opened\"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	m := fixture(t)
 	m.width, m.height = 140, 35
@@ -319,5 +321,14 @@ func TestStyledDoubleAndTripleClickSelectWordAndLine(t *testing.T) {
 	got, err = os.ReadFile(filepath.Join(dir, "clipboard"))
 	if err != nil || string(got) != "Alpha beta gamma delta" {
 		t.Fatalf("triple-click copied %q, err %v", got, err)
+	}
+}
+
+func TestURLOpenerCommand(t *testing.T) {
+	if got := urlOpenerCommand("darwin"); got != "open" {
+		t.Fatalf("darwin opener = %q, want %q", got, "open")
+	}
+	if got := urlOpenerCommand("linux"); got != "xdg-open" {
+		t.Fatalf("linux opener = %q, want %q", got, "xdg-open")
 	}
 }

@@ -3,6 +3,7 @@ package account
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ type operationProvider struct {
 	calls       int
 	current     mailbox.Message
 	fail        error
+	undoFail    error
 	destination string
 	confirmed   bool
 }
@@ -42,6 +44,9 @@ func (p *operationProvider) Apply(change mailbox.Mutation) (mailbox.Receipt, err
 	return mailbox.Receipt{Mutation: change, Before: before, After: mailbox.MailState{Folder: change.Destination, Message: p.current}, Undoable: true}, nil
 }
 func (p *operationProvider) Undo(receipt mailbox.Receipt) error {
+	if p.undoFail != nil {
+		return p.undoFail
+	}
 	p.current.Unread = receipt.Before.Message.Unread
 	p.current.Starred = receipt.Before.Message.Starred
 	return nil
@@ -382,5 +387,55 @@ func TestOperationRetentionKeepsPendingAndFencesPrunedCache(t *testing.T) {
 	page, err = store.SearchCached("INBOX", "searchable", 0, 0, 20)
 	if err != nil || len(page.Messages) != 1 {
 		t.Fatalf("fresh headers did not restore searchable cached body: %#v %v", page, err)
+	}
+}
+
+func TestRefusedUndoClearsReviewAndDoesNotSuggestRetry(t *testing.T) {
+	key, change, provider := operationFixture(t)
+	op, err := QueueOperation(key, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report, err := ReplayOperations(key, provider); err != nil || len(report.Applied) != 1 {
+		t.Fatalf("initial replay: %#v %v", report, err)
+	}
+	provider.undoFail = mailbox.ErrUndoConflict
+	err = UndoOperation(key, op.ID, provider)
+	if !errors.Is(err, mailbox.ErrUndoConflict) {
+		t.Fatalf("refused undo error = %v, want ErrUndoConflict", err)
+	}
+	if strings.Contains(strings.ToLower(err.Error()), "retry") {
+		t.Fatalf("refused undo error still suggests retrying: %q", err.Error())
+	}
+	ops, err := LoadOperations(key)
+	if err != nil || len(ops) != 1 {
+		t.Fatalf("load operations: %#v %v", ops, err)
+	}
+	if ops[0].State != OperationApplied || ops[0].UndoStarted || ops[0].Receipt == nil || ops[0].Receipt.Undoable {
+		t.Fatalf("refused undo left operation held for review or still undoable: %+v", ops[0])
+	}
+	if err := UndoOperation(key, op.ID, provider); !errors.Is(err, mailbox.ErrUndoUnavailable) {
+		t.Fatalf("second undo after refusal = %v, want ErrUndoUnavailable", err)
+	}
+	// Subsequent operations on the same message must not be blocked.
+	next := change
+	next.Flag, next.Value = mailbox.FlagStarred, true
+	if _, err := QueueOperation(key, next); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := ReplayOperations(key, provider); err != nil || report.NeedsReview != 0 || len(report.Applied) != 1 {
+		t.Fatalf("refused undo blocked follow-up operation: %#v %v", report, err)
+	}
+
+	// An uncertain network error during undo still holds the operation for review.
+	ops, _ = LoadOperations(key)
+	second := ops[1]
+	provider.undoFail = errors.New("connection reset mid-undo")
+	if err := UndoOperation(key, second.ID, provider); err == nil {
+		t.Fatal("uncertain undo succeeded unexpectedly")
+	}
+	ops, _ = LoadOperations(key)
+	if ops[1].State != OperationReview || !ops[1].UndoStarted {
+		t.Fatalf("uncertain undo was not held for review: %+v", ops[1])
 	}
 }

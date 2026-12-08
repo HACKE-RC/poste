@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/hacke-rc/poste/internal/account"
 	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
@@ -292,5 +294,52 @@ func TestOneFailedBatchDoesNotEndTheInboxDownload(t *testing.T) {
 	service := mailbox.NewCache(mailbox.WithStore(&thirtyBodies{failing: 3}, store))
 	if _, err := syncInbox(context.Background(), service, store, "INBOX", defaultBodyBudget, nil); !errors.Is(err, errExchange) {
 		t.Fatalf("three failed exchanges in a row: %v", err)
+	}
+}
+
+type offlineSendTrap struct {
+	mailbox.Offline
+	sends int
+}
+
+func (p *offlineSendTrap) Send(mailbox.Draft) error {
+	p.sends++
+	return mailbox.ErrOffline
+}
+
+func TestBackgroundSessionDoesNotFlushWaitingSendsWhileOffline(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const email = "offline@example.com"
+	store, err := mailbox.OpenStore(email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Cached folders exist on disk, but the live provider is unreachable.
+	store.SaveFolders([]mailbox.Folder{{Name: "Inbox", Path: "INBOX", Role: mailbox.FolderInbox}})
+	waiting := account.DraftRecord{
+		ID:    account.NewDraftID(),
+		Email: email,
+		State: account.DraftStateWaiting,
+		Draft: mailbox.Draft{To: "friend@example.com", Subject: "later", Body: "send when online"},
+	}
+	if err := account.SaveDraftRecord(waiting); err != nil {
+		t.Fatal(err)
+	}
+	trap := &offlineSendTrap{}
+	logger := log.New(io.Discard, "", 0)
+	err = (*startupBroker)(nil).runAccountWithService(context.Background(), email, trap, store, logger)
+	if !errors.Is(err, mailbox.ErrOffline) {
+		t.Fatalf("offline session error = %v, want ErrOffline", err)
+	}
+	if trap.sends != 0 {
+		t.Fatalf("offline session attempted %d send(s) before verifying connectivity", trap.sends)
+	}
+	got, err := account.LoadDraftRecord(email, waiting.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != account.DraftStateWaiting {
+		t.Fatalf("waiting draft state = %s, want waiting", got.State)
 	}
 }

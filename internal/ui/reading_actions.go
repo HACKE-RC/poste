@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 	"unicode"
@@ -131,6 +132,13 @@ func sanitizeOpenLink(href string) (string, error) {
 	}
 }
 
+func urlOpenerCommand(goos string) string {
+	if goos == "darwin" {
+		return "open"
+	}
+	return "xdg-open"
+}
+
 func openLink(href string) tea.Cmd {
 	return func() tea.Msg {
 		target, err := sanitizeOpenLink(href)
@@ -140,7 +148,7 @@ func openLink(href string) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		// Pass the complete destination as one argument, never through a shell.
-		err = exec.CommandContext(ctx, "xdg-open", target).Run()
+		err = exec.CommandContext(ctx, urlOpenerCommand(runtime.GOOS), target).Run()
 		return readingActionResult{action: "Opened link", err: err}
 	}
 }

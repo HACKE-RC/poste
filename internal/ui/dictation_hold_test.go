@@ -239,3 +239,45 @@ func TestHoldSpaceFollowsTerminalKeyReleases(t *testing.T) {
 		t.Fatalf("release did not stop the held recording: hold=%p phase=%v", m.spaceHold, m.dictationPhase)
 	}
 }
+
+func TestHoldSpaceFastTypingDoesNotDropNextKey(t *testing.T) {
+	keyReleases.Store(true)
+	t.Cleanup(func() { keyReleases.Store(false) })
+
+	m := privacyFixture(t)
+	m.openDraft(mailbox.Draft{Body: "hello"})
+	m.focusCompose(2)
+	m.body.CursorEnd()
+
+	// Press Space (entering the pending hold window), then immediately press 'w'
+	// before releasing Space or hitting the hold threshold.
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	m = next.(Model)
+	if m.spaceHold == nil {
+		t.Fatal("Space did not start pending hold")
+	}
+	next, _ = m.Update(textKey("w"))
+	m = next.(Model)
+	if m.spaceHold != nil {
+		t.Fatal("pending Space hold was not cleared by fast typing")
+	}
+	if got := m.body.Value(); got != "hello w" {
+		t.Fatalf("fast typing after Space = %q, want %q", got, "hello w")
+	}
+	// Late Space release must not insert a duplicate space.
+	next, _ = m.Update(tea.KeyReleaseMsg{Code: tea.KeySpace, Text: " "})
+	m = next.(Model)
+	if got := m.body.Value(); got != "hello w" {
+		t.Fatalf("late Space release changed body to %q, want %q", got, "hello w")
+	}
+
+	// Once recording has actually started, other keys must still be ignored.
+	s := dictationFixture(t, &m)
+	m.dictationPhase = dictationRecording
+	m.spaceHold = &spaceHoldState{session: s}
+	next, _ = m.Update(textKey("x"))
+	m = next.(Model)
+	if got := m.body.Value(); got != "hello w" {
+		t.Fatalf("key pressed during active held dictation leaked into body: %q", got)
+	}
+}

@@ -5,9 +5,10 @@ test:
 	@test -z "$$(gofmt -l cmd internal *.go)" || { gofmt -l cmd internal *.go; echo "gofmt needed"; exit 1; }
 	go test -race ./...
 	go vet ./...
+POSTE_LIVE_DRAFT_ACCOUNTS ?= all
 # Read-only draft invariants against every registered real account.
 check-live-drafts:
-	POSTE_LIVE_DRAFT_ACCOUNTS=all go test ./internal/account -run TestLiveDraftInvariants -count=1 -v
+	POSTE_LIVE_DRAFT_ACCOUNTS="$(POSTE_LIVE_DRAFT_ACCOUNTS)" go test ./internal/account -run TestLiveDraftInvariants -count=1 -v
 # Versioned hooks: survive clones and apply to every contributor who runs this.
 hooks:
 	git config core.hooksPath scripts/hooks

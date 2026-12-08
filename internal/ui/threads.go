@@ -268,6 +268,12 @@ func (m *Model) threadKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "r":
 		return m.startCompose(true)
+	case "c", "s", "u", "e", "#", "delete":
+		cmd := m.mailKey(k)
+		if (k.String() == "s" || k.String() == "u") && m.thread.open {
+			m.syncThreadSelectedFlags()
+		}
+		return cmd
 	case "D":
 		return m.saveLetterAttachments()
 	case "/":
@@ -280,6 +286,20 @@ func (m *Model) threadKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.mailKey(k)
 	}
 	return nil
+}
+
+func (m *Model) syncThreadSelectedFlags() {
+	item, ok := m.selected()
+	if !ok {
+		return
+	}
+	for i := range m.thread.entries {
+		if sameMessage(m.thread.entries[i].Message, item) {
+			m.thread.entries[i].Starred = item.Starred
+			m.thread.entries[i].Unread = item.Unread
+		}
+	}
+	m.updateBody()
 }
 func (m Model) threadBanner() string {
 	t := m.thread

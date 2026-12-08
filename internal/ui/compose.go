@@ -58,6 +58,9 @@ func (m *Model) openDraft(d mailbox.Draft) {
 	m.compose[2].SetValue(d.CC)
 	m.compose[3].SetValue(d.BCC)
 	m.body.SetValue(d.Body)
+	if sig := m.signature(); (sig != "" && d.Body == sig) || strings.HasPrefix(d.Body, "\n\n--") {
+		m.body.MoveToBegin()
+	}
 	m.replyID = d.InReplyTo
 	m.replyQuote, m.replyQuoteFrom = "", ""
 	m.draftReplyTo = d.ReplyTo

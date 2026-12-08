@@ -303,3 +303,28 @@ func TestStoreThatWasNotToldTheBudgetPrunesNothing(t *testing.T) {
 		t.Fatalf("the owner's store left %d MiB in a 64 MiB cache", bytes>>20)
 	}
 }
+
+func TestCachePruningProtectsOutlookInboxPage(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	store, _ := OpenStore("microsoft:person@outlook.com")
+	store.SetBudget(32)
+	const outlookInboxID = "AAMkAGI2TG93AAA="
+	store.SaveFolders([]Folder{
+		{Name: "Inbox", Path: outlookInboxID, Role: FolderInbox},
+		{Name: "Sent", Path: "AAMkAGI2SENTAAA=", Role: FolderSent},
+	})
+	store.SavePage(outlookInboxID, "", 0, Page{Messages: []Message{{UID: 1, Validity: 1}}, Total: 1, Validity: 1})
+	attachment := bytes.Repeat([]byte{0x5a}, 1<<20)
+	for uid := uint32(1); uid <= 60; uid++ {
+		store.SaveLetter(outlookInboxID, Letter{Message: Message{UID: uid, Validity: 1}, Body: "body", HTMLKnown: true, Attachments: []Attachment{{Name: "file.bin", Data: attachment}}})
+	}
+	if err := store.Warning(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Letter(outlookInboxID, Message{UID: 1, Validity: 1}); err == nil {
+		t.Fatal("oldest message survived pruning")
+	}
+	if _, _, err := store.Page(outlookInboxID, "", 0); err != nil {
+		t.Fatalf("Outlook first Inbox page was evicted: %v", err)
+	}
+}

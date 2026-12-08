@@ -1,9 +1,14 @@
 package account
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/textproto"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/hacke-rc/poste/internal/mailbox"
@@ -46,8 +51,11 @@ func SendQueuedDraft(email, id string, expected DraftState, service mailbox.Serv
 		sendErr := service.Send(record.Draft)
 		if sendErr != nil {
 			next := DraftStateFailed
-			if errors.Is(sendErr, mailbox.ErrDeliveryUncertain) {
+			switch {
+			case errors.Is(sendErr, mailbox.ErrDeliveryUncertain):
 				next = DraftStateUncertain
+			case expected == DraftStateWaiting && retryableSendError(sendErr):
+				next = DraftStateWaiting
 			}
 			record, err = TransitionDraftRecord(email, id, DraftStateSending, next, sendErr.Error())
 			if err != nil {
@@ -62,6 +70,35 @@ func SendQueuedDraft(email, id string, expected DraftState, service mailbox.Serv
 		return nil
 	})
 	return record, err
+}
+
+// retryableSendError reports errors known to happen before delivery commits
+// (offline, network unreachable/timeout, temporary 4xx SMTP rejection).
+// Uncertain deliveries are never retryable.
+func retryableSendError(err error) bool {
+	if err == nil || errors.Is(err, mailbox.ErrDeliveryUncertain) {
+		return false
+	}
+	if errors.Is(err, mailbox.ErrOffline) ||
+		errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNREFUSED) ||
+		errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.EHOSTUNREACH) ||
+		errors.Is(err, syscall.ENETUNREACH) ||
+		errors.Is(err, syscall.ETIMEDOUT) {
+		return true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return true
+	}
+	var protoErr *textproto.Error
+	if errors.As(err, &protoErr) {
+		return protoErr.Code >= 400 && protoErr.Code < 500
+	}
+	return false
 }
 
 // FlushWaitingSends transmits only messages explicitly queued until online.

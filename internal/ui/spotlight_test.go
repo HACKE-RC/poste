@@ -1,11 +1,14 @@
 package ui
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/hacke-rc/poste/internal/mailbox"
 )
 
 // spotlightAt finds text inside the card and returns its cell.
@@ -133,4 +136,117 @@ func TestSpotlightHidesAddresses(t *testing.T) {
 	if strings.Contains(ansi.Strip(m.frame()), "private-address") {
 		t.Fatalf("an address showed:\n%s", ansi.Strip(m.frame()))
 	}
+}
+
+// Clicking a non-first spotlight match lands on that exact message in both
+// cached/same-query listings and live SearchPreviewer flows.
+func TestSpotlightClickNonFirstMatch(t *testing.T) {
+	t.Run("demo multiple matches", func(t *testing.T) {
+		m := fixture(t)
+		m.width, m.height = 120, 34
+		m, cmd := key(m, "/")
+		m = runCmds(m, cmd)
+		m.search.SetValue("a")
+		m.searchUI.scopePath = m.searchUI.homePath
+		n, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
+		m = runCmds(n.(Model), cmd)
+		if len(m.spot.page.Messages) < 2 {
+			t.Fatalf("expected at least 2 spotlight matches, got %d", len(m.spot.page.Messages))
+		}
+		target := m.spot.page.Messages[1]
+		x, y := spotlightAt(t, m, oneLine(target.Subject))
+		m = spotlightClickAt(m, x, y)
+		got, ok := m.selected()
+		if m.searching || !ok || got.UID != target.UID {
+			t.Fatalf("clicking 2nd match landed on %+v (cursor=%d), want UID %d (%q)", got, m.cursor, target.UID, target.Subject)
+		}
+
+		// Re-opening spotlight on the same query and clicking a third match also moves selection.
+		m, cmd = key(m, "/")
+		m = runCmds(m, cmd)
+		if len(m.spot.page.Messages) >= 3 {
+			third := m.spot.page.Messages[2]
+			x, y = spotlightAt(t, m, oneLine(third.Subject))
+			m = spotlightClickAt(m, x, y)
+			got, ok = m.selected()
+			if m.searching || !ok || got.UID != third.UID {
+				t.Fatalf("clicking 3rd match on same query landed on %+v (cursor=%d), want UID %d (%q)", got, m.cursor, third.UID, third.Subject)
+			}
+		}
+	})
+
+	t.Run("live search previewer", func(t *testing.T) {
+		m, provider := localPreviewFixture(t)
+		m.width, m.height = 120, 34
+		m.query = ""
+		m.search.SetValue("")
+
+		now := time.Now()
+		localFirst := mailbox.Message{UID: 10, RemoteID: "r1", MessageID: "<r1@example.com>", From: "Alice", Subject: "Alpha First", Date: now}
+		localSecond := mailbox.Message{UID: 11, RemoteID: "r2", MessageID: "<r2@example.com>", From: "Bob", Subject: "Alpha Second", Date: now.Add(-time.Minute)}
+		liveFirst := localFirst
+		liveFirst.UID = 210
+		liveSecond := localSecond
+		liveSecond.UID = 211
+
+		provider.local = func(context.Context) (mailbox.Page, error) {
+			return mailbox.Page{Messages: []mailbox.Message{localFirst, localSecond}, Total: 2}, nil
+		}
+		liveGate := make(chan struct{})
+		provider.live = func(context.Context) (mailbox.Page, error) {
+			<-liveGate
+			return mailbox.Page{Messages: []mailbox.Message{liveFirst, liveSecond}, Total: 2}, nil
+		}
+
+		m, cmd := key(m, "/")
+		m = runCmds(m, cmd)
+		m.search.SetValue("Alpha")
+		m.searchUI.scopePath = m.searchUI.homePath
+		m.spot.token++
+		m.spot.query, m.spot.scope = "Alpha", m.searchUI.homePath
+		m.spot.page = mailbox.Page{Messages: []mailbox.Message{localFirst, localSecond}, Total: 2}
+		m.spot.pending = false
+
+		x, y := spotlightAt(t, m, "Alpha Second")
+		next, clickCmd := m.Update(mouseMsg{X: x, Y: y, Button: tea.MouseLeft, Action: mousePress})
+		m = next.(Model)
+		if m.searching {
+			t.Fatal("clicking match did not close spotlight")
+		}
+		if got, ok := m.selected(); !ok || got.RemoteID != localSecond.RemoteID || m.cursor != 1 {
+			t.Fatalf("provisional selection landed on %+v (cursor=%d), want %q", got, m.cursor, localSecond.Subject)
+		}
+
+		// Deliver the authoritative provider page (with different display UIDs).
+		close(liveGate)
+		results := make(chan tea.Msg, 16)
+		var run func(tea.Cmd)
+		run = func(c tea.Cmd) {
+			if c == nil {
+				return
+			}
+			msg := c()
+			if batch, ok := msg.(tea.BatchMsg); ok {
+				for _, sub := range batch {
+					run(sub)
+				}
+				return
+			}
+			if msg != nil {
+				results <- msg
+			}
+		}
+		go run(clickCmd)
+		for {
+			msg := <-results
+			updated, _ := m.Update(msg)
+			m = updated.(Model)
+			if _, ok := msg.(loaded); ok {
+				break
+			}
+		}
+		if got, ok := m.selected(); !ok || got.RemoteID != liveSecond.RemoteID || m.cursor != 1 {
+			t.Fatalf("authoritative search page landed on %+v (cursor=%d), want %q", got, m.cursor, liveSecond.Subject)
+		}
+	})
 }

@@ -610,12 +610,12 @@ func UndoOperation(key, id string, service mailbox.Service) error {
 		return err
 	}
 	return withOperationLock(key, providerLock, func() error {
-		claimed, err := claimUndo(key, id, service)
+		claimed, priorUpdated, err := claimUndo(key, id, service)
 		if err != nil {
 			return err
 		}
 		providerErr := mailbox.Undo(service, *claimed.Receipt)
-		if err := commitUndo(key, claimed, providerErr); err != nil {
+		if err := commitUndo(key, claimed, priorUpdated, providerErr); err != nil {
 			return err
 		}
 		return providerErr
@@ -646,8 +646,9 @@ func cancelUnsentOperation(key, id string) (bool, error) {
 
 // claimUndo durably marks the operation for review before the provider is
 // contacted, so a crash mid-undo leaves it for the user instead of a retry.
-func claimUndo(key, id string, service mailbox.Service) (Operation, error) {
+func claimUndo(key, id string, service mailbox.Service) (Operation, time.Time, error) {
 	var claimed Operation
+	var priorUpdated time.Time
 	err := withOperations(key, func(journal *operationJournal) error {
 		op := journal.find(id)
 		if op == nil {
@@ -659,6 +660,7 @@ func claimUndo(key, id string, service mailbox.Service) (Operation, error) {
 		if err := checkOperationService(key, service); err != nil {
 			return err
 		}
+		priorUpdated = op.Updated
 		op.State, op.Error, op.Updated = OperationReview, "Undo may have run; inspect provider before further changes", operationTime(journal, op)
 		op.UndoStarted = true
 		if err := saveOperationJournal(journal); err != nil {
@@ -667,10 +669,19 @@ func claimUndo(key, id string, service mailbox.Service) (Operation, error) {
 		claimed = *op
 		return nil
 	})
-	return claimed, err
+	return claimed, priorUpdated, err
 }
 
-func commitUndo(key string, claimed Operation, providerErr error) error {
+// undoRefused reports errors returned before the provider performs any write,
+// where retrying the undo cannot succeed.
+func undoRefused(err error) bool {
+	return errors.Is(err, mailbox.ErrUndoConflict) ||
+		errors.Is(err, mailbox.ErrUndoUnavailable) ||
+		errors.Is(err, mailbox.ErrMessageGone) ||
+		errors.Is(err, mailbox.ErrMailboxChanged)
+}
+
+func commitUndo(key string, claimed Operation, priorUpdated time.Time, providerErr error) error {
 	return withOperations(key, func(journal *operationJournal) error {
 		op := journal.find(claimed.ID)
 		if op == nil {
@@ -679,10 +690,24 @@ func commitUndo(key string, claimed Operation, providerErr error) error {
 		if op.Sequence != claimed.Sequence || op.State != claimed.State {
 			return errors.New("operation changed while provider undo was in flight")
 		}
-		if providerErr == nil {
+		switch {
+		case providerErr == nil:
 			op.State, op.Error = OperationUndone, ""
+			op.Updated = operationTime(journal, op)
+		case undoRefused(providerErr):
+			op.State, op.Error = OperationApplied, providerErr.Error()
+			op.UndoStarted = false
+			if op.Receipt != nil {
+				receipt := *op.Receipt
+				receipt.Undoable = false
+				op.Receipt = &receipt
+			}
+			journal.Sequence++
+			op.Sequence = journal.Sequence
+			op.Updated = priorUpdated
+		default:
+			op.Updated = operationTime(journal, op)
 		}
-		op.Updated = operationTime(journal, op)
 		return saveOperationJournal(journal)
 	})
 }

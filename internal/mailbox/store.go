@@ -158,13 +158,13 @@ func (s *Store) pruneLocked() error {
 	if budget == 0 {
 		budget = diskBudget
 	}
-	inboxPage := pageFile("INBOX", "", 0)
+	protected := s.protectedFilesLocked()
 	count := len(files)
 	for _, f := range files {
 		if size <= budget && count <= diskFiles {
 			break
 		}
-		if f.Name() == "folders.json" || f.Name() == inboxPage {
+		if protected[f.Name()] {
 			continue
 		}
 		if err = os.Remove(filepath.Join(s.dir, f.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -174,6 +174,25 @@ func (s *Store) pruneLocked() error {
 		count--
 	}
 	return nil
+}
+
+func (s *Store) protectedFilesLocked() map[string]bool {
+	protected := map[string]bool{
+		"folders.json":           true,
+		pageFile("INBOX", "", 0): true,
+		pageFile("inbox", "", 0): true,
+	}
+	if data, err := os.ReadFile(filepath.Join(s.dir, "folders.json")); err == nil {
+		var folders []Folder
+		if json.Unmarshal(data, &folders) == nil {
+			for _, folder := range folders {
+				if folder.Role == FolderInbox && folder.Path != "" {
+					protected[pageFile(folder.Path, "", 0)] = true
+				}
+			}
+		}
+	}
+	return protected
 }
 
 func (s *Store) Folders() ([]Folder, error) {

@@ -90,7 +90,7 @@ func (m Model) mailCommands() []command {
 		{"B", "NAVIGATE", "Saved searches", "Open a saved Gmail query", "B", "B", opens(menuSearches)},
 		{"help", "NAVIGATE", "Shortcut reference", "Browse every key without running an action", "?", "?", opens(menuHelp)},
 		{"O", "WRITE", "Outbox", "Review queued or failed messages", "O", "O", do(func(m *Model) { m.openDraftList(true) })},
-		{"alt+R", "WRITE", "Reply all", "Reply to sender and other recipients", "Alt+Shift+R", "alt+R", (*Model).replyAll},
+		{"alt+R", "WRITE", "Reply all", "Reply to sender and other recipients", "Alt+Shift+R", "alt+shift+r", (*Model).replyAll},
 		{"f", "WRITE", "Forward", "Forward body and attachments", "f", "f", (*Model).startForward},
 		{"z", "MAIL", "Undo last action", "Restore the prior state of the last change", "z", "z", (*Model).undoLast},
 		{"Z", "MAIL", "Recent actions", "Review actions and undo a batch", "Z", "Z", opens(menuHistory)},

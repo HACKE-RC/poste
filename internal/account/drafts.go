@@ -363,7 +363,7 @@ func validDeliveryTransition(expected, next DraftState) bool {
 	case DraftStateQueued, DraftStateWaiting:
 		return next == DraftStateSending
 	case DraftStateSending:
-		return next == DraftStateSent || next == DraftStateFailed || next == DraftStateUncertain
+		return next == DraftStateSent || next == DraftStateFailed || next == DraftStateUncertain || next == DraftStateWaiting
 	}
 	return false
 }

@@ -306,3 +306,28 @@ func TestReplyAllForwardAndContactsStayWithAccount(t *testing.T) {
 		t.Fatal("contact suggestion crossed accounts")
 	}
 }
+
+func TestReplyAllShortcutAltShiftR(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		msg  tea.KeyPressMsg
+	}{
+		{"alt+shift+r", tea.KeyPressMsg{Code: 'r', Mod: tea.ModAlt | tea.ModShift}},
+		{"alt+R", tea.KeyPressMsg{Code: 'R', Mod: tea.ModAlt}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			m := fixture(t)
+			m.letter.To = m.email + ", teammate@example.com"
+			m.letter.CC = "cc@example.com"
+			next, _ := m.Update(tc.msg)
+			m = next.(Model)
+			if m.mode != modeCompose {
+				t.Fatalf("%s (%q) did not open reply-all composer; mode=%v", tc.name, tc.msg.String(), m.mode)
+			}
+			if !strings.Contains(m.draft().CC, "teammate@example.com") || !strings.Contains(m.draft().CC, "cc@example.com") {
+				t.Fatalf("%s (%q) did not populate reply-all recipients: CC=%q", tc.name, tc.msg.String(), m.draft().CC)
+			}
+		})
+	}
+}

@@ -42,15 +42,106 @@ func TestConversationOpensOriginalAndSentReply(t *testing.T) {
 	if m.letter.UID != 9 {
 		t.Fatal("conversation changed the inbox selection")
 	}
-	// Mutations have no ambiguous target while browsing the conversation.
-	m, cmd = key(m, "#")
-	if cmd != nil || m.confirm != confirmNone {
-		t.Fatal("thread opened ambiguous trash action")
-	}
 	m, _ = key(m, "r")
 	if m.compose[0].Value() != "mira@example.com" || m.replyID != "first@example.com" {
 		t.Fatal("reply targeted the wrong message")
 	}
+}
+
+func TestConversationActionKeys(t *testing.T) {
+	openConv := func(t *testing.T) Model {
+		t.Helper()
+		m := fixture(t)
+		cmd := m.openThread()
+		n, _ := m.Update(cmd())
+		return n.(Model)
+	}
+
+	t.Run("compose", func(t *testing.T) {
+		m := openConv(t)
+		m, _ = key(m, "c")
+		if m.mode != modeCompose || m.replyID != "" || m.compose[0].Value() != "" {
+			t.Fatalf("c in conversation did not open new message composer: mode=%v replyID=%q to=%q", m.mode, m.replyID, m.compose[0].Value())
+		}
+	})
+
+	t.Run("star and unread", func(t *testing.T) {
+		m := openConv(t)
+		wasStarred := m.messages[m.cursor].Starred
+		m, cmd := key(m, "s")
+		if cmd == nil || !m.thread.open {
+			t.Fatal("s did not star active conversation message")
+		}
+		m = runCmds(m, cmd)
+		if m.messages[m.cursor].Starred == wasStarred || m.thread.entries[m.thread.active].Starred == wasStarred || m.visibleLetter().Starred == wasStarred {
+			t.Fatalf("s did not toggle star: list=%v thread=%v letter=%v", m.messages[m.cursor].Starred, m.thread.entries[m.thread.active].Starred, m.visibleLetter().Starred)
+		}
+
+		wasUnread := m.messages[m.cursor].Unread
+		m, cmd = key(m, "u")
+		if cmd == nil || !m.thread.open {
+			t.Fatal("u did not toggle read state on active conversation message")
+		}
+		m = runCmds(m, cmd)
+		if m.messages[m.cursor].Unread == wasUnread || m.thread.entries[m.thread.active].Unread == wasUnread || m.visibleLetter().Unread == wasUnread {
+			t.Fatalf("u did not toggle unread: list=%v thread=%v letter=%v", m.messages[m.cursor].Unread, m.thread.entries[m.thread.active].Unread, m.visibleLetter().Unread)
+		}
+	})
+
+	t.Run("archive", func(t *testing.T) {
+		m := openConv(t)
+		archivedUID := m.messages[m.cursor].UID
+		m, cmd := key(m, "e")
+		if cmd == nil {
+			t.Fatal("e in Inbox conversation did not archive")
+		}
+		m = runCmds(m, cmd)
+		if m.thread.open {
+			t.Fatal("archiving did not close the conversation")
+		}
+		for _, item := range m.messages {
+			if item.UID == archivedUID {
+				t.Fatal("archived message still in Inbox")
+			}
+		}
+	})
+
+	t.Run("trash", func(t *testing.T) {
+		m := openConv(t)
+		trashedUID := m.messages[m.cursor].UID
+		m, _ = key(m, "#")
+		if m.confirm != confirmTrash {
+			t.Fatalf("# in conversation did not open trash confirmation: confirm=%q", m.confirm)
+		}
+		// Cancelling keeps the conversation open.
+		m, _ = key(m, "esc")
+		if m.confirm != confirmNone || !m.thread.open {
+			t.Fatal("cancelling trash closed the conversation")
+		}
+		// Confirming moves the message to Trash and closes the conversation.
+		m, _ = key(m, "#")
+		m, cmd := key(m, "enter")
+		m = runCmds(m, cmd)
+		if m.thread.open {
+			t.Fatal("trashing did not close the conversation")
+		}
+		for _, item := range m.messages {
+			if item.UID == trashedUID {
+				t.Fatal("trashed message still in Inbox")
+			}
+		}
+	})
+
+	t.Run("respects busy", func(t *testing.T) {
+		m := openConv(t)
+		m.busy = true
+		for _, k := range []string{"s", "u", "e", "#", "c"} {
+			next, cmd := key(m, k)
+			if cmd != nil || next.mode != modeMail || next.confirm != confirmNone {
+				t.Fatalf("key %q acted while busy", k)
+			}
+		}
+	})
 }
 func TestThreadResponsesCannotReplaceAnotherMessage(t *testing.T) {
 	m := fixture(t)

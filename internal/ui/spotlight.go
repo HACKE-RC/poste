@@ -376,17 +376,49 @@ func (m *Model) spotlightClick(t target) tea.Cmd {
 		m.completeSearch()
 		return nil
 	case "spotMatch":
-		if t.index >= len(m.spot.page.Messages) {
+		if t.index < 0 || t.index >= len(m.spot.page.Messages) {
 			return nil
 		}
-		uid := m.spot.page.Messages[t.index].UID
+		spotPage := m.spot.page
+		spotQuery := m.spot.query
+		spotScope := m.spot.scope
+		picked := spotPage.Messages[t.index]
+		m.searchChoiceMoved = false
 		cmd := m.searchKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if !m.searching {
-			m.restoreUID = uid
+		if m.searching {
+			return cmd
 		}
+		if len(m.messages) == 0 && m.searchPreview.pending && m.query == spotQuery && m.folderPath() == spotScope && len(spotPage.Messages) > 0 {
+			m.acceptLocalSearchPreview(localSearchPreviewResult{target: m.localSearchTarget(), page: spotPage})
+		}
+		if i, ok := findSpotMatch(m.messages, picked); ok {
+			m.cursor = i
+			m.restoreUID = m.messages[i].UID
+			m.ensureVisible()
+			if m.localSearchPreviewVisible() {
+				m.letter = nil
+				if cached, ok := m.cachedLetter(m.messages[i]); ok {
+					m.letter = &cached
+					m.applyPendingFlags(m.letter)
+				}
+				m.updateBody()
+				return cmd
+			}
+			return tea.Batch(cmd, m.preview())
+		}
+		m.restoreUID = picked.UID
 		return cmd
 	case "searchBackdrop":
 		return m.searchKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 	}
 	return nil
+}
+
+func findSpotMatch(messages []mailbox.Message, target mailbox.Message) (int, bool) {
+	for i, item := range messages {
+		if (target.UID != 0 && item.UID == target.UID) || sameMessage(item, target) {
+			return i, true
+		}
+	}
+	return 0, false
 }

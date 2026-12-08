@@ -192,6 +192,9 @@ func (m *Model) mailShortcut(key string) (tea.Cmd, bool) {
 		}
 		return m.openAttachments(), true
 	}
+	if key == "alt+R" || key == "alt+shift+R" {
+		key = "alt+shift+r"
+	}
 	if isMailBoundKey(key) {
 		for _, c := range m.mailCommands() {
 			if c.bind != "" && c.bind == key {
@@ -206,7 +209,7 @@ func (m *Model) mailShortcut(key string) (tea.Cmd, bool) {
 // mailCommands(), avoiding closure allocations on everyday navigation keys.
 func isMailBoundKey(key string) bool {
 	switch key {
-	case "ctrl+a", "U", "S", "B", "?", "O", "alt+R", "f", "z", "Z", "m", "l", "*", "H", "y", "d", ",", "T":
+	case "ctrl+a", "U", "S", "B", "?", "O", "alt+shift+r", "alt+R", "f", "z", "Z", "m", "l", "*", "H", "y", "d", ",", "T":
 		return true
 	}
 	return false
