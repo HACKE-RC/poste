@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -126,16 +127,22 @@ func TestHoldSpaceFallsBackToNormalSpaceWithoutPhysicalKeyboard(t *testing.T) {
 
 	next, poll := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m = next.(Model)
-	if m.spaceHold == nil || poll == nil {
-		t.Fatal("Space did not start its capability probe")
-	}
-	next, _ = m.Update(poll())
-	m = next.(Model)
-	if m.spaceHold != nil || m.dictation != nil || m.body.Value() != "x " {
-		t.Fatalf("unavailable Hold Space did not fall back cleanly: hold=%p dictation=%p body=%q", m.spaceHold, m.dictation, m.body.Value())
-	}
-	if !strings.Contains(m.status, "use Alt+D") {
-		t.Fatalf("fallback status=%q", m.status)
+	if runtime.GOOS == "linux" {
+		if m.spaceHold == nil || poll == nil {
+			t.Fatal("Space did not start its capability probe")
+		}
+		next, _ = m.Update(poll())
+		m = next.(Model)
+		if m.spaceHold != nil || m.dictation != nil || m.body.Value() != "x " {
+			t.Fatalf("unavailable Hold Space did not fall back cleanly: hold=%p dictation=%p body=%q", m.spaceHold, m.dictation, m.body.Value())
+		}
+		if !strings.Contains(m.status, "use Alt+D") {
+			t.Fatalf("fallback status=%q", m.status)
+		}
+	} else {
+		if m.spaceHold != nil || m.dictation != nil || m.body.Value() != "x " {
+			t.Fatalf("Space on %s without keyReleases should type directly: hold=%p dictation=%p body=%q", runtime.GOOS, m.spaceHold, m.dictation, m.body.Value())
+		}
 	}
 
 	m, _ = key(m, " ")
