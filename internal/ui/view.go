@@ -500,6 +500,9 @@ func (m Model) reader(w, h int) string {
 		return panel(themeStyles().quiet.Render("\n   "+m.spin.View()+" Opening message…"), w, h)
 	}
 	if m.visibleLetter() == nil {
+		if _, ok := m.selected(); ok && !m.online && !m.demo {
+			return panel(themeStyles().quiet.Render("\n   Message is not cached yet.\n\n   Press Enter or R to reconnect."), w, h)
+		}
 		return panel(themeStyles().quiet.Render("\n   YOUR READING ROOM\n\n   Select a message to settle in."), w, h)
 	}
 	l := m.visibleLetter()

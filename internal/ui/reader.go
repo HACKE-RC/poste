@@ -57,6 +57,36 @@ func (m *Model) preview() tea.Cmd {
 	return tea.Tick(previewDelay, func(time.Time) tea.Msg { return previewTick(t) })
 }
 
+// openSelectedNow ensures the selected message is displayed or actively being
+// fetched immediately (skipping previewDelay), reconnecting when offline.
+func (m *Model) openSelectedNow() tea.Cmd {
+	selected, ok := m.selected()
+	if !ok {
+		return nil
+	}
+	if m.letter != nil && m.letter.UID == selected.UID && m.letter.Validity == selected.Validity {
+		return nil
+	}
+	if cached, ok := m.cachedLetter(selected); ok {
+		m.reading = false
+		m.previewToken++
+		return tea.Batch(m.showLetter(cached), m.prefetchMessages())
+	}
+	if !m.online && !m.demo {
+		if !m.restoring {
+			return m.load()
+		}
+		return nil
+	}
+	// A live read for this exact message is already in flight; let it finish.
+	if m.reading && m.previewRead.key == m.readTarget(selected) {
+		return nil
+	}
+	m.reading = true
+	m.previewToken++
+	return tea.Batch(readLetter(m.previewContext(selected), m.service, m.folderPath(), selected, m.previewToken), m.prefetchMessages())
+}
+
 // cachedLetter returns a complete copy of the message that needs no network.
 func (m Model) cachedLetter(selected mailbox.Message) (mailbox.Letter, bool) {
 	if service, ok := m.service.(*mailbox.Unified); ok && !selected.IsDraft {

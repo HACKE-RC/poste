@@ -398,15 +398,22 @@ func (m *Model) moveInPane(delta int) tea.Cmd {
 	return nil
 }
 
-// openSelected is Enter on a message: a draft opens in the composer, any
-// other mail takes reader focus and is marked read.
+// openSelected is Enter on a message: in the mailbox rail it moves focus to
+// the message list; a draft opens in the composer; any other mail takes reader
+// focus, loads immediately without waiting for the debounce timer, and is
+// marked read.
 func (m *Model) openSelected() tea.Cmd {
+	if m.focus == paneFolders {
+		m.focus = paneList
+		return m.openSelectedNow()
+	}
 	if m.canEditDraft() {
 		return m.editSelectedDraft()
 	}
 	m.focus = paneReader
+	read := m.openSelectedNow()
 	if item, ok := m.selected(); ok && item.Unread {
-		return m.flag(mailbox.FlagSeen, true)
+		return tea.Batch(read, m.flag(mailbox.FlagSeen, true))
 	}
-	return nil
+	return read
 }

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/hacke-rc/poste/internal/mailbox"
@@ -50,4 +51,62 @@ func TestShowLetterOriginalHTMLRespectsPrivacyAndAvoidsRedundantImageRender(t *t
 			t.Fatalf("expected single imageToken bump, got %d -> %d", beforeImageToken, m.imageToken)
 		}
 	})
+}
+
+func TestMoveDownAndEnterReadsImmediatelyAndSurvivesSamePageRefresh(t *testing.T) {
+	m := fixture(t)
+	m.demo = false
+	m.online = true
+	m.focus = paneList
+	m.cursor = 0
+	m.displayedKey = m.pageKey()
+	m.pendingKey = m.displayedKey
+	if len(m.messages) < 2 {
+		t.Fatal("fixture needs at least 2 messages")
+	}
+	target := m.messages[1]
+
+	// j moves to row 1 and arms the 60ms debounce tick (m.reading = true, letter = nil).
+	m, _ = key(m, "j")
+	if m.cursor != 1 || !m.reading || m.letter != nil {
+		t.Fatalf("j did not start pending preview: cursor=%d reading=%v letter=%v", m.cursor, m.reading, m.letter)
+	}
+
+	// Hitting Enter immediately starts reading the message without waiting for previewDelay.
+	m, enterCmd := key(m, "enter")
+	if enterCmd == nil || m.focus != paneReader || !m.reading {
+		t.Fatalf("Enter did not start immediate read: cmd=%v focus=%v reading=%v", enterCmd != nil, m.focus, m.reading)
+	}
+	readToken := m.previewToken
+
+	// A same-page background refresh must not drop the in-flight previewToken.
+	_ = m.loadPage(true)
+	if m.previewToken != readToken || !m.reading {
+		t.Fatalf("same-page refresh dropped in-flight read: token=%d (want %d) reading=%v", m.previewToken, readToken, m.reading)
+	}
+
+	// Executing the Enter command delivers readResult and renders the target message.
+	m = runCmds(m, enterCmd)
+	if m.reading || m.letter == nil || m.letter.UID != target.UID {
+		t.Fatalf("Enter did not render next message: reading=%v letter=%v wantUID=%d", m.reading, m.letter, target.UID)
+	}
+}
+
+func TestEnterOnUncachedOfflineMessageReconnectsAndShowsHint(t *testing.T) {
+	m := cachedStartup(t)
+	m.online = false
+	m.restoring = false
+	m.letter = nil
+	m.reading = false
+	m.messages[0].UID = 99999 // not present in m.store
+
+	view := m.reader(80, 20)
+	if !strings.Contains(view, "Message is not cached yet") {
+		t.Fatalf("offline uncached reader showed wrong placeholder:\n%s", view)
+	}
+
+	m, cmd := key(m, "enter")
+	if cmd == nil || !m.restoring {
+		t.Fatalf("Enter on uncached offline message did not trigger reconnect: cmd=%v restoring=%v", cmd != nil, m.restoring)
+	}
 }

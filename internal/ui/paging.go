@@ -159,11 +159,13 @@ func (m *Model) loadPage(refresh bool) tea.Cmd {
 	}
 	changed := m.showPendingPage(cached)
 
-	m.reading = false
-	m.previewToken++
 	var preview tea.Cmd
-	if changed && len(m.messages) > 0 {
-		preview = m.preview()
+	if changed {
+		m.reading = false
+		m.previewToken++
+		if len(m.messages) > 0 {
+			preview = m.preview()
+		}
 	}
 
 	if cached != nil && m.online {
