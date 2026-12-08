@@ -289,11 +289,11 @@ func startBrowser() (context.Context, func(), error) {
 		chromedp.FromContext(browser).Allocator.Wait()
 		cancelAllocator()
 		// Its other processes can still be writing for a moment.
-		for range 20 {
+		for range 50 {
 			if os.RemoveAll(profile) == nil {
 				break
 			}
-			time.Sleep(10 * time.Millisecond)
+			time.Sleep(20 * time.Millisecond)
 		}
 		removeSingleton(filepath.Dir(socket))
 	}

@@ -317,9 +317,19 @@ func TestClosingDuringAPreviewStartsNoOtherBrowser(t *testing.T) {
 	r.mu.Lock()
 	started, browser := r.started, r.browser
 	r.mu.Unlock()
-	entries, _ := os.ReadDir(temporary)
-	if started != 1 || browser != nil || len(entries) != 0 {
-		t.Fatalf("closing during a preview: %d browsers started, one running: %v, %d entries left in the temporary directory", started, browser != nil, len(entries))
+	var names []string
+	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		entries, _ := os.ReadDir(temporary)
+		names = names[:0]
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		if len(names) == 0 || time.Now().After(deadline) {
+			break
+		}
+	}
+	if started != 1 || browser != nil || len(names) != 0 {
+		t.Fatalf("closing during a preview: %d browsers started, one running: %v, %q left in the temporary directory", started, browser != nil, names)
 	}
 }
 
