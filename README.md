@@ -8,7 +8,7 @@ A quieter email client for the terminal. Read and answer mail from every account
 
 poste connects straight to your provider. There is no poste server, no proxy and no analytics, and cached mail stays on your machine.
 
-[Website](https://hacke-rc.github.io/poste/) · [Try it in your browser](https://hacke-rc.github.io/poste/try/) · [Documentation](#documentation)
+[Website](https://poste.rcx86.me/) · [Try it in your browser](https://poste.rcx86.me/try/) · [Documentation](#documentation)
 
 ## Features
 
@@ -35,7 +35,7 @@ poste connects straight to your provider. There is no poste server, no proxy and
 Linux and macOS, on amd64 and arm64:
 
 ```sh
-curl -fsSL https://hacke-rc.github.io/poste/install.sh | sh
+curl -fsSL https://poste.rcx86.me/install.sh | sh
 ```
 
 The script downloads the latest [release](https://github.com/hacke-rc/poste/releases), checks it against the release's `SHA256SUMS` and installs `poste` to `~/.local/bin`. Run it again to update.
@@ -63,7 +63,7 @@ poste --demo   # sample mail and drafts; no account, nothing is sent
 poste          # connect an account, or open the one you used last
 ```
 
-To try it without installing anything, run `go run github.com/hacke-rc/poste@latest --demo` or open the [browser demo](https://hacke-rc.github.io/poste/try/).
+To try it without installing anything, run `go run github.com/hacke-rc/poste@latest --demo` or open the [browser demo](https://poste.rcx86.me/try/).
 
 ### Connect an account
 

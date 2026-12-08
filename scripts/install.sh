@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs or updates poste from its GitHub releases.
 #
-#   curl -fsSL https://hacke-rc.github.io/poste/install.sh | sh
+#   curl -fsSL https://poste.rcx86.me/install.sh | sh
 #
 # POSTE_VERSION        a release such as 0.15.4 (default: the latest)
 # POSTE_INSTALL_DIR    where the poste binary goes (default: ~/.local/bin)

@@ -19,6 +19,7 @@ for target in $targets; do
 	mkdir -p "$stage"
 	CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -buildvcs=true -trimpath -ldflags='-s -w' -o "$stage/poste" .
 	cp README.md "$stage/"
+	cp -R docs "$stage/docs"
 	[ ! -f LICENSE ] || cp LICENSE "$stage/"
 	tar -C dist -czf "dist/$name.tar.gz" "$name"
 	rm -rf "$stage"

@@ -1,7 +1,7 @@
 name: Site
 
 # Publishes site/, the installer and the browser demo to GitHub Pages, so that
-# https://hacke-rc.github.io/poste/install.sh is always the main branch's.
+# https://poste.rcx86.me/install.sh is always the main branch's.
 on:
   push:
     branches: [main]

@@ -65,7 +65,7 @@ func sourceDirectory(explicit string) (string, error) {
 		}
 	}
 	if source == "" {
-		return "", errors.New("no Poste checkout found. A release install updates by running the installer again:\n  curl -fsSL https://hacke-rc.github.io/poste/install.sh | sh\nA checkout updates with poste --update --source /path/to/poste")
+		return "", errors.New("no Poste checkout found. A release install updates by running the installer again:\n  curl -fsSL https://poste.rcx86.me/install.sh | sh\nA checkout updates with poste --update --source /path/to/poste")
 	}
 	source, err := filepath.Abs(source)
 	if err != nil {

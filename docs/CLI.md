@@ -101,7 +101,7 @@ poste also reads a few variables your terminal sets, to learn what the terminal 
 ## Installing
 
 ```sh
-curl -fsSL https://hacke-rc.github.io/poste/install.sh | sh
+curl -fsSL https://poste.rcx86.me/install.sh | sh
 ```
 
 The script:
@@ -121,7 +121,7 @@ It needs `curl`, and `sha256sum` or `shasum`. `wget` works in place of `curl` wh
 | `POSTE_DOWNLOAD_BASE` | Download from this URL instead of GitHub. It must hold the archives, `SHA256SUMS` and a `VERSION` file |
 
 ```sh
-curl -fsSL https://hacke-rc.github.io/poste/install.sh | POSTE_VERSION=0.15.4 sh
+curl -fsSL https://poste.rcx86.me/install.sh | POSTE_VERSION=0.15.4 sh
 ```
 
 The other ways to install:

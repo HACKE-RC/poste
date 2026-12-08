@@ -85,13 +85,13 @@ The test suite is only known to pass on Linux. macOS is compiled and vetted.
 
 ## The site
 
-The landing page at <https://hacke-rc.github.io/poste/> lives in `site/`. It is a separate Go module, so `go install github.com/hacke-rc/poste@latest` downloads only the program.
+The landing page at <https://poste.rcx86.me/> lives in `site/`. It is a separate Go module, so `go install github.com/hacke-rc/poste@latest` downloads only the program.
 
 - `python3 site/tools/capture.py` regenerates the terminal screens on the page by running `poste --demo` in a private tmux server with a throwaway home directory. Rerun it after UI changes. It needs tmux, Go and the Python `wcwidth` package.
 - `python3 site/tools/fonts.py` subsets the web fonts into `site/fonts`. The output is not committed, so run it once before previewing locally. It needs `pip install fonttools brotli`.
 - Preview with a server that answers range requests, such as `npx http-server site`. Under `python3 -m http.server` the launch video cannot seek.
 
-The [try it in your browser](https://hacke-rc.github.io/poste/try/) page runs the same demo compiled to WebAssembly:
+The [try it in your browser](https://poste.rcx86.me/try/) page runs the same demo compiled to WebAssembly:
 
 ```sh
 scripts/wasm.sh              # builds site/try/poste.wasm.zst and wasm_exec.js; needs zstd
@@ -102,7 +102,7 @@ Three dependencies do not build for `js/wasm`. `wasm.sh` swaps them in a throwaw
 
 The screenshots in `docs/images` come from the same demo. `python3 scripts/screenshots.py` regenerates them: it captures `poste --demo` the way `capture.py` does and renders each screen with headless Chromium, so nothing in them is drawn by hand. It needs what `capture.py` needs plus Chromium or Chrome. With ImageMagick installed it also reduces the pictures to 256 colors. Pass scene names to redo only some, such as `python3 scripts/screenshots.py inbox search`.
 
-Pushes to `main` that touch the site, the installer, the WebAssembly script or any Go file redeploy the site through `.github/workflows/pages.yml`. That is why `https://hacke-rc.github.io/poste/install.sh` is always the installer on `main`.
+Pushes to `main` that touch the site, the installer, the WebAssembly script or any Go file redeploy the site through `.github/workflows/pages.yml`. That is why `https://poste.rcx86.me/install.sh` is always the installer on `main`.
 
 ## Releasing
 
@@ -115,6 +115,6 @@ Pushes to `main` that touch the site, the installer, the WebAssembly script or a
 
 The release workflow refuses a tag that does not match `Version`, runs `make test`, builds the archives with `scripts/dist.sh` and publishes them with generated release notes.
 
-`make dist` builds the same files locally into `dist/`: one `poste-<version>-<os>-<arch>.tar.gz` for each of `linux/amd64`, `linux/arm64`, `darwin/amd64` and `darwin/arm64`, plus `SHA256SUMS` and `VERSION`. Each archive holds the binary, the README and the license. Set `TARGETS` to build fewer platforms.
+`make dist` builds the same files locally into `dist/`: one `poste-<version>-<os>-<arch>.tar.gz` for each of `linux/amd64`, `linux/arm64`, `darwin/amd64` and `darwin/arm64`, plus `SHA256SUMS` and `VERSION`. Each archive holds the binary, the README, the `docs/` folder and the license. Set `TARGETS` to build fewer platforms.
 
 Windows is not supported. Background sync and notifications use Unix process APIs.
