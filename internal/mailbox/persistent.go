@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -66,7 +67,7 @@ func (p *Persistent) SearchPreview(ctx context.Context, folder, query string, li
 		return Page{}, err
 	}
 	page.NextBefore, page.Validity = 0, 0
-	page.Notice = "Incomplete local preview · " + page.Notice
+	page.Notice = appendNotice("Incomplete local preview", page.Notice)
 	return page, nil
 }
 
@@ -162,7 +163,7 @@ func (p *Persistent) projectPage(folder string, page Page, since time.Time) (Pag
 	}
 	page.Messages = messages
 	if len(changes) > 0 {
-		page.Notice += " · local queued changes"
+		page.Notice = appendNotice(page.Notice, "local queued changes")
 	}
 	floor, err := p.Store.ProjectionFloor()
 	if err != nil {
@@ -240,6 +241,19 @@ func (p *Persistent) settle(ctx context.Context, folder string, read ReadResult,
 		return ReadResult{Letter: cached}
 	}
 	return read
+}
+
+func appendNotice(base, extra string) string {
+	base = strings.TrimSpace(base)
+	extra = strings.TrimSpace(extra)
+	switch {
+	case base == "":
+		return extra
+	case extra == "":
+		return base
+	default:
+		return base + " · " + extra
+	}
 }
 
 // Offline permits reading cached messages before the keyring or network is ready.

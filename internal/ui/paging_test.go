@@ -360,3 +360,22 @@ func runPageCommand(t *testing.T, cmd tea.Cmd) {
 	default:
 	}
 }
+
+func TestSingleAccountQueuedChangesNoticeHasNoDoubleDotOrUnifiedPrefix(t *testing.T) {
+	m := cachedStartup(t)
+	m.online = true
+	p := mailbox.Page{Messages: m.messages, Total: m.total, Validity: m.pageValidity, Notice: "local queued changes"}
+	m.acceptVisiblePage(loaded{token: m.loadToken, page: p})
+	if m.status != "local queued changes" || m.failure {
+		t.Fatalf("single-account queued notice misformatted: status=%q failure=%v", m.status, m.failure)
+	}
+	if strings.Contains(m.status, "Some accounts") || strings.Contains(m.status, "·  ·") {
+		t.Fatalf("unexpected unified prefix or double separator: %q", m.status)
+	}
+	m.email = allAccountsKey
+	p.Notice = "work@example.com: timeout · local queued changes"
+	m.acceptVisiblePage(loaded{token: m.loadToken, page: p})
+	if !strings.HasPrefix(m.status, "Some accounts could not refresh · ") || !m.failure {
+		t.Fatalf("unified notice missing prefix or warning: status=%q failure=%v", m.status, m.failure)
+	}
+}

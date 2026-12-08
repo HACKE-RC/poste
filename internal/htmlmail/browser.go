@@ -299,7 +299,7 @@ func startBrowser() (context.Context, func(), error) {
 	}
 	// Bound startup without wrapping browser in a timeout context (which would
 	// terminate the allocated Chromium process as soon as startBrowser returns).
-	timer := time.AfterFunc(15*time.Second, func() {
+	timer := time.AfterFunc(30*time.Second, func() {
 		cancelBrowser()
 		cancelAllocator()
 	})

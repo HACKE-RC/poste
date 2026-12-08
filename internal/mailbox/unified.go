@@ -209,7 +209,7 @@ func (u *Unified) SearchPreview(ctx context.Context, folder, query string, limit
 		}
 		result.Total += page.Total
 		if page.Notice != LocalCacheNotice {
-			result.Notice = "Incomplete local preview · " + page.Notice
+			result.Notice = appendNotice("Incomplete local preview", page.Notice)
 		}
 		for _, msg := range page.Messages {
 			rows = append(rows, cachedRow{msg, src.Key, path})
@@ -230,7 +230,7 @@ func (u *Unified) SearchPreview(ctx context.Context, folder, query string, limit
 		return Page{}, err
 	}
 	if unavailable {
-		result.Notice += " · some account caches or mailbox mappings unavailable"
+		result.Notice = appendNotice(result.Notice, "some account caches or mailbox mappings unavailable")
 	}
 	for _, row := range rows {
 		result.Messages = append(result.Messages, u.Wrap(row.account, row.folder, row.message))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -340,8 +341,12 @@ func (m *Model) acceptVisiblePage(v loaded) tea.Cmd {
 	}
 	m.refreshedAt = time.Now()
 	m.setStatus("", false)
-	if v.page.Notice != "" {
-		m.setStatus("Some accounts could not refresh · "+v.page.Notice, true)
+	if notice := strings.TrimSpace(v.page.Notice); notice != "" {
+		if m.email == allAccountsKey {
+			m.setStatus("Some accounts could not refresh · "+notice, true)
+		} else {
+			m.setStatus(notice, notice != "local queued changes")
+		}
 	}
 	if m.connectionNotice != "" {
 		m.setStatus(m.connectionNotice, false)

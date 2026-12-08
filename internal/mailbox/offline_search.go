@@ -229,7 +229,7 @@ func (s *Store) searchCached(ctx context.Context, folder, query string, before, 
 		return Page{}, err
 	}
 	if limited {
-		page.Notice += " · search index limits reached; some cached text is omitted"
+		page.Notice = appendNotice(page.Notice, "search index limits reached; some cached text is omitted")
 	}
 	if err := ctx.Err(); err != nil {
 		return Page{}, err
