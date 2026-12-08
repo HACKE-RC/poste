@@ -1,0 +1,5 @@
+# Baseline profile for Poste: AOT-compile startup, inbox, reader, and serialization hot paths.
+HSPLdev/rc/poste/**->**(**)**
+Ldev/rc/poste/**;
+HSPLkotlinx/serialization/**->**(**)**
+Lkotlinx/serialization/**;

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="canvas_catppuccin">#11111B</color>
+    <color name="canvas_poste">#13161A</color>
+    <color name="canvas_tokyo">#16161E</color>
+    <color name="canvas_dracula">#191A21</color>
+</resources>

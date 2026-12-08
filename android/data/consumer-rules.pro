@@ -1,0 +1,2 @@
+-keep class dev.rc.poste.data.db.** { *; }
+-keepclassmembers class * extends androidx.room.RoomDatabase { *; }

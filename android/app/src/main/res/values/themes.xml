@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Poste" parent="android:Theme.Material.NoActionBar">
+        <item name="android:isLightTheme">false</item>
+        <item name="android:windowBackground">@color/canvas_catppuccin</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Theme.Poste.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/canvas_catppuccin</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_mark</item>
+        <item name="postSplashScreenTheme">@style/Theme.Poste</item>
+    </style>
+
+    <style name="Theme.Poste.Starting.Poste" parent="Theme.Poste.Starting">
+        <item name="windowSplashScreenBackground">@color/canvas_poste</item>
+    </style>
+
+    <style name="Theme.Poste.Starting.TokyoNight" parent="Theme.Poste.Starting">
+        <item name="windowSplashScreenBackground">@color/canvas_tokyo</item>
+    </style>
+
+    <style name="Theme.Poste.Starting.Dracula" parent="Theme.Poste.Starting">
+        <item name="windowSplashScreenBackground">@color/canvas_dracula</item>
+    </style>
+</resources>
